@@ -98,3 +98,16 @@ it('reports a free server port as ok', async () => {
     new RegExp(`^ok +Port ${port} is free \\(FullDots server\\)`, 'm'),
   );
 });
+
+it.each(['65536', '0', '-1', '4310.5', 'abc', ''])(
+  'fails on an invalid PORT (%j) but still prints the other checks',
+  (value) => {
+    const cwd = temp();
+    const { code, out } = doctor(cwd, { PORT: value });
+    expect(out).toMatch(/^fail +PORT is set to .* not a valid port/m);
+    expect(out).toMatch(/^ok +Node\.js \d+/m);
+    expect(out).toMatch(/^ok +Data folder /m);
+    expect(out).toContain('check(s) failed');
+    expect(code).toBe(1);
+  },
+);

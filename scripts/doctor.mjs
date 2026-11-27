@@ -62,8 +62,22 @@ const portFree = (port) =>
     server.once('error', (error) => done(error.code ?? 'ERROR'));
     server.listen(port, '127.0.0.1', () => server.close(() => done('free')));
   });
+// The server reads PORT with Number(process.env.PORT ?? 4310), so an unset PORT means 4310 and
+// anything else must be a whole number from 1 to 65535. Report a bad value as a configuration
+// error and skip only that port check, so the other checks still print.
+const configuredPort =
+  process.env.PORT === undefined ? 4310 : Number(process.env.PORT);
+const validPort =
+  Number.isInteger(configuredPort) &&
+  configuredPort >= 1 &&
+  configuredPort <= 65535;
+if (!validPort)
+  record(
+    'fail',
+    `PORT is set to "${process.env.PORT}", which is not a valid port. Use a whole number from 1 to 65535, or remove PORT to use 4310.`,
+  );
 const ports = [
-  [Number(process.env.PORT) || 4310, 'FullDots server'],
+  ...(validPort ? [[configuredPort, 'FullDots server']] : []),
   [5173, 'npm run dev web app'],
   [4312, 'Dot computer supervisor'],
 ];
