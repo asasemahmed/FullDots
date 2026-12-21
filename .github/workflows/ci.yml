@@ -92,6 +92,14 @@ jobs:
       - name: Build the web app, stage the server and make the installer
         working-directory: desktop
         run: npm run make ${{ matrix.make }}
+      - name: The Mac app's signature is intact
+        # macOS calls a downloaded app with a broken signature damaged and will not open it.
+        if: runner.os == 'macOS'
+        working-directory: desktop
+        run: |
+          for app in out/FullDots-darwin-*/FullDots.app; do
+            codesign --verify --deep --strict --verbose=2 "$app"
+          done
       - name: Open the window and check it end to end
         # The checks drive the Windows window; macOS and Linux are built here and checked by hand.
         if: runner.os == 'Windows'

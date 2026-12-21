@@ -155,7 +155,9 @@ certificates. Set these as repository secrets for the release workflow:
 | `APPLE_TEAM_ID`                | The team to sign and notarise as.                    |
 
 Without them, Windows shows a SmartScreen warning on first install, and macOS asks the person to
-allow the app in System Settings.
+allow the app in System Settings. The macOS app is then signed with no identity (`codesign -s -`):
+packaging breaks the signature Electron came with, and macOS refuses a downloaded app with a broken
+one as damaged. The workflows check the signature after each build.
 
 ## Icons
 

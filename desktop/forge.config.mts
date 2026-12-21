@@ -68,7 +68,22 @@ const config: ForgeConfig = {
             teamId: process.env.APPLE_TEAM_ID ?? '',
           },
         }
-      : {}),
+      : {
+          // No certificate: sign with no identity ("-"). Packaging renames Electron's app and
+          // rewrites its Info.plist, which breaks the signature it came with, and macOS calls a
+          // downloaded app with a broken signature damaged and offers no way to open it. Signed
+          // like this, it can be allowed in System Settings.
+          osxSign: {
+            identity: '-',
+            identityValidation: false,
+            continueOnError: false,
+            // The hardened runtime loads only libraries of the app's own team, and there is none.
+            optionsForFile: () => ({
+              hardenedRuntime: false,
+              timestamp: 'none',
+            }),
+          },
+        }),
   },
   rebuildConfig: {},
   hooks: {

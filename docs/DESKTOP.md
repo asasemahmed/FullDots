@@ -20,8 +20,8 @@ Open FullDots, then add a model in **Settings → Models**. Everything else work
 the rest of these docs.
 
 Until the installers are signed, Windows shows a SmartScreen notice the first time (choose **More
-info**, then **Run anyway**), and macOS asks you to allow the app in **System Settings → Privacy
-& Security**.
+info**, then **Run anyway**). On macOS, open FullDots once and close the notice, then choose
+**Open Anyway** in **System Settings → Privacy & Security**.
 
 ## What is different from the web app
 
