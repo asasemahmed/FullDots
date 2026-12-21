@@ -2,7 +2,16 @@
 
 All notable changes to FullDots are listed here. The project follows [Semantic Versioning](https://semver.org), and releases before 1.0 may have changed without notice.
 
-## Unreleased
+## 2.1.2 (2026-12-22)
+
+A security update. It brings fixed versions of five packages with high or critical advisories, four of which are part of the app.
+
+### Upgrading from 2.1.1
+
+1. **On Windows,** the app updates itself.
+2. **On macOS,** download the new `.dmg` and replace FullDots in Applications. Open it once and close the notice, then choose **Open Anyway** in **System Settings → Privacy & Security**. If macOS then asks to use "FullDots Safe Storage" in your keychain, enter your Mac password and choose **Always Allow**: the window stays on the start screen until you answer. FullDots encrypts its cookies with that key, and macOS asks again for each new version until the app is signed with an Apple certificate.
+3. **On Linux,** install the new `.deb`.
+4. **On a server,** back up, pull `v2.1.2`, then run `npm ci` (from source), or rebuild or pull the images.
 
 ### Fixed
 

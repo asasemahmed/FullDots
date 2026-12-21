@@ -179,8 +179,8 @@ Each release publishes the app and the page reader to GitHub Container Registry,
 A pre-release gets only its exact version tag. Each image carries a signed build provenance attestation; `gh attestation verify oci://ghcr.io/asasemahmed/fulldots:2.1.0 --owner asasemahmed` checks it. To run them instead of building, check out the same release tag (the compose files come from it), then set both images in `.env` with the same tag:
 
 ```env
-FULLDOTS_IMAGE=ghcr.io/asasemahmed/fulldots:2.1.1
-FULLDOTS_BROWSER_IMAGE=ghcr.io/asasemahmed/fulldots-browser:2.1.1
+FULLDOTS_IMAGE=ghcr.io/asasemahmed/fulldots:2.1.2
+FULLDOTS_BROWSER_IMAGE=ghcr.io/asasemahmed/fulldots-browser:2.1.2
 ```
 
 ```sh
