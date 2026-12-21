@@ -88,6 +88,7 @@ The **Token alternative** column names the environment variable for a token. For
 | `deepwiki`        | No sign-in      | `https://mcp.deepwiki.com/mcp`                   | —                       |
 | `exa`             | No sign-in      | `https://mcp.exa.ai/mcp`                         | —                       |
 | `context7`        | No sign-in      | `https://mcp.context7.com/mcp`                   | —                       |
+| `health-vietnam`  | No sign-in      | `https://healthvietnam.com/mcp`                  | —                       |
 | `filesystem`      | Local program   | `npx -y @modelcontextprotocol/server-filesystem` | —                       |
 | `fetch`           | Local program   | `uvx mcp-server-fetch`                           | —                       |
 | `google-drive`    | Local program   | `npx -y @modelcontextprotocol/server-gdrive`     | —                       |

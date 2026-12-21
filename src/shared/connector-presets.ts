@@ -365,7 +365,8 @@ export const connectorPresets: ConnectorPreset[] = [
     transport: 'http',
     url: 'https://healthvietnam.com/mcp',
     auth: 'none',
-    description: 'Public health guides, WHO Asia-Pacific clinical calculators and directory data',
+    description:
+      'Public health guides, WHO Asia-Pacific clinical calculators and directory data',
     category: 'data',
     requiredEnv: [],
     docsUrl: 'https://github.com/healthvietnam/healthvietnam.com',

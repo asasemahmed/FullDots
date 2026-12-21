@@ -379,7 +379,13 @@ describe('connector presets', () => {
     'wix',
   ];
   /** Hosted servers that answer without credentials. */
-  const openIds = ['cloudflare-docs', 'deepwiki', 'exa', 'context7', 'health-vietnam'];
+  const openIds = [
+    'cloudflare-docs',
+    'deepwiki',
+    'exa',
+    'context7',
+    'health-vietnam',
+  ];
 
   it('lists the presets with unique ids', () => {
     const ids = connectorPresets.map((p) => p.id);
