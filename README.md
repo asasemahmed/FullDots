@@ -13,7 +13,7 @@
 
 Self-hosted and local-first. Bring any model, connect your tools, and approve every risky action.
 
-[![Version 2.1.0](https://img.shields.io/badge/version-2.1.0-4f46e5.svg)](CHANGELOG.md)
+[![Version 2.1.1](https://img.shields.io/badge/version-2.1.1-4f46e5.svg)](CHANGELOG.md)
 [![CI](https://github.com/asasemahmed/FullDots/actions/workflows/ci.yml/badge.svg)](https://github.com/asasemahmed/FullDots/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 ![Node.js 24+](https://img.shields.io/badge/node-%3E%3D24-339933.svg)

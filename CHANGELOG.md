@@ -2,6 +2,29 @@
 
 All notable changes to FullDots are listed here. The project follows [Semantic Versioning](https://semver.org), and releases before 1.0 may have changed without notice.
 
+## 2.1.1 (2026-12-21)
+
+The Mac app opens. The 2.1.0 download for macOS had a broken signature, so macOS called it damaged and would not open it. This release fixes that, adds the installers 2.1.0 was missing for Intel Macs and Linux, and lets Dot computers run on a server of your own.
+
+### Upgrading from 2.1.0
+
+1. **On macOS,** download the new `.dmg` and replace FullDots in Applications. The app is not signed with an Apple certificate yet: open it once and close the notice, then choose **Open Anyway** in **System Settings → Privacy & Security**. See [Desktop](docs/DESKTOP.md#install).
+2. **On Windows,** the app updates itself.
+3. **On a server,** back up, pull `v2.1.1`, then run `npm ci` (from source), or rebuild or pull the images. The database updates itself on start. The Dot computer images have not changed.
+
+### Added
+
+- **Dot computers on your own server.** Settings → Computers has a Where computers run choice: This machine, or Your server (SSH). You type an ssh alias from your own ssh config and nothing else; FullDots never asks for or stores a key, password or passphrase, never accepts an unknown host key, and never falls back to this machine when the server cannot be reached. The supervisor and every computer run on the server bound to its loopback, and the API, live screen, take-over, replay and coding bridge travel through one ssh process per server that FullDots restarts when it drops and stops when it is no longer used. Set up this server builds the pinned images there and starts the supervisor, one approved step at a time. Each use checks that the container is still the hardened one FullDots expects; an unsafe one is refused, never repaired. A Dot can use its own server, and moves only when its computer is gone from the old one. See [`docs/REMOTE-COMPUTERS.md`](docs/REMOTE-COMPUTERS.md).
+- **`npm run doctor`.** Checks a local setup before you start: the Node.js version, the `.env` file, that the data folder can be written, the ports FullDots uses, and Docker (by [Emre Öcel](https://github.com/emreocell)).
+- **Installers for Intel Macs and Linux.** Releases now include `FullDots-x.y.z-x64.dmg` and a `.deb`.
+
+### Fixed
+
+- **The Mac app could not be opened.** Packaging changed the app after it was signed. The app is now signed again after packaging, and a release stops if the signature is not intact.
+- **Shortened text is cut cleanly.** Chat titles and search snippets no longer split an emoji in half, exported file names no longer end in a space, and Dot pack names no longer end in a dash (by [aymanmali](https://github.com/aymanmali)).
+- **A malformed address is refused.** The check on which chat a request belongs to now denies broken percent-encoding instead of failing on it (by [aymanmali](https://github.com/aymanmali)).
+- **ssh settings separated by tabs are read.** Port forwards in an ssh config are recognised whatever whitespace separates them (by [aymanmali](https://github.com/aymanmali)).
+
 ## 2.1.0 — the desktop app (2026-11-12)
 
 FullDots is now also an app for Windows, macOS and Linux, and the window is calmer everywhere: a frame, a slim rail of your Dots and one panel for the page. The same release adds a full Linux desktop for Dot computers, Codex beside Claude Code, connected apps through Composio, Dots that think with an agent you run, Dot packs, Slack and Telegram channels, and a library that shows a Space's pages and files on one shelf.
@@ -20,8 +43,6 @@ FullDots is now also an app for Windows, macOS and Linux, and the window is calm
 - **A calmer window.** The app is now a frame with one rounded panel for the page. Your Dots are a slim rail on the left, which opens into the full sidebar. The strip along the top holds only where you are and two icons, pause and computer. A new chat starts with one line of text and the message box. The computer panel stays closed until you open it or a Dot starts using its computer. Phones keep their top bar and drawer. See [`docs/UI.md`](docs/UI.md).
 - **One shelf for a Space.** A Space's library shows pages and files together. Tabs with counts pick a kind (pages, images, documents, data), pictures are shown as pictures, and the shelf is split into Today, This week and Earlier. Each item names who made it, you or one of your Dots, and you can filter by maker. See [`docs/SPACES.md`](docs/SPACES.md).
 - **Nine more connector presets.** Settings → Connectors now offers monday.com, Airtable, Prisma, Netlify, Webflow and Wix with browser sign-in, and DeepWiki, Exa and Context7 with no sign-in. Each one is the vendor's own hosted server, and its card links to the vendor's setup page. monday.com can also use a personal API token from `.env`. See [`docs/CONNECTORS.md`](docs/CONNECTORS.md#presets) (closing [#10](https://github.com/asasemahmed/FullDots/issues/10)).
-- **Dot computers on your own server.** Settings → Computers has a Where computers run choice: This machine, or Your server (SSH). You type an ssh alias from your own ssh config and nothing else; FullDots never asks for or stores a key, password or passphrase, never accepts an unknown host key, and never falls back to this machine when the server cannot be reached. The supervisor and every computer run on the server bound to its loopback, and the API, live screen, take-over, replay and coding bridge travel through one ssh process per server that FullDots restarts when it drops and stops when it is no longer used. Set up this server builds the pinned images there and starts the supervisor, one approved step at a time. Each use checks that the container is still the hardened one FullDots expects; an unsafe one is refused, never repaired. A Dot can use its own server, and moves only when its computer is gone from the old one. See [`docs/REMOTE-COMPUTERS.md`](docs/REMOTE-COMPUTERS.md).
-
 - **A full Linux desktop for each Dot.** Choose Full desktop in computer settings to use Linux apps, native mouse and keyboard input, whole-screen viewing, takeover and replay. Desktop actions require an owner-enabled Images flag for the Dot's model; typing always asks unless approvals are off. The desktop image is built locally, runs its GUI as a separate user, and defaults to 4 GiB of memory. See [Dot computers](docs/COMPUTERS.md#full-desktop).
 
 - **Install FullDots as an app.** A web app manifest and app icons let you install FullDots on phones and desktops. On a phone, choose Add to Home Screen; on a desktop browser, click Install in the address bar. The app opens in its own window. It still needs your server running; there is no offline mode. See [`docs/UI.md`](docs/UI.md#install-fulldots-as-an-app) (closing [#12](https://github.com/asasemahmed/FullDots/issues/12)).
