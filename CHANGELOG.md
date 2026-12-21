@@ -2,6 +2,12 @@
 
 All notable changes to FullDots are listed here. The project follows [Semantic Versioning](https://semver.org), and releases before 1.0 may have changed without notice.
 
+## Unreleased
+
+### Fixed
+
+- **Dependencies with high and critical advisories are updated.** `ws` 8.23.4 stops a WebSocket peer from exhausting the server's memory (GHSA-37g9-w4hg-h9qr) and includes four later fixes. `cross-spawn` 7.1.2 closes three command and argument injection holes on Windows, where it starts local MCP connectors (GHSA-ghv9-86vm-4v8m, GHSA-m6qr-m48x-3xhh, GHSA-w3gc-668g-rf8f). `parse5` 8.1.1 (GHSA-wp8c-jm64-5g84) and `dompurify` 3.5.0 (GHSA-hrxw-jjj6-2g2j) are used when a chat message is drawn. `vite` 8.3.7 fixes the development server (GHSA-p4f5-76q4-ffq7), which is not part of the built app.
+
 ## 2.1.1 (2026-12-21)
 
 The Mac app opens. The 2.1.0 download for macOS had a broken signature, so macOS called it damaged and would not open it. This release fixes that, adds the installers 2.1.0 was missing for Intel Macs and Linux, and lets Dot computers run on a server of your own.
