@@ -42,6 +42,14 @@
     "typescript": "^6.0.3",
     "vite": "^8.3.4"
   },
+  "overrides": {
+    "@electron/rebuild": {
+      "node-gyp": "^13.2.0"
+    },
+    "@mapbox/node-pre-gyp": {
+      "tar": "^8.0.2"
+    }
+  },
   "engines": {
     "node": ">=24.0.0"
   }
