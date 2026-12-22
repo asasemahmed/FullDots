@@ -646,7 +646,7 @@ describe('the sidebar', () => {
           onSelect={() => {}}
           onRename={async () => true}
           onDelete={async () => true}
-          onExport={async () => {}}
+          onExport={async () => true}
         />,
       );
     const html = list('lead');

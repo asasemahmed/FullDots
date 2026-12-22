@@ -8,7 +8,9 @@ import {
   type ReactNode,
 } from 'react';
 import {
+  Braces,
   ChevronRight,
+  Copy,
   Download,
   GitBranch,
   Pencil,
@@ -17,6 +19,7 @@ import {
 } from 'lucide-react';
 import type { ConversationSummary, Dot } from '../shared/types';
 import { MAX_CONVERSATION_TITLE_LENGTH } from '../shared/conversation-title';
+import type { ExportAction } from './conversation-export';
 import { Mascot, dotLook } from './Mascot';
 import { RowMenu } from './sidebar/RowMenu';
 import {
@@ -32,6 +35,8 @@ type Mode = 'idle' | 'rename' | 'confirm';
 
 /** Chats a Dot's list shows before "Show more". */
 export const HISTORY_LIMIT = 8;
+/** How long a row says its chat was copied. */
+const COPIED_MS = 2000;
 
 function ChatRow({
   chat,
@@ -58,8 +63,8 @@ function ChatRow({
   onSelect: () => void;
   onRename: (title: string) => Promise<boolean>;
   onDelete: () => Promise<boolean>;
-  /** Writes the conversation to a Markdown file the owner keeps. */
-  onExport: () => Promise<void>;
+  /** Writes the conversation to a file the owner keeps, or copies it. Resolves to whether it worked. */
+  onExport: (action: ExportAction) => Promise<boolean>;
   /** The row is gone: let the list put keyboard focus somewhere sensible. */
   onDeleted: () => void;
   /** Teammates' chats nested under this one: how deep it sits, and its own nested chats. */
@@ -71,6 +76,7 @@ function ChatRow({
   const [draft, setDraft] = useState(chat.title);
   const [busy, setBusy] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [copied, setCopied] = useState(false);
   const main = useRef<HTMLButtonElement>(null);
   const restoreFocus = useRef(false);
   const settled = useRef(false);
@@ -80,6 +86,11 @@ function ChatRow({
       main.current?.focus();
     }
   }, [mode]);
+  useEffect(() => {
+    if (!copied) return;
+    const timer = setTimeout(() => setCopied(false), COPIED_MS);
+    return () => clearTimeout(timer);
+  }, [copied]);
   const finish = () => {
     restoreFocus.current = true;
     setMode('idle');
@@ -104,11 +115,12 @@ function ChatRow({
     settled.current = true;
     finish();
   };
-  const runExport = async () => {
+  const runExport = async (action: ExportAction) => {
     if (busy) return;
     setBusy(true);
-    await onExport();
+    const ok = await onExport(action);
     setBusy(false);
+    if (action === 'copy') setCopied(ok);
   };
   const hotkeys = (event: KeyboardEvent<HTMLButtonElement>) => {
     if (event.key === 'F2') {
@@ -250,7 +262,10 @@ function ChatRow({
         )}
         {pulse && <span className="sb-chat-pulse" aria-hidden="true" />}
       </button>
-      <span className="sb-chat-when">{when}</span>
+      {!copied && <span className="sb-chat-when">{when}</span>}
+      <span className="sb-chat-copied" role="status">
+        {copied ? 'Copied' : ''}
+      </span>
       <RowMenu
         label={`Actions for ${chat.title}`}
         className="sb-chat-more"
@@ -266,7 +281,19 @@ function ChatRow({
             id: 'export',
             label: 'Export as Markdown',
             icon: <Download size={14} aria-hidden />,
-            onSelect: () => void runExport(),
+            onSelect: () => void runExport('markdown'),
+          },
+          {
+            id: 'copy',
+            label: 'Copy as Markdown',
+            icon: <Copy size={14} aria-hidden />,
+            onSelect: () => void runExport('copy'),
+          },
+          {
+            id: 'export-json',
+            label: 'Export as JSON',
+            icon: <Braces size={14} aria-hidden />,
+            onSelect: () => void runExport('json'),
           },
           {
             id: 'delete',
@@ -309,8 +336,8 @@ export function ThreadList({
   onSelect: (id: string) => void;
   onRename: (id: string, title: string) => Promise<boolean>;
   onDelete: (ids: string[]) => Promise<boolean>;
-  /** Writes one conversation to a Markdown file the owner keeps. */
-  onExport: (id: string) => Promise<void>;
+  /** Writes one conversation to a file the owner keeps, or copies it. Resolves to whether it worked. */
+  onExport: (id: string, action: ExportAction) => Promise<boolean>;
 }) {
   const [clearing, setClearing] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -382,7 +409,7 @@ export function ThreadList({
           onSelect={() => onSelect(chat.id)}
           onRename={(title) => onRename(chat.id, title)}
           onDelete={() => onDelete([chat.id])}
-          onExport={() => onExport(chat.id)}
+          onExport={(action) => onExport(chat.id, action)}
           onDeleted={refocus}
           nest={{
             depth,

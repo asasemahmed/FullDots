@@ -146,7 +146,7 @@ const render = (
       onSelect={() => {}}
       onRename={noop}
       onDelete={noop}
-      onExport={async () => {}}
+      onExport={async () => true}
     />,
   );
 
@@ -303,7 +303,7 @@ const sidebar = (
       onSelectThread={() => {}}
       onRenameThread={noop}
       onDeleteThreads={noop}
-      onExportThread={async () => {}}
+      onExportThread={async () => true}
       onOpenPage={() => {}}
       onOpenFile={() => {}}
       onView={() => {}}

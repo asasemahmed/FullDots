@@ -128,7 +128,7 @@ const sidebar = (teams?: SidebarTeams, collapsed = false) =>
       onSelectThread={noop}
       onRenameThread={async () => true}
       onDeleteThreads={async () => true}
-      onExportThread={async () => {}}
+      onExportThread={async () => true}
       onOpenPage={noop}
       onOpenFile={noop}
       onView={noop}

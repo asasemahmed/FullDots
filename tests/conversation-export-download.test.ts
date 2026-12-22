@@ -1,4 +1,4 @@
-import { expect, it, vi } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 
 // The download helper imports the API client, which reads the session token from storage as it
 // loads. Tests run without a DOM, so it gets an empty one before the module is imported.
@@ -7,7 +7,13 @@ vi.stubGlobal('sessionStorage', {
   setItem: () => {},
   removeItem: () => {},
 });
-const { filenameFrom } = await import('../src/client/conversation-export');
+const { exportConversation, filenameFrom } =
+  await import('../src/client/conversation-export');
+const realNavigator = globalThis.navigator;
+afterEach(() => {
+  vi.stubGlobal('navigator', realNavigator);
+  vi.stubGlobal('fetch', undefined);
+});
 
 it('reads the UTF-8 file name the export route writes', () => {
   expect(
@@ -35,4 +41,40 @@ it('reports no file name for a missing or malformed header', () => {
   expect(filenameFrom(null)).toBeUndefined();
   expect(filenameFrom(`attachment; filename*=UTF-8''%E0%A4%A`)).toBeUndefined();
   expect(filenameFrom('attachment')).toBeUndefined();
+});
+
+it('copies the Markdown export to the clipboard', async () => {
+  const writeText = vi.fn(async () => {});
+  const fetched = vi.fn(async () => new Response('# Plan the launch\n'));
+  vi.stubGlobal('navigator', { clipboard: { writeText } });
+  vi.stubGlobal('fetch', fetched);
+  await exportConversation('t/1', 'copy');
+  expect(fetched).toHaveBeenCalledWith(
+    '/api/conversations/t%2F1/export.md',
+    expect.anything(),
+  );
+  expect(writeText).toHaveBeenCalledWith('# Plan the launch\n');
+});
+
+it('says why a chat could not be copied', async () => {
+  const fetched = vi.fn(async () => new Response('text'));
+  vi.stubGlobal('fetch', fetched);
+  // Plain http on a network address: the browser offers no clipboard at all.
+  vi.stubGlobal('navigator', {});
+  await expect(exportConversation('t1', 'copy')).rejects.toThrow(
+    'does not allow copying here',
+  );
+  expect(fetched).not.toHaveBeenCalled();
+  vi.stubGlobal('navigator', {
+    clipboard: { writeText: () => Promise.reject(new Error('denied')) },
+  });
+  await expect(exportConversation('t1', 'copy')).rejects.toThrow(
+    'refused to copy',
+  );
+  fetched.mockResolvedValueOnce(
+    Response.json({ error: 'Conversation not found.' }, { status: 404 }),
+  );
+  await expect(exportConversation('t1', 'copy')).rejects.toThrow(
+    'Conversation not found.',
+  );
 });

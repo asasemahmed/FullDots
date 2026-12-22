@@ -306,6 +306,7 @@ describe('planted secrets', () => {
       '/api/handoffs',
       `/api/dots/${dot.id}/computer`,
       '/api/conversations/thread/export.md',
+      '/api/conversations/thread/export.json',
     ]) {
       const response = await app.request(path);
       expect(response.status, path).toBe(200);
@@ -335,6 +336,9 @@ describe('planted secrets', () => {
     expect(observed['/api/conversations/thread/export.md']).toContain(
       '# Secrets',
     );
+    expect(
+      JSON.parse(observed['/api/conversations/thread/export.json']).title,
+    ).toBe('Secrets');
     expect(JSON.parse(observed[`/api/dots/${dot.id}/computer`]).state).toBe(
       'running',
     );

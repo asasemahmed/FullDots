@@ -448,6 +448,15 @@
 .sb-chat.menu-open > .sb-chat-when {
   display: none;
 }
+.sb-chat-copied {
+  flex-shrink: 0;
+  color: var(--sb-muted);
+  font-size: 11px;
+  white-space: nowrap;
+}
+.sb-chat-copied:not(:empty) {
+  padding-right: 8px;
+}
 /* A branched chat: a small branch mark and where it came from. */
 .sb .sb-chat-branch {
   flex-shrink: 0;

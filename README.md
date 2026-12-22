@@ -141,17 +141,17 @@ FullDots has one look, shared by the app and its website, and it opens in the da
 
 ## Features
 
-| Area              | What you get                                                                                                               |
-| ----------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| **Interface**     | Dark by default, with Light and System themes; Geist typeface; installs as an app on phones and desktops                   |
-| **Chat**          | Pin, retry, branch, edit and resend; export a conversation as Markdown; `Ctrl+K` search across chats, pages, Dots, prompts |
-| **Computers**     | One container per Dot with a browser, files and a shell; live screen, replay, take-over and an audit trail                 |
-| **Notes**         | Visible notes of what each Dot remembers about you, which you can read, edit and roll back                                 |
-| **Automations**   | Standing goals, schedules, webhook triggers with signed secrets, connector polls. See [Automations](docs/AUTOMATIONS.md)   |
-| **Budgets**       | Tokens per Dot per day from the provider's own counts, a daily warning and an optional hard budget                         |
-| **Limits**        | Steps, time, shell command time and file size, all set in `.env`                                                           |
-| **Notifications** | Optional webhook for new approvals, hand-offs and usage warnings (title, text and link only)                               |
-| **Tests**         | 2,720 tests, including a planted-secret leak test that fails if a key reaches a response, log or webhook                   |
+| Area              | What you get                                                                                                                                   |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Interface**     | Dark by default, with Light and System themes; Geist typeface; installs as an app on phones and desktops                                       |
+| **Chat**          | Pin, retry, branch, edit and resend; export a conversation as Markdown or JSON, or copy it; `Ctrl+K` search across chats, pages, Dots, prompts |
+| **Computers**     | One container per Dot with a browser, files and a shell; live screen, replay, take-over and an audit trail                                     |
+| **Notes**         | Visible notes of what each Dot remembers about you, which you can read, edit and roll back                                                     |
+| **Automations**   | Standing goals, schedules, webhook triggers with signed secrets, connector polls. See [Automations](docs/AUTOMATIONS.md)                       |
+| **Budgets**       | Tokens per Dot per day from the provider's own counts, a daily warning and an optional hard budget                                             |
+| **Limits**        | Steps, time, shell command time and file size, all set in `.env`                                                                               |
+| **Notifications** | Optional webhook for new approvals, hand-offs and usage warnings (title, text and link only)                                                   |
+| **Tests**         | 2,720 tests, including a planted-secret leak test that fails if a key reaches a response, log or webhook                                       |
 
 ## Quick start
 

@@ -643,7 +643,7 @@ describe('sidebar entry point', () => {
         onSelectThread={() => {}}
         onRenameThread={async () => true}
         onDeleteThreads={async () => true}
-        onExportThread={async () => {}}
+        onExportThread={async () => true}
         onOpenPage={() => {}}
         onOpenFile={() => {}}
         onView={() => {}}

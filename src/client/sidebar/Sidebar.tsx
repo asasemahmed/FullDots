@@ -29,6 +29,7 @@ import type { Dot, WorkspaceState } from '../../shared/types';
 import { Mascot, dotLook } from '../Mascot';
 import { SpaceNav } from '../SpaceNav';
 import { ThreadList } from '../ThreadList';
+import type { ExportAction } from '../conversation-export';
 import type { Dialog } from '../WorkspaceDialog';
 import { MOBILE_QUERY, useMediaQuery, useStoredFlag } from './hooks';
 import { RowMenu } from './RowMenu';
@@ -71,8 +72,8 @@ export interface SidebarProps {
   onSelectThread: (id: string) => void;
   onRenameThread: (id: string, title: string) => Promise<boolean>;
   onDeleteThreads: (ids: string[]) => Promise<boolean>;
-  /** Writes one conversation to a Markdown file the owner keeps. */
-  onExportThread: (id: string) => Promise<void>;
+  /** Writes one conversation to a file the owner keeps, or copies it. Resolves to whether it worked. */
+  onExportThread: (id: string, action: ExportAction) => Promise<boolean>;
   onOpenPage: (spaceId: string, pageId?: string) => void;
   onOpenFile: (spaceId: string, fileId: string) => void;
   onView: (view: 'tasks' | 'memories' | 'inbox' | 'mission') => void;
@@ -228,7 +229,7 @@ function DotRow({
   onSelectThread: (id: string) => void;
   onRenameThread: (id: string, title: string) => Promise<boolean>;
   onDeleteThreads: (ids: string[]) => Promise<boolean>;
-  onExportThread: (id: string) => Promise<void>;
+  onExportThread: (id: string, action: ExportAction) => Promise<boolean>;
 }) {
   // Every Dot's chats start hidden; the arrow shows them and the choice is remembered.
   const [open, setOpen] = useStoredFlag(

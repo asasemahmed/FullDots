@@ -268,7 +268,7 @@ describe('sidebar', () => {
         onSelect={() => {}}
         onRename={async () => true}
         onDelete={async () => true}
-        onExport={async () => {}}
+        onExport={async () => true}
       />,
     );
     expect(html).toContain('sb-chat-branch');

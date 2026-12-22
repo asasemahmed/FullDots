@@ -389,3 +389,29 @@ it('refuses to export a conversation it does not have', async () => {
     error: 'Conversation not found.',
   });
 });
+
+it('exports a conversation as a JSON file', async () => {
+  const { ws, platform, app, dot } = fixture();
+  ws.bindThread('t1', dot.id, 'Plan the launch');
+  await say(platform, 't1', new ReplyAgent(), 'Who are our competitors?');
+  const response = await app.request('/api/conversations/t1/export.json');
+  expect(response.status).toBe(200);
+  expect(response.headers.get('Content-Type')).toBe(
+    'application/json; charset=utf-8',
+  );
+  expect(response.headers.get('Content-Disposition')).toContain(
+    'attachment; filename="Plan the launch.json"',
+  );
+  expect(await response.json()).toMatchObject({
+    format: 'fulldots-conversation',
+    version: 1,
+    title: 'Plan the launch',
+    dots: [{ id: dot.id, name: 'Dot' }],
+    messages: [
+      { role: 'owner', text: 'Who are our competitors?' },
+      { role: 'dot', dotId: dot.id, text: 'Done' },
+    ],
+  });
+  const missing = await app.request('/api/conversations/missing/export.json');
+  expect(missing.status).toBe(404);
+});
