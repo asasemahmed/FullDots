@@ -426,17 +426,20 @@ function main(): void {
   void app.whenReady().then(() => {
     restrictPermissions(pages);
     installMenu({ checkForUpdates, openDataFolder, openLogs }, VERSION);
-    tray = createTray({
-      open: openWindow,
-      openInBrowser: () => {
-        if (appOrigin) void shell.openExternal(appOrigin);
+    tray = createTray(
+      {
+        open: openWindow,
+        openInBrowser: () => {
+          if (appOrigin) void shell.openExternal(appOrigin);
+        },
+        checkForUpdates: () => void checkForUpdates(),
+        openDataFolder,
+        quit: () => app.quit(),
+        keepRunning,
+        setKeepRunning: (keep) => settings.update({ keepRunning: keep }),
       },
-      checkForUpdates: () => void checkForUpdates(),
-      openDataFolder,
-      quit: () => app.quit(),
-      keepRunning,
-      setKeepRunning: (keep) => settings.update({ keepRunning: keep }),
-    });
+      VERSION,
+    );
     // Started at sign-in: stay in the tray until asked for, when there is one.
     if (!(process.argv.includes(HIDDEN_ARGUMENT) && keepRunning()))
       openWindow();

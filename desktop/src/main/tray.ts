@@ -19,7 +19,10 @@ export interface TrayActions {
   setKeepRunning(keep: boolean): void;
 }
 
-export function createTray(actions: TrayActions): Tray | undefined {
+export function createTray(
+  actions: TrayActions,
+  version: string,
+): Tray | undefined {
   if (process.platform === 'darwin') return undefined;
   const icon = nativeImage.createFromDataURL(tray16);
   icon.addRepresentation({ scaleFactor: 2, dataURL: tray32 });
@@ -33,6 +36,9 @@ export function createTray(actions: TrayActions): Tray | undefined {
   const build = () =>
     tray.setContextMenu(
       Menu.buildFromTemplate([
+        // Which version is running in the background, readable without opening the window.
+        { label: `FullDots ${version}`, enabled: false },
+        { type: 'separator' },
         { label: 'Open FullDots', click: actions.open },
         { label: 'Open in Browser', click: actions.openInBrowser },
         { type: 'separator' },
