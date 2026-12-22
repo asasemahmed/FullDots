@@ -32,7 +32,7 @@ info**, then **Run anyway**). On macOS, open FullDots once and close the notice,
 - **A window of its own.** The strip along the top is the title bar: drag it to move the window.
 - **It keeps running.** On Windows, closing the window leaves FullDots in the tray, so scheduled
   work and connected channels carry on. Open it again, or quit it, from the tray icon. The tray
-  menu can turn this off, and can start FullDots when you sign in.
+  menu shows the running version, can turn this off, and can start FullDots when you sign in.
 - **It updates itself.** When a new version is ready, a notice appears in the corner with a
   Restart button. On Linux, and on macOS until the app is signed, the notice links to the
   download instead. **Help → Check for Updates…** looks right away.
@@ -90,5 +90,36 @@ time: both use port 4312.
 The window shows what went wrong, with **Try again**, **Open logs** and **Open data folder**. The
 log is `desktop.log` in the logs folder. A common cause is a `.env` setting the server refuses;
 the log names it.
+
+## Troubleshooting
+
+**Find the logs.** Everything the app and its server report goes to `desktop.log`. When the file
+passes 2 MB, the next start renames it to `desktop.log.old` and begins a new one.
+
+| System  | Folder                                        |
+| ------- | --------------------------------------------- |
+| Windows | `%APPDATA%\FullDots\logs`                     |
+| macOS   | `~/Library/Application Support/FullDots/logs` |
+| Linux   | `~/.config/FullDots/logs`                     |
+
+**Open logs** on the error screen opens this folder, and so does **File → Open Logs** on macOS. On
+Windows and Linux, choose **Open Data Folder** in the tray menu and go up one level: `logs` is
+beside `workspace`. Read a log before you share it, and remove anything private.
+
+**Dot computers fail while a checkout is also running.** The app itself moves to a free port, but
+the computer service always uses port 4312, so only one can run at a time. If the other one was
+started from a checkout, stop it there with
+`docker compose -f compose.computers.yml stop computer-supervisor`, then start the service again
+from the computer panel in the app.
+
+**Check your data.** Open the data folder (**File → Open Data Folder** on macOS, **Open Data
+Folder** in the tray menu on Windows and Linux). `data` should hold `opendots.sqlite`, the database,
+and usually `connector.key`, the key that decrypts your saved model keys and sign-ins. Keep the two
+together.
+
+**Start again with an empty workspace.** Quit FullDots from the tray menu (**FullDots → Quit** on
+macOS); closing the window can leave it running. Rename `data` to something like `data-old` and open
+FullDots: it creates a new one. To go back, quit again and restore the old name. Do not delete the
+old folder until you are sure: it holds your conversations, pages, files and saved keys.
 
 For building the app or changing it, see [`desktop/README.md`](../desktop/README.md).
