@@ -322,7 +322,7 @@ export function Composer({
               </button>
             )}
             {textarea}
-            {running ? (
+            {running && (
               <button
                 type="button"
                 className="send-button fd-composer-stop"
@@ -331,9 +331,9 @@ export function Composer({
               >
                 <Square size={16} />
               </button>
-            ) : (
-              send
             )}
+            {/* While a turn runs, Send only shows when the parent can take a message. */}
+            {(!running || ready) && send}
           </div>
           <div className="chat-compose-note">
             {note && <span>{note}</span>}

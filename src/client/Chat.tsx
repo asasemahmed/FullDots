@@ -65,6 +65,8 @@ import {
 } from './chat-drafts';
 import { attachToMessage } from '../shared/attachments';
 import { useAttachments } from './attachments/useAttachments';
+import { useQueue } from './queue/useQueue';
+import { mentionPlan } from './room/mentions';
 import { LanesContext, useLanes } from './lanes/useLanes';
 import { StopEverything } from './lanes/StopEverything';
 import { isOwnAgentError } from './lanes/lane-model';
@@ -184,6 +186,12 @@ export function Chat({
   const autoOpen = useRef(new ComputerAutoOpen());
   // The reason a turn failed, as the server reported it (for example "401 API key expired.").
   const runError = useRef('');
+  /** The owner ended this turn, so a missing reply is not a problem to report. */
+  const stopped = useRef(false);
+  const stopTurn = () => {
+    stopped.current = true;
+    copilotkit.stopAgent({ agent });
+  };
   const connection = useRef({ attempt: 0, failed: false });
   useEffect(() => {
     const subscription = copilotkit.subscribe({
@@ -260,10 +268,20 @@ export function Chat({
     running,
     reconnect,
   });
+  /** A message can go to the Dot right now. */
+  const idle =
+    loaded &&
+    contextReady &&
+    !paused &&
+    !running &&
+    !room.threadBusy &&
+    !room.dispatching;
   /** Runs the agent on the messages as they are: a new message, or the kept one after a refusal. */
   const runTurn = async () => {
+    queue.hold(false);
     setError('');
     runError.current = '';
+    stopped.current = false;
     setRunning(true);
     followOutput.current = true;
     autoOpen.current.beginTurn(agent.messages);
@@ -271,7 +289,10 @@ export function Chat({
     const asked = agent.messages.findLast((message) => message.role === 'user');
     try {
       const result = await copilotkit.runAgent({ agent });
-      if (!result.newMessages.some((message) => message.role === 'assistant'))
+      if (
+        !(stopped.current && !runError.current) &&
+        !result.newMessages.some((message) => message.role === 'assistant')
+      )
         // Keep the server's reason when it sent one; it is more useful than a generic line.
         throw new Error(turnErrorMessage(runError.current));
       forgetUnsent(thread.id);
@@ -291,22 +312,28 @@ export function Chat({
       setRunning(false);
     }
   };
-  /** `typed` is false for the first message of a new chat, which never was in this message box. */
-  const send = async (text: string, typed = true) => {
-    const clearDraft = () => {
-      if (typed) setDraft('');
-    };
-    if (!text.trim() && !attachments.files.length) return;
-    if (running || !loaded || !contextReady || paused) return;
-    if (room.threadBusy || room.dispatching || attachments.uploading) return;
-    clearDraft();
+  /**
+   * `typed` is the message box, `first` the first message of a new chat, which never was in it, and
+   * `queued` text that waited for a turn to end: the files in the box now are not part of that.
+   */
+  const send = async (
+    text: string,
+    from: 'typed' | 'first' | 'queued' = 'typed',
+  ) => {
+    const giveBackText = () => showDraft(returnDraft(thread.id, text));
+    let files = from === 'queued' ? [] : attachments.files;
+    if (!text.trim() && !files.length) return;
+    if (!idle || attachments.uploading) {
+      if (from === 'queued') giveBackText();
+      return;
+    }
+    if (from === 'typed') setDraft('');
     let message = text;
-    let files = attachments.files;
     if (files.length) {
       const stored = await attachments.upload(thread.id);
       // Refused, or the owner went to another chat meanwhile: the message waits in its box.
       if (!stored || !open.current) {
-        showDraft(returnDraft(thread.id, text));
+        giveBackText();
         return;
       }
       files = chatFiles(thread.id);
@@ -314,8 +341,8 @@ export function Chat({
       attachments.set([]);
     }
     const giveBack = () => {
-      showDraft(returnDraft(thread.id, text));
-      attachments.set(files);
+      giveBackText();
+      if (files.length) attachments.set(files);
     };
     // A Direct team chat sends the message to every member instead of the lead.
     if (teamChat.direct) {
@@ -332,14 +359,14 @@ export function Chat({
   };
   useEffect(() => {
     // Also wait for a turn already running here: send() would drop the message.
-    if (!loaded || !contextReady || paused || room.threadBusy) return;
+    if (!idle) return;
     // Empty when the first message is only files, which wait in this chat's message box.
     if (initialPrompt !== undefined && !sent.current) {
       sent.current = true;
       onConsumed();
-      void send(initialPrompt, false);
+      void send(initialPrompt, 'first');
     }
-  }, [loaded, contextReady, paused, room.threadBusy, initialPrompt]);
+  }, [idle, initialPrompt]);
   useEffect(() => {
     followOutput.current = true;
     bottom.current?.scrollIntoView({ behavior: 'instant', block: 'end' });
@@ -475,6 +502,47 @@ export function Chat({
   });
   const busy = busyKind(error);
   const busyWithOther = !!busy;
+  // What the owner writes while a turn runs waits here and is sent when it ends.
+  const queue = useQueue({
+    threadId: thread.id,
+    dotName: room.runningName || dot.name,
+    // A chat opened during a turn finishes connecting when that turn ends.
+    working: running || !!attach.remoteRunId || room.threadBusy || !loaded,
+    free:
+      idle &&
+      !attach.remoteRunId &&
+      !attachments.uploading &&
+      // The first message of a new chat goes first, and a question about adding a Dot is open.
+      (initialPrompt === undefined || sent.current) &&
+      !room.dialog,
+    paused,
+    failed: !!error || !!room.error,
+    waitingOnOwner,
+    resuming: [...approvals.values()].some(
+      (row) => row.decidedAt !== null && Date.now() - row.decidedAt < 10_000,
+    ),
+    mentions: (text) =>
+      mentionPlan(text, dots ?? [], dot.id, []).targets.length > 0,
+    deliver: (text) => send(text, 'queued'),
+    stop: async () => {
+      if (running) stopTurn();
+      else
+        try {
+          await room.stopThread();
+        } catch (e) {
+          setError(e instanceof Error ? e.message : 'Could not stop the turn.');
+        }
+    },
+    onEdit: (text) => showDraft(returnDraft(thread.id, text)),
+    focusBox: () => actions.composerRef.current?.focus(),
+  });
+  /** Not now, but the message can wait for the turn to end. Files cannot: they stay in the box. */
+  const canQueue =
+    !idle &&
+    !paused &&
+    !contextError &&
+    !queue.full &&
+    !attachments.files.length;
   // Stops the other turn, then sends the kept message once the Dot is free.
   const stopBackground = async () => {
     try {
@@ -802,32 +870,34 @@ export function Chat({
         dot={dot}
         voice={voice}
       />
+      {queue.list}
       <Composer
         mode="chat"
         label="Message your Dot"
         placeholder={teamChat.placeholder ?? `Message ${dot.name}…`}
         value={draft}
         onChange={setDraft}
-        onSubmit={(text) => void send(text)}
-        canSubmit={
-          !running &&
-          loaded &&
-          contextReady &&
-          !paused &&
-          !room.threadBusy &&
-          !room.dispatching
-        }
+        onSubmit={(text) => {
+          if (idle) void send(text);
+          else if (queue.enqueue(text)) setDraft('');
+        }}
+        canSubmit={idle || canQueue}
         triggers={[room.mentionTrigger]}
-        submitLabel="Send message"
+        submitLabel={idle ? 'Send message' : 'Queue message'}
         running={running}
-        onStop={() => copilotkit.stopAgent({ agent })}
+        onStop={() => {
+          queue.hold(true);
+          stopTurn();
+        }}
         textareaRef={actions.composerRef}
         attachments={attachments}
         sourceLink
         note={
-          voiceReady
-            ? 'Text and voice, one conversation.'
-            : 'Text is ready. Voice needs separate server configuration.'
+          !idle && !paused && attachments.files.length > 0
+            ? 'Files can be sent when the reply is finished.'
+            : voiceReady
+              ? 'Text and voice, one conversation.'
+              : 'Text is ready. Voice needs separate server configuration.'
         }
       />
     </div>

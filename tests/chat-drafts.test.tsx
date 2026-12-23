@@ -20,6 +20,10 @@ const server = vi.hoisted(() => ({
   refuse: '',
   seesImages: true,
   onError: new Set<(event: unknown) => void>(),
+  /** While set, a turn runs until `finish` (or Stop) is called. */
+  slow: false,
+  finish: (_stopped?: boolean) => {},
+  approvals: [] as { id: string; status: string; decidedAt: number | null }[],
 }));
 vi.mock('../src/client/api', () => ({
   authHeaders: () => ({}),
@@ -40,7 +44,7 @@ vi.mock('../src/client/api', () => ({
     if (path.endsWith('/authors')) return { authors: {} };
     if (path.endsWith('/pins')) return { pins: [] };
     if (path === '/teams') return { teams: [], workingDotIds: [] };
-    if (path.startsWith('/approvals')) return { approvals: [] };
+    if (path.startsWith('/approvals')) return { approvals: server.approvals };
     return { lanes: [], team: null };
   },
 }));
@@ -69,6 +73,13 @@ vi.mock('@copilotkit/react-core/v2', async () => {
       if (!server.up) throw new TypeError('Failed to fetch');
       server.threads.set(agent.threadId, [...agent.messages]);
       if (server.turnFails) throw new Error('401 API key expired.');
+      if (
+        server.slow &&
+        (await new Promise<boolean | undefined>(
+          (resolve) => (server.finish = resolve),
+        ))
+      )
+        return { newMessages: [] };
       const reply = {
         id: crypto.randomUUID(),
         role: 'assistant',
@@ -78,7 +89,7 @@ vi.mock('@copilotkit/react-core/v2', async () => {
       server.threads.set(agent.threadId, [...agent.messages]);
       return { newMessages: [reply] };
     },
-    stopAgent() {},
+    stopAgent: () => server.finish(true),
   };
   return {
     CopilotChatToolCallsView: () => null,
@@ -133,6 +144,16 @@ import {
   setBranchDraft,
 } from '../src/client/chat-drafts';
 import { Composer } from '../src/client/composer/Composer';
+import {
+  isHeld,
+  nextQueued,
+  queued,
+  queueMessage,
+  restoreQueues,
+  saveQueues,
+  sendNext,
+  takeQueued,
+} from '../src/client/queue/queued-messages';
 
 const dot = {
   id: 'dot',
@@ -203,6 +224,8 @@ beforeEach(async () => {
     files: [],
     refuse: '',
     seesImages: true,
+    slow: false,
+    approvals: [],
   });
   server.threads.clear();
   for (const id of threads) forgetChat(id);
@@ -421,5 +444,210 @@ describe('attached files', () => {
     expect(composer().attachments!.error).toBe(
       '3 was not added. The text files of one message can be at most 200 KB together.',
     );
+  });
+});
+
+describe('a message written while the Dot works', () => {
+  const pause = (ms = 400) =>
+    act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, ms));
+    });
+  const finish = async () => {
+    await act(async () => server.finish());
+    await pause();
+  };
+  const asked = (id = 'first') =>
+    (server.threads.get(id) as Message[])
+      .filter((message) => message.role === 'user')
+      .map((message) => message.content);
+  const press = (name: string, nth = 0) =>
+    act(async () =>
+      view.root
+        .findAllByType('button')
+        .filter(
+          (item) =>
+            item.children.includes(name) || item.props['aria-label'] === name,
+        )
+        .at(nth)!
+        .props.onClick(),
+    );
+  const waiting = (id = 'first') => queued(id).map((item) => item.text);
+  const status = () =>
+    view.root.findByProps({ className: 'chat-queue-when' }).children.join('');
+  beforeEach(async () => {
+    server.slow = true;
+    await type('Compare tools');
+    await send();
+  });
+  afterEach(async () => {
+    server.slow = false;
+    await act(async () => server.finish());
+  });
+
+  it('waits and is sent once, together with the others', async () => {
+    await type('Only free ones');
+    await send();
+    await type('In Europe');
+    await send();
+    expect(composer().value).toBe('');
+    expect(asked()).toEqual(['Compare tools']);
+    expect(status()).toContain('Sent when Dot is done');
+    await finish();
+    expect(asked()).toEqual(['Compare tools', 'Only free ones\n\nIn Europe']);
+    expect(waiting()).toEqual([]);
+    await finish();
+    expect(asked()).toHaveLength(2);
+  });
+
+  it('leaves what is still in the message box alone', async () => {
+    await type('Queued');
+    await send();
+    await type('Half a thought');
+    await finish();
+    expect(asked()).toEqual(['Compare tools', 'Queued']);
+    expect(composer().value).toBe('Half a thought');
+  });
+
+  it('is still there after opening another chat', async () => {
+    await type('Later');
+    await send();
+    await open('second');
+    await act(async () => server.finish());
+    await pause();
+    expect(waiting()).toEqual(['Later']);
+    await open('first');
+    await pause();
+    expect(asked()).toEqual(['Compare tools', 'Later']);
+  });
+
+  it('Send now ends the turn and sends only that message', async () => {
+    await type('First');
+    await send();
+    await type('Wrong topic');
+    await send();
+    await press('Send now', 1);
+    await pause();
+    expect(asked()).toEqual(['Compare tools', 'Wrong topic']);
+    // A stop on purpose is not an error.
+    expect(view.root.findAllByProps({ role: 'alert' })).toHaveLength(0);
+    expect(waiting()).toEqual(['First']);
+    await finish();
+    expect(asked()).toEqual(['Compare tools', 'Wrong topic', 'First']);
+  });
+
+  it('starts nothing by itself after Stop', async () => {
+    await type('Then this');
+    await send();
+    await press('Stop response');
+    await pause();
+    expect(asked()).toEqual(['Compare tools']);
+    expect(isHeld('first')).toBe(true);
+    expect(status()).toContain('Press Send now');
+    await press('Send now');
+    await pause();
+    expect(asked()).toEqual(['Compare tools', 'Then this']);
+  });
+
+  it('waits when the turn failed', async () => {
+    await type('Then this');
+    await send();
+    server.turnFails = true;
+    await act(async () => server.finish(true));
+    for (const report of server.onError)
+      await act(async () =>
+        report({
+          code: 'run_failed',
+          error: new Error('401 API key expired.'),
+          context: { agentId: 'chat-first' },
+        }),
+      );
+    await pause();
+    expect(waiting()).toEqual(['Then this']);
+  });
+
+  it('goes back to the message box with Edit, and away with Remove', async () => {
+    await type('One');
+    await send();
+    await type('Two');
+    await send();
+    await type('Typing');
+    await press('Edit');
+    expect(composer().value).toBe('One\n\nTyping');
+    await press('Remove');
+    expect(waiting()).toEqual([]);
+  });
+
+  it('does not take files, which stay in the box', async () => {
+    const picture = {
+      key: 'k',
+      name: 'a.txt',
+      size: 1,
+      kind: 'text',
+    } as never;
+    await act(async () => composer().attachments.set([picture]));
+    await type('With a file');
+    expect(composer().canSubmit).toBe(false);
+    expect(composer().note).toContain('when the reply is finished');
+  });
+});
+
+describe('the queue', () => {
+  const mentions = (text: string) => text.startsWith('@');
+  const texts = (items: readonly { text: string }[]) =>
+    items.map((item) => item.text);
+  const fill = (...all: string[]) => {
+    forgetChat('q');
+    for (const text of all) queueMessage('q', text);
+    return queued('q');
+  };
+  afterEach(() => forgetChat('q'));
+
+  it('sends everything together, but a mention by itself', () => {
+    expect(texts(nextQueued(fill('a', 'b'), false, mentions))).toEqual([
+      'a',
+      'b',
+    ]);
+    expect(
+      texts(nextQueued(fill('a', '@Nova b', 'c'), false, mentions)),
+    ).toEqual(['a']);
+    expect(texts(nextQueued(fill('@Nova b', 'c'), false, mentions))).toEqual([
+      '@Nova b',
+    ]);
+  });
+
+  it('holds while something waits for the owner, except for Send now', () => {
+    const items = fill('a', 'b', 'c');
+    expect(nextQueued(items, true, mentions)).toEqual([]);
+    sendNext('q', items[2]!.id);
+    sendNext('q', items[1]!.id);
+    expect(texts(queued('q'))).toEqual(['c', 'b', 'a']);
+    expect(texts(nextQueued(queued('q'), true, mentions))).toEqual(['c']);
+  });
+
+  it('gives each message out once and has a limit', () => {
+    const [first] = fill('a');
+    expect(texts(takeQueued('q', [first!.id]))).toEqual(['a']);
+    expect(takeQueued('q', [first!.id])).toEqual([]);
+    fill(...Array.from({ length: 12 }, (_, n) => String(n)));
+    expect(queued('q')).toHaveLength(10);
+    expect(queueMessage('q', 'one more')).toBe(false);
+    expect(queueMessage('empty', '  ')).toBe(false);
+  });
+
+  it('survives a reload, and only the page that reads it first gets it', () => {
+    const store = new Map<string, string>();
+    const storage = {
+      getItem: (key: string) => store.get(key) ?? null,
+      setItem: (key: string, value: string) => void store.set(key, value),
+      removeItem: (key: string) => void store.delete(key),
+    };
+    fill('a', 'b');
+    saveQueues(storage);
+    forgetChat('q');
+    restoreQueues(storage);
+    expect(texts(queued('q'))).toEqual(['a', 'b']);
+    expect(store.size).toBe(0);
+    restoreQueues(storage);
+    expect(queued('q')).toHaveLength(2);
   });
 });

@@ -4,6 +4,7 @@
 
 import { splitAttachments } from '../shared/attachments';
 import { storedFiles, type ComposerFile } from './attachments/useAttachments';
+import { queued, takeQueued } from './queue/queued-messages';
 
 /** Text in the message box that was not sent. */
 const drafts = new Map<string, string>();
@@ -88,6 +89,10 @@ export function returnDraft(threadId: string, text: string): string {
 export function forgetChat(threadId: string) {
   drafts.delete(threadId);
   draftFiles.delete(threadId);
+  takeQueued(
+    threadId,
+    queued(threadId).map((item) => item.id),
+  );
   toFocus.delete(threadId);
   unsent.delete(threadId);
 }
