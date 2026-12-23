@@ -24,7 +24,7 @@ The checks are heuristics. They look at the tool name, the arguments, the names 
 
 ### Shell commands
 
-A command is destructive when one of its parts matches a family below. FullDots checks the whole command and each part split at `;`, `&&`, `||`, `|`, newlines, backticks and brackets. It ignores quoted text, and it removes leading words such as `env`, `nohup` and `time`. It also checks commands inside `$(...)` and backticks.
+A command is destructive when one of its parts matches a family below. FullDots checks the whole command and each part split at `;`, `&&`, `||`, `|`, newlines, backticks and brackets. It ignores quoted text and comments, and it removes the words that stand before a command: shell keywords such as `then` and `do`, and programs that run another command, such as `env`, `timeout`, `nice` and `sudo`, with their options. Options before a `git`, `npm` or `docker` command, as in `git -C repo push`, do not hide it. It also checks commands inside `$(...)` and backticks.
 
 - `sudo`, `doas`
 - `rm`, `rmdir`, `unlink`, `shred`, `truncate`, and every `mv`

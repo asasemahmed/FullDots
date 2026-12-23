@@ -62,12 +62,18 @@ export interface Classification {
 }
 
 const METHOD = '(POST|PUT|DELETE|PATCH|post|put|delete|patch)';
+/** `git` and the options that may stand before its command: `git -C repo push`. */
+const GIT =
+  '^git(\\s+(-[Cc]|--(git-dir|work-tree|namespace))\\s+\\S+|\\s+(?!(-[Cc]|--(git-dir|work-tree|namespace))\\s)-\\S+)*\\s+';
+/** `npm publish`, also with options before it (`npm --prefix lib publish`) and `yarn npm publish`. */
+const NODE_PUBLISH =
+  /^(npm|pnpm|yarn)(\s+-\S+(\s+[^-\s]\S*)?)*\s+(npm\s+)?publish\b/;
 
 /**
  * HEURISTIC list of shell commands that change state beyond plain reads or that
  * leave the machine. Each pattern is matched against the whole command and against
  * every segment of it (split on `; & | &&`, newlines, backticks, parentheses and
- * braces), with leading `env VAR=val`, `nohup`, `time` ... prefixes and the directory
+ * braces), with leading `then`, `env VAR=val`, `timeout 60`, `sudo` ... prefixes and the directory
  * part of the program name removed, on text whose quoted strings are masked. It is a
  * best-effort tripwire and not a sandbox: it can miss obfuscated commands and it
  * deliberately errs towards asking.
@@ -84,8 +90,8 @@ export const DESTRUCTIVE_EXEC: RegExp[] = [
   // Truncating redirection: `>` or `>|` (optionally with a fd digit or `&` prefix) to a
   // target other than /dev/null. `>>`, `>&2` and `2>&1` do not match.
   /(?<![<>])(?:\d|&)?>\|?(?![>&])\s*(?!\/dev\/null(?![\w/.-]))\S/,
-  /^git\s+push\b/,
-  /^git\s+(reset\s+--hard|clean)\b/,
+  new RegExp(`${GIT}push\\b`),
+  new RegExp(`${GIT}(reset\\s+--hard|clean)\\b`),
   new RegExp(
     `^curl\\b.*(\\s-(?![A-Za-z]*X)[A-Za-z]*[dFT]\\b|\\s-[A-Za-z]*X\\s*${METHOD}\\b|\\s--(request|method)[=\\s]\\s*${METHOD}\\b|\\s--(data(-\\w+)?|form(-string)?|json|upload-file)\\b)`,
   ),
@@ -93,7 +99,7 @@ export const DESTRUCTIVE_EXEC: RegExp[] = [
     `^wget\\b.*(\\s--(post-data|post-file|body-data|body-file)\\b|\\s--method[=\\s]\\s*${METHOD}\\b)`,
   ),
   /^(ssh|scp|sftp|rsync)\b/,
-  /^(npm|pnpm|yarn)\s+publish\b/,
+  NODE_PUBLISH,
   /^(cargo|gem|twine)\s+(publish|push|upload)\b/,
   /^docker\b/,
   /^systemctl\b/,
@@ -125,34 +131,48 @@ function maskQuotes(command: string): string {
 
 const countPlaceholders = (text: string) => text.split(PLACEHOLDER).length - 1;
 
-const PREFIX_WORDS = new Set([
-  'env',
-  'nohup',
-  'time',
-  'command',
-  'builtin',
-  'nice',
-  'exec',
-  'stdbuf',
+/**
+ * Words that stand before the command that really runs: shell keywords, and programs that run the
+ * command they are given. The value lists the options that take the next word as their value.
+ */
+const PREFIX_WORDS = new Map<string, RegExp | undefined>([
+  ...['if', 'then', 'elif', 'else', 'while', 'until', 'do', '!'].map(
+    (word) => [word, undefined] as const,
+  ),
+  ...['command', 'builtin', 'nohup', 'setsid', 'busybox'].map(
+    (word) => [word, undefined] as const,
+  ),
+  ['env', /^(-[uC]|--unset|--chdir)$/],
+  ['time', /^-[fo]$/],
+  ['timeout', /^(-[ks]|--kill-after|--signal)$/],
+  ['nice', /^(-n|--adjustment)$/],
+  ['ionice', /^-[cnt]$/],
+  ['stdbuf', /^-[ioe]$/],
+  ['exec', /^-a$/],
+  ['sudo', /^(-[ugCDhpRrTtU]|--user|--group|--host|--prompt|--chdir)$/],
+  ['doas', /^-[uC]$/],
 ]);
 
-/** Remove leading `env VAR=val`, `nohup`, `time` ... (and their options) and the program's directory part. */
+/** Remove leading `then`, `env VAR=val`, `timeout 60`, `sudo` ... (and their options) and the program's directory part. */
 function stripPrefixes(segment: string): string {
   let rest = segment.trim();
-  let stripped = false;
-  for (let i = 0; i < 20 && rest; i++) {
+  let prefix = '';
+  for (let i = 0; i < 1000 && rest; i++) {
     const match = /^(\S+)(?:\s+|$)/.exec(rest);
     const word = match?.[1];
     if (!match || !word) break;
-    const isPrefix =
-      PREFIX_WORDS.has(word.toLowerCase()) ||
-      /^[A-Za-z_][A-Za-z0-9_]*=/.test(word) ||
-      (stripped && /^-[\w-]+$/.test(word));
-    if (!isPrefix) break;
-    rest = rest.slice(match[0].length);
-    stripped = true;
+    let cut = match[0].length;
+    const name = word.replace(/^.*[\\/]/, '').toLowerCase();
+    if (PREFIX_WORDS.has(name)) prefix = name;
+    else if (/^[A-Za-z_][A-Za-z0-9_]*=/.test(word)) prefix ||= 'env';
+    else if (prefix && /^-[\w-]+(=\S*)?$/.test(word)) {
+      if (PREFIX_WORDS.get(prefix)?.test(word))
+        cut += /^\S+(?:\s+|$)/.exec(rest.slice(cut))?.[0].length ?? 0;
+    } else if (!(prefix === 'timeout' && /^\d+(\.\d+)?[smhd]?$/.test(word)))
+      break;
+    rest = rest.slice(cut);
   }
-  return rest.replace(/^["']?(?:[^\s"']*[\\/])+(?=[^\s"'\\/]+)/, '');
+  return rest.replace(/^["']?[^\s"']*[\\/](?=[^\s"'\\/])/, '');
 }
 
 /** A set of command patterns checked with the same splitting, unwrapping and quoting rules. */
@@ -214,6 +234,7 @@ function wrapsFamily(
   quoted: string[],
   index: number,
   family: CommandFamily,
+  depth: number,
 ): boolean {
   const stripped = stripPrefixes(segment);
   // Quoted strings consumed by the stripped prefixes (for example `A="x" sh -c ...`) shift the index.
@@ -237,7 +258,7 @@ function wrapsFamily(
         quoted,
         indexAt(offset),
       );
-      return command === undefined || inFamily(command, family);
+      return command === undefined || inFamily(command, family, depth + 1);
     }
   }
   const evaluated = /^eval(?=\s|$)/.exec(stripped);
@@ -249,7 +270,7 @@ function wrapsFamily(
       quoted,
       indexAt(offset),
     );
-    return command === undefined || inFamily(command, family);
+    return command === undefined || inFamily(command, family, depth + 1);
   }
   const xargs = XARGS.exec(stripped);
   if (xargs) {
@@ -269,17 +290,66 @@ function wrapsFamily(
     const command = tail.slice(cut);
     if (!command.trim()) return false;
     const text = commandText(command, quoted, indexAt(offset + cut));
-    return text === undefined || inFamily(text, family);
+    return text === undefined || inFamily(text, family, depth + 1);
   }
   return false;
 }
 
-function inFamily(command: string, family: CommandFamily): boolean {
+/**
+ * The command as the shell reads it: comments removed and continued lines joined. An apostrophe in
+ * a comment (`# don't`) is not a quote. `open` is true when a quote is never closed, which also
+ * happens with an apostrophe in a here-document.
+ */
+function shellText(command: string): { text: string; open: boolean } {
+  let text = '';
+  let quote = '';
+  for (let i = 0; i < command.length; i++) {
+    const char = command[i]!;
+    if (char === '\\' && quote !== "'") {
+      if (command[i + 1] === '\n') text += ' ';
+      else text += char + (command[i + 1] ?? '');
+      i++;
+    } else if (quote) {
+      if (char === quote) quote = '';
+      text += char;
+    } else if (char === '#' && /(^|[\s;&|(])$/.test(text.slice(-1))) {
+      while (i + 1 < command.length && command[i + 1] !== '\n') i++;
+    } else {
+      if (char === "'" || char === '"') quote = char;
+      text += char;
+    }
+  }
+  return { text: text.trim(), open: quote !== '' };
+}
+
+/** How deep commands inside commands (`sh -c`, `eval`, `xargs`, `$(...)`) are read. */
+const MAX_NESTING = 5;
+
+/**
+ * Whether any part of the command is in the family, read as written and without its comments. A
+ * command nested deeper than `MAX_NESTING` is not read and counts as a match.
+ */
+function inFamily(command: string, family: CommandFamily, depth = 0): boolean {
+  if (depth > MAX_NESTING) return true;
+  if (partInFamily(command, family, depth)) return true;
+  const { text, open } = shellText(command);
+  if (text !== command.trim() && partInFamily(text, family, depth)) return true;
+  // Without knowing where quoted text ends, every line is read as a command of its own.
+  return (
+    open && text.split('\n').some((line) => partInFamily(line, family, depth))
+  );
+}
+
+function partInFamily(
+  command: string,
+  family: CommandFamily,
+  depth: number,
+): boolean {
   const whole = command.trim();
   if (!whole) return false;
   // `$(...)` and backticks run even inside double quotes, so check their contents on the raw text.
   for (const sub of whole.matchAll(/\$\(([^()]*)\)|`([^`]*)`/g)) {
-    if (inFamily(sub[1] ?? sub[2] ?? '', family)) return true;
+    if (inFamily(sub[1] ?? sub[2] ?? '', family, depth + 1)) return true;
   }
   const { masked, quoted } = maskQuoted(whole);
   if (
@@ -301,6 +371,7 @@ function inFamily(command: string, family: CommandFamily): boolean {
           quoted,
           index + countPlaceholders(segment.slice(0, segment.indexOf(trimmed))),
           family,
+          depth,
         ))
     );
   });
@@ -320,16 +391,16 @@ export const DELETE_EXEC: RegExp[] = [
   /^(rm|rmdir|unlink|shred)\b/,
   /^find\b.*\s-delete\b/,
   /^find\b.*\s-(exec|execdir|ok|okdir)\s+(rm|rmdir|unlink|shred)\b/,
-  /^git\s+clean\b/,
+  new RegExp(`${GIT}clean\\b`),
   /^(del|erase|rd)\b/i,
   /^Remove-Item\b/i,
 ];
 /** HEURISTIC: commands that publish (the `publish` rule category). */
 export const PUBLISH_EXEC: RegExp[] = [
-  /^git\s+push\b/,
-  /^(npm|pnpm|yarn)\s+publish\b/,
+  new RegExp(`${GIT}push\\b`),
+  NODE_PUBLISH,
   /^(cargo|gem|twine)\s+(publish|push|upload)\b/,
-  /^docker\s+push\b/,
+  /^docker(\s+-\S+(\s+[^-\s]\S*)?)*\s+(image\s+)?push\b/,
 ];
 /** HEURISTIC: commands that send mail (the `send_messages` rule category). */
 export const SEND_EXEC: RegExp[] = [/^(mail|mailx|sendmail)\b/];

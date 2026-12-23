@@ -136,6 +136,26 @@ describe('categories', () => {
       'send_messages',
     ]);
     expect(exec('mv a b')).toEqual(['run_shell']);
+    for (const command of [
+      'sudo -u root rm -rf build',
+      'if [ -d build ]; then rm -rf build; fi',
+      'for d in a b; do rm "$d"; done',
+      'timeout 60 rm x',
+      "# don't keep it\nrm x\n# it's rebuilt",
+    ])
+      expect(exec(command), command).toEqual(['delete_things', 'run_shell']);
+    for (const command of [
+      'git -C repo push',
+      'npm -w lib publish',
+      'yarn npm publish',
+      'docker --context x push y',
+      'docker image push y',
+      'then sudo git push',
+    ])
+      expect(exec(command), command).toEqual(['publish', 'run_shell']);
+    expect(exec('timeout 60 npm test && git -C repo log')).toEqual([
+      'run_shell',
+    ]);
     // A wrapped command that cannot be read counts under every family (fail closed).
     expect(exec('sh -c $CMD')).toEqual([
       'delete_things',
