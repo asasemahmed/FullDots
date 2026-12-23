@@ -160,6 +160,10 @@ export class ChannelStore implements ActionStore {
         JSON.stringify(thread.target),
       );
   }
+  /** Forgets which chat a conversation belongs to; the chat's next message starts a new one. */
+  unbind(id: string) {
+    this.db.prepare('DELETE FROM channel_threads WHERE id=?').run(id);
+  }
   accept(
     provider: ChannelProvider,
     revision: number,

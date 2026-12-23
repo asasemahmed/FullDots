@@ -26,6 +26,7 @@ All notable changes to FullDots are listed here. The project follows [Semantic V
 - A webhook trigger that is called slightly more than 30 times a minute keeps its 30 calls a minute instead of being blocked completely (closing [#128](https://github.com/asasemahmed/FullDots/issues/128)).
 - A webhook call without a delivery id that is sent again within ten minutes always counts as a retry. Before, it ran twice when the clock passed a ten-minute mark in between (closing [#129](https://github.com/asasemahmed/FullDots/issues/129)).
 - Changing the interval of a goal that is achieved, or of a repeat that reached its run limit, no longer starts it again (closing [#130](https://github.com/asasemahmed/FullDots/issues/130)).
+- Telegram and Slack keep working after you delete their conversation in FullDots: the next message starts a new one (closing [#142](https://github.com/asasemahmed/FullDots/issues/142)).
 
 ### Documentation
 

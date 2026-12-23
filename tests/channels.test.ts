@@ -206,6 +206,29 @@ it.each(['slack', 'telegram'] as const)(
   },
 );
 it.each(['slack', 'telegram'] as const)(
+  'starts a new conversation when the one of a %s chat was deleted',
+  async (provider) => {
+    const f = fixture();
+    await f.enable(provider);
+    await f.receive(provider);
+    const [first] = f.workspace.conversations();
+    f.platform.runner.deleteThread(first.id);
+    f.workspace.deleteThread(first.id);
+    await f.receive(provider);
+    await f.receive(provider);
+    expect(f.fake.chats()).toHaveLength(3);
+    const [second, ...others] = f.workspace.conversations();
+    expect(others).toEqual([]);
+    expect(second.id).not.toBe(first.id);
+    // Every message got its answer in the chat it came from.
+    expect(
+      f.transport.posts.filter((post) =>
+        JSON.stringify(post.nodes).includes('ok'),
+      ),
+    ).toHaveLength(3);
+  },
+);
+it.each(['slack', 'telegram'] as const)(
   'ignores strangers and bots on %s without logging their text',
   async (provider) => {
     const f = fixture();

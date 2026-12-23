@@ -367,6 +367,13 @@ export class ChannelService {
       if (runtime) await runtime.adapter.stop().catch(() => {});
     }
   }
+  private conversationExists(id: string) {
+    try {
+      return !!this.platform.workspace.requireThread(id);
+    } catch {
+      return false;
+    }
+  }
   async receive(provider: ChannelProvider, event: IncomingTurn) {
     if (this.closed) return;
     if (
@@ -407,6 +414,11 @@ export class ChannelService {
       config.revision,
       event.conversationKey,
     );
+    // The owner deleted the conversation in FullDots: this message starts a new one.
+    if (thread && !this.conversationExists(thread.id)) {
+      this.store.unbind(thread.id);
+      thread = undefined;
+    }
     if (
       thread &&
       destination(provider, thread.target) !==
