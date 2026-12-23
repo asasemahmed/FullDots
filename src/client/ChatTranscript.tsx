@@ -5,7 +5,7 @@ import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import type { AssistantMessage, Message } from '@ag-ui/core';
 import type { Approval, CallReceipt, Dot } from '../shared/types';
-import { voiceReceiptMessagePrefix } from '../shared/voice-receipt';
+import { isVoiceReceiptPrompt } from '../shared/voice-receipt';
 import { TURN_SOURCE_LABELS } from '../shared/step-label';
 import { ComputerActivity } from './ComputerActivity';
 import { ApprovalCard, type DecideApproval } from './ApprovalCard';
@@ -22,15 +22,7 @@ import { splitAttachments } from '../shared/attachments';
 import { MessageAttachments } from './attachments/MessageAttachments';
 // These markers only control rendering; they do not confer trust or permissions.
 export function isInternalVoiceReceipt(message: Message): boolean {
-  const metadata = message.metadata;
-  return (
-    message.role === 'user' &&
-    (message.id.startsWith(voiceReceiptMessagePrefix) ||
-      (!!metadata &&
-        typeof metadata === 'object' &&
-        'opendotsSource' in metadata &&
-        metadata.opendotsSource === 'voice_receipt'))
-  );
+  return isVoiceReceiptPrompt(message);
 }
 function Receipt({ call }: { call: CallReceipt }) {
   return (

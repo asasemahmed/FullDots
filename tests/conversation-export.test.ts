@@ -137,6 +137,29 @@ it('labels a turn the server started instead of showing it as the owner', () => 
   expect(markdown).toContain('Scheduled task');
 });
 
+it.each([
+  { id: 'opendots:voice_receipt:1', metadata: undefined },
+  { id: 'u2', metadata: { opendotsSource: 'voice_receipt' } },
+])(
+  'leaves out the prompt FullDots writes after a voice call ($id)',
+  ({ id, metadata }) => {
+    const messages: Message[] = [
+      { id: 'u1', role: 'user', content: 'Let us talk' },
+      {
+        id,
+        role: 'user',
+        content: 'Call ended after 42 seconds. Record a short call receipt.',
+        ...(metadata ? { metadata } : {}),
+      },
+      { id: 'a1', role: 'assistant', content: 'We agreed on Friday.' },
+    ];
+    const markdown = exportOf(messages);
+    expect(markdown).not.toContain('Call ended after');
+    expect(markdown.match(/## You/g)).toHaveLength(1);
+    expect(markdown).toContain('We agreed on Friday.');
+  },
+);
+
 it('attributes each reply to the Dot that wrote it in a group chat', () => {
   const markdown = exportOf(
     [

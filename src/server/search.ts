@@ -6,7 +6,7 @@ import {
   type SearchResultType,
 } from '../shared/search.js';
 import { TURN_SOURCES } from '../shared/types.js';
-import { voiceReceiptMessagePrefix } from '../shared/voice-receipt.js';
+import { isVoiceReceiptPrompt } from '../shared/voice-receipt.js';
 import { readableAttachments } from '../shared/attachments.js';
 import type { SearchStore } from './search-store.js';
 
@@ -59,10 +59,9 @@ export function visibleMessageText(message: unknown): string | undefined {
   if (typeof id !== 'string' || (role !== 'user' && role !== 'assistant'))
     return undefined;
   if (role === 'user') {
-    if (id.startsWith(voiceReceiptMessagePrefix)) return undefined;
+    if (isVoiceReceiptPrompt({ id, role, metadata })) return undefined;
     if (metadata && typeof metadata === 'object') {
-      const { source, opendotsSource } = metadata as Record<string, unknown>;
-      if (opendotsSource === 'voice_receipt') return undefined;
+      const { source } = metadata as Record<string, unknown>;
       if (TURN_SOURCES.some((known) => known === source)) return undefined;
     }
   }

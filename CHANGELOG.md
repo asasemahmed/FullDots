@@ -12,6 +12,7 @@ All notable changes to FullDots are listed here. The project follows [Semantic V
 - **Approvals and rules recognise more forms of a shell command:** inside `if` and loops, behind `timeout` or `sudo`, with options before the command of `git`, `npm` or `docker`, and next to comments. A rule set to **Never** covers them too. A command written in an unusual way can no longer hold up the server while it is checked.
 - **An approved key press counts only in the field it was approved for.** The Dot chooses that field again before it presses the key, and a key press in another field asks again.
 - **Search always lists an item whose title matches.** With many newer items that mention the word, the item with that exact title could be missing (closing [#139](https://github.com/asasemahmed/FullDots/issues/139)).
+- An exported conversation no longer shows the internal prompt after a voice call as something you wrote (closing [#135](https://github.com/asasemahmed/FullDots/issues/135)).
 
 ## 2.2.0 (2026-12-23)
 
