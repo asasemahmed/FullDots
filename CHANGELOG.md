@@ -4,6 +4,10 @@ All notable changes to FullDots are listed here. The project follows [Semantic V
 
 ## Unreleased
 
+### Fixed
+
+- **A webhook body is limited to 256 KB for every sender.** FullDots stops reading at that size and answers 413, also when the sender did not declare a length.
+
 ## 2.2.0 (2026-12-23)
 
 Dots learn a job by practising it, pages keep their history, and messages can carry images and files. Tasks can run at a time of day. This release also fixes fifteen reported bugs, several of which could lose text, rules or data.

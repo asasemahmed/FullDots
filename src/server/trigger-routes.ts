@@ -3,6 +3,7 @@ import { z } from 'zod';
 import type { WorkspaceStore } from './workspace.js';
 import type { TriggerService } from './trigger-service.js';
 import { WEBHOOK_BODY_MAX } from './trigger-service.js';
+import { readBody } from './request-body.js';
 import type { NewTrigger } from './trigger-store.js';
 
 /**
@@ -27,10 +28,12 @@ export function hookRoutes(deps: {
     ]);
     if (!deps.ownerToken && !allowedHosts.has(url.hostname))
       return c.json({ error: 'Unrecognized host.' }, 403);
-    const declared = Number(c.req.header('content-length') ?? 0);
-    if (declared > WEBHOOK_BODY_MAX)
+    const body = await readBody(c.req.raw, WEBHOOK_BODY_MAX);
+    if (!body) {
+      // The rest of the body is not read, so the connection cannot be used again.
+      c.header('Connection', 'close');
       return c.json({ error: 'The request is too large.' }, 413);
-    const body = new Uint8Array(await c.req.arrayBuffer());
+    }
     const result = deps.triggers.receive(c.req.param('id'), {
       headers: c.req.raw.headers,
       body,

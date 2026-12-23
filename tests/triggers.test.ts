@@ -9,6 +9,7 @@ import {
   formatPayload,
   pollKey,
 } from '../src/server/trigger-service.js';
+import { hookRoutes } from '../src/server/trigger-routes.js';
 import { Platform } from '../src/server/platform.js';
 import { Store } from '../src/server/store.js';
 import { WorkspaceStore } from '../src/server/workspace.js';
@@ -277,6 +278,41 @@ describe('webhook triggers', () => {
         now + 63_000,
       ).status,
     ).toBe(400);
+  });
+
+  it('stops reading a body at the limit when no length was declared', async () => {
+    const { triggers } = service();
+    const { trigger, secret } = triggers.create({
+      ...webhook,
+      kind: 'webhook',
+    });
+    const app = hookRoutes({ triggers, ownerToken: 'owner' });
+    const send = (size: number) => {
+      let sent = 0;
+      const chunk = 64 * 1024;
+      const stream = new ReadableStream<Uint8Array>({
+        pull(controller) {
+          if (sent >= size) return controller.close();
+          const bytes = new Uint8Array(Math.min(chunk, size - sent)).fill(65);
+          sent += bytes.byteLength;
+          controller.enqueue(bytes);
+        },
+      });
+      const response = app.request(`/hooks/${trigger.id}`, {
+        method: 'POST',
+        headers: {
+          authorization: `Bearer ${secret}`,
+          'content-type': 'text/plain',
+        },
+        body: stream,
+        duplex: 'half',
+      } as RequestInit);
+      return Promise.resolve(response).then((result) => ({ result, sent }));
+    };
+    const large = await send(16 * 1024 * 1024);
+    expect(large.result.status).toBe(413);
+    expect(large.sent).toBeLessThan(1024 * 1024);
+    expect((await send(200 * 1024)).result.status).toBe(202);
   });
 
   it('keeps accepting 30 calls a minute from a sender that is a little too fast', () => {

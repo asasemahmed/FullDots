@@ -62,7 +62,7 @@ Another service calls a URL, for example GitHub when an issue opens, Stripe when
 
 Rules for every webhook:
 
-- **Bodies:** up to 256 KB, as JSON, form data or plain text.
+- **Bodies:** up to 256 KB, as JSON, form data or plain text. FullDots stops reading a larger one at that size and answers 413.
 - **Rate limit:** at most 30 calls a minute per trigger.
 - **Redeliveries:** a call that repeats a delivery id (`X-GitHub-Delivery`, `X-Delivery-Id`, `Idempotency-Key` or `X-Request-Id`) runs once. Without an id, the same body within ten minutes counts as a retry.
 - **Unknown triggers:** a disabled, deleted or unknown trigger answers 404.
