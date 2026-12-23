@@ -23,6 +23,12 @@ export interface NewTask {
   maxRuns?: number | null;
   triggerId?: string | null;
 }
+/** A goal its Dot marked done has no next run. */
+const achieved = (task: Pick<Task, 'kind' | 'summary'>) =>
+  task.kind === 'goal' && !!task.summary;
+/** The task ran as often as its owner allowed ("Stop after"). */
+const limitReached = (task: Pick<Task, 'maxRuns' | 'runCount'>) =>
+  task.maxRuns !== null && task.runCount >= task.maxRuns;
 const MAX_BOUND_EXCLUDES = 30_000;
 // Columns added after the first release; ALTER TABLE keeps existing rows and their ids.
 const TASK_COLUMNS: [string, string][] = [
@@ -241,8 +247,10 @@ export class Store {
   schedule(id: string, intervalSeconds: number | null): Task | undefined {
     const task = this.task(id);
     if (!task) return undefined;
+    // A goal that is achieved, or a task at its run limit, keeps the new interval but stays finished.
+    const over = achieved(task) || limitReached(task);
     const next =
-      intervalSeconds && task.status === 'completed'
+      intervalSeconds && task.status === 'completed' && !over
         ? Date.now() + intervalSeconds * 1000
         : null;
     this.db
@@ -253,9 +261,11 @@ export class Store {
     this.event(
       id,
       null,
-      intervalSeconds
-        ? `Repeats every ${intervalSeconds / 60} minutes after a successful run.`
-        : 'Repeat schedule removed.',
+      !intervalSeconds
+        ? 'Repeat schedule removed.'
+        : over
+          ? `Interval set to ${intervalSeconds / 60} minutes. No run is planned: ${achieved(task) ? 'the goal is achieved' : 'the run limit is reached'}.`
+          : `Repeats every ${intervalSeconds / 60} minutes after a successful run.`,
     );
     return this.task(id);
   }
@@ -356,9 +366,8 @@ export class Store {
         .run(now, JSON.stringify(result), claim.lease);
       const runCount = task.runCount + 1;
       // A goal the Dot marked done during this run has no next run.
-      const repeats =
-        !!task.intervalSeconds && !(task.kind === 'goal' && task.summary);
-      const limited = task.maxRuns !== null && runCount >= task.maxRuns;
+      const repeats = !!task.intervalSeconds && !achieved(task);
+      const limited = limitReached({ ...task, runCount });
       this.db
         .prepare(
           "UPDATE tasks SET status='completed', lease=NULL, leaseUntil=NULL, updatedAt=?, nextRunAt=?, runCount=?, lastRunAt=? WHERE id=?",

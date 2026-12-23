@@ -68,6 +68,59 @@ describe('durable task lifecycle', () => {
     expect(store.claim(now + 60_001)?.id).toBe(task.id);
     expect(store.detail(task.id)?.runs).toHaveLength(2);
   });
+  it('plans the next run again when the interval of a repeat changes', () => {
+    const { store } = fixture();
+    const task = store.createTask('Recurring research', 60);
+    store.finish(store.claim()!, { text: 'One', sources: [], sample: true });
+    const before = Date.now();
+    const next = store.schedule(task.id, 600)!.nextRunAt!;
+    expect(next).toBeGreaterThanOrEqual(before + 600_000);
+    expect(store.schedule(task.id, null)).toMatchObject({
+      intervalSeconds: null,
+      nextRunAt: null,
+    });
+  });
+  it('keeps a repeat at its run limit finished when its interval changes', () => {
+    const { store } = fixture();
+    const task = store.createTask('Check twice', {
+      intervalSeconds: 60,
+      maxRuns: 2,
+    });
+    const run = (at: number) =>
+      store.finish(
+        store.claim(at)!,
+        { text: 'Done', sources: [], sample: true },
+        at,
+      );
+    const now = Date.now();
+    run(now);
+    // One run is left, so a new interval still plans it.
+    expect(store.schedule(task.id, 120)!.nextRunAt).not.toBeNull();
+    run(now + 3_600_000);
+    expect(store.schedule(task.id, 300)).toMatchObject({
+      intervalSeconds: 300,
+      nextRunAt: null,
+    });
+    expect(store.claim(now + 86_400_000)).toBeNull();
+    expect(store.detail(task.id)!.events.at(-1)!.text).toBe(
+      'Interval set to 5 minutes. No run is planned: the run limit is reached.',
+    );
+  });
+  it('keeps an achieved goal finished when its interval changes', () => {
+    const { store } = fixture();
+    const goal = store.createTask('Get ten signups', {
+      kind: 'goal',
+      intervalSeconds: 60,
+    });
+    const claim = store.claim()!;
+    store.completeGoal(goal.id, 'Ten people signed up.');
+    store.finish(claim, { text: 'Done', sources: [], sample: true });
+    expect(store.schedule(goal.id, 300)).toMatchObject({
+      intervalSeconds: 300,
+      nextRunAt: null,
+    });
+    expect(store.claim(Date.now() + 86_400_000)).toBeNull();
+  });
   it('honours every excluded task id, however long the list', () => {
     // In memory: 550 inserts into a file database take over 10 seconds on Windows CI.
     const store = new Store(':memory:');
