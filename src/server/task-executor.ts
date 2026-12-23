@@ -104,6 +104,7 @@ export function createBackgroundRunner(platform: Platform, research: Config) {
     {
       concurrency: config.backgroundConcurrency,
       dotOf: (taskId) => workspace.taskDot(taskId),
+      failed: (task) => platform.failedRun(task),
       excluded: (activeDotIds) => {
         const { threadIds, dotIds } = turns.exclusions();
         return workspace.taskIdsFor({

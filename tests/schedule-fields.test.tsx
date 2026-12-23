@@ -40,6 +40,7 @@ const task: Task = {
   lastRunAt: null,
   triggerId: null,
   summary: null,
+  failures: 0,
 };
 const clock = {
   time: '08:00',

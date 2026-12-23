@@ -25,6 +25,7 @@ const task: ListedTask = {
   lastRunAt: null,
   triggerId: null,
   summary: null,
+  failures: 0,
   threadId: 'thread-1',
 };
 const approval = (extra: Partial<Approval> = {}): Approval => ({

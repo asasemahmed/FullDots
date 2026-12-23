@@ -128,6 +128,8 @@ export interface Task {
   triggerId: string | null;
   /** How a goal ended, written by the Dot through mark_goal_done. */
   summary: string | null;
+  /** Failed runs in a row of a repeating task; a run that works sets it back to 0. */
+  failures: number;
 }
 export interface Source {
   title: string;

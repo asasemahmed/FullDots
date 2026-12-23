@@ -41,12 +41,14 @@ export function TaskActions({
                   : 'Run now'}
         </button>
       )}
-      {task.status === 'completed' && repeats && (
-        <button disabled={busy} onClick={() => onAction('pause')}>
-          <Pause size={14} />
-          Pause schedule
-        </button>
-      )}
+      {(task.status === 'completed' ||
+        (task.status === 'failed' && !!task.nextRunAt)) &&
+        repeats && (
+          <button disabled={busy} onClick={() => onAction('pause')}>
+            <Pause size={14} />
+            Pause schedule
+          </button>
+        )}
       <button onClick={onSchedule}>
         <Clock3 size={14} />
         {repeats ? 'Edit schedule' : 'Set a schedule'}

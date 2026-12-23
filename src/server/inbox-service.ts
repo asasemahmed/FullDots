@@ -1,7 +1,9 @@
 // Owns the life of inbox items. A question is asked (and the owner told), then answered or archived;
 // either one queues exactly one resume turn in the question's thread (ResumeQueue, kind `question`).
 // A result is written once when a background turn finishes. Every change emits `inbox.changed`.
+import { runTimeText } from '../shared/clock-schedule.js';
 import type { InboxItem } from '../shared/inbox.js';
+import type { Task } from '../shared/types.js';
 import type { InboxStore } from './inbox-store.js';
 import type { Notify } from './notify.js';
 import type { ResumeQueue } from './resume-queue.js';
@@ -171,6 +173,48 @@ export class InboxService {
       );
       return undefined;
     }
+  }
+
+  /**
+   * Tells the owner that a repeating task failed: what went wrong, and when it runs again or that
+   * its schedule is off. The notification names neither the task nor the error.
+   */
+  failed(input: {
+    dotId: string;
+    threadId: string;
+    task: Pick<
+      Task,
+      'kind' | 'prompt' | 'error' | 'failures' | 'nextRunAt' | 'clock'
+    >;
+    now?: number;
+  }): InboxItem {
+    const { task } = input;
+    const redact = this.deps.redact ?? ((text: string) => text);
+    const what =
+      task.kind === 'goal' ? 'its standing goal' : 'a scheduled task';
+    const item = this.deps.inbox.create({
+      kind: 'result',
+      dotId: input.dotId,
+      threadId: input.threadId,
+      title:
+        task.nextRunAt === null
+          ? `${this.name(input.dotId)} stopped ${what} after ${task.failures} failed runs`
+          : `${this.name(input.dotId)} could not run ${what}`,
+      text: [
+        excerpt(redact(task.prompt.split('\n')[0]!), 120),
+        excerpt(redact(task.error ?? 'The run failed.'), 300),
+        task.nextRunAt === null
+          ? 'The schedule is off. Retry the task to start it again.'
+          : `Next try: ${runTimeText(task.nextRunAt, task.clock, input.now ?? Date.now())}. You will not get this message again until a run has worked.`,
+      ].join('\n\n'),
+    });
+    this.changed();
+    this.tell({
+      title: item.title,
+      text: 'The reason is in your Inbox.',
+      url: '/#/inbox',
+    });
+    return item;
   }
 
   private require(id: string): InboxItem {

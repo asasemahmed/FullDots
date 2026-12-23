@@ -4,6 +4,10 @@ All notable changes to FullDots are listed here. The project follows [Semantic V
 
 ## Unreleased
 
+### Fixed
+
+- **A schedule goes on after a failed run.** Before, one failure ended it until you retried it by hand. You hear about a row of failures once, and ten in a row switch the schedule off ([#187](https://github.com/asasemahmed/FullDots/issues/187)).
+
 ## 2.3.0 (2026-12-23)
 
 A Dot can look up what you told it before, a Space can be downloaded as a whole, and an SSH server can be tested before you save it. This release also fixes three errors in what the app shows.

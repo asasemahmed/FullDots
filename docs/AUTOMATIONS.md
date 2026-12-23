@@ -11,7 +11,7 @@ Use the clock button in a conversation. You can choose one of three kinds of wor
 | Kind   | What it does                                                                                                            |
 | ------ | ----------------------------------------------------------------------------------------------------------------------- |
 | Once   | Runs one time.                                                                                                          |
-| Repeat | Runs again after each successful run, at the interval you pick, or at a time of day on the days you pick.               |
+| Repeat | Runs again after each run, at the interval you pick, or at a time of day on the days you pick.                          |
 | Goal   | Runs on a schedule until the Dot decides the goal is achieved, then stops. Each run is a turn in the same conversation. |
 
 A goal's run starts with "Standing goal, run N" and the objective. The Dot reads what earlier runs did in the conversation, takes the next step, and calls `mark_goal_done` with a short summary once the goal is achieved. Only the goal's own scheduled turn can close it; a chat message cannot. The summary appears in the task list, and the goal is marked **Achieved**.
@@ -29,6 +29,17 @@ Choose **At a time of day** instead of an interval to run a task on a clock, for
 - **Pausing:** **Resume schedule** waits for the next time and runs nothing right away.
 
 The task list shows the schedule and the next run, in the time zone of your device. **Edit schedule** switches a task between an interval and a time of day.
+
+### When a run fails
+
+A failed run, for example because the model provider did not answer, does not end the schedule. The task list shows **Failed** with the reason and the next run.
+
+- **At a time of day,** the next run is the next planned time.
+- **On an interval,** the next run waits for the interval, and at least 1, 2, 4, 8 … minutes after each further failure. A short outage therefore does not use up the limit below.
+- **You hear about it once.** The first failure writes one item in the Inbox and sends one notification. After that it stays quiet until a run has worked.
+- **After ten failed runs in a row** the schedule is switched off and you are told. **Retry task** starts it again, and the count starts at zero.
+
+Failed runs do not count towards **Stop after**.
 
 A run that is cut off by a restart, a settings change or an expired lease is marked **Interrupted** and waits for you to retry it, because some of its actions may already have happened.
 

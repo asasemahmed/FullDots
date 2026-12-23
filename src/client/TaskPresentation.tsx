@@ -49,9 +49,11 @@ export function taskSchedule(task: Task): string {
     : '';
   const limit = task.maxRuns ? ` of ${task.maxRuns}` : '';
   const next =
-    task.status === 'completed' && task.nextRunAt
+    (task.status === 'completed' || task.status === 'failed') && task.nextRunAt
       ? ` · Next run ${whenText(task.nextRunAt)}`
-      : '';
+      : task.status === 'failed'
+        ? ' · Schedule off'
+        : '';
   const when = task.clock
     ? clockText(task.clock, localTimeZone())
     : task.intervalSeconds

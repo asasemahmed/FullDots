@@ -1236,7 +1236,7 @@ export function WorkspaceDialog({
                   label={
                     scheduleKind === 'goal'
                       ? 'Check on the goal'
-                      : 'Repeat after each successful run'
+                      : 'Repeat after each run'
                   }
                 />
                 <label className="field-label" htmlFor="schedule-max-runs">

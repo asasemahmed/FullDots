@@ -42,6 +42,23 @@ const nextRun = (
     : task.intervalSeconds
       ? now + task.intervalSeconds * 1000
       : null;
+/** This many failed runs in a row switch a schedule off. */
+export const FAILED_RUNS_MAX = 10;
+/**
+ * The next run after a failed one. A time of day keeps its time. An interval waits at least 1, 2, 4,
+ * 8 … minutes, so an outage of an hour does not use up a schedule that runs every minute.
+ */
+const nextTry = (
+  task: Pick<Task, 'intervalSeconds' | 'clock'>,
+  failures: number,
+  now: number,
+): number | null =>
+  task.clock
+    ? nextRun(task, now)
+    : task.intervalSeconds
+      ? now +
+        Math.max(task.intervalSeconds * 1000, 2 ** (failures - 1) * 60_000)
+      : null;
 const toTask = (row: unknown): Task => {
   const task = row as Omit<Task, 'clock'> & { clock: string | null };
   return {
@@ -65,6 +82,7 @@ const TASK_COLUMNS: [string, string][] = [
   ['triggerId', 'TEXT'],
   ['summary', 'TEXT'],
   ['clock', 'TEXT'],
+  ['failures', 'INTEGER NOT NULL DEFAULT 0'],
 ];
 const defaults: Settings = {
   name: 'Dot',
@@ -81,7 +99,7 @@ export class Store {
     this.db.exec(`PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;
       CREATE TABLE IF NOT EXISTS settings (id INTEGER PRIMARY KEY CHECK(id=1), value TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS tasks (id TEXT PRIMARY KEY, prompt TEXT NOT NULL, status TEXT NOT NULL, intervalSeconds INTEGER, nextRunAt INTEGER, createdAt INTEGER NOT NULL, updatedAt INTEGER NOT NULL, error TEXT, lease TEXT, leaseUntil INTEGER,
-        kind TEXT NOT NULL DEFAULT 'once', runCount INTEGER NOT NULL DEFAULT 0, maxRuns INTEGER, lastRunAt INTEGER, triggerId TEXT, summary TEXT, clock TEXT);
+        kind TEXT NOT NULL DEFAULT 'once', runCount INTEGER NOT NULL DEFAULT 0, maxRuns INTEGER, lastRunAt INTEGER, triggerId TEXT, summary TEXT, clock TEXT, failures INTEGER NOT NULL DEFAULT 0);
       CREATE TABLE IF NOT EXISTS runs (id TEXT PRIMARY KEY, taskId TEXT NOT NULL, status TEXT NOT NULL, startedAt INTEGER NOT NULL, finishedAt INTEGER, result TEXT, error TEXT);
       CREATE TABLE IF NOT EXISTS events (id INTEGER PRIMARY KEY AUTOINCREMENT, taskId TEXT NOT NULL, runId TEXT, text TEXT NOT NULL, createdAt INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS memories (id TEXT PRIMARY KEY, text TEXT NOT NULL, createdAt INTEGER NOT NULL);
@@ -288,7 +306,9 @@ export class Store {
             : `Task ${status}.`,
       );
       this.db
-        .prepare('UPDATE tasks SET error=NULL, nextRunAt=? WHERE id=?')
+        .prepare(
+          'UPDATE tasks SET error=NULL, failures=0, nextRunAt=? WHERE id=?',
+        )
         .run(resumed ? nextRun(task, Date.now()) : null, id);
       return this.task(id);
     });
@@ -301,10 +321,12 @@ export class Store {
     const clock = typeof repeat === 'number' ? null : repeat;
     // A goal that is achieved, or a task at its run limit, keeps the new schedule but stays finished.
     const over = achieved(task) || limitReached(task);
+    // A schedule goes on after a failed run, unless too many in a row switched it off.
+    const waiting =
+      task.status === 'completed' ||
+      (task.status === 'failed' && task.nextRunAt !== null);
     const next =
-      task.status === 'completed' && !over
-        ? nextRun({ intervalSeconds, clock }, now)
-        : null;
+      waiting && !over ? nextRun({ intervalSeconds, clock }, now) : null;
     this.db
       .prepare(
         'UPDATE tasks SET intervalSeconds=?, clock=?, nextRunAt=?, updatedAt=? WHERE id=?',
@@ -318,7 +340,7 @@ export class Store {
       );
     const what = clock
       ? `Runs ${clockText(clock)}`
-      : `Repeats every ${(intervalSeconds ?? 0) / 60} minutes after a successful run`;
+      : `Repeats every ${(intervalSeconds ?? 0) / 60} minutes after a run`;
     this.event(
       id,
       null,
@@ -383,7 +405,7 @@ export class Store {
     return this.transaction(() => {
       if (blocked()) return null;
       const due = this.db.prepare(
-        `SELECT * FROM tasks WHERE (status='queued' OR (status='completed' AND nextRunAt IS NOT NULL AND nextRunAt<=?))${notExcluded} ORDER BY createdAt${bound ? ' LIMIT 1' : ''}`,
+        `SELECT * FROM tasks WHERE (status='queued' OR (status IN ('completed','failed') AND nextRunAt IS NOT NULL AND nextRunAt<=?))${notExcluded} ORDER BY createdAt${bound ? ' LIMIT 1' : ''}`,
       );
       const task = (bound
         ? due.get(now, ...excludeTaskIds)
@@ -432,7 +454,7 @@ export class Store {
       const limited = limitReached({ ...task, runCount });
       this.db
         .prepare(
-          "UPDATE tasks SET status='completed', lease=NULL, leaseUntil=NULL, updatedAt=?, nextRunAt=?, runCount=?, lastRunAt=? WHERE id=?",
+          "UPDATE tasks SET status='completed', lease=NULL, leaseUntil=NULL, updatedAt=?, nextRunAt=?, runCount=?, lastRunAt=?, failures=0 WHERE id=?",
         )
         .run(
           now,
@@ -484,10 +506,21 @@ export class Store {
       if (this.owns(claim)) this.invalidate(claim, 'queued', reason);
     });
   }
-  fail(claim: Claim, error: string) {
-    this.transaction(() => {
-      if (!this.owns(claim)) return;
-      const now = Date.now();
+  /**
+   * Marks a run failed. A repeating task keeps its schedule and is due again, until
+   * FAILED_RUNS_MAX runs in a row have failed. Returns the task as it is now.
+   */
+  fail(claim: Claim, error: string, now = Date.now()): Task | undefined {
+    return this.transaction(() => {
+      if (!this.owns(claim)) return undefined;
+      const task = this.task(claim.id)!;
+      const repeats =
+        (!!task.intervalSeconds || !!task.clock) && !achieved(task);
+      const failures = repeats ? task.failures + 1 : 0;
+      const next =
+        repeats && failures < FAILED_RUNS_MAX
+          ? nextTry(task, failures, now)
+          : null;
       this.db
         .prepare(
           "UPDATE runs SET status='failed', finishedAt=?, error=? WHERE id=?",
@@ -495,10 +528,19 @@ export class Store {
         .run(now, error, claim.lease);
       this.db
         .prepare(
-          "UPDATE tasks SET status='failed', lease=NULL, leaseUntil=NULL, error=?, updatedAt=? WHERE id=?",
+          "UPDATE tasks SET status='failed', lease=NULL, leaseUntil=NULL, error=?, updatedAt=?, nextRunAt=?, failures=? WHERE id=?",
         )
-        .run(error, now, claim.id);
+        .run(error, now, next, failures, claim.id);
       this.event(claim.id, claim.lease, error);
+      if (repeats)
+        this.event(
+          claim.id,
+          null,
+          next
+            ? 'The schedule goes on with the next run.'
+            : `Schedule switched off after ${failures} failed runs in a row.`,
+        );
+      return this.task(claim.id);
     });
   }
   memories(): Memory[] {

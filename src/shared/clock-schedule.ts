@@ -131,3 +131,27 @@ export function clockText(clock: ClockSchedule, localZone?: string): string {
   const zone = clock.timeZone === localZone ? '' : ` (${clock.timeZone})`;
   return `${daysText(clock.days)} at ${clock.time}${zone}`;
 }
+
+/** When a repeat runs next, in words: a date in the schedule's own zone, or how long an interval waits. */
+export function runTimeText(
+  at: number,
+  clock: ClockSchedule | null,
+  now: number,
+): string {
+  if (clock)
+    return `${new Intl.DateTimeFormat('en-GB', {
+      timeZone: clock.timeZone,
+      weekday: 'long',
+      day: 'numeric',
+      month: 'long',
+    }).format(at)} at ${new Intl.DateTimeFormat('en-GB', {
+      timeZone: clock.timeZone,
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23',
+    }).format(at)} (${clock.timeZone})`;
+  const minutes = Math.max(1, Math.round((at - now) / 60_000));
+  return minutes < 60
+    ? `in ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}`
+    : `in about ${Math.round(minutes / 60)} ${Math.round(minutes / 60) === 1 ? 'hour' : 'hours'}`;
+}

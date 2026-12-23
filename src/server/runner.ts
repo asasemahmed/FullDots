@@ -1,5 +1,5 @@
 import { Store } from './store.js';
-import type { Result, Memory, TaskKind } from '../shared/types.js';
+import type { Result, Memory, Task, TaskKind } from '../shared/types.js';
 import type { Claim } from './store.js';
 import { research, type Config } from './research.js';
 import { isDotBusy } from './turn-registry.js';
@@ -24,6 +24,8 @@ export class Runner {
       concurrency?: number;
       /** The Dot a task runs on, so two of its tasks are never claimed together. */
       dotOf?: (taskId: string) => string | undefined;
+      /** Told about each failed run, with the task as it is after it. */
+      failed?: (task: Task) => void;
     } = {},
   ) {}
   private activeDots = new Map<string, string>();
@@ -189,13 +191,15 @@ export class Runner {
         } finally {
           this.requeueing = false;
         }
-      } else
-        this.store.fail(
+      } else {
+        const task = this.store.fail(
           claim,
           error instanceof Error
             ? error.message
             : 'Unexpected research failure.',
         );
+        if (task) this.options.failed?.(task);
+      }
     } finally {
       clearInterval(ownershipCheck);
       clearTimeout(timeout);

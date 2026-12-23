@@ -38,7 +38,7 @@ import { wireLiveEvents } from './live-wiring.js';
 import { InboxService, type FinishedWork } from './inbox-service.js';
 import { DotNotesService } from './dot-notes-service.js';
 import type { DotAgentServices } from './dot-agent.js';
-import type { TurnMetadata } from '../shared/types.js';
+import type { Task, TurnMetadata } from '../shared/types.js';
 import { readableAttachments } from '../shared/attachments.js';
 const DEFAULT_APPROVAL_TTL_MS = 7 * 24 * 3600_000;
 export class Platform {
@@ -387,6 +387,25 @@ export class Platform {
     } catch (error) {
       console.error(
         'Inbox result skipped:',
+        error instanceof Error ? error.message : 'unknown error',
+      );
+    }
+  }
+  /**
+   * A run of a repeating task failed. The owner hears about it once, at the first failure, and again
+   * only when the schedule is switched off (never throws).
+   */
+  failedRun(task: Task) {
+    const off = task.nextRunAt === null;
+    if (!task.failures || (task.failures > 1 && !off)) return;
+    try {
+      const threadId = this.workspace.taskThread(task.id);
+      if (!threadId) return;
+      const { dotId } = this.workspace.requireThread(threadId);
+      this.inbox.failed({ dotId, threadId, task });
+    } catch (error) {
+      console.error(
+        'Inbox notice about a failed run skipped:',
         error instanceof Error ? error.message : 'unknown error',
       );
     }
