@@ -10,6 +10,7 @@ import {
   FileText,
   Plus,
   Search,
+  Timer,
   LayoutGrid,
   List,
   Upload,
@@ -221,6 +222,7 @@ export function SpaceLibrary({
   onUpload,
   onNew,
   onDownload,
+  onJobTimes,
   now = Date.now(),
 }: {
   space: Space;
@@ -235,6 +237,7 @@ export function SpaceLibrary({
   onNew: () => void;
   /** Saves every page of the Space as Markdown files in one ZIP. */
   onDownload?: () => void;
+  onJobTimes?: () => void;
   now?: number;
 }) {
   const picker = useRef<HTMLInputElement>(null);
@@ -339,6 +342,16 @@ export function SpaceLibrary({
           {space.description && <p>{space.description}</p>}
         </div>
         <div className="library-actions">
+          {onJobTimes && (
+            <button
+              type="button"
+              className="document-secondary"
+              title="What your jobs were expected to take, and what they took"
+              onClick={onJobTimes}
+            >
+              <Timer size={16} /> Job times
+            </button>
+          )}
           {onDownload && pages.length > 0 && (
             <button
               type="button"

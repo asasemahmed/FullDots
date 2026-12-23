@@ -61,6 +61,14 @@ export function downloadSpacePages(spaceId: string): Promise<void> {
   );
 }
 
+/** The job times of a Space as a table. */
+export function downloadWorkTimes(spaceId: string): Promise<void> {
+  return download(
+    `/api/spaces/${encodeURIComponent(spaceId)}/work-times.csv`,
+    'Job times.csv',
+  );
+}
+
 /** Puts the Markdown the download would hold on the clipboard. */
 async function copyMarkdown(id: string): Promise<void> {
   // Browsers offer the clipboard only over HTTPS and on localhost.

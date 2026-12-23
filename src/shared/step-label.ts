@@ -43,6 +43,7 @@ const OTHER_STEP_LABELS: Record<string, string> = {
   remember_preference: 'Noting a preference',
   list_assumptions: 'Listing its guesses',
   search_past_chats: 'Looking through past chats',
+  past_job_times: 'Looking at past job times',
   mark_goal_done: 'Wrapping up the goal',
 };
 

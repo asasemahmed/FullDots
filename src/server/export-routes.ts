@@ -14,7 +14,7 @@ import {
 import { exportSpace } from './space-export.js';
 
 /** A header value is a byte string, so only the ASCII form may sit in `filename`. */
-function contentDisposition(filename: string): string {
+export function contentDisposition(filename: string): string {
   const ascii = filename.replace(/[^\x20-\x7e]/g, '_').replace(/["\\]/g, '');
   return `attachment; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(filename)}`;
 }

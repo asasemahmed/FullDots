@@ -13,6 +13,7 @@ All notable changes to FullDots are listed here. The project follows [Semantic V
 - **What I assumed:** when you leave something open, a Dot lists what it guessed under its finished work. Press **Right**, or **Change** to correct one guess without starting over. Guesses from scheduled work show in the Inbox (#193).
 - **Park this:** press the bookmark in a chat and the Dot writes down where you stopped, the next small step and what is still open. The lines wait at the top of the chat, and mission control lists what you parked (#194).
 - **Import from ChatGPT or Claude:** **Settings → Import** opens the export file you got from them, lets you choose chats, and saves them as chats of one of your Dots. The same file twice makes no copies, and nothing is sent to a model (#192).
+- **Job times:** write down in a Space how long you expect a job to take and how long it took. The next time you plan or quote the same kind of job, you see how long the last ones really took, and a Dot with access to the Space reminds you in chat (#195).
 
 ### Fixed
 

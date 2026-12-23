@@ -30,6 +30,18 @@ Pages nest without a depth limit. Any page can have subpages, so a page works as
 - A page keeps its last 50 versions. Deleting a page deletes its history.
 - Text written before this feature existed shows its author as Unknown.
 
+## Job times
+
+Most work takes longer than people expect. **Job times** at the top of a Space's library keeps a small list of what you expected and what it took, so the next quote starts from your own past.
+
+1. **Start a job.** Write what kind of job it is and how long you expect, for example _Landing page_ and _6_. A number is hours; `1:30` and `45 min` work too. Which one it was is optional.
+2. **Finish it.** Later, write how long it took and select **Finish**. A job that is done already can be added in one step, with its time under **Took**.
+3. **See the range.** When you write the same kind of job again, you see how long the last ones took, up to ten, what you had expected, and each job this comes from. With fewer than three finished jobs it says that there is not enough to compare.
+
+Times are entered by hand; FullDots does not measure them. **Download as CSV** saves the list as a table.
+
+A Dot that may use the Space gets one extra tool, `past_job_times`, as soon as the list has a job in it. When you plan or quote, it shows you the range and asks whether you want to keep your number. It can only read the list, it gives a range and never one exact number, and it is told not to change a quote itself. The part it reads goes to its model provider, as in a chat. A Dot without access to the Space does not see the list.
+
 ## Quiet practice
 
 With **Practise this job** in a page's menu, a Dot tries a job you still do yourself, for example a weekly client update. It asks to take the job over only after it has shown that it can do it.

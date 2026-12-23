@@ -26,6 +26,7 @@ import { DotNotesStore } from './dot-notes-store.js';
 import { ComposioStore, composioFields } from './composio-store.js';
 import { Pages } from './pages.js';
 import { PracticeStore } from './practice-store.js';
+import { WorkTimeStore } from './work-time-store.js';
 import { SpaceFiles } from './space-files.js';
 import { AttachmentStore } from './attachments.js';
 import { DatabaseSync } from 'node:sqlite';
@@ -109,6 +110,8 @@ export class WorkspaceStore {
   /** What each Dot remembers about the owner, with every earlier text kept. */
   readonly notes: DotNotesStore;
   readonly practice: PracticeStore;
+  /** What jobs were expected to take and what they took, per Space. */
+  readonly workTimes: WorkTimeStore;
   /** Per-Dot Composio switch, allow-list and session. The session id never leaves the server. */
   readonly composio: ComposioStore;
   constructor(
@@ -209,6 +212,7 @@ export class WorkspaceStore {
     this.assumptions = new AssumptionStore(this.db);
     this.notes = new DotNotesStore(this.db);
     this.practice = new PracticeStore(this.db);
+    this.workTimes = new WorkTimeStore(this.db);
     this.composio = new ComposioStore(this.db);
     if (
       !this.db
