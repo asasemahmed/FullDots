@@ -80,6 +80,18 @@ function setup() {
   };
 }
 
+/** The teammate's run ended while its work waits for the owner. */
+function runEnded(store: Store, taskId: string) {
+  const others = store.tasks().filter((task) => task.id !== taskId);
+  const claim = store.claim(
+    Date.now(),
+    60_000,
+    others.map((task) => task.id),
+  )!;
+  expect(claim.id).toBe(taskId);
+  store.finish(claim, { text: 'Waiting.', sources: [], sample: false });
+}
+
 const progress = async (
   request: (path: string) => Response | Promise<Response>,
 ): Promise<LaneProgressResponse> =>
@@ -201,7 +213,7 @@ describe('lane progress', () => {
     workspace.setDotPaused(scout.id, false);
 
     // The teammate ran and stopped for an approval: the lane holds and points at it.
-    store.action(first.taskId, 'cancel');
+    runEnded(store, first.taskId);
     const approval = workspace.approvals.create({
       threadId: first.childThreadId,
       dotId: scout.id,
@@ -412,7 +424,7 @@ describe('teammates that wait for the owner', () => {
     const { platform, workspace, hand, scout } = setup();
     const first = hand('Scout');
     // The teammate's run ended while it waited for an approval: the run is over, the work is not.
-    platform.store.action(first.taskId, 'cancel');
+    runEnded(platform.store, first.taskId);
     platform.team.resumed(first.childThreadId, 'Still waiting.', true);
     expect(workspace.team.get(first.id)!.status).toBe('running');
     platform.team.resumed(first.childThreadId, 'Done after approval.', false);

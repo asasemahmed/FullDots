@@ -79,6 +79,7 @@ export function wireLiveEvents(
   tap(store, 'finish', (_, claim) => task(claim.id));
   tap(store, 'completeGoal', (changed) => task(changed?.id));
   tap(store, 'interrupt', (_, claim) => task(claim.id));
+  tap(store, 'recoverExpired', (ids) => ids.forEach(task));
   tap(store, 'release', (_, claim) => task(claim.id));
   tap(store, 'fail', (_, claim) => task(claim.id));
 

@@ -402,6 +402,8 @@ export function workspaceRoutes(platform: Platform, voice: VoiceService) {
     }
     // Hand-offs this conversation started have no one to report to any more.
     platform.team.cancelFrom(id);
+    // A hand-off this conversation was made for ends; the Dot that asked hears about it.
+    platform.team.chatDeleted(id);
     platform.workspace.deleteThread(id);
     return c.json({ deleted: id });
   });

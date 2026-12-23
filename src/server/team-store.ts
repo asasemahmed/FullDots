@@ -150,6 +150,16 @@ export class TeamStore {
     return row ? toDelegation(row) : undefined;
   }
 
+  /** Every hand-off that has not ended, oldest first. */
+  running(): Delegation[] {
+    return this.db
+      .prepare(
+        "SELECT * FROM delegations WHERE status='running' ORDER BY createdAt",
+      )
+      .all()
+      .map(toDelegation);
+  }
+
   forParent(threadId: string): Delegation[] {
     return this.db
       .prepare(

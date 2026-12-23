@@ -71,6 +71,7 @@ A teammate's turn on handed-over work may take `DELEGATION_TIMEOUT` seconds (def
 - **Per turn:** a turn can hand over at most three pieces of work.
 - **Usual rules:** hand-off tasks wait like any other background work, for paused Dots, busy Dots, pending approvals and spent budgets.
 - **Deleted conversation:** if you delete the conversation that asked, its running hand-offs are cancelled.
+- **Work that is cut off:** when you cancel a hand-off's task in the task list, delete the teammate's chat, or the server restarts during its turn, the hand-off counts as failed. The lead is told, and a team run goes on with the other results.
 - **Try again:** one hand-off can be tried at most five times in all; after that, ask the lead to hand it over again.
 
 ## Group chats

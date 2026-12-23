@@ -157,7 +157,11 @@ const streams = attachComputerStream(server as unknown as UpgradeServer, {
   origin: appOrigin,
 });
 const shutdown = createShutdown({
-  stopRunner: () => runner.stop(),
+  stopRunner: () => {
+    // First: a hand-off this stop cuts off is reported after the restart, not in a turn started now.
+    platform.resumes.stop();
+    runner.stop();
+  },
   stopPlatform: () => platform.stop(),
   closeServer: () => {
     // An open live screen or event feed would keep the server from finishing its close.

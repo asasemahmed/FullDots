@@ -913,8 +913,8 @@ export class TeamRunService {
       const delegation = workspace.team.get(step.delegationId);
       workspace.teams.setStep(runId, step.dotId, { status: 'cancelled' });
       if (!delegation || delegation.status !== 'running') continue;
-      cancelTask(delegation.taskId);
       workspace.team.finish(delegation.id, 'failed', 'Cancelled by you.');
+      cancelTask(delegation.taskId);
       // The task cancel stops the run within 100 ms; stopping the turn makes it immediate. Only a
       // turn on this step's own conversation: the member may be busy in another chat.
       if (

@@ -364,16 +364,62 @@ export class TeamService {
     this.completed(delegation.taskId, text);
   }
 
-  /** Cancels the hand-offs still running from a conversation (when it is deleted). */
+  /**
+   * A task changed. A hand-off normally ends in the teammate's own turn; when its task ends in
+   * another way (the owner cancelled it, a restart cut it off, it could not start), nothing else
+   * would ever tell the Dot that asked, and a team run would wait for this step forever.
+   */
+  taskEnded(taskId: string) {
+    const delegation = this.deps.workspace.team.byTask(taskId);
+    if (delegation?.status !== 'running') return;
+    const task = this.deps.store.task(taskId);
+    const reason = !task
+      ? 'Its task no longer exists.'
+      : task.status === 'cancelled'
+        ? 'The owner cancelled this work.'
+        : task.status === 'interrupted'
+          ? 'It was interrupted before it finished, for example by a restart.'
+          : task.status === 'failed'
+            ? (task.error ?? 'The run failed.')
+            : undefined;
+    if (reason) this.failed(taskId, reason);
+  }
+
+  /** After a restart: ends the hand-offs whose task or conversation ended while nobody looked. */
+  recover() {
+    const { workspace } = this.deps;
+    for (const delegation of workspace.team.running()) {
+      this.taskEnded(delegation.taskId);
+      if (!workspace.taskThread(delegation.taskId))
+        this.chatDeleted(delegation.childThreadId);
+    }
+  }
+
+  /** The teammate's conversation is deleted: its work ends, and the Dot that asked is told. */
+  chatDeleted(threadId: string) {
+    const delegation = this.deps.workspace.team.byChildThread(threadId);
+    if (delegation?.status !== 'running') return;
+    this.failed(
+      delegation.taskId,
+      'The owner deleted the conversation it was working in.',
+    );
+    this.deps.store.action(delegation.taskId, 'cancel');
+  }
+
+  /**
+   * Cancels the hand-offs still running from a conversation (when it is deleted), and what those
+   * handed on. Each is marked first, so its cancelled task reports to nobody.
+   */
   cancelFrom(threadId: string) {
     for (const delegation of this.deps.workspace.team.forParent(threadId))
       if (delegation.status === 'running') {
-        this.deps.store.action(delegation.taskId, 'cancel');
         this.deps.workspace.team.finish(
           delegation.id,
           'failed',
           'Cancelled: the conversation that asked for it was deleted.',
         );
+        this.deps.store.action(delegation.taskId, 'cancel');
+        this.cancelFrom(delegation.childThreadId);
       }
   }
 }

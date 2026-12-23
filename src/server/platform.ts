@@ -253,6 +253,9 @@ export class Platform {
     this.events.subscribe('turn.started', ({ threadId, source }) =>
       this.team.started(threadId, source),
     );
+    this.events.subscribe('task.changed', ({ taskId }) =>
+      this.team.taskEnded(taskId),
+    );
     this.teamRuns = new TeamRunService({
       workspace,
       team: this.team,
@@ -409,6 +412,7 @@ export class Platform {
     await this.channels.start();
     this.approvals.startSweep();
     this.resumes.start();
+    this.team.recover();
     this.teamRuns.recover();
     this.triggers.start();
   }

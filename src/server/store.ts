@@ -260,6 +260,31 @@ export class Store {
     return this.task(id);
   }
   /**
+   * Interrupts tasks whose lease ran out: the process that ran them is gone. Returns their ids.
+   * `excluded` tasks have a live turn in this process and keep their row as it is.
+   */
+  recoverExpired(now: number, excluded: ReadonlySet<string>): string[] {
+    const expired = () =>
+      (
+        this.db
+          .prepare(
+            "SELECT * FROM tasks WHERE status='running' AND leaseUntil<=?",
+          )
+          .all(now) as unknown as Task[]
+      ).filter((task) => !excluded.has(task.id));
+    if (!expired().length) return [];
+    return this.transaction(() =>
+      expired().map((task) => {
+        this.invalidate(
+          task,
+          'interrupted',
+          'Worker lease expired. Review completed effects before retrying.',
+        );
+        return task.id;
+      }),
+    );
+  }
+  /**
    * Claims the next due task. `excludeTaskIds` are skipped this tick: they are neither
    * claimed nor lease-recovered (a task whose turn is live in this process keeps its row as is).
    */
@@ -276,22 +301,16 @@ export class Store {
       bound && excludeTaskIds.length
         ? ` AND id NOT IN (${excludeTaskIds.map(() => '?').join(', ')})`
         : '';
-    return this.transaction(() => {
+    const blocked = () => {
       const settings = this.settings();
-      if (settings.paused || !settings.researchAllowed) return null;
-      const expired = (
-        this.db
-          .prepare(
-            "SELECT * FROM tasks WHERE status='running' AND leaseUntil<=?",
-          )
-          .all(now) as unknown as Task[]
-      ).filter((task) => !excludedSet.has(task.id));
-      for (const task of expired)
-        this.invalidate(
-          task,
-          'interrupted',
-          'Worker lease expired. Review completed effects before retrying.',
-        );
+      return settings.paused || !settings.researchAllowed;
+    };
+    if (blocked()) return null;
+    // On its own, before the claim: whoever waits for these tasks hears about them even when there
+    // is nothing to claim.
+    this.recoverExpired(now, excludedSet);
+    return this.transaction(() => {
+      if (blocked()) return null;
       const due = this.db.prepare(
         `SELECT * FROM tasks WHERE (status='queued' OR (status='completed' AND nextRunAt IS NOT NULL AND nextRunAt<=?))${notExcluded} ORDER BY createdAt${bound ? ' LIMIT 1' : ''}`,
       );

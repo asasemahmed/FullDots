@@ -100,6 +100,8 @@ export class ResumeQueue {
     string,
     { at: number; timer: ReturnType<typeof setTimeout> }
   >();
+  /** After stop(): markers are still stored, and delivered after the next start. */
+  private stopped = false;
   private timer: ReturnType<typeof setInterval> | undefined;
   private unsubscribe: (() => void) | undefined;
   private unfinished: (() => void) | undefined;
@@ -120,6 +122,7 @@ export class ResumeQueue {
 
   start(): void {
     if (this.timer || this.unsubscribe) return;
+    this.stopped = false;
     for (const marker of this.deps.store.all()) this.kick(marker.id);
     this.timer = setInterval(() => this.sweep(), this.sweepMs);
     this.timer.unref();
@@ -137,6 +140,7 @@ export class ResumeQueue {
   }
 
   stop(): void {
+    this.stopped = true;
     if (this.timer) clearInterval(this.timer);
     this.timer = undefined;
     this.unsubscribe?.();
@@ -365,6 +369,7 @@ export class ResumeQueue {
 
   /** Fire-and-forget attempt that can never reject. */
   private kick(id: string): void {
+    if (this.stopped) return;
     this.attempt(id).catch((error: unknown) => {
       this.log(
         `Resume attempt crashed: ${error instanceof Error ? error.message : String(error)}`,
