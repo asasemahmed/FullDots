@@ -2,7 +2,10 @@
 // bar, earlier attempts in the transcript and the branch hint in the sidebar.
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
-vi.mock('../src/client/api', () => ({ api: vi.fn() }));
+vi.mock('../src/client/api', () => ({
+  authHeaders: () => ({}),
+  api: vi.fn(),
+}));
 import type { Message } from '@ag-ui/core';
 import {
   foldRetries,

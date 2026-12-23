@@ -53,6 +53,7 @@
 }
 .assumption-change {
   flex: 1 1 100%;
+  margin-top: 6px;
 }
 .assumption-change input {
   flex: 1 1 180px;

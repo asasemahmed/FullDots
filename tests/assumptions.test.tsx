@@ -203,10 +203,10 @@ describe('listing guesses', () => {
       })),
     });
     expect(tool.parameters).toBeDefined();
-    expect(await tool.execute!(some(4), {} as never)).toMatchObject({
+    expect(await tool.execute!(some(4))).toMatchObject({
       status: 'shown',
     });
-    expect(await tool.execute!(some(2), {} as never)).toHaveProperty('error');
+    expect(await tool.execute!(some(2))).toHaveProperty('error');
     expect(store.list('t')).toHaveLength(4);
   });
 
@@ -357,46 +357,47 @@ describe('the list', () => {
     expect(queued('t')).toHaveLength(1);
   });
 
-  it('stands under the reply, after files and pages', () => {
-    const messages = [
-      {
-        id: 'm',
-        role: 'assistant',
-        content: 'The quote is ready.',
-        toolCalls: [
-          {
-            id: 'c1',
-            type: 'function',
-            function: { name: 'list_assumptions', arguments: '{}' },
-          },
-          {
-            id: 'c2',
-            type: 'function',
-            function: { name: 'create_space_page', arguments: '{}' },
-          },
-        ],
-      },
-      {
-        id: 'r1',
-        role: 'tool',
-        toolCallId: 'c1',
-        content: JSON.stringify({ status: 'shown', assumptions: items }),
-      },
-      {
-        id: 'r2',
-        role: 'tool',
-        toolCallId: 'c2',
-        content: JSON.stringify({ id: 'p', spaceId: 's', title: 'Quote' }),
-      },
-    ] as unknown as Message[];
+  it('stands under the last reply of its turn', () => {
+    const message = (id: string, content: string, tools: string[] = []) => ({
+      id,
+      role: 'assistant',
+      content,
+      toolCalls: tools.map((name) => ({
+        id: `${id}-${name}`,
+        type: 'function',
+        function: { name, arguments: '{}' },
+      })),
+    });
+    const items = [{ id: 'a', guess: 'Prices in euro', reason: 'As before' }];
     const kinds = buildTranscriptItems(
-      messages.slice(0, 1),
+      [
+        { id: 'u1', role: 'user', content: 'Write a quote.' },
+        message('m1', '', ['list_assumptions']),
+        message('m2', 'The quote is ready.', ['create_space_page']),
+        { id: 'u2', role: 'user', content: 'Thanks.' },
+        message('m3', 'You are welcome.'),
+      ] as unknown as Message[],
       [],
       new Map([
-        ['c1', String((messages[1] as { content: string }).content)],
-        ['c2', String((messages[2] as { content: string }).content)],
+        [
+          'm1-list_assumptions',
+          JSON.stringify({ status: 'shown', assumptions: items }),
+        ],
+        [
+          'm2-create_space_page',
+          JSON.stringify({ id: 'p', spaceId: 's', title: 'Quote' }),
+        ],
       ]),
-    ).map((item) => item.kind);
-    expect(kinds).toEqual(['bubble', 'page', 'assumptions']);
+    )
+      .map((item) => item.kind)
+      .filter((kind) => kind !== 'tools');
+    expect(kinds).toEqual([
+      'bubble',
+      'bubble',
+      'page',
+      'assumptions',
+      'bubble',
+      'bubble',
+    ]);
   });
 });

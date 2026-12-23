@@ -10,6 +10,7 @@ All notable changes to FullDots are listed here. The project follows [Semantic V
 - Triggers can have "Only if" rules, such as "type is invoice.payment_failed". Events that do not match are skipped before the Dot starts, and Activity shows how many were skipped (#191).
 - An approval marks email addresses and links that your Dot did not read anywhere, with the closest one it did read, so a made-up address is easy to spot (#190).
 - Write to a Dot while it works: your message waits as **Queued** and goes out when the turn ends, or at once with **Send now** (#189).
+- **What I assumed:** when you leave something open, a Dot lists what it guessed under its finished work. Press **Right**, or **Change** to correct one guess without starting over. Guesses from scheduled work show in the Inbox (#193).
 
 ### Fixed
 

@@ -371,18 +371,10 @@ function assistantItems(
     (actions[end - 1].kind === 'tools' ||
       actions[end - 1].kind === 'band' ||
       actions[end - 1].kind === 'file' ||
-      actions[end - 1].kind === 'page' ||
-      actions[end - 1].kind === 'assumptions')
+      actions[end - 1].kind === 'page')
   )
     end--;
-  // The guesses belong under everything the turn made.
-  const after = actions.slice(end);
-  return [
-    ...actions.slice(0, end),
-    bubble,
-    ...after.filter((item) => item.kind !== 'assumptions'),
-    ...after.filter((item) => item.kind === 'assumptions'),
-  ];
+  return [...actions.slice(0, end), bubble, ...actions.slice(end)];
 }
 
 /** The Dot an owner message was addressed to in a group chat (metadata `to`). */
@@ -440,7 +432,10 @@ export function buildTranscriptItems(
     .filter((call) => !call.anchorMessageId || !ids.has(call.anchorMessageId))
     .map((call) => ({ kind: 'receipt', key: `receipt:${call.id}`, call }));
   const final = finalAssistantIndexes(messages);
+  // What a Dot had to guess stands under everything its turn made, the final reply included.
+  const guesses: TranscriptItem[] = [];
   messages.forEach((message, index) => {
+    if (message.role === 'user') items.push(...guesses.splice(0));
     const incoming: TranscriptItem[] =
       message.role === 'assistant'
         ? assistantItems(message, final.has(index), results)
@@ -448,6 +443,10 @@ export function buildTranscriptItems(
           ? [textItem(message, message.content)]
           : [];
     for (const item of incoming) {
+      if (item.kind === 'assumptions') {
+        guesses.push(item);
+        continue;
+      }
       const last = items.at(-1);
       if (item.kind === 'activity' && last?.kind === 'activity')
         last.calls.push(...item.calls);
@@ -474,7 +473,7 @@ export function buildTranscriptItems(
       if (call.anchorMessageId === message.id)
         items.push({ kind: 'receipt', key: `receipt:${call.id}`, call });
   });
-  return items;
+  return [...items, ...guesses];
 }
 
 /** Tool results by tool call id, from `role: "tool"` messages. */
