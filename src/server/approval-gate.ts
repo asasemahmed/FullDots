@@ -267,6 +267,8 @@ const PAGE_TOOLS = new Set([...REF_TOOLS, 'computer_key']);
 
 const UNKNOWN_REF =
   'That ref is not from this turn. Take a fresh snapshot and call request_approval again.';
+const FOCUS_FIRST =
+  'No key was pressed: it is not known which field has focus. Take a fresh snapshot, click the field you were approved to press the key in, then press the key again.';
 const DENIED = 'The owner denied this tool for this Dot.';
 /** A rule set to Never: the same refusal as a `deny` override, naming the rule. */
 const ruleDenied = (classification: Classification) =>
@@ -413,7 +415,8 @@ export function approvalGate(deps: GateDeps): {
       hash: intentHash({
         tool,
         url,
-        element,
+        // A key press acts on the element with focus, so that is part of what the owner approves.
+        element: element ?? focus,
         args: pickIntentArgs(tool, parsed),
       }),
       redacted:
@@ -673,6 +676,10 @@ export function approvalGate(deps: GateDeps): {
         deps.approvals.consume(deps.threadId, hash, deps.ref)
       )
         return undefined;
+      // The turn after an approval starts without a known focus. Asking the owner again would not
+      // help: the Dot has to choose the approved field first.
+      if (deps.source === 'approval' && toolName === 'computer_key' && !focus)
+        return skip({ error: FOCUS_FIRST });
       return pendApproval({
         toolCallId,
         tool: toolName,

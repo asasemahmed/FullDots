@@ -766,6 +766,50 @@ describe('approval gate', () => {
     ).toBe(undefined);
   });
 
+  it('uses an approved Enter press only in the field it was approved for', async () => {
+    const computer = new StubComputer();
+    computer.snapshot(1, 'https://x.test/chat', {
+      n1: ['textbox', 'Private note'],
+      m1: ['textbox', 'Public reply'],
+      s1: ['button', 'Send'],
+    });
+    const enter = { key: 'Enter' };
+    computer.focus = { role: 'textbox', name: 'Private note' };
+    const r = rig({ computer });
+    const { svc } = r;
+    const asked = resultOf(await r.before('computer_key', enter));
+    expect(asked.exact).toBe('press Enter in textbox "Private note"');
+    svc.service.decide(asked.approvalId, 'approve');
+
+    // The new turn does not know the focus yet: nothing is pressed and the owner is not asked again.
+    computer.focus = undefined;
+    const resumed = rig({ svc, computer, resume: asked.approvalId });
+    const unknown = resultOf(await resumed.before('computer_key', enter));
+    expect(unknown.error).toContain('click the field');
+    expect(svc.approvals.list({ status: 'pending' })).toHaveLength(0);
+
+    computer.focus = { role: 'textbox', name: ' private  note ' };
+    expect(await resumed.before('computer_key', enter)).toBe(undefined);
+    expect(svc.approvals.get(asked.approvalId)?.status).toBe('consumed');
+  });
+
+  it('asks again for an Enter press in another field than the approved one', async () => {
+    const computer = new StubComputer();
+    computer.snapshot(1, 'https://x.test/chat', {
+      s1: ['button', 'Send'],
+    });
+    computer.focus = { role: 'textbox', name: 'Private note' };
+    const r = rig({ computer });
+    const asked = resultOf(await r.before('computer_key', { key: 'Enter' }));
+    r.svc.service.decide(asked.approvalId, 'approve');
+    const next = rig({ svc: r.svc, computer, resume: asked.approvalId });
+    computer.focus = { role: 'textbox', name: 'Public reply' };
+    const again = resultOf(await next.before('computer_key', { key: 'Enter' }));
+    expect(again.status).toBe('pending_approval');
+    expect(again.approvalId).not.toBe(asked.approvalId);
+    expect(again.exact).toBe('press Enter in textbox "Public reply"');
+  });
+
   it('uses up an approval with a click that has a new ref, snapshot id and query string', async () => {
     const computer = new StubComputer();
     computer.snapshot(3, 'https://x.test/compose?draft=1#top', {

@@ -121,7 +121,7 @@ An approval covers one intent. The intent is made of four parts:
 
 - **Tool:** for example `computer_click` or `computer_exec`.
 - **Page:** the origin and path, such as `https://example.com/checkout`. Query strings and fragments are ignored, and a trailing slash does not matter.
-- **Element:** its role and name. Letter case and extra spaces do not matter.
+- **Element:** its role and name. Letter case and extra spaces do not matter. For a key press, this is the field that has focus: after you approve, the Dot has to choose that field again before it presses the key.
 - **Arguments:** for clicks and typing, the text typed, the option chosen, the key pressed and whether Enter was sent. For a shell command, the full command text and its timeout.
 
 These rules follow from that:

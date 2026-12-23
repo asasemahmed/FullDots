@@ -10,6 +10,7 @@ All notable changes to FullDots are listed here. The project follows [Semantic V
 - **In a group chat, each Dot uses its own Space access.** The page and file tools used the access of the chat's host for every Dot in it. If a guest needs one of the host's Spaces, grant it in **Edit Dot**.
 - **An approval card shows the whole action.** The text ended after 2,000 characters. It now goes up to 100,000, and a longer one says how many characters are missing. In Slack and Telegram, an action too long to read there has no buttons and is decided in FullDots.
 - **Approvals and rules recognise more forms of a shell command:** inside `if` and loops, behind `timeout` or `sudo`, with options before the command of `git`, `npm` or `docker`, and next to comments. A rule set to **Never** covers them too. A command written in an unusual way can no longer hold up the server while it is checked.
+- **An approved key press counts only in the field it was approved for.** The Dot chooses that field again before it presses the key, and a key press in another field asks again.
 
 ## 2.2.0 (2026-12-23)
 
