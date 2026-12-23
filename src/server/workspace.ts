@@ -21,6 +21,7 @@ import { InboxStore } from './inbox-store.js';
 import { DotNotesStore } from './dot-notes-store.js';
 import { ComposioStore, composioFields } from './composio-store.js';
 import { Pages } from './pages.js';
+import { PracticeStore } from './practice-store.js';
 import { SpaceFiles } from './space-files.js';
 import { DatabaseSync } from 'node:sqlite';
 import { mkdirSync } from 'node:fs';
@@ -94,6 +95,7 @@ export class WorkspaceStore {
   readonly inbox: InboxStore;
   /** What each Dot remembers about the owner, with every earlier text kept. */
   readonly notes: DotNotesStore;
+  readonly practice: PracticeStore;
   /** Per-Dot Composio switch, allow-list and session. The session id never leaves the server. */
   readonly composio: ComposioStore;
   constructor(
@@ -187,6 +189,7 @@ export class WorkspaceStore {
     this.pins = new PinStore(this.db);
     this.inbox = new InboxStore(this.db);
     this.notes = new DotNotesStore(this.db);
+    this.practice = new PracticeStore(this.db);
     this.composio = new ComposioStore(this.db);
     if (
       !this.db

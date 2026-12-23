@@ -38,6 +38,7 @@ const props = () => ({
   paused: false,
   onHome: vi.fn(),
   onOutline: vi.fn(),
+  onPage: vi.fn(),
   onSubpage: vi.fn(),
   onDirty: vi.fn(),
   onSaved: vi.fn(),

@@ -190,6 +190,7 @@ export function SpaceWorkspace({
             paused={paused}
             onHome={() => onPage()}
             onOutline={() => setOutline(!outline)}
+            onPage={onPage}
             onSubpage={() => void create(page.id)}
             onDirty={onDirty}
             onSaved={saved}

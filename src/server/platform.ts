@@ -1,7 +1,10 @@
 import type { DockerSetup } from './docker-setup.js';
 import { ComputerService } from './computer-service.js';
 import { ChannelService } from './channels/service.js';
+import { defaultLimits } from './limits.js';
 import { PageService } from './page-service.js';
+import { PracticeService } from './practice-service.js';
+import { textWriter } from './practice-writer.js';
 import { randomUUID } from 'node:crypto';
 import {
   CopilotRuntime,
@@ -62,6 +65,7 @@ export class Platform {
   readonly inbox: InboxService;
   /** What a Dot may propose for its note; the owner saves or discards in the inbox. */
   readonly dotNotes: DotNotesService;
+  readonly practice: PracticeService;
   /** The live event feed (GET /api/events): ids and small enums only. */
   readonly events = new EventBus();
   constructor(
@@ -182,6 +186,19 @@ export class Platform {
       changed: () => this.events.emit('inbox.changed', {}),
       waitsForOwner: (threadId) => this.waitsForOwner(threadId),
       redact: (text) => this.models.redact(text),
+    });
+    const limits = config.limits ?? defaultLimits;
+    this.practice = new PracticeService({
+      workspace,
+      write: textWriter({
+        models: this.models,
+        // A whole document, not a chat reply.
+        maxTokens: Math.max(limits.agentMaxTokens, 4000),
+        usage: (dotId, tokens) => this.recordUsage(dotId, tokens),
+      }),
+      allPaused: () => store.settings().paused,
+      timeoutMs: Math.max(limits.agentTurnMs, 180_000),
+      changed: () => this.events.emit('workspace.changed', {}),
     });
     this.dotNotes = new DotNotesService({
       notes: workspace.notes,

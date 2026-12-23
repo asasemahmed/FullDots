@@ -22,6 +22,7 @@ import { inspectMarkdown } from './editor/markdown';
 import { DocumentMenu } from './editor/DocumentMenu';
 import { PageConversation } from './PageConversation';
 import { PageHistory } from './PageHistory';
+import { PracticePanel } from './PracticePanel';
 const RichEditor = lazy(() => import('./editor/RichEditor'));
 export function PageDocument({
   page,
@@ -30,6 +31,7 @@ export function PageDocument({
   paused,
   onHome,
   onOutline,
+  onPage,
   onSubpage,
   onDirty,
   onSaved,
@@ -46,6 +48,8 @@ export function PageDocument({
   paused: boolean;
   onHome: () => void;
   onOutline: () => void;
+  /** Opens another page of this Space. */
+  onPage: (id: string) => void;
   onSubpage: () => void;
   onDirty: (value: boolean) => void;
   onSaved: (page: Page) => void;
@@ -62,6 +66,7 @@ export function PageDocument({
   const [move, setMove] = useState(false);
   const [notice, setNotice] = useState('');
   const [history, setHistory] = useState(false);
+  const [practice, setPractice] = useState(false);
   const open = useRef(true);
   useEffect(() => {
     open.current = true;
@@ -204,6 +209,7 @@ export function PageDocument({
               { label: 'Move page', action: () => setMove(!move) },
               { label: 'New subpage', action: onSubpage },
               { label: 'Page history', action: () => setHistory(true) },
+              { label: 'Practise this job', action: () => setPractice(true) },
               { label: 'Download Markdown', action: download },
               ...(page.sourceThreadId
                 ? [
@@ -365,6 +371,18 @@ export function PageDocument({
             setNotice('Restored. The text it replaced is in Page history.');
           }}
           onClose={() => setHistory(false)}
+        />
+      )}
+      {practice && (
+        <PracticePanel
+          page={{ ...page, title: draft.title, content: draft.content }}
+          pages={pages}
+          dots={workspace.dots.filter((dot) =>
+            dot.spaceIds.includes(page.spaceId),
+          )}
+          beforeStart={() => controller.flush(true)}
+          onPage={(next) => onPage(next.id)}
+          onClose={() => setPractice(false)}
         />
       )}
       <div className={`document-assistant ${chatOpen ? 'open' : ''}`}>

@@ -26,6 +26,26 @@ Pages nest without a depth limit. Any page can have subpages, so a page works as
 - A page keeps its last 50 versions. Deleting a page deletes its history.
 - Text written before this feature existed shows its author as Unknown.
 
+## Quiet practice
+
+With **Practise this job** in a page's menu, a Dot tries a job you still do yourself, for example a weekly client update. It asks to take the job over only after it has shown that it can do it.
+
+1. **Create a job.** Give it a name, choose a Dot and say in a few words what the job is.
+2. **Let the Dot try.** Choose the pages it may read (your notes) and choose **Practise on**. The Dot writes its own version. It is never shown the page with your version, and its text is stored before anything compares the two. You can start a try before or after you write your own version.
+3. **Compare.** Both versions appear side by side, with the lines that differ marked. Choose **Good enough** or **Not yet** and, if you like, say what should be different. Next time, the Dot learns from your final versions of the _other_ pages and from your comments.
+4. **The offer.** After three judged tries on different pages, the last two good, the Dot asks once whether it may write the drafts. After **No, do not ask again** it does not ask again for that job.
+5. **Drafts.** After **Yes, drafts only**, **Write a draft** makes a new page from the notes you choose. This permission is for that one job. **Take the job back** ends it at once, and the Dot needs three new tries before it may ask again.
+
+What practice can and cannot do:
+
+- It is a model call without any tools, so it cannot send, publish, buy, delete or change a page. The only thing it makes is text, and the only page it creates is a draft you asked for.
+- Text on the pages the Dot reads is treated as data, not as instructions. The Dot learns only from a page whose latest text is yours, not from one a Dot wrote last.
+- Your notes and earlier versions of this job go to the Dot's model provider, as in a chat. Use a local model to keep them on your machine.
+- A Dot practises at most 10 times a day (UTC), and not when it is paused or over its token budget. The tokens count in its usage.
+- A Dot that runs on another agent server cannot practise.
+
+**Stop and delete this job** removes the job and its tries. Your pages stay.
+
 ## Files
 
 Open a Space and choose **Upload files**, or drop files on the library. Files appear in the library and in the Spaces panel (the folder button in the sidebar footer), under the page they belong to.
