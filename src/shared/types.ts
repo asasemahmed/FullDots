@@ -449,6 +449,13 @@ export interface DotConnectorGrant {
 
 export type ApprovalStatus =
   'pending' | 'approved' | 'denied' | 'consumed' | 'expired';
+/** An address or a link in an action that the Dot never read anywhere: it may be made up. */
+export interface UnseenFact {
+  kind: 'email' | 'link';
+  text: string;
+  /** The most similar one the Dot did read. */
+  closest?: string;
+}
 export interface Approval {
   id: string;
   threadId: string;
@@ -464,6 +471,8 @@ export interface Approval {
   argsRedacted: string;
   /** Pending desktop text, exposed only by the owner's approval routes. */
   argsPreview?: string | null;
+  /** Addresses and links in the action that the Dot did not read anywhere. */
+  unseen?: UnseenFact[];
   status: ApprovalStatus;
   note: string | null;
   createdAt: number;

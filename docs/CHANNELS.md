@@ -55,6 +55,8 @@ An action that needs approval sends its summary, tool and redacted arguments,
 followed by **Approve** and **Deny** buttons. Read the details before choosing.
 An action longer than 8,000 characters is not sent and gets no buttons: the
 message says how long it is, and you read and decide it in FullDots.
+When the action holds an email address or a link the Dot never read, the message
+names it, with the closest one it did read.
 Only a listed owner can use a button. Buttons are single-use and bound to that
 exact action and conversation. A text reply such as “yes” never approves.
 Expired, changed or already decided actions cannot be approved again. The same

@@ -56,6 +56,7 @@ import { TURN_SOURCES, type TurnSource } from '../shared/types.js';
 import { TurnMessages } from './turn-messages.js';
 import { withAttachments } from './attachments.js';
 import { turnBudget, type TurnBudget } from './turn-budget.js';
+import { factsOf } from './fact-check.js';
 import { loopGuard } from './loop-guard.js';
 import { Observable } from 'rxjs';
 import { z } from 'zod';
@@ -624,6 +625,15 @@ export class DotAgent extends AbstractAgent {
                 ? { dockerCommands: (step) => dockerSetup.commandsFor(step) }
                 : {}),
               rules: () => this.workspace.rules.get(dot.id),
+              facts: () =>
+                factsOf(
+                  withAttachments(
+                    input.messages as { role: string; content?: unknown }[],
+                    (id) => this.workspace.attachments.find(input.threadId, id),
+                    { images: false },
+                  ),
+                  [dot.instructions, memories, note, pageContext],
+                ),
               ...(questions ? { questions } : {}),
             }).middleware
           : undefined;

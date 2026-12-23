@@ -15,6 +15,7 @@ import {
   ApprovalTile,
   DesktopTypePreview,
   HANDOFF_HINT,
+  UnseenFacts,
   handoffIcon,
   statusIcon,
   statusTone,
@@ -227,6 +228,7 @@ export function ApprovalsView({
                   exact={approval.argsRedacted}
                   tool={approval.tool}
                 />
+                <UnseenFacts facts={approval.unseen} />
                 <DesktopTypePreview approval={approval} />
                 <ApprovalDecision
                   id={approval.id}

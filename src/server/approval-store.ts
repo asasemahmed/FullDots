@@ -1,6 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { randomUUID } from 'node:crypto';
-import type { Approval, ApprovalStatus } from '../shared/types.js';
+import type { Approval, ApprovalStatus, UnseenFact } from '../shared/types.js';
 
 export type ApprovalCreateInput = Omit<
   Approval,
@@ -25,7 +25,13 @@ const DEFAULT_LIMIT = 100;
 function toApproval(row: Record<string, unknown>): Approval {
   const approval = { ...row };
   delete approval.argsPreview;
-  return approval as unknown as Approval;
+  delete approval.unseen;
+  return {
+    ...approval,
+    ...(typeof row.unseen === 'string'
+      ? { unseen: JSON.parse(row.unseen) as UnseenFact[] }
+      : {}),
+  } as unknown as Approval;
 }
 
 export class ApprovalStore {
@@ -39,13 +45,10 @@ export class ApprovalStore {
       createdAt INTEGER NOT NULL, expiresAt INTEGER NOT NULL, decidedAt INTEGER, consumedAt INTEGER);
       CREATE UNIQUE INDEX IF NOT EXISTS approvals_call ON approvals(threadId, toolCallId);
       CREATE INDEX IF NOT EXISTS approvals_status ON approvals(status, createdAt);`);
-    if (
-      !db
-        .prepare('PRAGMA table_info(approvals)')
-        .all()
-        .some((row) => row.name === 'argsPreview')
-    )
-      db.exec('ALTER TABLE approvals ADD COLUMN argsPreview TEXT');
+    const columns = db.prepare('PRAGMA table_info(approvals)').all();
+    for (const added of ['argsPreview', 'unseen'])
+      if (!columns.some((row) => row.name === added))
+        db.exec(`ALTER TABLE approvals ADD COLUMN ${added} TEXT`);
     this.clearExpiredPreviews();
   }
 
@@ -63,6 +66,7 @@ export class ApprovalStore {
       argsHash: input.argsHash,
       summary: input.summary,
       argsRedacted: input.argsRedacted,
+      ...(input.unseen?.length ? { unseen: input.unseen } : {}),
       status: 'pending',
       note: null,
       createdAt,
@@ -72,7 +76,7 @@ export class ApprovalStore {
     };
     this.db
       .prepare(
-        'INSERT INTO approvals(id,threadId,dotId,toolCallId,tool,argsHash,summary,argsRedacted,status,note,createdAt,expiresAt,decidedAt,consumedAt,argsPreview) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+        'INSERT INTO approvals(id,threadId,dotId,toolCallId,tool,argsHash,summary,argsRedacted,status,note,createdAt,expiresAt,decidedAt,consumedAt,argsPreview,unseen) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
       )
       .run(
         approval.id,
@@ -92,6 +96,7 @@ export class ApprovalStore {
         input.tool === 'desktop_type' && typeof input.argsPreview === 'string'
           ? input.argsPreview
           : null,
+        approval.unseen ? JSON.stringify(approval.unseen) : null,
       );
     return approval;
   }

@@ -23,6 +23,7 @@ import type {
   PausedResult,
   PendingApprovalResult,
   TurnSource,
+  UnseenFact,
 } from '../shared/types.js';
 import { RULE_LABELS, type DotRules } from '../shared/rules.js';
 import type { ApprovalService } from './approval-service.js';
@@ -48,6 +49,7 @@ import {
 } from './computer-agent.js';
 import { detectChallenge, detectTypeHandoff } from './handoff-detect.js';
 import type { TurnBudget } from './turn-budget.js';
+import type { FactLog } from './fact-check.js';
 import { askOwnerInput, type QuestionResult } from './inbox-tools.js';
 import type { InboxService } from './inbox-service.js';
 import { randomUUID } from 'node:crypto';
@@ -199,6 +201,8 @@ export interface GateDeps {
   dockerCommands?: (step: DockerStep) => string[];
   /** Stores `ask_owner` questions; given only on turns that offer the tool. */
   questions?: Pick<InboxService, 'ask'>;
+  /** What the Dot has read in this conversation before the turn; built when it is first needed. */
+  facts?: () => FactLog;
 }
 
 export interface TurnGate {
@@ -395,6 +399,20 @@ export function approvalGate(deps: GateDeps): {
       this.paused = { kind, ref };
     },
   };
+  let log: FactLog | undefined;
+  const facts = () => (log ??= deps.facts?.());
+  /** The addresses and links of an action the Dot never read. A problem here never blocks the request. */
+  const unseenIn = (tool: string, args: unknown) => {
+    try {
+      const unseen = facts()?.unseen(tool, args) ?? [];
+      return unseen.length ? { unseen } : {};
+    } catch (error) {
+      console.error(
+        `Facts could not be checked: ${error instanceof Error ? error.message : 'unknown error'}`,
+      );
+      return {};
+    }
+  };
   /** One handoff per turn is enough: the turn ends with the first one. */
   let handoffStarted = false;
 
@@ -444,6 +462,7 @@ export function approvalGate(deps: GateDeps): {
     summary: string;
     argsRedacted: string;
     argsPreview?: string;
+    unseen?: UnseenFact[];
   }) {
     const approval = deps.approvals.request({
       threadId: deps.threadId,
@@ -551,6 +570,7 @@ export function approvalGate(deps: GateDeps): {
         argsHash: null,
         summary,
         argsRedacted: '(no specific action: advisory)',
+        ...unseenIn('request_approval', summary),
       });
     let parsed: Record<string, unknown>;
     try {
@@ -587,6 +607,7 @@ export function approvalGate(deps: GateDeps): {
       argsHash: hash,
       summary,
       argsRedacted: redacted,
+      ...unseenIn(intent.tool, parsed),
       ...(intent.tool === 'desktop_type'
         ? { argsPreview: String(parsed.text) }
         : {}),
@@ -686,12 +707,24 @@ export function approvalGate(deps: GateDeps): {
         argsHash: hash,
         summary: `${deps.dotName} wants to ${describeAction(toolName, parsed, element, focus)}`,
         argsRedacted: redacted,
+        ...unseenIn(toolName, parsed),
         ...(toolName === 'desktop_type'
           ? { argsPreview: String(parsed.text) }
           : {}),
       });
     },
     async onAfterToolCall(_ctx, info) {
+      if (!gate.paused)
+        try {
+          facts()?.result(
+            info.toolName,
+            JSON.parse(info.toolCall.function.arguments || '{}'),
+            info.result,
+            info.ok,
+          );
+        } catch {
+          // Arguments that are not JSON: the call did not run, so there is nothing to remember.
+        }
       if (
         !info.ok ||
         (!info.toolName.startsWith('computer_') &&

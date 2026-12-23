@@ -6,6 +6,7 @@ import {
   KeyRound,
   LoaderCircle,
   MonitorSmartphone,
+  SearchX,
   ShieldAlert,
   ShieldCheck,
   ShieldX,
@@ -17,6 +18,7 @@ import type {
   HandoffKind,
   HandoffResult,
   PendingApprovalResult,
+  UnseenFact,
 } from '../shared/types';
 import type { ApprovalToolResult } from './chat-turns';
 import { api } from './api';
@@ -99,6 +101,31 @@ export function ApprovalTile({
     <span className={`approval-tile is-${tone}`} aria-hidden="true">
       <Icon size={18} strokeWidth={1.9} />
     </span>
+  );
+}
+
+/** Addresses and links the Dot never read: it may have made them up. The owner decides. */
+export function UnseenFacts({ facts }: { facts?: UnseenFact[] }) {
+  if (!facts?.length) return null;
+  return (
+    <div className="approval-unseen" role="note">
+      <strong>
+        <SearchX size={14} aria-hidden="true" />
+        Not in anything your Dot read
+      </strong>
+      <ul>
+        {facts.map((fact) => (
+          <li key={fact.text}>
+            <code>{fact.text}</code>
+            {fact.closest && (
+              <span>
+                Closest match: <code>{fact.closest}</code>
+              </span>
+            )}
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 
@@ -812,6 +839,7 @@ export function ApprovalCard({
         exact={approval?.argsRedacted || asked.exact}
         tool={approval?.tool}
       />
+      {status === 'pending' && <UnseenFacts facts={approval?.unseen} />}
       <DesktopTypePreview approval={approval} />
       {advisory && <p className="approval-hint">{ADVISORY_NOTE}</p>}
       {approval?.note && status !== 'pending' && (

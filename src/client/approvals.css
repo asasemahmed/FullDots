@@ -239,6 +239,36 @@
   font-size: 14px;
   line-height: 1.55;
 }
+.approval-unseen {
+  margin: 12px 0 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--ap-amber-bg);
+  color: var(--ap-amber);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+.approval-unseen strong {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+}
+.approval-unseen ul {
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.approval-unseen li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  color: var(--text);
+}
+.approval-unseen code {
+  overflow-wrap: anywhere;
+  font-size: 12px;
+}
 .approval-hint,
 .approval-note {
   margin: 12px 0 0;

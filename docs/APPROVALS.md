@@ -150,6 +150,8 @@ The approval card has two labelled parts:
 
 Text typed into a field with a secret-looking name, such as password, passcode, secret, PIN, CVV, card number, one-time or OTP, is shown as `[hidden]`.
 
+**Not in anything your Dot read** appears when the action holds an email address or a link that the Dot did not read in this conversation, so it may have made it up. The mark shows the address and the closest one the Dot did read, such as "billing@acme-corp.com, closest match: billing@acme.com". Your messages and attached files, the Dot's instructions and notes, pages and tool results count as read; what the Dot wrote itself does not. The mark blocks nothing: compare the two and decide. It checks only email addresses and links, not names, dates or amounts.
+
 Approve or deny, with an optional note of up to 1,000 characters. Pending approvals appear in the Inbox, which has a count in the sidebar and in the browser tab title, and on the card in the conversation.
 
 ## How a paused turn resumes
