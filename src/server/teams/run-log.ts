@@ -2,6 +2,7 @@
 // setting "Keep a run log", on by default; only teams with a Space). It holds the owner's request,
 // every deliverable (per member, plus the reviewer's verdict) and links to the chats that made them.
 import type { Message } from '@ag-ui/core';
+import { readableAttachments } from '../../shared/attachments.js';
 import {
   TEAM_MODE_LABELS,
   TEAM_STYLE_LABELS,
@@ -106,7 +107,9 @@ export function runLogContent(input: RunLogInput): string {
       ? null
       : Math.max(1, Math.round((run.finishedAt - run.createdAt) / 60_000));
   const sections = input.workers.length + (input.reviewer ? 2 : 0);
-  const request = input.request?.trim() ? clip(input.request.trim(), 4000) : '';
+  const request = input.request?.trim()
+    ? clip(readableAttachments(input.request.trim()), 4000)
+    : '';
   const budget = Math.max(
     500,
     Math.floor(

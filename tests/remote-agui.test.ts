@@ -21,6 +21,7 @@ import { Store } from '../src/server/store.js';
 import { TurnRegistry } from '../src/server/turn-registry.js';
 import { WorkspaceStore } from '../src/server/workspace.js';
 import type { Dot } from '../src/shared/types.js';
+import { attachToMessage } from '../src/shared/attachments.js';
 
 const cleanups: (() => Promise<void> | void)[] = [];
 afterEach(async () => {
@@ -297,6 +298,53 @@ describe('a remote turn', () => {
     expect(seen).toEqual([header]);
     expect(logs.join('\n')).not.toContain(header);
     expect(JSON.stringify(workspace.dots())).not.toContain(header);
+  });
+
+  it('gets attached text in the message, and only word of an image', async () => {
+    let sent: { role: string; content: string }[] = [];
+    const remote = new Hono();
+    remote.post('/ag-ui', async (c) => {
+      sent = ((await c.req.json()) as { messages: typeof sent }).messages;
+      return sse(eventsOf('Read it.'));
+    });
+    const { workspace, store, config, dot } = boot(new Set(['127.0.0.1']));
+    workspace.setAgentEndpoint(dot.id, 'http://127.0.0.1:9/ag-ui', null);
+    workspace.bindThread('thread', dot.id, 'Remote');
+    const files = [
+      workspace.attachments.add('thread', 'a.csv', Buffer.from('city,rent')),
+      workspace.attachments.add(
+        'thread',
+        'shot.png',
+        Buffer.from([0x89, 0x50, 0x4e, 0x47, 1]),
+      ),
+    ];
+    const agent = new DotAgent(
+      store,
+      workspace,
+      {
+        ...config,
+        agentFetch: async (url, init) => remote.fetch(new Request(url, init)),
+      },
+      dot.id,
+    );
+    await lastValueFrom(
+      agent
+        .run({
+          threadId: 'thread',
+          runId: 'run',
+          state: {},
+          messages: [
+            { id: 'u', role: 'user', content: attachToMessage('Read', files) },
+          ],
+          tools: [],
+          context: [],
+          forwardedProps: {},
+        })
+        .pipe(toArray()),
+    );
+    expect(sent[0]!.content).toContain('city,rent');
+    expect(sent[0]!.content).toContain('"shot.png" is not included');
+    expect(sent[0]!.content).not.toContain('](attachment:');
   });
 
   it('stops the request when the Dot is paused', async () => {

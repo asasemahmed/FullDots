@@ -27,6 +27,12 @@ import {
   type ComposerTriggerMatch,
   type ComposerTriggerSpec,
 } from './composer-keys';
+import {
+  AttachButton,
+  ComposerFileList,
+  useFileDrop,
+} from '../attachments/ComposerFiles';
+import type { ComposerAttachments } from '../attachments/useAttachments';
 import './composer.css';
 
 export interface ComposerTriggerContext extends ComposerTriggerMatch {
@@ -72,6 +78,8 @@ export interface ComposerProps {
   note?: ReactNode;
   triggers?: readonly ComposerTrigger[];
   textareaRef?: Ref<HTMLTextAreaElement>;
+  /** Offers attaching files, by button, paste and drop. */
+  attachments?: ComposerAttachments;
 }
 
 function assignRef<T>(ref: Ref<T> | undefined, value: T | null) {
@@ -96,6 +104,7 @@ export function Composer({
   note,
   triggers,
   textareaRef,
+  attachments,
 }: ComposerProps) {
   const field = useRef<HTMLTextAreaElement | null>(null);
   const countId = useId();
@@ -104,7 +113,12 @@ export function Composer({
   const [sourceOpen, setSourceOpen] = useState(false);
   const [caret, setCaret] = useState(() => value.length);
   const [dismissed, setDismissed] = useState<string>();
-  const ready = canSubmit && !disabled && !!value.trim();
+  const ready =
+    canSubmit &&
+    !disabled &&
+    !attachments?.uploading &&
+    (!!value.trim() || !!attachments?.files.length);
+  const dragging = useFileDrop(attachments, disabled);
 
   // Grow with the text; the stylesheet's max-height turns the rest into a scroll.
   useLayoutEffect(() => {
@@ -202,7 +216,29 @@ export function Composer({
       }}
       onSelect={(event) => setCaret(event.currentTarget.selectionStart ?? 0)}
       onKeyDown={onKeyDown}
+      onPaste={(event) => {
+        const files = Array.from(event.clipboardData.files);
+        // Copied cells and formatted text also carry a picture of themselves; paste their text.
+        if (
+          !attachments ||
+          attachments.uploading ||
+          !files.length ||
+          event.clipboardData.getData('text/plain')
+        )
+          return;
+        event.preventDefault();
+        void attachments.add(files);
+      }}
     />
+  );
+  const files = attachments && (
+    <ComposerFileList
+      attachments={attachments}
+      onRemoved={() => field.current?.focus()}
+    />
+  );
+  const attach = attachments && (
+    <AttachButton attachments={attachments} disabled={disabled} />
   );
   const send = (
     <button className="send-button" aria-label={submitLabel} disabled={!ready}>
@@ -226,10 +262,15 @@ export function Composer({
           {popover}
         </div>
       )}
+      {dragging && (
+        <div className="fd-composer-drop">Drop files to attach them</div>
+      )}
       {mode === 'new' ? (
         <>
           {textarea}
+          {files}
           <div className="composer-bottom">
+            {attach}
             <span>
               <MessageCircle size={14} />
               {note}
@@ -263,7 +304,9 @@ export function Composer({
               </button>
             </div>
           )}
+          {files}
           <div className="chat-compose-row">
+            {attach}
             {sourceLink && (
               <button
                 type="button"

@@ -23,6 +23,7 @@ import { ComposioStore, composioFields } from './composio-store.js';
 import { Pages } from './pages.js';
 import { PracticeStore } from './practice-store.js';
 import { SpaceFiles } from './space-files.js';
+import { AttachmentStore } from './attachments.js';
 import { DatabaseSync } from 'node:sqlite';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
@@ -68,6 +69,8 @@ export class WorkspaceStore {
   readonly pages: Pages;
   /** Files kept in Spaces, beside the pages. */
   readonly spaceFiles: SpaceFiles;
+  /** Files attached to chat messages; they live and go with their conversation. */
+  readonly attachments: AttachmentStore;
   readonly computers: ComputerStore;
   /** Computer replay steps and their pictures. */
   readonly frames: ComputerFrameStore;
@@ -184,6 +187,7 @@ export class WorkspaceStore {
       this.pages.exists(spaceId, id),
     );
     this.pages = new Pages(this.db, spaceExists);
+    this.attachments = new AttachmentStore(this.db);
     this.prompts = new PromptStore(this.db);
     this.search = new SearchStore(this.db, ownerId);
     this.pins = new PinStore(this.db);
@@ -540,6 +544,7 @@ export class WorkspaceStore {
         )
         .run(source.id, messageId, id);
       copyThreadRows(this.db, 'thread_participants', source.id, id);
+      copyThreadRows(this.db, 'attachments', source.id, id);
       this.db.exec('COMMIT');
       return { ...value, branchedFrom: { threadId: source.id, messageId } };
     } catch (error) {
@@ -631,6 +636,7 @@ export class WorkspaceStore {
         'DELETE FROM team_runs WHERE threadId=?',
       ])
         this.db.prepare(sql).run(id);
+      this.attachments.deleteThread(id);
       this.db
         .prepare('DELETE FROM thread_bindings WHERE id=? AND ownerId=?')
         .run(id, this.ownerId);

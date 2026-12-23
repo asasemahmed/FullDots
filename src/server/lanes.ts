@@ -9,6 +9,7 @@ import {
   type LaneWait,
 } from '../shared/lanes.js';
 import { toolStepLabel } from '../shared/step-label.js';
+import { readableAttachments } from '../shared/attachments.js';
 import type { Delegation } from '../shared/types.js';
 import { runUsage } from './dot-agent.js';
 import type { SqliteAgentRunner } from './sqlite-runner.js';
@@ -242,7 +243,7 @@ export class LaneService {
       batchKey: delegation.batchKey,
       retryOf: delegation.retryOf,
       attempt: this.attempt(delegation),
-      brief: delegation.brief,
+      brief: readableAttachments(delegation.brief),
       deliverable: delegation.deliverable,
       status,
       wait,

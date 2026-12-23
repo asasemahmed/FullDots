@@ -54,6 +54,7 @@ import { mcpPrompt, mcpToolInfo, mcpToolsForDot } from './mcp-tools.js';
 import type { TurnRegistry } from './turn-registry.js';
 import { TURN_SOURCES, type TurnSource } from '../shared/types.js';
 import { TurnMessages } from './turn-messages.js';
+import { withAttachments } from './attachments.js';
 import { turnBudget, type TurnBudget } from './turn-budget.js';
 import { Observable } from 'rxjs';
 import { z } from 'zod';
@@ -667,13 +668,23 @@ export class DotAgent extends AbstractAgent {
               promptCache: 'none',
               repairToolInput: false,
               // Screenshots saved in earlier turns would otherwise be sent to the model again each time.
-              messages: converted.messages.map((message) =>
-                message.role === 'tool' && typeof message.content === 'string'
-                  ? {
-                      ...message,
-                      content: modelSafeToolContent(message.content),
-                    }
-                  : message,
+              // Attached files are stored apart from the message and join it only here.
+              messages: withAttachments(
+                converted.messages.map((message) =>
+                  message.role === 'tool' && typeof message.content === 'string'
+                    ? {
+                        ...message,
+                        content: modelSafeToolContent(message.content),
+                      }
+                    : message,
+                ),
+                (id) => this.workspace.attachments.find(input.threadId, id),
+                {
+                  images: models.hasModelImages(
+                    resolved.providerId,
+                    resolved.model,
+                  ),
+                },
               ),
               systemPrompts: [
                 connected.length ? `${prompt}\n${composioPrompt}` : prompt,

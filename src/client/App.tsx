@@ -58,7 +58,8 @@ import { TriggerDialog } from './TriggerDialog';
 import { AutomationsPanel } from './AutomationsPanel';
 import { Composer } from './composer/Composer';
 import { useLiveRefresh } from './live-refresh';
-import { forgetChat } from './chat-drafts';
+import { forgetChat, keepFiles } from './chat-drafts';
+import { useAttachments } from './attachments/useAttachments';
 
 const COMPUTER_OPEN_KEY = 'fulldots.computer.open';
 /** Wide enough for the sidebar, the chat and the computer panel side by side. */
@@ -317,6 +318,7 @@ export function App() {
   const dot =
     workspace?.dots.find((item) => item.id === selectedDot) ??
     workspace?.dots[0];
+  const newChatFiles = useAttachments({ dotId: dot?.id });
   const thread = workspace?.conversations.find(
     (item) => item.id === selectedThread && item.dotId === dot?.id,
   );
@@ -426,20 +428,22 @@ export function App() {
     }
     await refresh();
   };
-  const newConversation = async (text?: string) => {
+  const newConversation = async (text: string) => {
     if (!dot || !configured || busy) return;
     setBusy(true);
     setError('');
     try {
       const next = await api<Conversation>('/conversations', 'POST', {
         dotId: dot.id,
-        ...(text?.trim() ? { title: deriveTitle(text) } : {}),
+        ...(text.trim() ? { title: deriveTitle(text) } : {}),
       });
+      // The files go to the new chat's message box, and are sent from there with the text.
+      keepFiles(next.id, newChatFiles.files);
       await refresh();
       setSelectedThread(next.id);
-      if (text)
-        setPendingPrompts((current) => new Map(current).set(next.id, text));
+      setPendingPrompts((current) => new Map(current).set(next.id, text));
       setPrompt('');
+      newChatFiles.set([]);
       setView('chat');
       setMobile(false);
     } catch (e) {
@@ -727,6 +731,7 @@ export function App() {
                     value={prompt}
                     onChange={setPrompt}
                     onSubmit={(text) => void newConversation(text)}
+                    attachments={newChatFiles}
                     canSubmit={configured && !busy}
                     disabled={!configured}
                     submitLabel="Start conversation"

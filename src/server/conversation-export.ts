@@ -7,6 +7,7 @@
 import type { Message } from '@ag-ui/core';
 import { TURN_SOURCES, type TurnSource } from '../shared/types.js';
 import { TURN_SOURCE_LABELS, toolStepLabel } from '../shared/step-label.js';
+import { readableAttachments } from '../shared/attachments.js';
 
 export interface ExportConversation {
   id: string;
@@ -128,7 +129,7 @@ export function exportMessages(input: ExportInput): ExportMessage[] {
   const exported: ExportMessage[] = [];
   for (const message of input.messages) {
     if (message.role === 'user') {
-      const text = messageText(message.content).trim();
+      const text = readableAttachments(messageText(message.content)).trim();
       const source = turnSourceOf(message);
       // A turn the server started keeps its transcript label: a scheduled run is not
       // something the owner typed.

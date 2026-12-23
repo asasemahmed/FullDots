@@ -36,6 +36,7 @@ import {
   deriveTitle,
   hasDefaultTitle,
 } from '../../shared/conversation-title.js';
+import { readableAttachments } from '../../shared/attachments.js';
 import type { NewResumeMarker } from '../resume-store.js';
 import { teamBatchKey, type TeamService } from '../team-service.js';
 import type { RunningTurn } from '../turn-registry.js';
@@ -648,13 +649,14 @@ export class TeamRunService {
         ? this.deps.team.get(step.delegationId)
         : undefined;
       const head = `## ${index + 1}. ${this.name(step.dotId)}`;
+      const brief = readableAttachments(step.brief);
       if (step.status === 'done')
-        return `${head}: done${step.firstDelegationId ? ' (revised after the review)' : ''}\n\nBrief: ${step.brief}\n\nResult:\n${delegation?.result ?? ''}`;
+        return `${head}: done${step.firstDelegationId ? ' (revised after the review)' : ''}\n\nBrief: ${brief}\n\nResult:\n${delegation?.result ?? ''}`;
       if (step.status === 'cancelled' && delegation?.status === 'stopped')
-        return `${head}: stopped by the owner\n\nBrief: ${step.brief}`;
+        return `${head}: stopped by the owner\n\nBrief: ${brief}`;
       if (step.status === 'skipped' || step.status === 'cancelled')
-        return `${head}: skipped\n\nBrief: ${step.brief}\n\n(An earlier step did not finish, so this one did not start.)`;
-      return `${head}: could not finish\n\nBrief: ${step.brief}\n\nWhat went wrong: ${clip(delegation?.result ?? 'unknown error', 300)}`;
+        return `${head}: skipped\n\nBrief: ${brief}\n\n(An earlier step did not finish, so this one did not start.)`;
+      return `${head}: could not finish\n\nBrief: ${brief}\n\nWhat went wrong: ${clip(delegation?.result ?? 'unknown error', 300)}`;
     });
     const done = steps.filter((step) => step.status === 'done').length;
     const label = team ? `${team.emoji} ${team.name}` : 'Your team';
@@ -962,7 +964,7 @@ export class TeamRunService {
         role: step.role,
         firstDelegationId: step.firstDelegationId,
         dotName: this.name(step.dotId),
-        brief: delegation?.brief ?? step.brief,
+        brief: readableAttachments(delegation?.brief ?? step.brief),
         childThreadId: delegation?.childThreadId ?? null,
         createdAt: delegation?.createdAt ?? null,
         startedAt: delegation?.startedAt ?? null,
@@ -1002,7 +1004,7 @@ export class TeamRunService {
           status: step.status,
           role: step.role,
           firstDelegationId: step.firstDelegationId,
-          brief: step.brief,
+          brief: readableAttachments(step.brief),
         })),
       };
     });

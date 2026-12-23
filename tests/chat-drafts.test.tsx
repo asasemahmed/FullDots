@@ -15,11 +15,26 @@ const server = vi.hoisted(() => ({
   /** The server refuses the turn after it stored the message (for example a model error). */
   turnFails: false,
   threads: new Map<string, unknown[]>(),
+  /** Names of the files the server stored, and one it refuses. */
+  files: [] as string[],
+  refuse: '',
+  seesImages: true,
   onError: new Set<(event: unknown) => void>(),
 }));
 vi.mock('../src/client/api', () => ({
   authHeaders: () => ({}),
-  api: async (path: string) => {
+  api: async (path: string, _method?: string, body?: { name: string }) => {
+    if (path.endsWith('/attachments')) {
+      if (body!.name === server.refuse)
+        throw new Error('No room for this file.');
+      server.files.push(body!.name);
+      const id = `00000000-0000-4000-8000-00000000000${server.files.length}`;
+      return { id, name: body!.name, kind: 'text' };
+    }
+    if (path.endsWith('/image-input'))
+      return server.seesImages
+        ? { images: true }
+        : { images: false, reason: 'Image input is off.' };
     if (path.endsWith('/page-context')) return null;
     if (path.endsWith('/participants')) return { participants: [] };
     if (path.endsWith('/authors')) return { authors: {} };
@@ -112,7 +127,11 @@ vi.mock('../src/client/ChatTranscript', async (original) => ({
   ),
 }));
 import { Chat } from '../src/client/Chat';
-import { forgetChat, setBranchDraft } from '../src/client/chat-drafts';
+import {
+  forgetChat,
+  keepFiles,
+  setBranchDraft,
+} from '../src/client/chat-drafts';
 import { Composer } from '../src/client/composer/Composer';
 
 const dot = {
@@ -178,7 +197,13 @@ beforeEach(async () => {
     removeEventListener() {},
     visibilityState: 'visible',
   });
-  Object.assign(server, { up: true, turnFails: false });
+  Object.assign(server, {
+    up: true,
+    turnFails: false,
+    files: [],
+    refuse: '',
+    seesImages: true,
+  });
   server.threads.clear();
   for (const id of threads) forgetChat(id);
   await open('first');
@@ -286,5 +311,115 @@ describe('a message the server never got', () => {
     await reconnect();
     expect(transcript()).toBe('Stored question');
     expect(composer().value).toBe('');
+  });
+});
+
+describe('attached files', () => {
+  const names = () =>
+    composer().attachments!.files.map((item: { name: string }) => item.name);
+  const attach = async (...files: File[]) => {
+    await act(async () => composer().attachments!.add(files));
+    await settle();
+  };
+  const text = (name: string, content = 'x') => new File([content], name);
+  const png = (name: string) =>
+    new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1])], name);
+  const marker = (name: string, number: number) =>
+    `[${name}](attachment:00000000-0000-4000-8000-00000000000${number})`;
+
+  it('go with the message, and wait with the draft until then', async () => {
+    await attach(text('a.csv'), text('b.txt'));
+    await type('Compare these');
+    await open('second');
+    expect(names()).toEqual([]);
+    await open('first');
+    expect(names()).toEqual(['a.csv', 'b.txt']);
+    // Nothing is stored before the message is sent.
+    expect(server.files).toEqual([]);
+    await send();
+    expect(transcript()).toBe(
+      `Compare these\n\n${marker('a.csv', 1)}\n${marker('b.txt', 2)} | Ok`,
+    );
+    expect(composer().value).toBe('');
+    expect(names()).toEqual([]);
+  });
+
+  it('stay in the box with the text when one is refused, and are not stored twice', async () => {
+    server.refuse = 'b.txt';
+    await attach(text('a.csv'), text('b.txt'));
+    await type('Compare these');
+    await send();
+    expect(transcript()).toBe('');
+    expect(composer().value).toBe('Compare these');
+    expect(composer().attachments!.error).toBe('No room for this file.');
+    expect(names()).toEqual(['a.csv', 'b.txt']);
+    await act(async () =>
+      composer().attachments!.remove(composer().attachments!.files[1]!.key),
+    );
+    await send();
+    expect(server.files).toEqual(['a.csv']);
+    expect(transcript()).toBe(`Compare these\n\n${marker('a.csv', 1)} | Ok`);
+  });
+
+  it('come back with a message the server never got', async () => {
+    await attach(text('a.csv'));
+    await type('Important');
+    server.up = false;
+    await send();
+    server.up = true;
+    await reconnect();
+    expect(composer().value).toBe('Important');
+    expect(names()).toEqual(['a.csv']);
+    await send();
+    expect(server.files).toEqual(['a.csv']);
+    expect(transcript()).toBe(`Important\n\n${marker('a.csv', 1)} | Ok`);
+  });
+
+  it('come back when a message is edited', async () => {
+    setBranchDraft('second', `Old question\n\n${marker('a.csv', 7)}`);
+    await open('second');
+    expect(composer().value).toBe('Old question');
+    expect(names()).toEqual(['a.csv']);
+    await send();
+    expect(server.files).toEqual([]);
+    expect(transcript()).toBe(`Old question\n\n${marker('a.csv', 7)} | Ok`);
+  });
+
+  it('can be the whole first message of a new chat', async () => {
+    keepFiles('second', [
+      {
+        key: 'k',
+        name: 'a.csv',
+        kind: 'text',
+        data: new TextEncoder().encode('x'),
+      },
+    ]);
+    await open('second', '');
+    expect(transcript()).toBe(`${marker('a.csv', 1)} | Ok`);
+  });
+
+  it('are refused as they are picked, with the reason', async () => {
+    const error = () => composer().attachments!.error;
+    await attach(new File([new Uint8Array([0x25, 0x50, 0x00])], 'a.pdf'));
+    expect(error()).toContain('a.pdf cannot be attached');
+    server.seesImages = false;
+    await attach(png('shot.png'), text('fine.txt'));
+    expect(error()).toBe('Image input is off.');
+    expect(names()).toEqual(['fine.txt']);
+    server.seesImages = true;
+    await attach(png('shot.png'));
+    expect(error()).toBe('');
+    await attach(...['1', '2', '3', '4'].map((name) => text(name)));
+    expect(names()).toHaveLength(5);
+    expect(error()).toBe('A message can have at most 5 files.');
+  });
+
+  it('may hold only so much text together', async () => {
+    const large = 'x'.repeat(90 * 1024);
+    await attach(text('1', large), text('2', large), text('3', large));
+    expect(names()).toEqual(['1', '2']);
+    expect(composer().attachments!.error).toBe(
+      '3 was not added. The text files of one message can be at most 200 KB together.',
+    );
   });
 });

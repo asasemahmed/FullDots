@@ -1,0 +1,147 @@
+/* Files in the message box */
+.fd-composer-files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-2);
+  padding: 0;
+  list-style: none;
+}
+.fd-composer-files li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  max-width: min(260px, 100%);
+  padding: 4px 4px 4px 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface-raised);
+  color: var(--text);
+  font-size: var(--text-xs);
+}
+.fd-composer-files img {
+  width: 28px;
+  height: 28px;
+  margin-left: -4px;
+  border-radius: var(--radius-xs);
+  object-fit: cover;
+}
+.fd-composer-files svg {
+  flex-shrink: 0;
+}
+.fd-composer-file-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fd-composer-files small {
+  flex-shrink: 0;
+  color: var(--muted);
+}
+.template-app .fd-composer-files .icon-button {
+  width: 24px;
+  height: 24px;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  place-items: center;
+}
+.fd-composer-files-note {
+  margin: 0 0 var(--space-2);
+  color: var(--muted);
+  font-size: var(--text-xs);
+  line-height: 1.5;
+}
+.fd-composer-files-note.is-error {
+  color: var(--danger);
+  /* One line per refused file. */
+  white-space: pre-line;
+}
+.fd-composer-drop {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: grid;
+  place-items: center;
+  border: 2px dashed var(--accent-soft);
+  border-radius: inherit;
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
+  color: var(--text);
+  font-size: var(--text-sm);
+  pointer-events: none;
+}
+.fd-composer--chat .fd-composer-drop {
+  border-radius: var(--radius-lg);
+}
+
+/* Files of a sent message */
+.fd-message-files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.chat-bubble > * + .fd-message-files,
+.chat-event > * + .fd-message-files {
+  margin-top: var(--space-2);
+}
+.chat-bubble .fd-message-files {
+  padding-left: 0;
+}
+.fd-message-files li {
+  max-width: 100%;
+}
+.fd-attached-file {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  max-width: 100%;
+  min-height: 32px;
+  padding: 5px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-xs);
+  line-height: 1.4;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.fd-attached-file svg {
+  flex-shrink: 0;
+}
+.fd-attached-file.is-missing {
+  color: var(--muted);
+}
+.fd-attached-image {
+  display: block;
+  min-width: 64px;
+  min-height: 64px;
+  max-width: 100%;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  overflow: hidden;
+  cursor: zoom-in;
+}
+.fd-attached-image.is-large {
+  cursor: zoom-out;
+}
+.fd-attached-image img {
+  display: block;
+  max-width: 100%;
+  max-height: 180px;
+  object-fit: contain;
+}
+.fd-attached-image.is-large img {
+  max-height: none;
+}
+.fd-attached-file:focus-visible,
+.fd-attached-image:focus-visible {
+  outline: 2px solid var(--accent-soft);
+  outline-offset: 2px;
+}

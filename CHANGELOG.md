@@ -11,6 +11,7 @@ All notable changes to FullDots are listed here. The project follows [Semantic V
 - **The version in the tray menu.** The desktop app's tray menu starts with the version that is running (closing [#95](https://github.com/asasemahmed/FullDots/issues/95)).
 - **Page history.** A page keeps its last 50 versions, with who wrote each one: you or a Dot. **Page history** in the page’s menu shows an earlier text and restores it, and what a restore replaces is kept too. Before, every save replaced the old text for good (the first step of [#145](https://github.com/asasemahmed/FullDots/issues/145)).
 - **Quiet practice.** With **Practise this job** in a page’s menu, a Dot writes its own version of a job you still do yourself, from the notes you choose and without seeing your version. You compare the two side by side. After three judged tries on different pages, the last two good, it asks once whether it may write the drafts for that one job, and you can take the job back at any time. Practice is a model call without tools, so it can only write text (closing [#145](https://github.com/asasemahmed/FullDots/issues/145)).
+- **Attach files to a message.** Add images and text files to a chat message with the paperclip, by pasting or by dropping them on the page. Each one shows before you send and can be removed, and a file that is too large or of another kind is refused with the reason. Images need a model with **Images** turned on in Settings → Models (closing [#113](https://github.com/asasemahmed/FullDots/issues/113)).
 
 ### Fixed
 

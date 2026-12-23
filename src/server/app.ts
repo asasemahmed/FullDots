@@ -28,6 +28,11 @@ import { liveRoutes, workspaceChanges } from './live-routes.js';
 import { inboxRoutes } from './inbox-routes.js';
 import { dotNotesRoutes } from './dot-notes-routes.js';
 import { exportRoutes } from './export-routes.js';
+import {
+  ATTACHMENT_BODY_BYTES,
+  attachmentRoutes,
+  isAttachmentUpload,
+} from './attachment-routes.js';
 import { missionRoutes } from './mission.js';
 import { Hono, type Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
@@ -91,9 +96,17 @@ export function createApp({
   });
   const isUpload = (c: Context) =>
     c.req.method === 'POST' && /^\/api\/spaces\/[^/]+\/files$/.test(c.req.path);
-  app.use('/api/*', (c, next) =>
-    isUpload(c) ? uploadLimit(c, next) : generalLimit(c, next),
-  );
+  const attachmentLimit = bodyLimit({
+    maxSize: ATTACHMENT_BODY_BYTES,
+    onError: (c) =>
+      c.json({ error: 'The file is too large to attach to a message.' }, 413),
+  });
+  app.use('/api/*', (c, next) => {
+    if (isUpload(c)) return uploadLimit(c, next);
+    if (isAttachmentUpload(c.req.method, c.req.path))
+      return attachmentLimit(c, next);
+    return generalLimit(c, next);
+  });
   app.use('/api/*', async (c, next) => {
     c.header('Cache-Control', 'no-store');
     c.header('X-Content-Type-Options', 'nosniff');
@@ -309,6 +322,7 @@ export function createApp({
     app.route('/api', searchRoutes(platform.workspace, platform.runner));
     app.route('/api', messageActionRoutes(platform));
     app.route('/api', exportRoutes(platform));
+    app.route('/api', attachmentRoutes(platform));
   }
   if (platform)
     app.route(

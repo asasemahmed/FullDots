@@ -69,6 +69,7 @@ describe('Composer SSR: new chat', () => {
     expect(html.match(/<button type="button"/g)).toHaveLength(3);
     expect(html).not.toContain('Stop response');
     expect(html).not.toContain('Add source page link');
+    expect(html).not.toContain('Attach files');
   });
 
   it('enables Start only with text and while it may send', () => {

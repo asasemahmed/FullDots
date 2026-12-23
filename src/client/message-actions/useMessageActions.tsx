@@ -10,6 +10,7 @@ import { MessageActions } from './MessageActions';
 import { PinnedBar, type PinnedItem } from './PinnedBar';
 import { branchPointBefore, lastOwnerMessageId, ownerText } from './retries';
 import { setBranchDraft, takeBranchFocus } from '../chat-drafts';
+import { readableAttachments } from '../../shared/attachments';
 
 /** What a transcript bubble tells its actions. */
 export interface BubbleInfo {
@@ -137,7 +138,9 @@ export function useMessageActions({
       }}
       onBranch={() => void branch(bubble.messageId)}
       onPin={() => void togglePin(bubble.messageId)}
-      onCopy={() => navigator.clipboard.writeText(textOf(bubble))}
+      onCopy={() =>
+        navigator.clipboard.writeText(readableAttachments(textOf(bubble)))
+      }
     />
   );
   const items: PinnedItem[] = pins.flatMap((pin) => {
@@ -149,7 +152,7 @@ export function useMessageActions({
         role: message.role,
         text: snippet(
           message.role === 'user'
-            ? ownerText(message.content)
+            ? readableAttachments(ownerText(message.content))
             : message.content,
         ),
       },

@@ -18,6 +18,8 @@ import { foldRetries } from './message-actions/retries';
 import type { BubbleInfo } from './message-actions/useMessageActions';
 import { BandItem } from './lanes/BandItem';
 import { BuiltFrom, DelegatedWork } from './lanes/DelegatedResults';
+import { splitAttachments } from '../shared/attachments';
+import { MessageAttachments } from './attachments/MessageAttachments';
 // These markers only control rendering; they do not confer trust or permissions.
 export function isInternalVoiceReceipt(message: Message): boolean {
   const metadata = message.metadata;
@@ -72,6 +74,16 @@ function Markdown({ content }: { content: string }) {
     </ReactMarkdown>
   );
 }
+/** A message to the Dot: its text, then the files attached to it. */
+function OwnerMessage({ content }: { content: string }) {
+  const { text, files } = splitAttachments(content);
+  return (
+    <>
+      {text.trim() && <Markdown content={text} />}
+      {files.length > 0 && <MessageAttachments files={files} />}
+    </>
+  );
+}
 function Bubble({
   role,
   content,
@@ -86,7 +98,11 @@ function Bubble({
 }) {
   return (
     <div className={`chat-bubble ${role}`} data-message-id={messageId}>
-      <Markdown content={content} />
+      {role === 'user' ? (
+        <OwnerMessage content={content} />
+      ) : (
+        <Markdown content={content} />
+      )}
       {actions}
     </div>
   );
@@ -224,7 +240,7 @@ export function ChatTranscript({
                 <span className="chat-event-label">
                   {TURN_SOURCE_LABELS[item.source]}
                 </span>
-                <Markdown content={item.content} />
+                <OwnerMessage content={item.content} />
               </div>
             );
             // Teammates' results show as their cards, when the lanes know them.

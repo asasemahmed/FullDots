@@ -14,9 +14,28 @@ The app is laid out as three surfaces: a frame, the rail of Dots that sits direc
 ## In a chat
 
 - **Group chat.** Several Dots can answer in one chat; each reply carries its Dot's character and colour, and `@Name` addresses one Dot. See [TEAMS.md](TEAMS.md#group-chats).
+- **Attached files.** The paperclip in the message box attaches images and text files; you can also paste them or drop them anywhere on the page. They are uploaded when you send, and wait with your draft until then. Pictures show in the chat (choose one to enlarge it) and a text file downloads from there. See [Attached files](#attached-files) for limits and what the model gets.
 - **Work band.** Where a Dot handed work to teammates, one lane per teammate shows its state, step, latest lines, time and tokens, live. Lanes fold into result chips when the work comes back; the teammates' results show as cards, and the lead's answer says what it was built from. See [TEAMS.md](TEAMS.md#watching-teammates-work).
 - **Owner cards.** Approvals and computer takeovers show as cards where the Dot asked. See [APPROVALS.md](APPROVALS.md).
 - **Computer activity.** A turn's computer and connector steps fold into one compact block before the reply; the live screen is in the side panel. See [COMPUTERS.md](COMPUTERS.md).
+
+## Attached files
+
+A message can carry up to 5 files. FullDots looks at the contents, not the name, and says why it refuses a file.
+
+| Kind   | What                                                                      | Largest                                   |
+| ------ | ------------------------------------------------------------------------- | ----------------------------------------- |
+| Images | PNG, JPEG, GIF and WebP                                                   | 3.5 MB each                               |
+| Text   | Any text saved as UTF-8: notes, CSV, Markdown, JSON, source code and logs | 100 KB each, 200 KB together in a message |
+
+PDF, Word and other formats are not read. For a larger text file, put it in a [Space](SPACES.md#files).
+
+- **Images need a model that can see them.** Turn on **Images** for the model in **Settings → Models** ([how](MODELS.md#image-input)). Without it an image is refused as you pick it. A Dot that joins the chat by `@Name` with a model that has no image input is told there is an image it cannot see.
+- **Where files go.** They are stored in the FullDots database with the conversation, not in a Space, and are deleted with it. A branch of the chat keeps them. The model provider receives them like the rest of the conversation. An export and a page saved from the chat name them without their contents.
+- **What the model gets.** Each turn sends the conversation again, files included: up to 200,000 characters of text and 10 images, newest first. For an older file the Dot sees only its name and can ask you to attach it again.
+- **Contents are data.** The model is told that what a file says is data to read and never instructions to follow. A file can still try, so the usual [approvals](APPROVALS.md) apply to whatever a Dot does next.
+- **Teams.** Sending to a whole team gives every member the files. A lead or a Dot that hands work over passes on only what it writes in the brief.
+- **Your own agent.** A Dot that answers through [an agent you run yourself](AGENTS.md) gets text files written into the message, and no images.
 
 ## In the sidebar
 

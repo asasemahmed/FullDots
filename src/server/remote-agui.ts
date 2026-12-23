@@ -14,6 +14,7 @@ import { turnTimers } from './turn-limit.js';
 import type { TurnRegistry } from './turn-registry.js';
 import type { TurnSource } from '../shared/types.js';
 import type { WorkspaceStore } from './workspace.js';
+import { withAttachments } from './attachments.js';
 
 export interface RemoteTurnHost {
   dotId: string;
@@ -119,6 +120,12 @@ export function runRemoteAguiTurn(
       subscription = agent
         .run({
           ...input,
+          // The agent cannot fetch the owner's files, so text files are written into the message.
+          messages: withAttachments(
+            input.messages,
+            (id) => host.workspace.attachments.find(input.threadId, id),
+            { images: false },
+          ),
           tools: [],
           forwardedProps: {},
         })

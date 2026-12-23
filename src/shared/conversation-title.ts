@@ -1,3 +1,5 @@
+import { readableAttachments } from './attachments.js';
+
 /** Title a conversation gets before anything meaningful has been said in it. */
 export const DEFAULT_CONVERSATION_TITLE = 'A new thought';
 export const MAX_DERIVED_TITLE_LENGTH = 60;
@@ -13,7 +15,7 @@ export function deriveTitle(
   fallback = DEFAULT_CONVERSATION_TITLE,
   max = MAX_DERIVED_TITLE_LENGTH,
 ): string {
-  const line = text
+  const line = readableAttachments(text)
     .split(/\r?\n/)
     .map((part) => part.replace(/\s+/g, ' ').trim())
     .find(Boolean);

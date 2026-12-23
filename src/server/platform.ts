@@ -39,6 +39,7 @@ import { InboxService, type FinishedWork } from './inbox-service.js';
 import { DotNotesService } from './dot-notes-service.js';
 import type { DotAgentServices } from './dot-agent.js';
 import type { TurnMetadata } from '../shared/types.js';
+import { readableAttachments } from '../shared/attachments.js';
 const DEFAULT_APPROVAL_TTL_MS = 7 * 24 * 3600_000;
 export class Platform {
   readonly channels: ChannelService;
@@ -457,7 +458,7 @@ export class Platform {
       .slice(-12)
       .map(
         (message) =>
-          `${message.role}: ${typeof message.content === 'string' ? message.content : ''}`,
+          `${message.role}: ${typeof message.content === 'string' ? readableAttachments(message.content) : ''}`,
       )
       .join('\n')
       .slice(-12000);

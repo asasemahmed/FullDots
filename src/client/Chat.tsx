@@ -55,11 +55,16 @@ import { retryMessage } from './message-actions/retries';
 import { ownerText } from './message-actions/retries';
 import {
   chatDraft,
+  chatFiles,
   forgetUnsent,
   keepDraft,
+  keepFiles,
   keepUnsent,
+  returnDraft,
   returnUnsent,
 } from './chat-drafts';
+import { attachToMessage } from '../shared/attachments';
+import { useAttachments } from './attachments/useAttachments';
 import { LanesContext, useLanes } from './lanes/useLanes';
 import { StopEverything } from './lanes/StopEverything';
 import { isOwnAgentError } from './lanes/lane-model';
@@ -157,6 +162,18 @@ export function Chat({
     keepDraft(thread.id, text);
     showDraft(text);
   };
+  const attachments = useAttachments({
+    dotId: dot.id,
+    initial: chatFiles(thread.id),
+    onChange: (files) => keepFiles(thread.id, files),
+  });
+  const open = useRef(true);
+  useEffect(() => {
+    open.current = true;
+    return () => {
+      open.current = false;
+    };
+  }, []);
   const [error, setError] = useState('');
   const [loaded, setLoaded] = useState(false);
   const [running, setRunning] = useState(false);
@@ -206,6 +223,7 @@ export function Chat({
     const text = returnUnsent(thread.id, agent.messages);
     if (text === undefined) return;
     showDraft(text);
+    attachments.set(chatFiles(thread.id));
     // The error was about that message, which is not in the transcript any more.
     setError('');
   };
@@ -278,30 +296,45 @@ export function Chat({
     const clearDraft = () => {
       if (typed) setDraft('');
     };
-    if (!text.trim() || running || !loaded || !contextReady || paused) return;
-    if (room.threadBusy || room.dispatching) return;
+    if (!text.trim() && !attachments.files.length) return;
+    if (running || !loaded || !contextReady || paused) return;
+    if (room.threadBusy || room.dispatching || attachments.uploading) return;
+    clearDraft();
+    let message = text;
+    let files = attachments.files;
+    if (files.length) {
+      const stored = await attachments.upload(thread.id);
+      // Refused, or the owner went to another chat meanwhile: the message waits in its box.
+      if (!stored || !open.current) {
+        showDraft(returnDraft(thread.id, text));
+        return;
+      }
+      files = chatFiles(thread.id);
+      message = attachToMessage(text, stored);
+      attachments.set([]);
+    }
+    const giveBack = () => {
+      showDraft(returnDraft(thread.id, text));
+      attachments.set(files);
+    };
     // A Direct team chat sends the message to every member instead of the lead.
     if (teamChat.direct) {
-      clearDraft();
-      if (!(await teamChat.dispatch(text))) setDraft(text);
+      if (!(await teamChat.dispatch(message))) giveBack();
       return;
     }
     // A message that mentions other Dots goes to them, one turn each, after the owner's confirm.
-    clearDraft();
-    const routed = await room.send(text, contextualMessage(text, pageContext));
-    if (routed === 'cancelled') setDraft(text);
+    const content = contextualMessage(message, pageContext);
+    const routed = await room.send(text, content);
+    if (routed === 'cancelled') giveBack();
     if (routed !== 'host') return;
-    agent.addMessage({
-      id: crypto.randomUUID(),
-      role: 'user',
-      content: contextualMessage(text, pageContext),
-    });
+    agent.addMessage({ id: crypto.randomUUID(), role: 'user', content });
     await runTurn();
   };
   useEffect(() => {
     // Also wait for a turn already running here: send() would drop the message.
     if (!loaded || !contextReady || paused || room.threadBusy) return;
-    if (initialPrompt && !sent.current) {
+    // Empty when the first message is only files, which wait in this chat's message box.
+    if (initialPrompt !== undefined && !sent.current) {
       sent.current = true;
       onConsumed();
       void send(initialPrompt, false);
@@ -657,12 +690,14 @@ export function Chat({
             </p>
           </div>
         )}
-        {paused && initialPrompt && (
-          <p className="notice" role="status">
-            Paused. Your message is waiting and will be sent from this chat once
-            work resumes: “{initialPrompt}”
-          </p>
-        )}
+        {paused &&
+          (initialPrompt || attachments.files.length > 0) &&
+          initialPrompt !== undefined && (
+            <p className="notice" role="status">
+              Paused. Your message is waiting and will be sent from this chat
+              once work resumes{initialPrompt ? `: “${initialPrompt}”` : '.'}
+            </p>
+          )}
         <LanesContext.Provider value={lanes.value}>
           <ChatTranscript
             messages={visible}
@@ -787,6 +822,7 @@ export function Chat({
         running={running}
         onStop={() => copilotkit.stopAgent({ agent })}
         textareaRef={actions.composerRef}
+        attachments={attachments}
         sourceLink
         note={
           voiceReady

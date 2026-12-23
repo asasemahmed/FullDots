@@ -14,6 +14,7 @@ import {
   deriveTitle,
   MAX_CONVERSATION_TITLE_LENGTH,
 } from '../shared/conversation-title.js';
+import { readableAttachments } from '../shared/attachments.js';
 import type { Store } from './store.js';
 import type { WorkspaceStore } from './workspace.js';
 import type { NewResumeMarker, ResumeMarker } from './resume-store.js';
@@ -296,10 +297,10 @@ export class TeamService {
       this.deps.workspace.dot(delegation.childDotId)?.name ?? 'Your teammate';
     const sections = delegations.map((delegation) =>
       delegation.status === 'done'
-        ? `## ${name(delegation)}: done\n\nBrief: ${delegation.brief}\n\nResult:\n${delegation.result ?? ''}`
+        ? `## ${name(delegation)}: done\n\nBrief: ${readableAttachments(delegation.brief)}\n\nResult:\n${delegation.result ?? ''}`
         : delegation.status === 'stopped'
-          ? `## ${name(delegation)}: stopped by the owner\n\nBrief: ${delegation.brief}`
-          : `## ${name(delegation)}: could not finish\n\nBrief: ${delegation.brief}\n\nWhat went wrong: ${(delegation.result ?? 'unknown error').slice(0, 300)}`,
+          ? `## ${name(delegation)}: stopped by the owner\n\nBrief: ${readableAttachments(delegation.brief)}`
+          : `## ${name(delegation)}: could not finish\n\nBrief: ${readableAttachments(delegation.brief)}\n\nWhat went wrong: ${(delegation.result ?? 'unknown error').slice(0, 300)}`,
     );
     const failed = delegations.some(
       (delegation) => delegation.status === 'failed',
@@ -333,7 +334,7 @@ export class TeamService {
       this.deps.workspace.dot(delegation.childDotId)?.name ?? 'Your teammate';
     this.report(
       delegation,
-      `${name} finished the work you handed over.\n\nBrief: ${delegation.brief}\n\nResult:\n${text}\n\nContinue from here: use the result and tell the owner what it means for their request.`,
+      `${name} finished the work you handed over.\n\nBrief: ${readableAttachments(delegation.brief)}\n\nResult:\n${text}\n\nContinue from here: use the result and tell the owner what it means for their request.`,
     );
   }
 
@@ -347,7 +348,7 @@ export class TeamService {
       this.deps.workspace.dot(delegation.childDotId)?.name ?? 'Your teammate';
     this.report(
       delegation,
-      `${name} could not finish the work you handed over (${error.slice(0, 300)}).\n\nBrief: ${delegation.brief}\n\nDecide what to do next: do it yourself, or tell the owner.`,
+      `${name} could not finish the work you handed over (${error.slice(0, 300)}).\n\nBrief: ${readableAttachments(delegation.brief)}\n\nDecide what to do next: do it yourself, or tell the owner.`,
     );
   }
 
