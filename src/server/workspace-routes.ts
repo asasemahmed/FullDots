@@ -53,6 +53,8 @@ const dotSchema = z
     gear: z.enum(DOT_GEAR).nullable().optional(),
     // Lets the Dot propose lines for its note; they wait in the inbox. Off until the owner says so.
     notesProposals: z.boolean().optional(),
+    // Lets the Dot search its own earlier chats. Off until the owner says so.
+    historySearch: z.boolean().optional(),
     composioAllowed: z.boolean().optional(),
     composioToolkits: z
       .array(z.string().regex(/^[a-z0-9_]{1,64}$/))
@@ -301,6 +303,8 @@ export function workspaceRoutes(platform: Platform, voice: VoiceService) {
       },
     );
     applyComposioFields(platform.workspace.composio, created.id, data.data);
+    if (data.data.historySearch)
+      platform.workspace.setHistorySearch(created.id, true);
     if (!('unchanged' in endpointError))
       platform.workspace.setAgentEndpoint(
         created.id,
@@ -328,6 +332,7 @@ export function workspaceRoutes(platform: Platform, voice: VoiceService) {
       agentEndpoint,
       agentAuth,
       agentAuthSet,
+      historySearch,
       ...patch
     } = data.data;
     // Accepted from older clients and ignored. Stripped so updateDot stays exact.
@@ -340,6 +345,9 @@ export function workspaceRoutes(platform: Platform, voice: VoiceService) {
     });
     if (endpointError) return c.json({ error: endpointError }, 400);
     const updated = platform.workspace.updateDot(c.req.param('id'), patch);
+    // Left out: the current choice stays.
+    if (historySearch !== undefined)
+      platform.workspace.setHistorySearch(updated.id, historySearch);
     applyComposioFields(platform.workspace.composio, updated.id, {
       composioAllowed,
       composioToolkits,

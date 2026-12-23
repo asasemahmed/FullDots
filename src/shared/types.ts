@@ -238,6 +238,8 @@ export interface Dot {
   gear?: DotGear;
   /** Off by default: when on, the Dot may propose a line for its note, which waits in the inbox. */
   notesProposals?: boolean;
+  /** Off by default: when on, the Dot may search its own earlier chats and the pages it may read. */
+  historySearch?: boolean;
   /** Off by default. Also needs the workspace switch and COMPOSIO_API_KEY. */
   composioAllowed?: boolean;
   /** Toolkit slugs such as `gmail`. Empty means every toolkit in the Composio project. */

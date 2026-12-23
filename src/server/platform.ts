@@ -345,6 +345,15 @@ export class Platform {
       group: this.group,
       questions: this.inbox,
       notes: this.dotNotes,
+      history: {
+        threads: () =>
+          this.runner.listThreads().map((thread) => ({
+            id: thread.id,
+            updatedAt: Date.parse(thread.updatedAt),
+          })),
+        messages: (threadId) => this.runner.getThreadMessages(threadId),
+        authors: (threadId) => this.runner.authors(threadId),
+      },
       ...(this.computers.remoteComputers
         ? { remoteComputers: this.computers.remoteComputers }
         : {}),

@@ -130,6 +130,7 @@ export class WorkspaceStore {
       ['thread_bindings', 'branchedFromThreadId', 'TEXT'],
       ['thread_bindings', 'branchedFromMessageId', 'TEXT'],
       ['dots', 'notesProposals', 'INTEGER NOT NULL DEFAULT 0'],
+      ['dots', 'historySearch', 'INTEGER NOT NULL DEFAULT 0'],
       // Connected apps. A blank toolkit list is not "off": the switch is its own column.
       ['dots', 'composioAllowed', 'INTEGER NOT NULL DEFAULT 0'],
       ['dots', 'composioToolkits', "TEXT NOT NULL DEFAULT '[]'"],
@@ -271,6 +272,7 @@ export class WorkspaceStore {
             approvalMode: row.approvalMode ?? 'sensitive',
             modelProviderId: row.modelProviderId ?? null,
             notesProposals: !!row.notesProposals,
+            historySearch: !!row.historySearch,
             ...composioFields(row),
           }),
         ) as unknown as Dot[]
@@ -308,6 +310,7 @@ export class WorkspaceStore {
       approvalMode,
       paused: false,
       notesProposals: false,
+      historySearch: false,
       ...(color ? { color } : {}),
       ...(species ? { species } : {}),
       ...(gear ? { gear } : {}),
@@ -342,6 +345,11 @@ export class WorkspaceStore {
       throw error;
     }
     return dot;
+  }
+  setHistorySearch(dotId: string, allowed: boolean) {
+    this.db
+      .prepare('UPDATE dots SET historySearch=? WHERE id=?')
+      .run(+allowed, dotId);
   }
   canAccessSpace(dotId: string, spaceId: string) {
     return !!this.db

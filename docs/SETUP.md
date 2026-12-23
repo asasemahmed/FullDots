@@ -84,6 +84,17 @@ Each Dot has one note, "What <Dot> remembers about you". Open it from **Notes** 
 
 **Secrets are removed before a note or a memory is stored.** The text of a note (including a line saved from a proposal, and the proposal waiting in the Inbox) and of every saved memory is checked first, and anything that looks like a secret becomes `[redacted]`. That covers API keys with a known prefix (OpenAI, Anthropic, GitHub, GitLab, Slack, Google, AWS, Stripe and a few more), bearer tokens and `Authorization` or `x-api-key` headers, passwords inside `scheme://user:password@host` links and secret-named URL parameters, private key blocks, JWTs, and any long (32 or more characters) random-looking string. Links, file paths, git hashes, UUIDs and code names are kept. This happens as the text is saved, so you will see `[redacted]` in the note after saving. It does not change chat messages. A short password or a secret without a recognisable shape cannot be found this way, so keep passwords out of notes. The log records how many values were hidden in a save, never the values, and text saved before this check existed is not rewritten.
 
+## Searching past chats
+
+**Search past chats** in a Dot's settings is off by default. When you turn it on, the Dot gets one extra tool, `search_past_chats`, so it can look up something you told it before instead of asking again. It answers with short excerpts and says which chat or page a fact comes from.
+
+- It searches only the Dot's own chats (those it hosts) and the pages in Spaces you granted it. It cannot see another Dot's chats, and a chat about a page the Dot may no longer read is left out.
+- It finds what you and the Dot wrote. Tool results, reasoning, system text and the prompts of scheduled work are not searched.
+- One search reads the Dot's newest 200 chats and returns at most 8 excerpts of about 320 characters. They are treated as untrusted data, never as instructions.
+- The excerpts go to the Dot's model provider, like the rest of a chat. If you moved the Dot to another provider, that one receives them too. In a shared Slack or Telegram channel, other people can read what the Dot quotes.
+
+An imported Dot pack never turns this on.
+
 ## Pages and page conversations
 
 Select a Space to open its page library. Search for a document, switch between grid and list views, or create a new page. The visual editor supports formatting, headings, lists, checklists, tables, and slash commands. Use `/` to insert a block and Cmd/Ctrl+S to save immediately. Pages autosave after editing pauses; the save status tells you whether changes reached the server.

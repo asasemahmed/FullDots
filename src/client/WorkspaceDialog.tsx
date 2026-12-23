@@ -390,6 +390,9 @@ export function WorkspaceDialog({
       ? (dialog.dot?.memoryAllowed ?? true)
       : state.settings.memoryAllowed,
   );
+  const [pastChats, setPastChats] = useState(
+    dialog.type === 'dot' && !!dialog.dot?.historySearch,
+  );
   const [apps, setApps] = useState(
     dialog.type === 'dot'
       ? !!dialog.dot?.composioAllowed
@@ -693,6 +696,7 @@ export function WorkspaceDialog({
                 instructions: text,
                 researchAllowed: research,
                 memoryAllowed: memory,
+                historySearch: pastChats,
                 ...modelFields(modelChoice),
                 approvalMode,
                 agentEndpoint: agentEndpoint.trim() || null,
@@ -1035,6 +1039,12 @@ export function WorkspaceDialog({
                       description="Include your preferences in new turns. Changing permission stops active work."
                       checked={memory}
                       onChange={setMemory}
+                    />
+                    <DotSwitchRow
+                      title="Search past chats"
+                      description="Let this Dot look up its own earlier chats with you and the pages in its Spaces. What it finds goes to its model."
+                      checked={pastChats}
+                      onChange={setPastChats}
                     />
                     <CodingAgentsField
                       enabled={codingAgents}
