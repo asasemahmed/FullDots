@@ -199,9 +199,11 @@ export class TriggerService {
     const recent = (this.hits.get(id) ?? []).filter(
       (time) => now - time < RATE_WINDOW_MS,
     );
-    recent.push(now);
+    const limited = recent.length >= RATE_LIMIT;
+    // Only calls that got through count: a sender that is a little too fast keeps its 30 a minute.
+    if (!limited) recent.push(now);
     this.hits.set(id, recent);
-    return recent.length > RATE_LIMIT;
+    return limited;
   }
 
   /** Handles one webhook call. Unknown, disabled and poll triggers all answer 404. */

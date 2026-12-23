@@ -246,6 +246,27 @@ describe('webhook triggers', () => {
     ).toBe(400);
   });
 
+  it('keeps accepting 30 calls a minute from a sender that is a little too fast', () => {
+    const { triggers } = service();
+    const { trigger, secret } = triggers.create({
+      ...webhook,
+      kind: 'webhook',
+    });
+    const auth = { authorization: `Bearer ${secret}` };
+    // 40 different calls a minute, evenly spread over five minutes.
+    const accepted = [0, 0, 0, 0, 0];
+    for (let i = 0; i < 200; i++) {
+      const { status } = triggers.receive(
+        trigger.id,
+        request(body({ i }), auth),
+        5_000_000 + i * 1500,
+      );
+      if (status === 202) accepted[Math.floor(i / 40)]++;
+      else expect(status).toBe(429);
+    }
+    expect(accepted).toEqual([30, 30, 30, 30, 30]);
+  });
+
   it('stops accepting the old secret after a rotation', () => {
     const { triggers } = service();
     const { trigger, secret } = triggers.create({
