@@ -43,7 +43,10 @@ export function SpaceWorkspace({
   const [pages, setPages] = useState<Page[]>([]);
   const [files, setFiles] = useState<SpaceFile[]>([]);
   const removed = useRef(new Set<string>());
-  const [error, setError] = useState('');
+  // The list reloads every 3 seconds, which clears only its own error. What went wrong with
+  // something the owner did stays until the next action, or until another page or file is opened.
+  const [loadError, setLoadError] = useState('');
+  const [actionError, setActionError] = useState('');
   const [loaded, setLoaded] = useState(false);
   const [outline, setOutline] = useState(false);
   useEffect(() => {
@@ -60,11 +63,13 @@ export function SpaceWorkspace({
           );
           setFiles(nextFiles);
           setLoaded(true);
-          setError('');
+          setLoadError('');
         }
       } catch (e) {
         if (active)
-          setError(e instanceof Error ? e.message : 'Could not load pages.');
+          setLoadError(
+            e instanceof Error ? e.message : 'Could not load pages.',
+          );
       }
     };
     void load();
@@ -74,6 +79,7 @@ export function SpaceWorkspace({
       clearInterval(timer);
     };
   }, [space.id]);
+  useEffect(() => setActionError(''), [pageId, fileId]);
   const page = pages.find((item) => item.id === pageId);
   const saved = useCallback(
     (next: Page) =>
@@ -95,6 +101,7 @@ export function SpaceWorkspace({
     });
   }, []);
   const create = async (parentId: string | null) => {
+    setActionError('');
     try {
       const next = await api<Page>(`/spaces/${space.id}/pages`, 'POST', {
         title: 'Untitled page',
@@ -104,18 +111,18 @@ export function SpaceWorkspace({
       setPages((previous) => [...previous, next]);
       onPage(next.id);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not create page.');
+      setActionError(e instanceof Error ? e.message : 'Could not create page.');
     }
   };
   const file = files.find((item) => item.id === fileId);
   const upload = async (picked: File[]) => {
-    setError('');
+    setActionError('');
     for (const item of picked) {
       try {
         const saved = await uploadSpaceFile(space.id, item);
         setFiles((previous) => [...previous, saved]);
       } catch (e) {
-        setError(
+        setActionError(
           `${item.name}: ${e instanceof Error ? e.message : 'Could not upload the file.'}`,
         );
       }
@@ -126,11 +133,11 @@ export function SpaceWorkspace({
       aria-label="Space documents"
       className={`spaces-surface ${pageId ? 'writing' : 'library'}`}
     >
-      {error && (
-        <div className="document-load-error" role="alert">
-          {error}
+      {[loadError, actionError].filter(Boolean).map((message) => (
+        <div key={message} className="document-load-error" role="alert">
+          {message}
         </div>
-      )}
+      ))}
       {fileId ? (
         file ? (
           <FileViewer
@@ -169,9 +176,9 @@ export function SpaceWorkspace({
           onUpload={(picked) => void upload(picked)}
           onNew={() => void create(null)}
           onDownload={() => {
-            setError('');
+            setActionError('');
             downloadSpacePages(space.id).catch((e) =>
-              setError(
+              setActionError(
                 e instanceof Error
                   ? e.message
                   : 'Could not download the pages.',
