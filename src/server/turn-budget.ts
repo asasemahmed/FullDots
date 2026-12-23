@@ -8,7 +8,7 @@ import { defineChatMiddleware } from '@tanstack/ai';
 /** Shared between the timers that notice a budget running out and the loop that acts on it. */
 export interface TurnBudget {
   /** Set when the turn has run out of something; the next model turn becomes the summary. */
-  wrapUp?: 'steps' | 'time' | 'approval' | 'handoff' | 'question';
+  wrapUp?: 'steps' | 'time' | 'approval' | 'handoff' | 'question' | 'circles';
   /** True once that summary turn has been started. */
   summarizing?: boolean;
 }
@@ -22,7 +22,9 @@ export const wrapUpInstruction = (
 ): string =>
   reason === 'question'
     ? `You asked the owner a question and they answer it from their inbox, so you cannot use any more tools in this turn. Reply with a short message ${OWNER_LANGUAGE}: what you asked, and what you will do once they answer. Do not guess the answer.`
-    : otherWrapUp(reason);
+    : reason === 'circles'
+      ? `You repeated the same step several times and got the same answer each time, so this turn ends here and you cannot use any more tools. Reply to the user with a short final message ${OWNER_LANGUAGE}: first that you stopped because you were going in circles, and at which step; then what you found or did before that, what is still left, and what could help. Do not claim anything succeeded without tool evidence, and do not promise to do more in this reply.`
+      : otherWrapUp(reason);
 
 const otherWrapUp = (reason: 'steps' | 'time' | 'approval' | 'handoff') =>
   reason === 'approval'

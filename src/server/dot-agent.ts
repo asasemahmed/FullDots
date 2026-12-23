@@ -56,6 +56,7 @@ import { TURN_SOURCES, type TurnSource } from '../shared/types.js';
 import { TurnMessages } from './turn-messages.js';
 import { withAttachments } from './attachments.js';
 import { turnBudget, type TurnBudget } from './turn-budget.js';
+import { loopGuard } from './loop-guard.js';
 import { Observable } from 'rxjs';
 import { z } from 'zod';
 import {
@@ -711,10 +712,11 @@ export class DotAgent extends AbstractAgent {
               middleware: gate
                 ? [
                     gate,
+                    loopGuard(budget),
                     turnBudget(limits.agentMaxSteps, budget),
                     ...(desktopVision ? [desktopVision.middleware()] : []),
                   ]
-                : [turnBudget(limits.agentMaxSteps, budget)],
+                : [loopGuard(budget), turnBudget(limits.agentMaxSteps, budget)],
               tools: [
                 ...tanstackTools([...serverTools, ...connected]),
                 ...converted.tools,

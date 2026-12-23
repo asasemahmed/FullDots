@@ -4,6 +4,10 @@ All notable changes to FullDots are listed here. The project follows [Semantic V
 
 ## Unreleased
 
+### Added
+
+- **A Dot that goes in circles stops early.** After the same call with the same answer three times it is told, and at the fifth the turn ends with a summary of what it found and where it got stuck ([#188](https://github.com/asasemahmed/FullDots/issues/188)).
+
 ### Fixed
 
 - **A schedule goes on after a failed run.** Before, one failure ended it until you retried it by hand. You hear about a row of failures once, and ten in a row switch the schedule off ([#187](https://github.com/asasemahmed/FullDots/issues/187)).
