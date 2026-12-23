@@ -10,6 +10,7 @@ import type {
   Handoff,
   TurnSource,
 } from './types.js';
+import type { Assumption } from './assumptions.js';
 
 export type InboxKind = 'question' | 'result' | 'memory';
 
@@ -30,6 +31,8 @@ export interface InboxItem {
   /** The owner's answer to a question. */
   answer: string | null;
   answeredAt: number | null;
+  /** What the Dot had to guess in this work; only on results that have any. */
+  assumptions?: Assumption[];
 }
 
 /** The inbox sections; `#/approvals` opens the first one. */

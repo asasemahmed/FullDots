@@ -34,6 +34,7 @@ import { relativeTime } from '../ApprovalsView';
 import { Mascot, dotLook } from '../Mascot';
 import { api } from '../api';
 import { takeOverHere } from '../computer-panel/take-over';
+import { AssumptionList } from '../assumptions/AssumptionList';
 import { notificationPermission, type NotifyPermission } from './notifications';
 import '../approvals.css';
 import './inbox.css';
@@ -398,6 +399,19 @@ function ResultCard({
       </div>
       <h3 className="inbox-result-title">{item.title}</h3>
       <p className="inbox-excerpt">{item.text}</p>
+      {item.assumptions && (
+        <AssumptionList
+          items={item.assumptions}
+          threadId={item.threadId}
+          dotName={dot?.name ?? 'the Dot'}
+          onChanged={(sent) => {
+            // The correction is a chat message, and it goes out from the chat.
+            if (!sent) return;
+            if (unread) void onRead(item.id).catch(() => {});
+            onOpenThread(item.threadId);
+          }}
+        />
+      )}
       <div className="approval-footer">
         <div className="approval-footer-start">
           <button

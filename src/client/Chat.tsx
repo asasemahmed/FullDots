@@ -68,6 +68,10 @@ import { useAttachments } from './attachments/useAttachments';
 import { useQueue } from './queue/useQueue';
 import { mentionPlan } from './room/mentions';
 import { LanesContext, useLanes } from './lanes/useLanes';
+import {
+  AssumptionsContext,
+  useAssumptions,
+} from './assumptions/useAssumptions';
 import { StopEverything } from './lanes/StopEverything';
 import { isOwnAgentError } from './lanes/lane-model';
 import { isLaneTool } from '../shared/lanes';
@@ -429,6 +433,19 @@ export function Chat({
     );
     return () => clearInterval(timer);
   }, [idsKey, waitingOnOwner, refreshApprovals, live]);
+  // The owner's answers to the guesses shown under finished work.
+  const assumptions = useAssumptions(
+    thread.id,
+    agent.messages
+      .flatMap((message) =>
+        message.role === 'assistant' ? (message.toolCalls ?? []) : [],
+      )
+      .filter((call) => call.function.name === 'list_assumptions')
+      .map((call) => call.id)
+      .join(),
+    dot.id,
+    (id) => dots?.find((item) => item.id === id)?.name,
+  );
   useLiveEvent('approval.changed', (event) => {
     if (idsKey && event.threadId === thread.id) void refreshApprovals();
   });
@@ -767,30 +784,32 @@ export function Chat({
             </p>
           )}
         <LanesContext.Provider value={lanes.value}>
-          <ChatTranscript
-            messages={visible}
-            calls={calls}
-            allMessages={agent.messages}
-            running={running}
-            dotName={dot.name}
-            onViewComputer={onComputer}
-            onOpenItem={onOpenItem}
-            onTakeOver={
-              onComputer
-                ? () => takeOverHere({ dotId: dot.id, open: onComputer })
-                : undefined
-            }
-            approvals={approvals}
-            onDecide={decide}
-            group={room.group}
-            bubbleActions={actions.bubbleActions}
-            renderTools={(message) => (
-              <CopilotChatToolCallsView
-                message={message}
-                messages={agent.messages}
-              />
-            )}
-          />
+          <AssumptionsContext.Provider value={assumptions}>
+            <ChatTranscript
+              messages={visible}
+              calls={calls}
+              allMessages={agent.messages}
+              running={running}
+              dotName={dot.name}
+              onViewComputer={onComputer}
+              onOpenItem={onOpenItem}
+              onTakeOver={
+                onComputer
+                  ? () => takeOverHere({ dotId: dot.id, open: onComputer })
+                  : undefined
+              }
+              approvals={approvals}
+              onDecide={decide}
+              group={room.group}
+              bubbleActions={actions.bubbleActions}
+              renderTools={(message) => (
+                <CopilotChatToolCallsView
+                  message={message}
+                  messages={agent.messages}
+                />
+              )}
+            />
+          </AssumptionsContext.Provider>
           <CodingProgress progress={codingProgress} />
         </LanesContext.Provider>
         {lanes.announcer}

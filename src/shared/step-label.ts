@@ -41,6 +41,7 @@ const OTHER_STEP_LABELS: Record<string, string> = {
   request_handoff: 'Asking you to take over',
   ask_owner: 'Asking you a question',
   remember_preference: 'Noting a preference',
+  list_assumptions: 'Listing its guesses',
   search_past_chats: 'Looking through past chats',
   mark_goal_done: 'Wrapping up the goal',
 };

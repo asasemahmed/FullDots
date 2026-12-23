@@ -18,6 +18,7 @@ import { ParticipantStore } from './participant-store.js';
 import { PinStore } from './pin-store.js';
 import { copyThreadRows } from './thread-branch.js';
 import { InboxStore } from './inbox-store.js';
+import { AssumptionStore } from './assumption-store.js';
 import { DotNotesStore } from './dot-notes-store.js';
 import { ComposioStore, composioFields } from './composio-store.js';
 import { Pages } from './pages.js';
@@ -96,6 +97,8 @@ export class WorkspaceStore {
   readonly pins: PinStore;
   /** Questions from `ask_owner` and results of finished background turns. */
   readonly inbox: InboxStore;
+  /** What Dots had to guess, with the owner's answers. */
+  readonly assumptions: AssumptionStore;
   /** What each Dot remembers about the owner, with every earlier text kept. */
   readonly notes: DotNotesStore;
   readonly practice: PracticeStore;
@@ -131,6 +134,7 @@ export class WorkspaceStore {
       ['thread_bindings', 'branchedFromMessageId', 'TEXT'],
       ['dots', 'notesProposals', 'INTEGER NOT NULL DEFAULT 0'],
       ['dots', 'historySearch', 'INTEGER NOT NULL DEFAULT 0'],
+      ['dots', 'showGuesses', 'INTEGER NOT NULL DEFAULT 1'],
       // Connected apps. A blank toolkit list is not "off": the switch is its own column.
       ['dots', 'composioAllowed', 'INTEGER NOT NULL DEFAULT 0'],
       ['dots', 'composioToolkits', "TEXT NOT NULL DEFAULT '[]'"],
@@ -193,6 +197,7 @@ export class WorkspaceStore {
     this.search = new SearchStore(this.db, ownerId);
     this.pins = new PinStore(this.db);
     this.inbox = new InboxStore(this.db);
+    this.assumptions = new AssumptionStore(this.db);
     this.notes = new DotNotesStore(this.db);
     this.practice = new PracticeStore(this.db);
     this.composio = new ComposioStore(this.db);
@@ -273,6 +278,7 @@ export class WorkspaceStore {
             modelProviderId: row.modelProviderId ?? null,
             notesProposals: !!row.notesProposals,
             historySearch: !!row.historySearch,
+            showGuesses: !!row.showGuesses,
             ...composioFields(row),
           }),
         ) as unknown as Dot[]
@@ -311,6 +317,7 @@ export class WorkspaceStore {
       paused: false,
       notesProposals: false,
       historySearch: false,
+      showGuesses: true,
       ...(color ? { color } : {}),
       ...(species ? { species } : {}),
       ...(gear ? { gear } : {}),
@@ -345,6 +352,11 @@ export class WorkspaceStore {
       throw error;
     }
     return dot;
+  }
+  setShowGuesses(dotId: string, show: boolean) {
+    this.db
+      .prepare('UPDATE dots SET showGuesses=? WHERE id=?')
+      .run(+show, dotId);
   }
   setHistorySearch(dotId: string, allowed: boolean) {
     this.db
@@ -640,6 +652,7 @@ export class WorkspaceStore {
         'DELETE FROM thread_participants WHERE threadId=?',
         'DELETE FROM pinned_messages WHERE threadId=?',
         'DELETE FROM inbox_items WHERE threadId=?',
+        'DELETE FROM assumptions WHERE threadId=?',
         'DELETE FROM team_run_steps WHERE runId IN (SELECT id FROM team_runs WHERE threadId=?)',
         'DELETE FROM team_runs WHERE threadId=?',
       ])

@@ -189,6 +189,8 @@ export class Platform {
       notify,
       changed: () => this.events.emit('inbox.changed', {}),
       waitsForOwner: (threadId) => this.waitsForOwner(threadId),
+      attachAssumptions: (threadId, itemId) =>
+        workspace.assumptions.attach(threadId, itemId),
       redact: (text) => this.models.redact(text),
     });
     const limits = config.limits ?? defaultLimits;

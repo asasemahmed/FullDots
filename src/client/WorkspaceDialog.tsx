@@ -390,6 +390,9 @@ export function WorkspaceDialog({
       ? (dialog.dot?.memoryAllowed ?? true)
       : state.settings.memoryAllowed,
   );
+  const [guesses, setGuesses] = useState(
+    dialog.type !== 'dot' || (dialog.dot?.showGuesses ?? true),
+  );
   const [pastChats, setPastChats] = useState(
     dialog.type === 'dot' && !!dialog.dot?.historySearch,
   );
@@ -697,6 +700,7 @@ export function WorkspaceDialog({
                 researchAllowed: research,
                 memoryAllowed: memory,
                 historySearch: pastChats,
+                showGuesses: guesses,
                 ...modelFields(modelChoice),
                 approvalMode,
                 agentEndpoint: agentEndpoint.trim() || null,
@@ -1039,6 +1043,12 @@ export function WorkspaceDialog({
                       description="Include your preferences in new turns. Changing permission stops active work."
                       checked={memory}
                       onChange={setMemory}
+                    />
+                    <DotSwitchRow
+                      title="Show what it assumed"
+                      description="Under finished work, list what this Dot had to guess, so you can confirm or change each guess."
+                      checked={guesses}
+                      onChange={setGuesses}
                     />
                     <DotSwitchRow
                       title="Search past chats"

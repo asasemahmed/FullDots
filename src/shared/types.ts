@@ -248,6 +248,8 @@ export interface Dot {
   notesProposals?: boolean;
   /** Off by default: when on, the Dot may search its own earlier chats and the pages it may read. */
   historySearch?: boolean;
+  /** On by default: the Dot lists what it had to guess under its finished work. */
+  showGuesses?: boolean;
   /** Off by default. Also needs the workspace switch and COMPOSIO_API_KEY. */
   composioAllowed?: boolean;
   /** Toolkit slugs such as `gmail`. Empty means every toolkit in the Composio project. */

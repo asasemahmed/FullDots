@@ -10,6 +10,7 @@ import { TURN_SOURCE_LABELS } from '../shared/step-label';
 import { ComputerActivity } from './ComputerActivity';
 import { ApprovalCard, type DecideApproval } from './ApprovalCard';
 import { FileCard, PageCard } from './FileCard';
+import { AssumptionCard } from './assumptions/useAssumptions';
 import { describeComputerSteps } from './ComputerToolCard';
 import { buildTranscriptItems, toolResults, type PaneItem } from './chat-turns';
 import { AddressedLine, AuthoredBubble } from './room/AuthorBubble';
@@ -257,6 +258,14 @@ export function ChatTranscript({
           case 'page':
             return (
               <PageCard key={item.key} page={item.page} onOpen={onOpenItem} />
+            );
+          case 'assumptions':
+            return (
+              <AssumptionCard
+                key={item.key}
+                items={item.assumptions}
+                dotName={dotName}
+              />
             );
           case 'approval':
             return (

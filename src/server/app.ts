@@ -32,6 +32,7 @@ import { turnRoutes } from './turn-routes.js';
 import { liveRoutes, workspaceChanges } from './live-routes.js';
 import { inboxRoutes } from './inbox-routes.js';
 import { dotNotesRoutes } from './dot-notes-routes.js';
+import { assumptionRoutes } from './assumption-routes.js';
 import { exportRoutes } from './export-routes.js';
 import {
   ATTACHMENT_BODY_BYTES,
@@ -283,6 +284,13 @@ export function createApp({
       dotNotesRoutes({
         workspace: platform.workspace,
         notes: platform.dotNotes,
+      }),
+    );
+    app.route(
+      '/api',
+      assumptionRoutes({
+        workspace: platform.workspace,
+        changed: () => platform.events.emit('inbox.changed', {}),
       }),
     );
     app.route(
