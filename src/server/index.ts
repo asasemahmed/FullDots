@@ -91,8 +91,9 @@ const dockerSetup = new DockerSetup({
 });
 platform.dockerSetup = dockerSetup;
 // Computers on the owner's own server, reached over ssh (docs/REMOTE-COMPUTERS.md).
+const remoteStore = new RemoteStore(database, connectorKey);
 const remoteComputers = new RemoteComputers({
-  store: new RemoteStore(database, connectorKey),
+  store: remoteStore,
   computers: workspace.computers,
   ssh: {
     ...(process.env.COMPUTER_SSH_COMMAND
@@ -165,6 +166,10 @@ const shutdown = createShutdown({
     return new Promise<void>((resolve, reject) =>
       server.close((error) => (error ? reject(error) : resolve())),
     );
+  },
+  closeStores: () => {
+    // Every connection has to be closed: SQLite tidies up when the last one goes.
+    for (const open of [remoteStore, workspace, store]) open.close();
   },
   exit: (code) => process.exit(code),
   report,

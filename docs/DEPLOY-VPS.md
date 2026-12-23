@@ -324,8 +324,10 @@ docker compose down
 ```
 
 ```sh
-docker run --rm -v fulldots_opendots-data:/data -v "$HOME/backups":/backup alpine tar xzf /backup/fulldots-YYYY-MM-DD.tgz -C /data
+docker run --rm -v fulldots_opendots-data:/data -v "$HOME/backups":/backup alpine sh -c 'tar tzf "$1" >/dev/null && rm -f /data/opendots.sqlite /data/opendots.sqlite-wal /data/opendots.sqlite-shm && tar xzf "$1" -C /data' restore /backup/fulldots-YYYY-MM-DD.tgz
 ```
+
+This checks the archive first, then removes the current database with its `-wal` and `-shm` files. Left in place, those files could bring newer changes back into the restored database.
 
 ```sh
 docker compose -f compose.yml up -d

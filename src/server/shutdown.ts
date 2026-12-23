@@ -2,6 +2,8 @@ export function createShutdown(options: {
   stopRunner: () => void;
   stopPlatform: () => Promise<void>;
   closeServer: () => Promise<void>;
+  /** Closes the databases, so SQLite writes its -wal file back. Runs last, right before the exit. */
+  closeStores?: () => void;
   exit: (code: number) => void;
   report: (operation: string, error: unknown) => void;
   timeoutMs?: number;
@@ -41,6 +43,11 @@ export function createShutdown(options: {
         deadline,
       ]);
       clearTimeout(timer);
+      try {
+        options.closeStores?.();
+      } catch (error) {
+        report('Closing the database failed', error);
+      }
       options.exit(failed ? 1 : 0);
     })());
 }

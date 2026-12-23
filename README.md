@@ -249,6 +249,7 @@ npm run lint          # ESLint
 npm run check-format  # Prettier
 npm run build         # production build, then `npm start`
 npm run backup        # consistent copy of the database and its key
+npm run restore       # puts a backup back (see docs/SETUP.md)
 npm run brand         # redraw the logo and penguin art from the same code the app uses
 ```
 

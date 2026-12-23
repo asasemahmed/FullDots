@@ -49,6 +49,10 @@ export class RemoteStore {
       );
   }
 
+  close() {
+    this.db.close();
+  }
+
   private setting(key: string): string | undefined {
     const row = this.db
       .prepare('SELECT value FROM remote_computer_settings WHERE key=?')

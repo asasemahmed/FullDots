@@ -60,7 +60,17 @@ npm run backup -- /some/dir   # or somewhere else
 
 The backup also copies `data/connector.key`, the key that encrypts saved model keys and connector sign-ins (unless you use `CONNECTOR_SECRET_KEY`; then keep that value). Without the key, a restored database cannot use those secrets.
 
-To restore: stop FullDots, copy the backup over the database file, put the key back as `data/connector.key` (or set the same `CONNECTOR_SECRET_KEY`), and start FullDots again. Keep backups private: they hold your conversations.
+To restore, stop FullDots, then run:
+
+```sh
+npm run restore -- backups/fulldots-<time>.sqlite
+```
+
+It checks the backup, refuses while FullDots is still running, sets your current data aside as `opendots.sqlite.before-restore-<time>`, and puts back the database and the key saved with it. If you use `CONNECTOR_SECRET_KEY`, set the value the backup was made with.
+
+To restore by hand, stop FullDots and **delete `opendots.sqlite-wal` and `opendots.sqlite-shm`** if they exist. After a crash they hold changes that are newer than the backup, and SQLite would write them into the restored file. Then copy the backup over the database file and put the key back as `data/connector.key`.
+
+Keep backups private: they hold your conversations. The same goes for the data a restore sets aside; delete it when you no longer need it.
 
 ## Pausing
 
