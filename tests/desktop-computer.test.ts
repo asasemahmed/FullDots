@@ -188,6 +188,8 @@ it('preserves browser click, typing, key, read and write approval decisions', ()
       'computer_screenshot',
       'computer_scroll',
       'computer_search',
+      'computer_files_list',
+      'computer_files_read',
     ])
       expect(classify({ tool, args: {} }, mode).gated).toBe(false);
     expect(
@@ -333,6 +335,24 @@ it('omits desktop tools when the approval middleware is absent and keeps browser
   expect(names).toContain('desktop_type');
   expect(names).toContain('computer_navigate');
   expect(names).toContain('computer_search');
+});
+it('knows every computer tool a Dot is offered, so none is refused as unknown', () => {
+  const f = fixture();
+  const names = computerTools(
+    f.service,
+    f.id,
+    () => {},
+    new AbortController().signal,
+    { desktopGate: true },
+  ).map((tool) => tool.name);
+  expect(names).toContain('computer_files_read');
+  expect(
+    names.filter(
+      (tool) =>
+        classify({ tool, args: {} }, 'off').reason ===
+        'unknown computer action',
+    ),
+  ).toEqual([]);
 });
 it('persists per-model images flags, defaults off and ignores malformed stored flags', () => {
   const dir = mkdtempSync(join(tmpdir(), 'desktop-models-'));

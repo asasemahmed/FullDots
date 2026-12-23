@@ -446,6 +446,8 @@ function baseLevel(
     case 'computer_snapshot':
     case 'computer_navigate':
     case 'computer_search':
+    case 'computer_files_list':
+    case 'computer_files_read':
       return { level: 'none', reason: 'not a gated action' };
     default:
   }

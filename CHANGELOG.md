@@ -18,6 +18,7 @@ All notable changes to FullDots are listed here. The project follows [Semantic V
 - **Saved rules and teammates are no longer erased when they fail to load.** Edit Dot showed every rule as Inherit and no teammate ticked when it could not load them, and saving one change then replaced the whole set, so a rule set to Never was lost. Each section now says what went wrong, offers Retry, and stays locked until it has loaded. The rest of the form can still be saved, and what did not load is left as it was ([#122](https://github.com/asasemahmed/FullDots/issues/122)).
 - Restoring a backup could bring back newer data or damage the database, because SQLite’s `-wal` file stayed beside it. FullDots now closes its databases when it stops, and `npm run restore -- <backup>` puts a backup and its key back safely and keeps your current data beside it (closing [#123](https://github.com/asasemahmed/FullDots/issues/123)).
 - **Pause all Dots** used up approvals and answers given during the pause: each waiting turn was started, stopped and counted as a failure until it was dropped. Waiting work and polling triggers now stay as they are during the pause, and waiting turns start as soon as it ends (closing [#124](https://github.com/asasemahmed/FullDots/issues/124)).
+- A Dot could never list or read files on its own computer, even with **Files** on: the approval check did not know these two tools and always refused them (closing [#125](https://github.com/asasemahmed/FullDots/issues/125)).
 
 ### Documentation
 
