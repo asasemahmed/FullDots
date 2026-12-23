@@ -7,7 +7,7 @@ vi.stubGlobal('sessionStorage', {
   setItem: () => {},
   removeItem: () => {},
 });
-const { exportConversation, filenameFrom } =
+const { downloadSpacePages, exportConversation, filenameFrom } =
   await import('../src/client/conversation-export');
 const realNavigator = globalThis.navigator;
 afterEach(() => {
@@ -77,4 +77,24 @@ it('says why a chat could not be copied', async () => {
   await expect(exportConversation('t1', 'copy')).rejects.toThrow(
     'Conversation not found.',
   );
+});
+
+it('saves the pages of a Space under the name the server gives', async () => {
+  const link = { href: '', download: '', click: vi.fn() };
+  vi.stubGlobal('document', { createElement: () => link });
+  const fetched = vi.fn(
+    async () =>
+      new Response('zip', {
+        headers: { 'Content-Disposition': 'attachment; filename="Launch.zip"' },
+      }),
+  );
+  vi.stubGlobal('fetch', fetched);
+  await downloadSpacePages('s/1');
+  expect(fetched).toHaveBeenCalledWith(
+    '/api/spaces/s%2F1/export.zip',
+    expect.anything(),
+  );
+  expect(link.download).toBe('Launch.zip');
+  expect(link.click).toHaveBeenCalledOnce();
+  vi.stubGlobal('document', undefined);
 });

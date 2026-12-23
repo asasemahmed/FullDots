@@ -7,6 +7,7 @@ import { SpaceLibrary } from './SpaceLibrary';
 import { PageDocument } from './PageDocument';
 import { PageOutline } from './PageOutline';
 import { FileViewer } from './FileViewer';
+import { downloadSpacePages } from './conversation-export';
 import { uploadSpaceFile } from './space-files-api';
 import type { SpaceFile } from '../shared/space-files';
 export function SpaceWorkspace({
@@ -167,6 +168,16 @@ export function SpaceWorkspace({
           onFile={onFile}
           onUpload={(picked) => void upload(picked)}
           onNew={() => void create(null)}
+          onDownload={() => {
+            setError('');
+            downloadSpacePages(space.id).catch((e) =>
+              setError(
+                e instanceof Error
+                  ? e.message
+                  : 'Could not download the pages.',
+              ),
+            );
+          }}
         />
       ) : page ? (
         <div className="space-writing-layout">

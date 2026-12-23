@@ -176,6 +176,25 @@ describe('Space library shelf', () => {
     expect(html).not.toContain('>This week<');
   });
 
+  it('offers the download only when there are pages', () => {
+    const shelf = (pages: Page[]) =>
+      renderToStaticMarkup(
+        createElement(SpaceLibrary, {
+          space,
+          pages,
+          files: [file('f1', 'fresh.png', 'image')],
+          onPage: () => {},
+          onFile: () => {},
+          onUpload: () => {},
+          onNew: () => {},
+          onDownload: () => {},
+          now: NOW,
+        }),
+      );
+    expect(shelf([page('p1', 'Plan')])).toContain('Download pages');
+    expect(shelf([])).not.toContain('Download pages');
+  });
+
   it('invites a first page or file when the Space is empty', () => {
     const html = render([], []);
     expect(html).toContain('Nothing here yet');

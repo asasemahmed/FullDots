@@ -7,6 +7,7 @@ All notable changes to FullDots are listed here. The project follows [Semantic V
 ### Added
 
 - **Test an SSH server before you save it.** **Test connection** logs in once and says what is wrong: an unknown name, a closed port, no answer or a refused login. ([#96](https://github.com/asasemahmed/FullDots/issues/96))
+- **Download all pages of a Space.** **Download pages** saves them as Markdown files in one ZIP, with subpages in folders. ([#93](https://github.com/asasemahmed/FullDots/issues/93))
 
 ### Fixed
 

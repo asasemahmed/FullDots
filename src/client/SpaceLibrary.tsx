@@ -6,6 +6,7 @@
 // wrote this?"
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Download,
   FileText,
   Plus,
   Search,
@@ -219,6 +220,7 @@ export function SpaceLibrary({
   onFile,
   onUpload,
   onNew,
+  onDownload,
   now = Date.now(),
 }: {
   space: Space;
@@ -231,6 +233,8 @@ export function SpaceLibrary({
   onFile: (id: string) => void;
   onUpload: (files: File[]) => void;
   onNew: () => void;
+  /** Saves every page of the Space as Markdown files in one ZIP. */
+  onDownload?: () => void;
   now?: number;
 }) {
   const picker = useRef<HTMLInputElement>(null);
@@ -335,6 +339,16 @@ export function SpaceLibrary({
           {space.description && <p>{space.description}</p>}
         </div>
         <div className="library-actions">
+          {onDownload && pages.length > 0 && (
+            <button
+              type="button"
+              className="document-secondary"
+              title="Every page as a Markdown file, in one ZIP"
+              onClick={onDownload}
+            >
+              <Download size={16} /> Download pages
+            </button>
+          )}
           <button
             type="button"
             className="document-secondary"

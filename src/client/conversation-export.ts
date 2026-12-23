@@ -1,6 +1,7 @@
-// Downloads one conversation as Markdown or JSON, or copies its Markdown.
+// Downloads one conversation as Markdown or JSON, or copies its Markdown. Downloads all pages of a
+// Space as a ZIP.
 //
-// The export route sits behind the owner check, so this cannot be a plain <a href>: the request
+// The export routes sit behind the owner check, so this cannot be a plain <a href>: the request
 // needs the session token in an Authorization header. The response is therefore fetched and
 // handed to the browser as a Blob, the same way the page editor downloads a page.
 import { ApiError, authHeaders } from './api';
@@ -24,14 +25,11 @@ export function filenameFrom(header: string | null): string | undefined {
   return /filename="([^"]+)"/i.exec(header)?.[1];
 }
 
-async function fetchExport(
-  id: string,
-  extension: 'md' | 'json',
-): Promise<Response> {
-  const response = await fetch(
-    `/api/conversations/${encodeURIComponent(id)}/export.${extension}`,
-    { headers: authHeaders() },
-  );
+const conversationPath = (id: string, extension: 'md' | 'json') =>
+  `/api/conversations/${encodeURIComponent(id)}/export.${extension}`;
+
+async function fetchExport(path: string): Promise<Response> {
+  const response = await fetch(path, { headers: authHeaders() });
   if (!response.ok) {
     const body = (await response.json().catch(() => ({}))) as {
       error?: string;
@@ -44,16 +42,23 @@ async function fetchExport(
   return response;
 }
 
-async function download(id: string, extension: 'md' | 'json'): Promise<void> {
-  const response = await fetchExport(id, extension);
+async function download(path: string, fallbackName: string): Promise<void> {
+  const response = await fetchExport(path);
   const url = URL.createObjectURL(await response.blob());
   const link = document.createElement('a');
   link.href = url;
   link.download =
-    filenameFrom(response.headers.get('Content-Disposition')) ??
-    `conversation.${extension}`;
+    filenameFrom(response.headers.get('Content-Disposition')) ?? fallbackName;
   link.click();
   URL.revokeObjectURL(url);
+}
+
+/** Every page of a Space as Markdown files in one ZIP. */
+export function downloadSpacePages(spaceId: string): Promise<void> {
+  return download(
+    `/api/spaces/${encodeURIComponent(spaceId)}/export.zip`,
+    'Space.zip',
+  );
 }
 
 /** Puts the Markdown the download would hold on the clipboard. */
@@ -63,7 +68,7 @@ async function copyMarkdown(id: string): Promise<void> {
     throw new Error(
       'This browser does not allow copying here. Use Export as Markdown instead.',
     );
-  const text = await (await fetchExport(id, 'md')).text();
+  const text = await (await fetchExport(conversationPath(id, 'md'))).text();
   try {
     await navigator.clipboard.writeText(text);
   } catch {
@@ -79,5 +84,6 @@ export function exportConversation(
   action: ExportAction,
 ): Promise<void> {
   if (action === 'copy') return copyMarkdown(id);
-  return download(id, action === 'json' ? 'json' : 'md');
+  const extension = action === 'json' ? 'json' : 'md';
+  return download(conversationPath(id, extension), `conversation.${extension}`);
 }

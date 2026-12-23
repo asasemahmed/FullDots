@@ -1,6 +1,7 @@
-// One conversation as a downloadable Markdown or JSON file, for the owner's own records.
+// One conversation as a downloadable Markdown or JSON file, and all pages of a Space as a ZIP of
+// Markdown files, for the owner's own records.
 //
-// It is built from the stored message list rather than from what the browser happens to be
+// A conversation is built from the stored message list rather than from what the browser happens to be
 // showing, so any conversation in the sidebar can be exported, open or not, and a tool result
 // body is never copied.
 import { Hono } from 'hono';
@@ -10,6 +11,7 @@ import {
   exportConversationMarkdown,
   type ExportInput,
 } from './conversation-export.js';
+import { exportSpace } from './space-export.js';
 
 /** A header value is a byte string, so only the ASCII form may sit in `filename`. */
 function contentDisposition(filename: string): string {
@@ -71,6 +73,21 @@ export function exportRoutes(platform: Platform) {
     return new Response(`${JSON.stringify(json, null, 2)}\n`, {
       headers: {
         'Content-Type': 'application/json; charset=utf-8',
+        'Content-Disposition': contentDisposition(filename),
+      },
+    });
+  });
+  app.get('/spaces/:id/export.zip', (c) => {
+    const id = c.req.param('id');
+    const space = platform.workspace.spaces().find((item) => item.id === id);
+    if (!space) return c.json({ error: 'Space not found.' }, 404);
+    const pages = platform.workspace.pages.list(id);
+    if (!pages.length)
+      return c.json({ error: 'This Space has no pages yet.' }, 404);
+    const { zip, filename } = exportSpace(space.name, pages);
+    return new Response(new Uint8Array(zip), {
+      headers: {
+        'Content-Type': 'application/zip',
         'Content-Disposition': contentDisposition(filename),
       },
     });

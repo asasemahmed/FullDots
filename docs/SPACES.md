@@ -17,6 +17,10 @@ Search looks in page text and file names, and the tabs count what it finds.
 
 Pages nest without a depth limit. Any page can have subpages, so a page works as a folder that also has content. Use **New subpage** in a page's menu, or choose a page's **parent** in its settings to move it with everything under it. Deleting a page moves its subpages and files up to its parent.
 
+### Download all pages
+
+**Download pages** at the top of the library saves every page of the Space as a Markdown file, all in one ZIP. Subpages are in a folder named after their page. Each file holds the text of the page as it is saved now. Files and earlier versions are not included; `npm run backup` covers those.
+
 ### Page history
 
 **Page history** in a page's menu lists its earlier versions, with who wrote each one (you or a Dot). **Show** opens the full text and **Restore** makes it the page again. The text that a restore replaces is kept as a version too, so you can always go back.
