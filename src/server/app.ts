@@ -8,6 +8,11 @@ import { connectorRoutes } from './connector-routes.js';
 import { composioRoutes } from './composio-routes.js';
 import { connectorAuthRoutes } from './connector-auth-routes.js';
 import { modelProviderRoutes } from './model-provider-routes.js';
+import {
+  isClockTime,
+  isTimeZone,
+  type Weekday,
+} from '../shared/clock-schedule.js';
 import { connectorPresets } from '../shared/connector-presets.js';
 import { approvalRoutes } from './approval-routes.js';
 import { usageRoutes } from './usage-routes.js';
@@ -46,6 +51,19 @@ import { VoiceService } from './voice.js';
 import { workspaceRoutes } from './workspace-routes.js';
 import { originAllowed } from './origins.js';
 const interval = z.number().int().min(60).max(31_536_000).nullable();
+const clock = z
+  .object({
+    time: z.string().refine(isClockTime, 'Enter a time as HH:MM.'),
+    days: z
+      .array(z.number().int().min(1).max(7))
+      .min(1, 'Choose at least one day.')
+      .max(7)
+      .transform(
+        (days) => [...new Set(days)].sort((a, b) => a - b) as Weekday[],
+      ),
+    timeZone: z.string().max(100).refine(isTimeZone, 'Unknown time zone.'),
+  })
+  .strict();
 export interface AppOptions {
   store: Store;
   runner: Runner;
@@ -353,6 +371,7 @@ export function createApp({
       .object({
         prompt: z.string().trim().min(3).max(4000),
         intervalSeconds: interval.optional(),
+        clock: clock.nullable().optional(),
         threadId: z.string().optional(),
         kind: z.enum(['once', 'repeat', 'goal']).optional(),
         maxRuns: z.number().int().min(1).max(1000).nullable().optional(),
@@ -363,11 +382,17 @@ export function createApp({
       return c.json(
         {
           error:
-            'Enter a request between 3 and 4,000 characters; repeat intervals must be at least 60 seconds.',
+            'Enter a request between 3 and 4,000 characters; repeat intervals must be at least 60 seconds, and a time of day needs a time, at least one day and a time zone.',
         },
         400,
       );
-    if (parsed.data.kind === 'goal' && !parsed.data.intervalSeconds)
+    if (parsed.data.clock && parsed.data.intervalSeconds)
+      return c.json(
+        { error: 'Choose either an interval or a time of day.' },
+        400,
+      );
+    const repeats = !!parsed.data.intervalSeconds || !!parsed.data.clock;
+    if (parsed.data.kind === 'goal' && !repeats)
       return c.json(
         { error: 'Choose how often the Dot checks on the goal.' },
         400,
@@ -395,12 +420,13 @@ export function createApp({
       }
     }
     const task = store.createTask(parsed.data.prompt, {
-      kind:
-        parsed.data.kind ?? (parsed.data.intervalSeconds ? 'repeat' : 'once'),
-      intervalSeconds:
-        parsed.data.kind === 'once'
-          ? null
-          : (parsed.data.intervalSeconds ?? null),
+      kind: parsed.data.kind ?? (repeats ? 'repeat' : 'once'),
+      ...(parsed.data.kind === 'once'
+        ? {}
+        : {
+            intervalSeconds: parsed.data.intervalSeconds ?? null,
+            clock: parsed.data.clock ?? null,
+          }),
       maxRuns: parsed.data.maxRuns ?? null,
     });
     if (platform && parsed.data.threadId)
@@ -425,15 +451,23 @@ export function createApp({
   });
   app.put('/api/tasks/:id/schedule', async (c) => {
     const parsed = z
-      .object({ intervalSeconds: interval })
-      .strict()
+      .union([
+        z.object({ intervalSeconds: interval }).strict(),
+        z.object({ clock }).strict(),
+      ])
       .safeParse(await c.req.json().catch(() => null));
     if (!parsed.success)
       return c.json(
-        { error: 'Repeat interval must be 60 seconds to one year, or null.' },
+        {
+          error:
+            'Repeat interval must be 60 seconds to one year, or null. A time of day needs a time, at least one day and a time zone.',
+        },
         400,
       );
-    const task = store.schedule(c.req.param('id'), parsed.data.intervalSeconds);
+    const task = store.schedule(
+      c.req.param('id'),
+      'clock' in parsed.data ? parsed.data.clock : parsed.data.intervalSeconds,
+    );
     return task ? c.json(task) : c.json({ error: 'Task not found.' }, 404);
   });
   app.patch('/api/settings', async (c) => {

@@ -1,11 +1,14 @@
 import {
   CheckCheck,
   ChevronRight,
+  Clock3,
   LoaderCircle,
   MessageCircle,
 } from 'lucide-react';
 import type { Approval, Handoff, Task } from '../shared/types';
+import { clockText } from '../shared/clock-schedule';
 import { Mascot } from './Mascot';
+import { localTimeZone, whenText } from './schedule/ScheduleFields';
 export const relative = (value: number) => {
   const minutes = Math.floor((Date.now() - value) / 60000);
   return minutes < 1
@@ -23,12 +26,13 @@ export const statusLabel = (task: Task) =>
       ? 'Scheduled'
       : task.status.charAt(0).toUpperCase() + task.status.slice(1);
 
+/** In the largest unit that fits evenly, so 90 minutes does not read as 2 hours. */
 const every = (seconds: number) =>
-  seconds < 3600
-    ? `${Math.round(seconds / 60)} min`
-    : seconds < 86_400
-      ? `${Math.round(seconds / 3600)} hr`
-      : `${Math.round(seconds / 86_400)} day${seconds >= 172_800 ? 's' : ''}`;
+  seconds % 86_400 === 0
+    ? `${seconds / 86_400} day${seconds > 86_400 ? 's' : ''}`
+    : seconds % 3600 === 0
+      ? `${seconds / 3600} hr`
+      : `${Math.round(seconds / 60)} min`;
 
 /** The line a task is listed by: an event task's prompt starts with its trigger's instructions. */
 export const taskTitle = (task: Task) =>
@@ -44,15 +48,24 @@ export function taskSchedule(task: Task): string {
     ? ` · ${task.runCount} ${task.runCount === 1 ? 'run' : 'runs'}`
     : '';
   const limit = task.maxRuns ? ` of ${task.maxRuns}` : '';
+  const next =
+    task.status === 'completed' && task.nextRunAt
+      ? ` · Next run ${whenText(task.nextRunAt)}`
+      : '';
+  const when = task.clock
+    ? clockText(task.clock, localTimeZone())
+    : task.intervalSeconds
+      ? `every ${every(task.intervalSeconds)}`
+      : '';
   if (task.kind === 'goal')
     return task.summary
       ? `Goal achieved${runs}`
-      : `Goal · checks every ${every(task.intervalSeconds ?? 3600)}${runs}${limit}`;
+      : `Goal · checks ${when || 'on request'}${runs}${limit}${next}`;
   if (task.kind === 'event') return 'From a trigger';
   if (task.kind === 'delegation')
     return `Handed over by ${task.prompt.split(' handed you this work.')[0]}`;
-  if (task.intervalSeconds)
-    return `Repeats every ${every(task.intervalSeconds)}${runs}${limit}`;
+  if (when)
+    return `${task.clock ? 'Runs' : 'Repeats'} ${when}${runs}${limit}${next}`;
   return '';
 }
 export function Status({ task }: { task: Task }) {
@@ -99,7 +112,9 @@ export function TaskRow({
   return (
     <button className="task-row" onClick={onClick}>
       <span className="task-row-icon">
-        {task.status === 'completed' ? (
+        {task.status === 'completed' && !task.runCount && task.nextRunAt ? (
+          <Clock3 size={19} />
+        ) : task.status === 'completed' ? (
           <CheckCheck size={19} />
         ) : task.status === 'running' ? (
           <LoaderCircle className="spin" size={19} />

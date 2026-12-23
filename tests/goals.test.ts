@@ -181,6 +181,57 @@ describe('goal API', () => {
     });
   });
 
+  it('creates and changes tasks that run at a time of day', async () => {
+    const { store, server } = app();
+    const clock = {
+      time: '08:00',
+      days: [5, 1, 1],
+      timeZone: 'Europe/Berlin',
+    };
+    const create = (extra: object) =>
+      server.request(
+        '/api/tasks',
+        post({ prompt: 'Prepare my day', threadId: 'thread', ...extra }),
+      );
+    const created = await create({ clock, maxRuns: 3 });
+    expect(created.status).toBe(201);
+    const task = (await created.json()) as { id: string };
+    expect(store.task(task.id)).toMatchObject({
+      kind: 'repeat',
+      status: 'completed',
+      clock: { ...clock, days: [1, 5] },
+      maxRuns: 3,
+    });
+    expect(store.task(task.id)!.nextRunAt).toBeGreaterThan(Date.now());
+    expect((await create({ clock, kind: 'goal' })).status).toBe(201);
+    for (const wrong of [
+      { time: '8:00' },
+      { days: [] },
+      { days: [8] },
+      { timeZone: 'Mars/Olympus' },
+    ])
+      expect((await create({ clock: { ...clock, ...wrong } })).status).toBe(
+        400,
+      );
+    expect((await create({ clock, intervalSeconds: 60 })).status).toBe(400);
+
+    const change = (body: object) =>
+      server.request(`/api/tasks/${task.id}/schedule`, {
+        ...post(body),
+        method: 'PUT',
+      });
+    expect((await change({ clock: { ...clock, time: '18:30' } })).status).toBe(
+      200,
+    );
+    expect(store.task(task.id)!.clock!.time).toBe('18:30');
+    expect((await change({ clock, intervalSeconds: 60 })).status).toBe(400);
+    expect((await change({ intervalSeconds: 3600 })).status).toBe(200);
+    expect(store.task(task.id)).toMatchObject({
+      clock: null,
+      intervalSeconds: 3600,
+    });
+  });
+
   it('refuses a goal without a check interval and keeps once tasks single', async () => {
     const { store, server } = app();
     const goal = await server.request(

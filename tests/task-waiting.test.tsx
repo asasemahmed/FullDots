@@ -12,6 +12,7 @@ const task: ListedTask = {
   prompt: 'Check the invoices every morning',
   status: 'running',
   intervalSeconds: null,
+  clock: null,
   nextRunAt: null,
   createdAt: 1,
   updatedAt: 1,

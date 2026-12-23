@@ -53,6 +53,7 @@ import { latestChat } from './sidebar/chat-groups';
 import { ResultPane } from './ResultPane';
 import { TaskRow, taskWaits, type ListedTask } from './TaskPresentation';
 import { TaskActions } from './TaskActions';
+import { ScheduleEditor } from './schedule/ScheduleEditor';
 import { WorkspaceDialog, type Dialog } from './WorkspaceDialog';
 import { TriggerDialog } from './TriggerDialog';
 import { AutomationsPanel } from './AutomationsPanel';
@@ -232,6 +233,8 @@ export function App() {
   const [search, setSearch] = useState('');
   const palette = useCommandPalette();
   const [taskDetail, setTaskDetail] = useState<Detail>();
+  /** The task whose schedule is being edited. */
+  const [scheduleFor, setScheduleFor] = useState<string>();
   const [pendingApprovals, setPendingApprovals] = useState<Approval[]>([]);
   const [waitingHandoffs, setWaitingHandoffs] = useState<Handoff[]>([]);
   const refresh = useCallback(async () => {
@@ -923,28 +926,28 @@ export function App() {
                           { action },
                         )
                       }
-                      onSchedule={async () => {
-                        const raw = window.prompt(
-                          'Repeat interval in minutes (0 removes the schedule)',
-                          String((taskDetail.task.intervalSeconds ?? 0) / 60),
-                        );
-                        if (raw === null) return;
-                        const value = Number(raw);
-                        if (!Number.isFinite(value) || value < 0) {
-                          setError('Enter a valid number of minutes.');
-                          return;
-                        }
-                        await mutate(
-                          `/tasks/${taskDetail.task.id}/schedule`,
-                          'PUT',
-                          {
-                            intervalSeconds: value
-                              ? Math.round(value * 60)
-                              : null,
-                          },
-                        );
-                      }}
+                      onSchedule={() =>
+                        setScheduleFor((current) =>
+                          current === taskDetail.task.id
+                            ? undefined
+                            : taskDetail.task.id,
+                        )
+                      }
                     />
+                    {scheduleFor === taskDetail.task.id && (
+                      <ScheduleEditor
+                        key={taskDetail.task.id}
+                        task={taskDetail.task}
+                        onSave={(schedule) =>
+                          mutate(
+                            `/tasks/${taskDetail.task.id}/schedule`,
+                            'PUT',
+                            schedule,
+                          )
+                        }
+                        onClose={() => setScheduleFor(undefined)}
+                      />
+                    )}
                     {taskDetail.task.error && (
                       <p className="chat-error">{taskDetail.task.error}</p>
                     )}

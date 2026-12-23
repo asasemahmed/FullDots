@@ -1,0 +1,105 @@
+/* How often a task runs: in the schedule dialog and in the editor of the task list. */
+.sched-row {
+  display: grid;
+  grid-template-columns: minmax(120px, 1fr) minmax(0, 2fr);
+  gap: 12px;
+}
+.sched-row > div {
+  min-width: 0;
+}
+.sched-days {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+  margin: 16px 0 0;
+  padding: 0;
+  border: 0;
+}
+.modal.dlg .sched-days > legend,
+.sched-editor .sched-days > legend {
+  margin-top: 0;
+  padding: 0;
+}
+.sched-days label {
+  position: relative;
+  min-width: 48px;
+  padding: 9px 10px;
+  border: 1px solid var(--surface-6);
+  border-radius: 10px;
+  background: var(--surface-0);
+  color: var(--text);
+  font-size: 13px;
+  line-height: 1.4;
+  text-align: center;
+  cursor: pointer;
+}
+.sched-days label:hover {
+  border-color: var(--line-3);
+}
+.sched-days label[data-checked='true'] {
+  border-color: var(--blue-400);
+  background: var(--blue-50);
+  font-weight: 600;
+}
+.sched-days label:has(input:focus-visible) {
+  outline: 2px solid var(--blue-ink);
+  outline-offset: 2px;
+}
+.sched-days input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+@media (max-width: 480px) {
+  .sched-row {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+}
+
+/* The editor sits outside the dialog, whose field styles it repeats. */
+.sched-editor {
+  max-width: 520px;
+  margin: 0 0 22px;
+  padding: 4px 18px 18px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.sched-editor .field-label {
+  display: block;
+  margin: 14px 0 6px;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 500;
+}
+.sched-editor .dlg-input {
+  width: 100%;
+  height: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--surface-6);
+  border-radius: 10px;
+  background: var(--surface-0);
+  color: var(--text);
+  font-size: 14px;
+}
+.sched-editor .dlg-input:focus-visible {
+  border-color: var(--solid-1);
+  outline: none;
+  box-shadow: 0 0 0 3px var(--shadow-focus);
+}
+.sched-editor .dlg-hint {
+  margin: 10px 0 0;
+  color: var(--text-faint);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.sched-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 16px;
+}
+.sched-actions button {
+  padding: 8px 12px;
+  font-size: 12px;
+}

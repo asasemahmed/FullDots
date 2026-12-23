@@ -13,6 +13,7 @@ const task: Task = {
   prompt: 'A recurring task',
   status: 'completed',
   intervalSeconds: 3600,
+  clock: null,
   nextRunAt: Date.now() + 3600000,
   createdAt: Date.now(),
   updatedAt: Date.now(),

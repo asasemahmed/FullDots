@@ -1,5 +1,6 @@
 import type { ComposioConnectField } from './composio.js';
 import type { RuleCategory } from './rules.js';
+import type { ClockSchedule } from './clock-schedule.js';
 export type Status =
   | 'queued'
   | 'running'
@@ -101,13 +102,16 @@ export interface DotUsage {
   /** The last 30 days with any use, newest first. */
   days: UsageDay[];
 }
-/** once: a single run; repeat: every interval; goal: repeats until the Dot marks it done; event: started by a trigger. */
+/** once: a single run; repeat: on an interval or at a time of day; goal: repeats until the Dot marks it done; event: started by a trigger. */
 export type TaskKind = 'once' | 'repeat' | 'goal' | 'event' | 'delegation';
 export interface Task {
   id: string;
   prompt: string;
   status: Status;
+  /** Seconds between the end of a run and the next one; null without an interval. */
   intervalSeconds: number | null;
+  /** The days and the time it runs at, instead of an interval. */
+  clock: ClockSchedule | null;
   nextRunAt: number | null;
   createdAt: number;
   updatedAt: number;

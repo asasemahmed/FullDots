@@ -1,10 +1,12 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { DatabaseSync } from 'node:sqlite';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Store } from '../src/server/store.js';
 import { WorkspaceStore } from '../src/server/workspace.js';
 import { pageAccess } from '../src/server/page-tools.js';
+import type { Weekday } from '../src/shared/clock-schedule.js';
 
 const resources: { store: Store; dir: string }[] = [];
 function fixture() {
@@ -14,12 +16,13 @@ function fixture() {
   resources.push({ store, dir });
   return { store, path };
 }
-afterEach(() =>
+afterEach(() => {
+  vi.useRealTimers();
   resources.splice(0).forEach(({ store, dir }) => {
     store.close();
     rmSync(dir, { recursive: true, force: true });
-  }),
-);
+  });
+});
 describe('durable task lifecycle', () => {
   // A real file on purpose; file writes are slow on Windows CI runners.
   it(
@@ -120,6 +123,131 @@ describe('durable task lifecycle', () => {
       nextRunAt: null,
     });
     expect(store.claim(Date.now() + 86_400_000)).toBeNull();
+  });
+  it('runs a task at its time of day however long each run takes', () => {
+    const { store } = fixture();
+    vi.useFakeTimers({ now: Date.parse('2026-01-05T12:00:00Z') });
+    const clock = {
+      time: '08:00',
+      days: [1, 2, 3, 4, 5] as Weekday[],
+      timeZone: 'Europe/Berlin',
+    };
+    const task = store.createTask('Prepare my day', { clock });
+    // Added on Monday at noon: nothing runs before Tuesday 08:00 in Berlin.
+    expect(task).toMatchObject({
+      kind: 'repeat',
+      intervalSeconds: null,
+      clock,
+      runCount: 0,
+      nextRunAt: Date.parse('2026-01-06T07:00:00Z'),
+    });
+    expect(store.claim()).toBeNull();
+    const starts: string[] = [];
+    // Four runs that take 10, 40, 70 and 100 minutes.
+    for (const minutes of [10, 40, 70, 100]) {
+      const due = store.task(task.id)!.nextRunAt!;
+      expect(store.claim(due - 1)).toBeNull();
+      const claim = store.claim(due)!;
+      starts.push(new Date(due).toISOString());
+      store.finish(
+        claim,
+        { text: 'Done', sources: [], sample: true },
+        due + minutes * 60_000,
+      );
+    }
+    expect(starts).toEqual([
+      '2026-01-06T07:00:00.000Z',
+      '2026-01-07T07:00:00.000Z',
+      '2026-01-08T07:00:00.000Z',
+      '2026-01-09T07:00:00.000Z',
+    ]);
+    // Over the weekend to Monday.
+    expect(store.task(task.id)!.nextRunAt).toBe(
+      Date.parse('2026-01-12T07:00:00Z'),
+    );
+  });
+  it('makes up for missed runs of a time of day with one run', () => {
+    const { store } = fixture();
+    vi.useFakeTimers({ now: Date.parse('2026-01-05T12:00:00Z') });
+    const task = store.createTask('Prepare my day', {
+      clock: {
+        time: '08:00',
+        days: [1, 2, 3, 4, 5, 6, 7],
+        timeZone: 'UTC',
+      },
+      maxRuns: 2,
+    });
+    // FullDots was off for three days and starts on Friday at 10:20.
+    const back = Date.parse('2026-01-09T10:20:00Z');
+    const result = { text: 'Done', sources: [], sample: true };
+    store.finish(store.claim(back)!, result, back + 60_000);
+    expect(store.claim(back + 120_000)).toBeNull();
+    const next = store.task(task.id)!.nextRunAt!;
+    expect(next).toBe(Date.parse('2026-01-10T08:00:00Z'));
+    // The run limit holds here as well.
+    store.finish(store.claim(next)!, result, next);
+    expect(store.task(task.id)!.nextRunAt).toBeNull();
+  });
+  it('goes back to waiting for its time when it is resumed, and can still run now', () => {
+    const { store } = fixture();
+    vi.useFakeTimers({ now: Date.parse('2026-01-05T12:00:00Z') });
+    const clock = { time: '08:00', days: [1 as const], timeZone: 'UTC' };
+    const task = store.createTask('Weekly review', { clock });
+    expect(store.action(task.id, 'pause')).toMatchObject({
+      status: 'paused',
+      nextRunAt: null,
+    });
+    const monday = Date.parse('2026-01-12T08:00:00Z');
+    expect(store.action(task.id, 'run')).toMatchObject({
+      status: 'completed',
+      nextRunAt: monday,
+    });
+    expect(store.claim()).toBeNull();
+    expect(store.action(task.id, 'run')).toMatchObject({ status: 'queued' });
+    const now = Date.now();
+    store.finish(
+      store.claim()!,
+      { text: 'Done', sources: [], sample: true },
+      now,
+    );
+    expect(store.task(task.id)!.nextRunAt).toBe(monday);
+  });
+  it('changes a repeat between an interval and a time of day', () => {
+    const { store } = fixture();
+    vi.useFakeTimers({ now: Date.parse('2026-01-05T12:00:00Z') });
+    const task = store.createTask('Recurring research', 60);
+    store.finish(store.claim()!, { text: 'One', sources: [], sample: true });
+    const clock = { time: '18:30', days: [1 as const], timeZone: 'UTC' };
+    expect(store.schedule(task.id, clock)).toMatchObject({
+      intervalSeconds: null,
+      clock,
+      nextRunAt: Date.parse('2026-01-05T18:30:00Z'),
+    });
+    expect(store.detail(task.id)!.events.at(-1)!.text).toBe(
+      'Runs every Monday at 18:30 (UTC).',
+    );
+    expect(store.schedule(task.id, 600)).toMatchObject({
+      intervalSeconds: 600,
+      clock: null,
+      nextRunAt: Date.now() + 600_000,
+    });
+  });
+  it('keeps the intervals of a database from before the time of day', () => {
+    const { store, path } = fixture();
+    const task = store.createTask('Recurring research', 60);
+    const raw = new DatabaseSync(path);
+    raw.exec('ALTER TABLE tasks DROP COLUMN clock');
+    raw.close();
+    const upgraded = new Store(path);
+    expect(upgraded.task(task.id)).toMatchObject({
+      intervalSeconds: 60,
+      clock: null,
+    });
+    const claim = upgraded.claim()!;
+    const now = Date.now();
+    upgraded.finish(claim, { text: 'One', sources: [], sample: true }, now);
+    expect(upgraded.task(task.id)!.nextRunAt).toBe(now + 60_000);
+    upgraded.close();
   });
   it('honours every excluded task id, however long the list', () => {
     // In memory: 550 inserts into a file database take over 10 seconds on Windows CI.

@@ -47,6 +47,12 @@ import { Mascot } from './Mascot';
 import { ModelPicker, modelFields, type ModelChoice } from './ModelPicker';
 import { ModelProvidersSettings } from './ModelProvidersSettings';
 import { PromptsSettings } from './palette/PromptsSettings';
+import {
+  ScheduleFields,
+  newSchedule,
+  schedulePayload,
+  type ScheduleDraft,
+} from './schedule/ScheduleFields';
 import { useThemePreference, type ThemePreference } from './theme';
 import { DotDelegatesField } from './teams/DotDelegatesField';
 import {
@@ -400,7 +406,7 @@ export function WorkspaceDialog({
   const [defaultSpace, setDefaultSpace] = useState(
     dialog.type === 'dot' ? (dialog.dot?.spaceId ?? dialog.spaceId) : '',
   );
-  const [interval, setInterval] = useState('86400');
+  const [schedule, setSchedule] = useState<ScheduleDraft>(newSchedule);
   const [scheduleKind, setScheduleKind] = useState<'once' | 'repeat' | 'goal'>(
     'repeat',
   );
@@ -718,6 +724,12 @@ export function WorkspaceDialog({
               body = { text };
             }
             if (dialog.type === 'schedule') {
+              const repeats = schedulePayload(schedule);
+              if (scheduleKind !== 'once' && 'error' in repeats) {
+                setError(repeats.error);
+                setBusy(false);
+                return;
+              }
               path = '/tasks';
               body = {
                 prompt: text,
@@ -726,7 +738,7 @@ export function WorkspaceDialog({
                 ...(scheduleKind === 'once'
                   ? {}
                   : {
-                      intervalSeconds: Number(interval),
+                      ...repeats,
                       maxRuns: maxRuns ? Number(maxRuns) : null,
                     }),
               };
@@ -1208,22 +1220,15 @@ export function WorkspaceDialog({
             )}
             {dialog.type === 'schedule' && scheduleKind !== 'once' && (
               <>
-                <label className="field-label" htmlFor="schedule-interval">
-                  {scheduleKind === 'goal'
-                    ? 'Check on the goal'
-                    : 'Repeat after each successful run'}
-                </label>
-                <select
-                  id="schedule-interval"
-                  className="dlg-input dlg-select"
-                  value={interval}
-                  onChange={(e) => setInterval(e.target.value)}
-                >
-                  <option value="60">Every minute (testing)</option>
-                  <option value="3600">Every hour</option>
-                  <option value="86400">Every day</option>
-                  <option value="604800">Every week</option>
-                </select>
+                <ScheduleFields
+                  value={schedule}
+                  onChange={setSchedule}
+                  label={
+                    scheduleKind === 'goal'
+                      ? 'Check on the goal'
+                      : 'Repeat after each successful run'
+                  }
+                />
                 <label className="field-label" htmlFor="schedule-max-runs">
                   Stop after (runs, optional)
                 </label>

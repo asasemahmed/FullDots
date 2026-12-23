@@ -27,7 +27,7 @@ describe('task kinds', () => {
   it('refuses a goal without a check interval', () => {
     const store = new Store(':memory:');
     expect(() => store.createTask('Ship it', { kind: 'goal' })).toThrow(
-      'A goal needs a check interval.',
+      'A goal needs a check interval or a time of day.',
     );
     store.close();
   });

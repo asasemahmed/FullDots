@@ -11,12 +11,24 @@ Use the clock button in a conversation. You can choose one of three kinds of wor
 | Kind   | What it does                                                                                                            |
 | ------ | ----------------------------------------------------------------------------------------------------------------------- |
 | Once   | Runs one time.                                                                                                          |
-| Repeat | Runs again after each successful run, at the interval you pick.                                                         |
+| Repeat | Runs again after each successful run, at the interval you pick, or at a time of day on the days you pick.               |
 | Goal   | Runs on a schedule until the Dot decides the goal is achieved, then stops. Each run is a turn in the same conversation. |
 
 A goal's run starts with "Standing goal, run N" and the objective. The Dot reads what earlier runs did in the conversation, takes the next step, and calls `mark_goal_done` with a short summary once the goal is achieved. Only the goal's own scheduled turn can close it; a chat message cannot. The summary appears in the task list, and the goal is marked **Achieved**.
 
 Repeats and goals take an optional run limit ("Stop after"). When it is reached, nothing more is scheduled.
+
+### At a time of day
+
+Choose **At a time of day** instead of an interval to run a task on a clock, for example on weekdays at 08:00. You pick the time, the days and the time zone; the time zone of your device is chosen already.
+
+- **First run:** an interval starts right away and counts from the end of each run. A time of day waits for its first time. **Run now** (or **Run again**) in the task list starts a run at once and keeps the schedule.
+- **No drift:** the next run comes from the schedule, not from when the last run ended. A run that takes 40 minutes still leaves tomorrow's at 08:00. If a run is still going when its next time comes, that time is skipped.
+- **Missed runs:** when FullDots was off, paused or the Dot was busy at that time, the task runs once as soon as it can, however many times were missed. After that it is back on its schedule.
+- **Daylight saving:** the task keeps its local time. On the day the clocks go forward, a time that does not exist runs as much later as the clocks moved (02:30 runs at 03:30). On the day they go back, a time that comes twice runs the first time only.
+- **Pausing:** **Resume schedule** waits for the next time and runs nothing right away.
+
+The task list shows the schedule and the next run, in the time zone of your device. **Edit schedule** switches a task between an interval and a time of day.
 
 A run that is cut off by a restart, a settings change or an expired lease is marked **Interrupted** and waits for you to retry it, because some of its actions may already have happened.
 
