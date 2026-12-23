@@ -9,7 +9,7 @@ import { api } from '../api';
 import { MessageActions } from './MessageActions';
 import { PinnedBar, type PinnedItem } from './PinnedBar';
 import { branchPointBefore, lastOwnerMessageId, ownerText } from './retries';
-import { branchDraft, clearBranchDraft, setBranchDraft } from './branch-drafts';
+import { setBranchDraft, takeBranchFocus } from '../chat-drafts';
 
 /** What a transcript bubble tells its actions. */
 export interface BubbleInfo {
@@ -72,11 +72,9 @@ export function useMessageActions({
 }) {
   const [pins, setPins] = useState<PinnedMessage[]>([]);
   const composerRef = useRef<HTMLTextAreaElement>(null);
-  // An edit opened this chat with its text in the composer (the chat read it): forget it, focus it.
+  // An edit opened this chat with its text in the composer: focus it.
   useEffect(() => {
-    if (branchDraft(threadId) === undefined) return;
-    clearBranchDraft(threadId);
-    composerRef.current?.focus();
+    if (takeBranchFocus(threadId)) composerRef.current?.focus();
   }, [threadId]);
   useEffect(() => {
     let active = true;

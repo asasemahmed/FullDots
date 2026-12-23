@@ -52,13 +52,22 @@ import { takeOverHere } from './computer-panel/take-over';
 import type { Message } from '@ag-ui/core';
 import { useMessageActions } from './message-actions/useMessageActions';
 import { retryMessage } from './message-actions/retries';
-import { branchDraft } from './message-actions/branch-drafts';
+import { ownerText } from './message-actions/retries';
+import {
+  chatDraft,
+  forgetUnsent,
+  keepDraft,
+  keepUnsent,
+  returnUnsent,
+} from './chat-drafts';
 import { LanesContext, useLanes } from './lanes/useLanes';
 import { StopEverything } from './lanes/StopEverything';
 import { isOwnAgentError } from './lanes/lane-model';
 import { isLaneTool } from '../shared/lanes';
 // These tools draw no UI of their own, so their arguments are not inspected.
 const anyArguments = z.looseObject({});
+/** The code CopilotKit reports when a conversation could not be loaded. */
+const CONNECT_FAILED = 'agent_connect_failed';
 export function Chat({
   thread,
   dot,
@@ -142,8 +151,12 @@ export function Chat({
       active = false;
     };
   }, [thread.id, contextAttempt]);
-  // Edit and resend opens a branch with the edited text already in the composer.
-  const [draft, setDraft] = useState(() => branchDraft(thread.id) ?? '');
+  // Opening another chat or the inbox removes this component; the draft waits for it to come back.
+  const [draft, showDraft] = useState(() => chatDraft(thread.id));
+  const setDraft = (text: string) => {
+    keepDraft(thread.id, text);
+    showDraft(text);
+  };
   const [error, setError] = useState('');
   const [loaded, setLoaded] = useState(false);
   const [running, setRunning] = useState(false);
@@ -154,12 +167,14 @@ export function Chat({
   const autoOpen = useRef(new ComputerAutoOpen());
   // The reason a turn failed, as the server reported it (for example "401 API key expired.").
   const runError = useRef('');
+  const connection = useRef({ attempt: 0, failed: false });
   useEffect(() => {
     const subscription = copilotkit.subscribe({
       // Lanes connect agents of their own; their errors are not this chat's.
       onError: (event) => {
-        if (isOwnAgentError(event, agent.agentId))
-          setError(event.error.message);
+        if (!isOwnAgentError(event, agent.agentId)) return;
+        if (event.code === CONNECT_FAILED) connection.current.failed = true;
+        setError(event.error.message);
       },
     });
     const events = agent.subscribe({
@@ -173,11 +188,31 @@ export function Chat({
       events.unsubscribe();
     };
   }, [agent, copilotkit]);
+  /**
+   * Loads the server's copy of the conversation. A failed connection does not reject, it only reports
+   * an error, so what was on screen is put back then. After a good one, a message whose turn failed
+   * and that the server never got goes back into the message box instead of disappearing.
+   */
+  const connect = async (shown: Message[] = []) => {
+    const attempt = ++connection.current.attempt;
+    connection.current.failed = false;
+    await copilotkit.connectAgent({ agent });
+    // A newer connection took over; it does the rest.
+    if (attempt !== connection.current.attempt) return;
+    if (connection.current.failed) {
+      if (!agent.messages.length) agent.setMessages(shown);
+      return;
+    }
+    const text = returnUnsent(thread.id, agent.messages);
+    if (text === undefined) return;
+    showDraft(text);
+    // The error was about that message, which is not in the transcript any more.
+    setError('');
+  };
   useEffect(() => {
     if (!isReady) return;
     let active = true;
-    void copilotkit
-      .connectAgent({ agent })
+    void connect()
       .then(() => {
         if (active) setLoaded(true);
       })
@@ -194,8 +229,9 @@ export function Chat({
   // Connecting replays the whole stored conversation, so start from an empty list
   // instead of appending the replayed text to the messages already on screen.
   const reconnect = () => {
+    const shown = agent.messages;
     agent.setMessages([]);
-    return copilotkit.connectAgent({ agent });
+    return connect(shown);
   };
   // A turn this page did not start (a resume, a schedule, another tab) streams in as it starts.
   const live = useLiveStatus();
@@ -214,13 +250,18 @@ export function Chat({
     followOutput.current = true;
     autoOpen.current.beginTurn(agent.messages);
     attach.beginLocalRun();
+    const asked = agent.messages.findLast((message) => message.role === 'user');
     try {
       const result = await copilotkit.runAgent({ agent });
       if (!result.newMessages.some((message) => message.role === 'assistant'))
         // Keep the server's reason when it sent one; it is more useful than a generic line.
         throw new Error(turnErrorMessage(runError.current));
+      forgetUnsent(thread.id);
       onSaved();
     } catch (e) {
+      // It may or may not have reached the server; the next connection tells.
+      if (typeof asked?.content === 'string')
+        keepUnsent(thread.id, { id: asked.id, text: ownerText(asked.content) });
       setError(
         e instanceof Error
           ? e.message
@@ -232,17 +273,21 @@ export function Chat({
       setRunning(false);
     }
   };
-  const send = async (text: string) => {
+  /** `typed` is false for the first message of a new chat, which never was in this message box. */
+  const send = async (text: string, typed = true) => {
+    const clearDraft = () => {
+      if (typed) setDraft('');
+    };
     if (!text.trim() || running || !loaded || !contextReady || paused) return;
     if (room.threadBusy || room.dispatching) return;
     // A Direct team chat sends the message to every member instead of the lead.
     if (teamChat.direct) {
-      setDraft('');
+      clearDraft();
       if (!(await teamChat.dispatch(text))) setDraft(text);
       return;
     }
     // A message that mentions other Dots goes to them, one turn each, after the owner's confirm.
-    setDraft('');
+    clearDraft();
     const routed = await room.send(text, contextualMessage(text, pageContext));
     if (routed === 'cancelled') setDraft(text);
     if (routed !== 'host') return;
@@ -251,7 +296,6 @@ export function Chat({
       role: 'user',
       content: contextualMessage(text, pageContext),
     });
-    setDraft('');
     await runTurn();
   };
   useEffect(() => {
@@ -260,7 +304,7 @@ export function Chat({
     if (initialPrompt && !sent.current) {
       sent.current = true;
       onConsumed();
-      void send(initialPrompt);
+      void send(initialPrompt, false);
     }
   }, [loaded, contextReady, paused, room.threadBusy, initialPrompt]);
   useEffect(() => {

@@ -21,6 +21,7 @@ All notable changes to FullDots are listed here. The project follows [Semantic V
 - A Dot could never list or read files on its own computer, even with **Files** on: the approval check did not know these two tools and always refused them (closing [#125](https://github.com/asasemahmed/FullDots/issues/125)).
 - A Dot whose computer is on your own server got no computer tools in a conversation, or used this machine’s computer service when there was one. Its turns now go to the assigned server and never fall back to this machine (closing [#126](https://github.com/asasemahmed/FullDots/issues/126)).
 - When a Dot added rows to a Space file saved in another encoding, such as an Arabic CSV from Excel, the existing text was destroyed. Adding to such a file is now refused with a clear reason and changes nothing (closing [#138](https://github.com/asasemahmed/FullDots/issues/138)).
+- Text you typed no longer disappears. A draft is still there after you open another chat or the Inbox, and a message that could not be sent goes back into the message box after **Reconnect** (closing [#131](https://github.com/asasemahmed/FullDots/issues/131) and [#132](https://github.com/asasemahmed/FullDots/issues/132)).
 
 ### Documentation
 

@@ -58,6 +58,7 @@ import { TriggerDialog } from './TriggerDialog';
 import { AutomationsPanel } from './AutomationsPanel';
 import { Composer } from './composer/Composer';
 import { useLiveRefresh } from './live-refresh';
+import { forgetChat } from './chat-drafts';
 
 const COMPUTER_OPEN_KEY = 'fulldots.computer.open';
 /** Wide enough for the sidebar, the chat and the computer panel side by side. */
@@ -332,7 +333,8 @@ export function App() {
     if (!configured) return;
     setSelectedDot(target.id);
     setSelectedThread(undefined);
-    setPrompt(text);
+    // Text typed for a new chat and not sent yet is still there; a prompt replaces it.
+    if (text) setPrompt(text);
     setView('chat');
     setMobile(false);
     requestAnimationFrame(() => composer.current?.focus());
@@ -380,6 +382,7 @@ export function App() {
       try {
         await api(`/conversations/${id}`, 'DELETE');
         forgetPrompt(id);
+        forgetChat(id);
         if (id === selectedThread) setSelectedThread(undefined);
       } catch (e) {
         setError(e instanceof Error ? e.message : 'Could not delete the chat.');
