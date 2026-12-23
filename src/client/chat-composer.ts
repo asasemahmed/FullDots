@@ -1,3 +1,5 @@
+import { isComposingKey } from './composing';
+
 export function shouldSubmitComposerOnKeyDown(event: {
   key: string;
   shiftKey: boolean;
@@ -6,12 +8,7 @@ export function shouldSubmitComposerOnKeyDown(event: {
     keyCode?: number;
   };
 }) {
-  return (
-    event.key === 'Enter' &&
-    !event.shiftKey &&
-    !event.nativeEvent.isComposing &&
-    event.nativeEvent.keyCode !== 229
-  );
+  return event.key === 'Enter' && !event.shiftKey && !isComposingKey(event);
 }
 
 export function submitComposerOnEnter(

@@ -13,6 +13,7 @@ import type {
   ChannelSettings,
 } from '../shared/channels';
 import type { Dot } from '../shared/types';
+import { isComposingKey } from './composing';
 import './channels.css';
 
 export interface ChannelsSettingsProps {
@@ -343,6 +344,7 @@ export function ChannelsSettings({
 
   const onCardKeyDown =
     (provider: ChannelProvider) => (event: ReactKeyboardEvent) => {
+      if (isComposingKey(event)) return;
       if (event.key === 'Enter' && event.target instanceof HTMLInputElement) {
         event.preventDefault();
         void saveChannel(provider);

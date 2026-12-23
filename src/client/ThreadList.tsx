@@ -29,6 +29,7 @@ import {
   newestFirst,
 } from './sidebar/chat-groups';
 import { descendants, nestChats, workRunning } from './sidebar/chat-tree';
+import { isComposingKey } from './composing';
 import './sidebar/chat-tree.css';
 
 type Mode = 'idle' | 'rename' | 'confirm';
@@ -145,6 +146,7 @@ function ChatRow({
           onChange={(event) => setDraft(event.target.value)}
           onBlur={() => void commitRename()}
           onKeyDown={(event) => {
+            if (isComposingKey(event)) return;
             if (event.key === 'Enter') {
               event.preventDefault();
               void commitRename();

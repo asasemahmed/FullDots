@@ -44,6 +44,7 @@ import type {
   ModelProviderKeyKind,
   ModelProviderView,
 } from '../shared/model-presets';
+import { isComposingKey } from './composing';
 import './model-providers.css';
 
 // ---- The draft: what the form edits, and what it sends ----------------------------
@@ -1480,7 +1481,7 @@ function ProviderForm(
                       handleManualIdChange(event.target.value)
                     }
                     onKeyDown={(event) => {
-                      if (event.key === 'Enter') {
+                      if (event.key === 'Enter' && !isComposingKey(event)) {
                         event.preventDefault();
                         setManualTouched(true);
                         if (usable && !manualProblem)

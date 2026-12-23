@@ -19,6 +19,7 @@ import {
 import { api } from './api';
 import { ModelLogo } from './model-logos';
 import type { ModelInfo } from '../shared/model-presets';
+import { isComposingKey } from './composing';
 import './model-providers.css';
 
 /** A provider with the models it offers, as `GET /api/models` returns it. */
@@ -347,6 +348,7 @@ export function ModelPicker({
   };
 
   const onSearchKey = (event: ReactKeyboardEvent<HTMLInputElement>) => {
+    if (isComposingKey(event)) return;
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault();
       const step = event.key === 'ArrowDown' ? 1 : -1;
@@ -691,7 +693,7 @@ export function ModelPicker({
                     aria-invalid={customTouched && !!customProblem}
                     onChange={(event) => setCustomId(event.target.value)}
                     onKeyDown={(event) => {
-                      if (event.key === 'Enter') {
+                      if (event.key === 'Enter' && !isComposingKey(event)) {
                         event.preventDefault();
                         applyCustom();
                       }

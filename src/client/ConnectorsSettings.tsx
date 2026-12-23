@@ -11,6 +11,7 @@ import { ConnectorSheet, type SheetTarget } from './ConnectorSheet';
 import { useConnectorAuth } from './useConnectorAuth';
 import type { ConnectorPreset } from '../shared/connector-presets';
 import type { ConnectorView } from '../shared/types';
+import { isComposingKey } from './composing';
 import './connectors.css';
 
 // The pieces moved into their own files; these names stay importable from here.
@@ -110,6 +111,7 @@ export function ConnectorsSettings({
       onKeyDown={(event) => {
         // These fields live inside the settings form: Enter must not submit it.
         // It presses the nearest primary button instead (never a link or a card).
+        if (isComposingKey(event)) return;
         if (event.key === 'Enter' && event.target instanceof HTMLInputElement) {
           event.preventDefault();
           event.target

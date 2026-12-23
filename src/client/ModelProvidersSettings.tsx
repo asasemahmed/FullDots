@@ -18,6 +18,7 @@ import {
 } from './ModelProviderPage';
 import type { ModelChoice } from './ModelPicker';
 import type { ModelProviderView } from '../shared/model-presets';
+import { isComposingKey } from './composing';
 import './connectors.css';
 import './model-providers.css';
 
@@ -152,6 +153,7 @@ export function ModelProvidersSettings({
       onKeyDown={(event) => {
         // These fields live inside the settings form: Enter must not submit it.
         // It presses the nearest primary button instead (never a link or a card).
+        if (isComposingKey(event)) return;
         if (event.key === 'Enter' && event.target instanceof HTMLInputElement) {
           event.preventDefault();
           event.target
