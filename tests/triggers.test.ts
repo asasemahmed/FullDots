@@ -179,6 +179,39 @@ describe('webhook triggers', () => {
     expect(tasks).toHaveLength(3);
   });
 
+  it('knows a retry of the same body whatever the clock says', () => {
+    const { triggers, tasks, store } = service();
+    const { trigger, secret } = triggers.create({
+      ...webhook,
+      kind: 'webhook',
+    });
+    const auth = { authorization: `Bearer ${secret}` };
+    const at = (time: string, value: unknown = { a: 1 }) =>
+      triggers.receive(
+        trigger.id,
+        request(body(value), auth),
+        Date.parse(`2026-01-05T${time}Z`),
+      ).status;
+    expect(at('12:09:59')).toBe(202);
+    // Two seconds later, on the other side of a ten-minute mark.
+    expect(at('12:10:01')).toBe(200);
+    expect(at('12:10:02', { a: 2 })).toBe(202);
+    // Ten minutes after the call that ran, the same body is a new event.
+    expect(at('12:19:58')).toBe(200);
+    expect(at('12:20:00')).toBe(202);
+    expect(tasks).toHaveLength(3);
+    // Another trigger with the same body is not a retry of this one.
+    const other = triggers.create({ ...webhook, kind: 'webhook' });
+    expect(
+      triggers.receive(
+        other.trigger.id,
+        request(body({ a: 1 }), { authorization: `Bearer ${other.secret}` }),
+        Date.parse('2026-01-05T12:20:01Z'),
+      ).status,
+    ).toBe(202);
+    expect(store.get(trigger.id)!.eventCount).toBe(3);
+  });
+
   it('answers 404 for unknown, disabled and poll triggers', () => {
     const { triggers } = service();
     const { trigger, secret } = triggers.create({

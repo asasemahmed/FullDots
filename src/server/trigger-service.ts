@@ -230,10 +230,17 @@ export class TriggerService {
     const delivery = DELIVERY_HEADERS.map((name) =>
       request.headers.get(name),
     ).find(Boolean);
-    const key = delivery
-      ? `h:${delivery.slice(0, 200)}`
-      : `b:${sha256(request.body)}:${Math.floor(now / BODY_DEDUPE_WINDOW_MS)}`;
-    if (!this.deps.triggers.recordEvent(id, key, now))
+    const sameBody = `b:${sha256(request.body)}:`;
+    const key = delivery ? `h:${delivery.slice(0, 200)}` : `${sameBody}${now}`;
+    if (
+      (!delivery &&
+        this.deps.triggers.seenSince(
+          id,
+          sameBody,
+          now - BODY_DEDUPE_WINDOW_MS,
+        )) ||
+      !this.deps.triggers.recordEvent(id, key, now)
+    )
       return { status: 200, body: { duplicate: true } };
     const taskId = this.deps.createEventTask(
       record,

@@ -202,6 +202,15 @@ export class TriggerStore {
     return inserted;
   }
 
+  /** Whether an event whose key starts with `prefix` came in after `since`. */
+  seenSince(triggerId: string, prefix: string, since: number): boolean {
+    return !!this.db
+      .prepare(
+        'SELECT 1 FROM trigger_events WHERE triggerId=? AND substr(dedupeKey, 1, ?)=? AND receivedAt>? LIMIT 1',
+      )
+      .get(triggerId, prefix.length, prefix, since);
+  }
+
   linkTask(triggerId: string, dedupeKey: string, taskId: string) {
     this.db
       .prepare(
