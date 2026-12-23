@@ -13,7 +13,7 @@
 
 Self-hosted and local-first. Bring any model, connect your tools, and approve every risky action.
 
-[![Version 2.2.1](https://img.shields.io/badge/version-2.2.1-4f46e5.svg)](CHANGELOG.md)
+[![Version 2.3.0](https://img.shields.io/badge/version-2.3.0-4f46e5.svg)](CHANGELOG.md)
 [![CI](https://github.com/asasemahmed/FullDots/actions/workflows/ci.yml/badge.svg)](https://github.com/asasemahmed/FullDots/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 ![Node.js 24+](https://img.shields.io/badge/node-%3E%3D24-339933.svg)
@@ -41,6 +41,16 @@ Everything lives in one SQLite file. There are no accounts, no telemetry and no 
 
 > [!NOTE]
 > FullDots is built for a single owner: there are no user accounts or shared workspaces. It started as a fork of [CopilotKit OpenDots](https://github.com/CopilotKit/OpenDots); see [FullDots and OpenDots](#fulldots-and-opendots).
+
+## What's new in 2.3
+
+Version 2.3.0 lets a Dot look up what you told it before.
+
+- **Search past chats.** Turn it on for a Dot, and it can search its own earlier chats and the pages in its Spaces instead of asking you again. It says which chat or page a fact comes from. It is off until you turn it on.
+- **Download a whole Space.** All its pages as Markdown files in one ZIP, with subpages in folders.
+- **Test an SSH server before you save it.** One click says whether the login works, and what is wrong if it does not.
+
+It also fixes three errors in what the app shows. The full list is in the [changelog](CHANGELOG.md).
 
 ## What's new in 2.2
 
@@ -163,7 +173,7 @@ FullDots has one look, shared by the app and its website, and it opens in the da
 | **Budgets**       | Tokens per Dot per day from the provider's own counts, a daily warning and an optional hard budget                                                                           |
 | **Limits**        | Steps, time, shell command time and file size, all set in `.env`                                                                                                             |
 | **Notifications** | Optional webhook for new approvals, hand-offs and usage warnings (title, text and link only)                                                                                 |
-| **Tests**         | 3,102 tests, including a planted-secret leak test that fails if a key reaches a response, log or webhook                                                                     |
+| **Tests**         | 3,147 tests, including a planted-secret leak test that fails if a key reaches a response, log or webhook                                                                     |
 
 ## Quick start
 

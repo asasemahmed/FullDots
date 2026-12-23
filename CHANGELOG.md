@@ -4,6 +4,19 @@ All notable changes to FullDots are listed here. The project follows [Semantic V
 
 ## Unreleased
 
+## 2.3.0 (2026-12-23)
+
+A Dot can look up what you told it before, a Space can be downloaded as a whole, and an SSH server can be tested before you save it. This release also fixes three errors in what the app shows.
+
+### Upgrading from 2.2
+
+1. **On Windows,** the app updates itself.
+2. **On macOS,** download the new `.dmg` and replace FullDots in Applications. Open it once and close the notice, then choose **Open Anyway** in **System Settings → Privacy & Security**. If macOS then asks to use "FullDots Safe Storage" in your keychain, enter your Mac password and choose **Always Allow**: the window stays on the start screen until you answer.
+3. **On Linux,** install the new `.deb`.
+4. **On a server,** back up, pull `v2.3.0`, then run `npm ci` (from source), or rebuild or pull the images. The database updates itself on start. The Dot computer images have not changed.
+
+Nothing works differently until you use it: **Search past chats** is off for every Dot, also for new ones.
+
 ### Added
 
 - **Test an SSH server before you save it.** **Test connection** logs in once and says what is wrong: an unknown name, a closed port, no answer or a refused login. ([#96](https://github.com/asasemahmed/FullDots/issues/96))
