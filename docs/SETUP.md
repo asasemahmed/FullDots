@@ -183,14 +183,14 @@ Each release publishes the app and the page reader to GitHub Container Registry,
 
 | Image                                  | Tags                                                                                       |
 | -------------------------------------- | ------------------------------------------------------------------------------------------ |
-| `ghcr.io/asasemahmed/fulldots`         | the version (for example `2.2.0`), the minor line (`2.2`) and `latest` for stable releases |
+| `ghcr.io/asasemahmed/fulldots`         | the version (for example `2.2.1`), the minor line (`2.2`) and `latest` for stable releases |
 | `ghcr.io/asasemahmed/fulldots-browser` | the same tags                                                                              |
 
-A pre-release gets only its exact version tag. Each image carries a signed build provenance attestation; `gh attestation verify oci://ghcr.io/asasemahmed/fulldots:2.2.0 --owner asasemahmed` checks it. To run them instead of building, check out the same release tag (the compose files come from it), then set both images in `.env` with the same tag:
+A pre-release gets only its exact version tag. Each image carries a signed build provenance attestation; `gh attestation verify oci://ghcr.io/asasemahmed/fulldots:2.2.1 --owner asasemahmed` checks it. To run them instead of building, check out the same release tag (the compose files come from it), then set both images in `.env` with the same tag:
 
 ```env
-FULLDOTS_IMAGE=ghcr.io/asasemahmed/fulldots:2.2.0
-FULLDOTS_BROWSER_IMAGE=ghcr.io/asasemahmed/fulldots-browser:2.2.0
+FULLDOTS_IMAGE=ghcr.io/asasemahmed/fulldots:2.2.1
+FULLDOTS_BROWSER_IMAGE=ghcr.io/asasemahmed/fulldots-browser:2.2.1
 ```
 
 ```sh

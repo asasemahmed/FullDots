@@ -4,6 +4,23 @@ All notable changes to FullDots are listed here. The project follows [Semantic V
 
 ## Unreleased
 
+## 2.2.1 (2026-12-23)
+
+A security update. It closes five gaps in approvals, rules, group chats and webhooks that a code review of FullDots found, and fixes five reported bugs. Please update, above all if your Dots use a computer, group chats or webhooks.
+
+### Upgrading from 2.2.0
+
+1. **On Windows,** the app updates itself.
+2. **On macOS,** download the new `.dmg` and replace FullDots in Applications. Open it once and close the notice, then choose **Open Anyway** in **System Settings → Privacy & Security**. If macOS then asks to use "FullDots Safe Storage" in your keychain, enter your Mac password and choose **Always Allow**: the window stays on the start screen until you answer.
+3. **On Linux,** install the new `.deb`.
+4. **On a server,** back up, pull `v2.2.1`, then run `npm ci` (from source), or rebuild or pull the images. The Dot computer images have not changed.
+
+What you may notice afterwards:
+
+- Some shell commands that ran without asking now ask first, and a rule set to **Never** refuses them.
+- A guest in a group chat no longer sees the host's Spaces. If it should, grant them in **Edit Dot**.
+- An approval of a key press that was waiting during the update has to be given again.
+
 ### Fixed
 
 - **A webhook body is limited to 256 KB for every sender.** FullDots stops reading at that size and answers 413, also when the sender did not declare a length.

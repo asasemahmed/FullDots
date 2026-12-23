@@ -13,7 +13,7 @@
 
 Self-hosted and local-first. Bring any model, connect your tools, and approve every risky action.
 
-[![Version 2.2.0](https://img.shields.io/badge/version-2.2.0-4f46e5.svg)](CHANGELOG.md)
+[![Version 2.2.1](https://img.shields.io/badge/version-2.2.1-4f46e5.svg)](CHANGELOG.md)
 [![CI](https://github.com/asasemahmed/FullDots/actions/workflows/ci.yml/badge.svg)](https://github.com/asasemahmed/FullDots/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 ![Node.js 24+](https://img.shields.io/badge/node-%3E%3D24-339933.svg)
@@ -52,7 +52,7 @@ Version 2.2.0 lets a Dot learn a job by practising it.
 - **Schedules at a time of day,** for example on weekdays at 08:00 in your time zone.
 - **Take a conversation with you.** Export it as JSON or copy it as Markdown.
 
-It also fixes fifteen reported bugs. The full list is in the [changelog](CHANGELOG.md).
+It also fixes fifteen reported bugs. Version 2.2.1 is a security update on top of it, with five more fixes for reported bugs. The full list is in the [changelog](CHANGELOG.md).
 
 ## What's new in 2.1
 
@@ -163,7 +163,7 @@ FullDots has one look, shared by the app and its website, and it opens in the da
 | **Budgets**       | Tokens per Dot per day from the provider's own counts, a daily warning and an optional hard budget                                                                           |
 | **Limits**        | Steps, time, shell command time and file size, all set in `.env`                                                                                                             |
 | **Notifications** | Optional webhook for new approvals, hand-offs and usage warnings (title, text and link only)                                                                                 |
-| **Tests**         | 3,053 tests, including a planted-secret leak test that fails if a key reaches a response, log or webhook                                                                     |
+| **Tests**         | 3,102 tests, including a planted-secret leak test that fails if a key reaches a response, log or webhook                                                                     |
 
 ## Quick start
 
