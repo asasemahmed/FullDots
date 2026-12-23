@@ -358,6 +358,9 @@
   line-height: 1.5;
   color: var(--text-faint);
 }
+.modal.dlg .dlg-load-status {
+  margin: 0 0 12px;
+}
 .modal.dlg .dlg-hint-row {
   display: flex;
   align-items: flex-start;
@@ -519,6 +522,13 @@
   border: 0;
   accent-color: var(--solid-1);
   cursor: pointer;
+}
+.modal.dlg .dlg-check-row:not(.dd-locked):has(input:disabled),
+.modal.dlg .dlg-check-row:not(.dd-locked) input:disabled {
+  cursor: not-allowed;
+}
+.modal.dlg .dlg-check-row:not(.dd-locked):has(input:disabled) {
+  opacity: 0.55;
 }
 .modal.dlg .dlg-check-row span {
   overflow: hidden;

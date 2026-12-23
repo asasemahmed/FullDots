@@ -129,6 +129,11 @@
   outline: 2px solid var(--dr-accent);
   outline-offset: 1px;
 }
+.dr-root .dr-segment:has(input:disabled) {
+  color: var(--dr-muted);
+  cursor: not-allowed;
+  opacity: 0.55;
+}
 /* visually hidden but focusable radios */
 .dr-root input.dr-sr {
   position: absolute;

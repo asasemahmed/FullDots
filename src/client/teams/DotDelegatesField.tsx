@@ -24,6 +24,7 @@ export function DotDelegatesField({
   dots,
   value,
   onChange,
+  disabled = false,
   initialImplied,
 }: {
   /** Undefined while the Dot is being created. */
@@ -33,6 +34,8 @@ export function DotDelegatesField({
   dots: Dot[];
   value: string[];
   onChange: (ids: string[]) => void;
+  /** The saved teammates are not known (yet), so none can be ticked. */
+  disabled?: boolean;
   initialImplied?: ImpliedDelegate[];
 }) {
   const [implied, setImplied] = useState<ImpliedDelegate[]>(
@@ -95,7 +98,7 @@ export function DotDelegatesField({
               <input
                 type="checkbox"
                 checked={!!via || value.includes(item.id)}
-                disabled={!!via}
+                disabled={disabled || !!via}
                 aria-describedby={via ? `dd-via-${item.id}` : undefined}
                 onChange={(event) =>
                   onChange(

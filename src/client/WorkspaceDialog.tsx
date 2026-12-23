@@ -264,6 +264,93 @@ function PermissionRows({
   );
 }
 
+/**
+ * A Dot's rules or teammates. Saving replaces the whole set on the server, so it can be
+ * changed and saved only after the saved one has loaded. A new Dot has nothing to load.
+ */
+function useDotSet<T>(
+  dotId: string | undefined,
+  part: 'rules' | 'team',
+  read: (data: { rules?: T; delegateIds?: T }) => T | undefined,
+  empty: () => T,
+) {
+  const [value, setValue] = useState<T>(empty);
+  const [loaded, setLoaded] = useState(!dotId);
+  const [error, setError] = useState<string | null>(null);
+  const [dirty, setDirty] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    // Nothing of the Dot shown before may reach this one.
+    setValue(empty);
+    setDirty(false);
+    setError(null);
+    setLoaded(!dotId);
+    if (!dotId) return;
+    let active = true;
+    void api<{ rules?: T; delegateIds?: T }>(`/dots/${dotId}/${part}`)
+      .then((data) => {
+        if (!active) return;
+        const saved = read(data);
+        // An unreadable answer can still have status 200.
+        if (!saved) throw new Error('The server sent an unreadable response.');
+        setValue(saved);
+        setLoaded(true);
+      })
+      .catch((err) => {
+        if (!active) return;
+        setError(err instanceof Error ? err.message : 'The request failed.');
+      });
+    return () => {
+      active = false;
+    };
+  }, [dotId, attempt]);
+  return {
+    value,
+    loaded,
+    error,
+    shouldSave: loaded && dirty,
+    change: (next: T) => {
+      setValue(next);
+      setDirty(true);
+    },
+    retry: () => setAttempt((count) => count + 1),
+    attempt,
+  };
+}
+
+/** Says why a section of the Dot form is locked: still loading, or it could not load. */
+function DotSetStatus({
+  name,
+  set,
+}: {
+  name: string;
+  set: { loaded: boolean; error: string | null; retry: () => void };
+}) {
+  if (set.error)
+    return (
+      <div className="dlg-error dlg-load-status" role="alert">
+        <span>
+          Could not load the saved {name}, so they are locked. Saving leaves
+          them unchanged. {set.error}
+        </span>
+        <button
+          type="button"
+          className="dlg-btn"
+          aria-label={`Retry loading ${name}`}
+          onClick={set.retry}
+        >
+          Retry
+        </button>
+      </div>
+    );
+  if (set.loaded) return null;
+  return (
+    <p className="dlg-hint dlg-load-status" role="status" aria-live="polite">
+      Loading {name}…
+    </p>
+  );
+}
+
 export function WorkspaceDialog({
   dialog,
   state,
@@ -346,10 +433,19 @@ export function WorkspaceDialog({
   const [connectors, setConnectors] = useState<ConnectorView[]>([]);
   const [grants, setGrants] = useState<GrantInput[]>([]);
   const [grantsDirty, setGrantsDirty] = useState(false);
-  const [teamIds, setTeamIds] = useState<string[]>([]);
-  const [teamDirty, setTeamDirty] = useState(false);
-  const [rules, setRules] = useState<DotRules>(emptyRules);
-  const [rulesDirty, setRulesDirty] = useState(false);
+  const editedDotId = dialog.type === 'dot' ? dialog.dot?.id : undefined;
+  const team = useDotSet<string[]>(
+    editedDotId,
+    'team',
+    (data) => data.delegateIds,
+    () => [],
+  );
+  const rules = useDotSet<DotRules>(
+    editedDotId,
+    'rules',
+    (data) => data.rules,
+    emptyRules,
+  );
   const savedDotId = useRef<string | undefined>(undefined);
   const [codingAgents, setCodingAgents] = useState(false);
   const [codingProvider, setCodingProvider] =
@@ -419,19 +515,6 @@ export function WorkspaceDialog({
     dialog.type === 'dot' &&
     codingAgentsDirty &&
     (codingAgentsLoaded || !dialog.dot);
-  useEffect(() => {
-    if (dialog.type !== 'dot' || !dialog.dot) return;
-    let active = true;
-    void api<{ delegateIds: string[] }>(`/dots/${dialog.dot.id}/team`)
-      .then((team) => active && setTeamIds(team.delegateIds))
-      .catch(() => {});
-    void api<{ rules: DotRules }>(`/dots/${dialog.dot.id}/rules`)
-      .then((saved) => active && setRules(saved.rules))
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
-  }, [dialog]);
   useEffect(() => {
     if (dialog.type !== 'dot') return;
     let active = true;
@@ -653,8 +736,8 @@ export function WorkspaceDialog({
               dialog.type === 'dot' &&
               (savedDotId.current ||
                 grantsDirty ||
-                teamDirty ||
-                rulesDirty ||
+                team.shouldSave ||
+                rules.shouldSave ||
                 shouldSaveCodingAgents)
             ) {
               try {
@@ -673,13 +756,13 @@ export function WorkspaceDialog({
                       connectors.some((item) => item.id === grant.connectorId),
                     ),
                   });
-                if (saved && teamDirty)
+                if (saved && team.shouldSave)
                   saved = await mutate(`/dots/${dotId}/team`, 'PUT', {
-                    delegateIds: teamIds,
+                    delegateIds: team.value,
                   });
-                if (saved && rulesDirty)
+                if (saved && rules.shouldSave)
                   saved = await mutate(`/dots/${dotId}/rules`, 'PUT', {
-                    rules,
+                    rules: rules.value,
                   });
                 if (saved && shouldSaveCodingAgents) {
                   saved = await mutate(`/dots/${dotId}/coding-agents`, 'PUT', {
@@ -827,16 +910,17 @@ export function WorkspaceDialog({
                   title="Can hand work to"
                   description="Dots this one may hand work to. Each works in its own conversation and reports back."
                 >
+                  <DotSetStatus name="teammates" set={team} />
+                  {/* A new key after Retry: the field loads its locked rows itself. */}
                   <DotDelegatesField
+                    key={team.attempt}
                     dotId={dialog.dot?.id}
                     dotName={dialog.dot?.name ?? name}
                     dotColor={color}
                     dots={workspace.dots}
-                    value={teamIds}
-                    onChange={(ids) => {
-                      setTeamIds(ids);
-                      setTeamDirty(true);
-                    }}
+                    value={team.value}
+                    onChange={team.change}
+                    disabled={!team.loaded}
                   />
                 </DotSection>
                 <DotSection
@@ -856,13 +940,12 @@ export function WorkspaceDialog({
                   title="Rules"
                   description="What this Dot may do on its own, must ask about first, or never does."
                 >
+                  <DotSetStatus name="rules" set={rules} />
                   <DotRulesEditor
-                    value={rules}
+                    value={rules.value}
                     mode={approvalMode}
-                    onChange={(next) => {
-                      setRules(next);
-                      setRulesDirty(true);
-                    }}
+                    onChange={rules.change}
+                    disabled={!rules.loaded}
                   />
                 </DotSection>
                 {dialog.dot && (

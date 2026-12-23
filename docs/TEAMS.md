@@ -4,7 +4,7 @@ A Dot can hand part of a task to a teammate whose role fits it better. For examp
 
 ## Set up a team
 
-Open a Dot's settings (its menu in the sidebar, **Edit Dot**) and tick the Dots it may hand work to under **Can hand work to**. A Dot with no teammates never sees the hand-off tools. A Dot that leads a [named team](#named-teams) may also hand work to that team's members.
+Open a Dot's settings (its menu in the sidebar, **Edit Dot**) and tick the Dots it may hand work to under **Can hand work to**. A Dot with no teammates never sees the hand-off tools. A Dot that leads a [named team](#named-teams) may also hand work to that team's members. If the saved teammates cannot be loaded, the list stays locked until **Retry** works, and saving the rest of the form leaves them as they were.
 
 ## How a hand-off works
 

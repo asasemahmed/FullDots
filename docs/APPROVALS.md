@@ -81,6 +81,8 @@ The **Rules** section of the Dot form sets, for each kind of action, what the Do
 
 **Spend money** and **Delete things** offer only Inherit, Ask me first and Never. Their Inherit asks in every mode, including `off`, so no setting lets a Dot pay or delete without your click. The API refuses `allow` for them.
 
+If the saved rules cannot be loaded, the section says so and stays locked until **Retry** works. You can still save the rest of the form; the rules stay as they were.
+
 Rules take effect at once, also in a turn that is already running, and also over an approval you already gave.
 
 ### The order of the checks

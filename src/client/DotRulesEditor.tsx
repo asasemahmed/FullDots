@@ -97,11 +97,14 @@ export function DotRulesEditor({
   value,
   mode,
   onChange,
+  disabled = false,
 }: {
   value: DotRules;
   /** The approval mode chosen in the dialog, so Inherit shows what it resolves to right now. */
   mode: ApprovalMode;
   onChange: (value: DotRules) => void;
+  /** The saved rules are not known (yet): show no choice rather than a wrong Inherit. */
+  disabled?: boolean;
 }) {
   return (
     <div className="dr-root">
@@ -114,7 +117,7 @@ export function DotRulesEditor({
           <RuleRow
             key={category}
             category={category}
-            rule={value[category] ?? 'inherit'}
+            rule={disabled ? null : (value[category] ?? 'inherit')}
             mode={mode}
             onChange={(rule) => onChange({ ...value, [category]: rule })}
           />
@@ -131,7 +134,8 @@ function RuleRow({
   onChange,
 }: {
   category: RuleCategory;
-  rule: Rule;
+  /** Null while the saved rule is not known; the row is locked then. */
+  rule: Rule | null;
   mode: ApprovalMode;
   onChange: (rule: Rule) => void;
 }) {
@@ -143,7 +147,11 @@ function RuleRow({
   const label = RULE_LABELS[category];
   const warn = rule === 'allow' && WARN_ON_ALLOW.includes(category);
   return (
-    <li className="dr-row" data-category={category} data-rule={rule}>
+    <li
+      className="dr-row"
+      data-category={category}
+      data-rule={rule ?? undefined}
+    >
       <span className="dr-icon" aria-hidden="true">
         <Icon size={17} strokeWidth={1.9} />
       </span>
@@ -174,6 +182,7 @@ function RuleRow({
               name={`${uid}-rule`}
               value={option.value}
               checked={rule === option.value}
+              disabled={rule === null}
               onChange={() => onChange(option.value)}
             />
             <span>{option.label}</span>
