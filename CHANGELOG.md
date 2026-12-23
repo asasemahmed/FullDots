@@ -30,6 +30,7 @@ All notable changes to FullDots are listed here. The project follows [Semantic V
 - Changing the interval of a goal that is achieved, or of a repeat that reached its run limit, no longer starts it again (closing [#130](https://github.com/asasemahmed/FullDots/issues/130)).
 - Telegram and Slack keep working after you delete their conversation in FullDots: the next message starts a new one (closing [#142](https://github.com/asasemahmed/FullDots/issues/142)).
 - Exporting a conversation works with every title. Before, some long titles made the server answer 500 (closing [#141](https://github.com/asasemahmed/FullDots/issues/141)).
+- - **Dependencies with security advisories are updated.** `axios` 1.23.0 (GHSA-6746-99mh-37fc) and `es-toolkit` 1.54.0 (GHSA-mc5p-3gj7-h877) had high advisories. `hono` 4.13.28 and `@hono/node-server` 2.1.13, which serve the app, close seven moderate and low ones, and `fast-uri`, `semver`, `minimatch`, `ip-address` and `vitest` are updated too.
 
 ### Documentation
 
