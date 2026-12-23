@@ -203,6 +203,63 @@ describe('Dot tools for Space files', () => {
     expect(read()).toBe('x\n');
   });
 
+  it.each([
+    // "Name,Riyadh" in Arabic, as Excel for Windows saves a CSV.
+    [
+      'windows-1256',
+      [0xc7, 0xe1, 0xc7, 0xd3, 0xe3, 0x2c, 0xc7, 0xe1, 0xd1, 0xed, 0xc7, 0xd6],
+    ],
+    ['UTF-16 with a mark', [0xff, 0xfe, 0x61, 0x00, 0x2c, 0x00]],
+    ['UTF-16 without a mark', [0x61, 0x00, 0x2c, 0x00]],
+  ])(
+    'refuse to add to a file saved as %s, and keep every byte of it',
+    async (_encoding, bytes) => {
+      const { ws, dot, tools } = setup();
+      const file = ws.spaceFiles.create(
+        dot.spaceId,
+        { name: 'names.csv', data: Buffer.from(bytes) },
+        { maxBytes: 1000 },
+      );
+      await expect(
+        tools.update_space_file!({
+          name: 'names.csv',
+          content: 'x,y',
+          mode: 'append',
+        }),
+      ).rejects.toThrow(/not saved as UTF-8.*Nothing was changed/);
+      expect([...ws.spaceFiles.content(dot.spaceId, file.id).data]).toEqual(
+        bytes,
+      );
+      // The Dot is warned when it reads the file, so it does not write broken text back.
+      const read = await tools.read_space_file!({ name: 'names.csv' });
+      expect(String(read.note)).toMatch(/Do not write this text back/);
+    },
+  );
+
+  it('add to a UTF-8 file without changing what is there', async () => {
+    const { ws, dot, tools } = setup();
+    // Excel starts its UTF-8 files with these three bytes; they stay too.
+    const before = Buffer.concat([
+      Buffer.from([0xef, 0xbb, 0xbf]),
+      Buffer.from('الاسم,المدينة\r\n', 'utf8'),
+    ]);
+    const file = ws.spaceFiles.create(
+      dot.spaceId,
+      { name: 'names.csv', data: before },
+      { maxBytes: 1000 },
+    );
+    await tools.update_space_file!({
+      name: 'names.csv',
+      content: 'سارة,الرياض',
+      mode: 'append',
+    });
+    expect(ws.spaceFiles.content(dot.spaceId, file.id).data).toEqual(
+      Buffer.concat([before, Buffer.from('سارة,الرياض', 'utf8')]),
+    );
+    const read = await tools.read_space_file!({ name: 'names.csv' });
+    expect(read).not.toHaveProperty('note');
+  });
+
   it('refuse to edit what it cannot show as text, or past the size limit', async () => {
     const { ws, dot, tools } = setup({ maxBytes: 20 });
     ws.spaceFiles.create(

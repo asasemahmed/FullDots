@@ -20,6 +20,7 @@ All notable changes to FullDots are listed here. The project follows [Semantic V
 - **Pause all Dots** used up approvals and answers given during the pause: each waiting turn was started, stopped and counted as a failure until it was dropped. Waiting work and polling triggers now stay as they are during the pause, and waiting turns start as soon as it ends (closing [#124](https://github.com/asasemahmed/FullDots/issues/124)).
 - A Dot could never list or read files on its own computer, even with **Files** on: the approval check did not know these two tools and always refused them (closing [#125](https://github.com/asasemahmed/FullDots/issues/125)).
 - A Dot whose computer is on your own server got no computer tools in a conversation, or used this machine’s computer service when there was one. Its turns now go to the assigned server and never fall back to this machine (closing [#126](https://github.com/asasemahmed/FullDots/issues/126)).
+- When a Dot added rows to a Space file saved in another encoding, such as an Arabic CSV from Excel, the existing text was destroyed. Adding to such a file is now refused with a clear reason and changes nothing (closing [#138](https://github.com/asasemahmed/FullDots/issues/138)).
 
 ### Documentation
 
