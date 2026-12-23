@@ -190,6 +190,10 @@ export class ComputerService {
     this.setup = setup;
     remote?.setUsage(() => this.aliasesInUse());
   }
+  /** For a turn's own instance: the same servers, while the platform's instance looks after them. */
+  useRemote(remote: RemoteComputers | undefined) {
+    this.remote = remote;
+  }
   get remoteComputers() {
     return this.remote;
   }

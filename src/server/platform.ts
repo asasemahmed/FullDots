@@ -341,6 +341,9 @@ export class Platform {
       group: this.group,
       questions: this.inbox,
       notes: this.dotNotes,
+      ...(this.computers.remoteComputers
+        ? { remoteComputers: this.computers.remoteComputers }
+        : {}),
       ...(this.dockerSetup ? { dockerSetup: this.dockerSetup } : {}),
       goals: {
         isOpenGoal: (taskId) => {

@@ -42,7 +42,7 @@ export async function codingTools(deps: CodingToolDeps) {
   const { store, workspace, dotId, threadId } = deps;
   if (
     !store.codingSessions.enabled(dotId) ||
-    !deps.computer.configured ||
+    !deps.computer.configuredFor(dotId) ||
     workspace.dot(dotId)?.paused ||
     !workspace.computers.permissions(dotId).enabled
   )

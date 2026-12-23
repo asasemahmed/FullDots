@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { EventEmitter } from 'node:events';
 import { PassThrough } from 'node:stream';
 import { DatabaseSync } from 'node:sqlite';
@@ -12,6 +12,8 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { Platform } from '../src/server/platform.js';
+import { Store } from '../src/server/store.js';
 import { WorkspaceStore } from '../src/server/workspace.js';
 import { ComputerService } from '../src/server/computer-service.js';
 import { ComputerError } from '../src/server/computer-errors.js';
@@ -27,9 +29,10 @@ import {
 } from '../src/server/remote-computers.js';
 import { TunnelError, type RemoteTunnel } from '../src/server/remote-tunnel.js';
 import type { SshChild, SshSpawner } from '../src/server/remote-ssh.js';
+import { completion } from './fixtures/model-stream.js';
 import { RemoteSetup, contextTar } from '../src/server/remote-setup.js';
 
-const stores: WorkspaceStore[] = [];
+const stores: { close(): void }[] = [];
 afterEach(() => {
   for (const store of stores.splice(0)) store.close();
 });
@@ -550,6 +553,115 @@ function remoteFixture(options: { local?: boolean } = {}) {
     },
   };
 }
+
+describe('a whole turn of a Dot whose computer is on the owner’s server', () => {
+  afterEach(() => void vi.restoreAllMocks());
+
+  /** Runs one turn in which the model opens a page, and returns every request that was made. */
+  async function turn(options: { local?: boolean; alias?: string | null }) {
+    const f = remoteFixture();
+    const store = new Store(':memory:');
+    stores.push(store);
+    const requests: string[] = [];
+    const prompts: { tools: string[]; text: string }[] = [];
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = new URL(input instanceof Request ? input.url : String(input));
+      if (url.hostname === 'model.invalid') {
+        const body = JSON.parse(
+          input instanceof Request ? await input.text() : String(init?.body),
+        ) as {
+          messages: unknown[];
+          tools?: { function: { name: string } }[];
+        };
+        prompts.push({
+          tools: (body.tools ?? []).map((tool) => tool.function.name),
+          text: JSON.stringify(body.messages),
+        });
+        return prompts.length === 1 &&
+          prompts[0]!.tools.includes('computer_navigate')
+          ? completion(
+              {
+                tool_calls: [
+                  {
+                    index: 0,
+                    id: 'call',
+                    type: 'function',
+                    function: {
+                      name: 'computer_navigate',
+                      arguments: '{"url":"https://example.com/"}',
+                    },
+                  },
+                ],
+              },
+              'tool_calls',
+            )
+          : completion({ role: 'assistant', content: 'Done.' });
+      }
+      requests.push(`${url.port} ${url.pathname}`);
+      if (url.pathname === '/computers')
+        return Response.json({ computers: f.running() });
+      return Response.json({ url: 'https://example.com/', title: 'Example' });
+    });
+    const platform = new Platform(store, f.workspace, {
+      apiKey: 'fixture',
+      model: 'custom-model',
+      baseUrl: 'https://model.invalid/v1',
+      voiceName: 'marin',
+      webSearchProvider: 'disabled',
+      ...(options.local
+        ? {
+            computerSupervisorUrl: 'http://127.0.0.1:4312',
+            computerSupervisorToken: 'local-supervisor-secret',
+            computerToken: 'local-master-secret',
+          }
+        : {}),
+    });
+    platform.computers.setRemote(f.remote);
+    if (options.alias === null) f.store.setDefaults('remote', undefined);
+    else {
+      f.workspace.computers.setServer(f.id, 'my-vps');
+      const tunnel = f.fake('my-vps');
+      readyServer(tunnel, f.store);
+      tunnel.answers.set(`inspect opendots-computer-${f.id}`, {
+        facts: computerFacts(f.id),
+      });
+    }
+    f.workspace.bindThread('thread', f.id, 'Chat');
+    try {
+      await platform.turn(
+        'thread',
+        'Open example.com on your computer.',
+        AbortSignal.timeout(10_000),
+      );
+    } finally {
+      platform.runner.close();
+    }
+    return { f, requests, prompts };
+  }
+
+  it.each([false, true])(
+    'uses the server and never this machine (local supervisor: %s)',
+    async (local) => {
+      const { f, requests, prompts } = await turn({ local });
+      expect(prompts[0]!.tools).toContain('computer_navigate');
+      expect(prompts[0]!.text).toContain('Computer tools are configured.');
+      const bridged = [...f.fake('my-vps').ports.keys()].map(String);
+      expect(requests.some((line) => line.endsWith('/navigate'))).toBe(true);
+      expect(
+        requests.filter((line) => !bridged.includes(line.split(' ')[0]!)),
+      ).toEqual([]);
+    },
+  );
+
+  it('does not fall back to this machine while no server is set', async () => {
+    const { requests, prompts } = await turn({ local: true, alias: null });
+    expect(prompts[0]!.text).toContain('Computer tools are not configured.');
+    expect(
+      prompts[0]!.tools.filter((name) => name.startsWith('computer_')),
+    ).toEqual([]);
+    expect(requests).toEqual([]);
+  });
+});
 
 describe('computers on the owner’s server', () => {
   it('reports the first failing check, in order', async () => {
