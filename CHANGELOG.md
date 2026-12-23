@@ -8,6 +8,7 @@ All notable changes to FullDots are listed here. The project follows [Semantic V
 
 - **A webhook body is limited to 256 KB for every sender.** FullDots stops reading at that size and answers 413, also when the sender did not declare a length.
 - **In a group chat, each Dot uses its own Space access.** The page and file tools used the access of the chat's host for every Dot in it. If a guest needs one of the host's Spaces, grant it in **Edit Dot**.
+- **An approval card shows the whole action.** The text ended after 2,000 characters. It now goes up to 100,000, and a longer one says how many characters are missing. In Slack and Telegram, an action too long to read there has no buttons and is decided in FullDots.
 
 ## 2.2.0 (2026-12-23)
 

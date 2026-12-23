@@ -560,9 +560,6 @@ export function escapePreviewText(text: string): string {
 }
 
 export function formatPreviewCount(totalLength: number): string {
-  if (totalLength > 2000) {
-    return `first 2,000 of ${totalLength.toLocaleString('en-US')} characters`;
-  }
   return `${totalLength.toLocaleString('en-US')} characters`;
 }
 
@@ -737,8 +734,7 @@ export function DesktopTypePreview({
     return null;
   }
 
-  const clipped = previewText.slice(0, 2000);
-  const escaped = escapePreviewText(clipped);
+  const escaped = escapePreviewText(previewText);
   const countLabel = formatPreviewCount(previewText.length);
 
   return (
@@ -794,6 +790,8 @@ export function ApprovalCard({
     );
   const asked: PendingApprovalResult = result;
   const advisory = asked.advisory === true || approval?.argsHash === null;
+  // The result holds only the start of a long action. Nobody decides before all of it is here.
+  const loading = asked.partial === true && !approval;
   return (
     <section
       ref={card}
@@ -819,7 +817,12 @@ export function ApprovalCard({
       {approval?.note && status !== 'pending' && (
         <p className="approval-note">Your note: {approval.note}</p>
       )}
-      {status === 'pending' && onDecide && asked.approvalId && (
+      {loading && (
+        <p className="approval-hint" role="status">
+          Loading the whole action…
+        </p>
+      )}
+      {status === 'pending' && onDecide && asked.approvalId && !loading && (
         <ApprovalDecision id={asked.approvalId} onDecide={onDecide} />
       )}
     </section>

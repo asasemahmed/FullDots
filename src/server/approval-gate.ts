@@ -376,6 +376,13 @@ const zodText = (error: unknown): string =>
 
 const skip = (result: unknown) => ({ type: 'skip' as const, result });
 
+/** The model wrote the action itself, so its result repeats only the start of a long one. */
+const RESULT_EXACT = 2000;
+const exactForModel = (text: string) =>
+  text.length > RESULT_EXACT
+    ? { exact: `${text.slice(0, RESULT_EXACT)}…`, partial: true as const }
+    : { exact: text };
+
 export function approvalGate(deps: GateDeps): {
   middleware: ChatMiddleware;
   gate: TurnGate;
@@ -446,7 +453,7 @@ export function approvalGate(deps: GateDeps): {
       status: 'pending_approval',
       approvalId: approval.id,
       summary: approval.summary,
-      exact: approval.argsRedacted,
+      ...exactForModel(approval.argsRedacted),
       ...(approval.argsHash === null ? { advisory: true as const } : {}),
     };
     return skip(result);

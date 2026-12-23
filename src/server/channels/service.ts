@@ -38,6 +38,8 @@ const actionBinding = z.object({
   toolCallId: z.string(),
   decision: z.enum(['approve', 'deny']),
 });
+/** A longer action is not sent to a chat: the owner reads it, and decides, in FullDots. */
+const CHANNEL_ACTION_MAX = 8000;
 interface RunningChannel {
   revision: number;
   adapter: ChannelAdapter;
@@ -525,6 +527,17 @@ export class ChannelService {
           this.store.hasApproval(approval.id)
         )
           continue;
+        const length = approval.argsRedacted.length;
+        if (approval.tool !== 'desktop_type' && length > CHANNEL_ACTION_MAX) {
+          // Too long to read here, so there are no buttons to decide without reading it.
+          this.enqueueText(
+            thread,
+            `Approval needed: ${approval.summary}\nTool: ${approval.tool}\nThe action is ${length.toLocaleString('en-US')} characters long, too long to show here. Open FullDots to read it and to approve or deny it.`,
+            `approval:${approval.id}:details`,
+          );
+          this.store.markApproval(approval.id);
+          continue;
+        }
         const ids: string[] = [];
         for (const decision of ['approve', 'deny'] as const) {
           const id = `ck:${randomUUID().replaceAll('-', '')}`;

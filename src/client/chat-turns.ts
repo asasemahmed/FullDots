@@ -176,6 +176,7 @@ export function parseApprovalResult(
       approvalId: str('approvalId'),
       summary: str('summary'),
       exact: str('exact'),
+      ...(record.partial === true ? { partial: true as const } : {}),
       ...(record.advisory === true ? { advisory: true as const } : {}),
     };
   if (record.status === 'handoff') {

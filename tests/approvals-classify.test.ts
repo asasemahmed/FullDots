@@ -559,15 +559,19 @@ describe('redactArgs', () => {
     for (const secret of ['ghp_secretvalue', 'Bearer abc', '"pw"'])
       expect(text).not.toContain(secret);
   });
-  it('clips to 2000 characters', () => {
-    const long = redactArgs('computer_files_write', {
-      path: 'a',
-      contents: 'x'.repeat(5000),
-    });
-    expect(Array.from(long)).toHaveLength(2000);
-    expect(long.endsWith('…')).toBe(true);
-    expect(
-      Array.from(redactArgs('computer_exec', { command: 'y'.repeat(9000) })),
-    ).toHaveLength(2000);
+  it('shows a long action in full', () => {
+    const command = `echo ${'y'.repeat(50_000)}; ls`;
+    expect(redactArgs('computer_exec', { command })).toBe(command);
+  });
+  it('says how much is missing from the middle of a very long action', () => {
+    const contents = `first${'x'.repeat(150_000)}last`;
+    const text = redactArgs('computer_files_write', { path: 'a', contents });
+    expect(text).toContain('first');
+    expect(text).toContain('last');
+    expect(text.length).toBeLessThan(100_100);
+    const missing = /\[… ([\d,]+) characters are not shown here …\]/.exec(text);
+    const shown = text.replace(`\n${missing?.[0]}\n`, '').length;
+    const whole = `computer_files_write ${JSON.stringify({ contents, path: 'a' })}`;
+    expect(Number(missing?.[1].replaceAll(',', '')) + shown).toBe(whole.length);
   });
 });

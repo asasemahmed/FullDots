@@ -480,7 +480,9 @@ export interface PendingApprovalResult {
   status: 'pending_approval';
   approvalId: string;
   summary: string;
+  /** The exact action. Only its start when `partial` is set; the stored approval has all of it. */
   exact: string;
+  partial?: true;
   advisory?: true;
 }
 export interface HandoffResult {

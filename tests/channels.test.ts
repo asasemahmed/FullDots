@@ -392,6 +392,31 @@ it.each(['denied', 'changed-intent', 'expired'] as const)(
     expect(decide).not.toHaveBeenCalled();
   },
 );
+it('sends no buttons for an action that is too long to read in the chat', async () => {
+  const f = fixture();
+  await f.enable('slack');
+  await f.receive('slack');
+  const [thread] = f.workspace.conversations();
+  f.transport.posts.length = 0;
+  f.platform.approvals.request({
+    dotId: f.dotId,
+    threadId: thread.id,
+    toolCallId: 'long',
+    tool: 'computer_exec',
+    argsHash: 'exact-intent',
+    summary: 'Run a long command',
+    argsRedacted: `echo ${'x'.repeat(9000)}`,
+  });
+  await f.platform.channels.tick();
+  await f.platform.channels.tick();
+  expect(f.transport.posts.flatMap((post) => buttonIds(post.nodes))).toEqual(
+    [],
+  );
+  const sent = JSON.stringify(f.transport.posts);
+  expect(sent.split('9,005 characters long')).toHaveLength(2);
+  expect(sent).toContain('Open FullDots to read it');
+  expect(sent).not.toContain('xxxx');
+});
 it('does not resolve approvals from a text yes', async () => {
   const f = fixture();
   await f.enable();

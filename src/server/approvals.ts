@@ -768,7 +768,9 @@ export function intentHash(intent: Intent): string {
 }
 
 const SECRET_KEY = /authorization|key|token|secret|password|cookie/i;
-const MAX_REDACTED = 2000;
+/** The most characters of an action the owner is shown, and how many of them come from its end. */
+const SHOWN_MAX = 100_000;
+const SHOWN_END = 20_000;
 
 function mask(value: unknown, depth = 0): unknown {
   if (depth > 20) return '[truncated]';
@@ -782,14 +784,17 @@ function mask(value: unknown, depth = 0): unknown {
   return value;
 }
 
+/** Leaves out the middle of a very long text and says so in its place: what is missing is never silent. */
 function clipText(text: string): string {
   const chars = Array.from(text);
-  return chars.length > MAX_REDACTED
-    ? `${chars.slice(0, MAX_REDACTED - 1).join('')}…`
-    : text;
+  const missing = chars.length - SHOWN_MAX;
+  if (missing <= 0) return text;
+  const start = chars.slice(0, SHOWN_MAX - SHOWN_END).join('');
+  const end = chars.slice(-SHOWN_END).join('');
+  return `${start}\n[… ${missing.toLocaleString('en-US')} characters are not shown here …]\n${end}`;
 }
 
-/** The "Exact action" text shown to the owner: what will happen, secrets masked, at most 2000 characters. */
+/** The "Exact action" text shown to the owner: what will happen, secrets masked. All of it, up to 100,000 characters. */
 export function redactArgs(
   tool: string,
   args: Record<string, unknown>,

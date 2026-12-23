@@ -146,7 +146,7 @@ A Dot can ask for approval for an action that the checks did not catch. It calls
 The approval card has two labelled parts:
 
 - **Dot's description:** what the Dot says it is doing. The Dot wrote this, so it can be wrong.
-- **Exact action:** what FullDots will run or type, such as the shell command or "type into textbox 'Notes' and press Enter". Long text is cut, with a link to show more. Check this part before you approve.
+- **Exact action:** what FullDots will run or type, such as the shell command or "type into textbox 'Notes' and press Enter". Long text is folded, with **Show more** to read all of it. Only an action of more than 100,000 characters, such as a very large file, is shown without its middle, and the text says how many characters are missing. Check this part before you approve.
 
 Text typed into a field with a secret-looking name, such as password, passcode, secret, PIN, CVV, card number, one-time or OTP, is shown as `[hidden]`.
 
