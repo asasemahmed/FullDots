@@ -101,11 +101,9 @@ function timestamp(ms: number | null): string {
  * entirely of them falls back to a fixed name.
  */
 function exportFilename(title: string, extension: 'md' | 'json'): string {
-  const safe = title
-    .replace(/[^\p{L}\p{N} -]/gu, '')
-    .trim()
-    .slice(0, 80)
-    .trim();
+  const readable = title.replace(/[^\p{L}\p{N} -]/gu, '').trim();
+  // By whole characters: half of one cannot be written into the download header.
+  const safe = Array.from(readable).slice(0, 80).join('').trim();
   return `${safe || 'conversation'}.${extension}`;
 }
 

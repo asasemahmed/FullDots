@@ -210,6 +210,8 @@ it('builds a file name from the title, dropping what a file name cannot carry', 
   expect(nameOf('   ')).toBe('conversation.md');
   expect(nameOf('x'.repeat(200))).toBe(`${'x'.repeat(80)}.md`);
   expect(nameOf(`${'x'.repeat(79)} rest`)).toBe(`${'x'.repeat(79)}.md`);
+  // A character that takes two units is kept or cut as a whole.
+  expect(nameOf(`${'x'.repeat(79)}𠮷 and more`)).toBe(`${'x'.repeat(79)}𠮷.md`);
 });
 
 /** The same conversation as `exportOf`, as the JSON export. */

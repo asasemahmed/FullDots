@@ -28,6 +28,7 @@ All notable changes to FullDots are listed here. The project follows [Semantic V
 - A webhook call without a delivery id that is sent again within ten minutes always counts as a retry. Before, it ran twice when the clock passed a ten-minute mark in between (closing [#129](https://github.com/asasemahmed/FullDots/issues/129)).
 - Changing the interval of a goal that is achieved, or of a repeat that reached its run limit, no longer starts it again (closing [#130](https://github.com/asasemahmed/FullDots/issues/130)).
 - Telegram and Slack keep working after you delete their conversation in FullDots: the next message starts a new one (closing [#142](https://github.com/asasemahmed/FullDots/issues/142)).
+- Exporting a conversation works with every title. Before, some long titles made the server answer 500 (closing [#141](https://github.com/asasemahmed/FullDots/issues/141)).
 
 ### Documentation
 
