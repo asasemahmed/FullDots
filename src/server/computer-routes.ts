@@ -7,6 +7,7 @@ import {
   type RemoteComputersStatus,
 } from '../shared/remote-computer-types.js';
 import { remoteCommand, validAlias } from './remote-ssh.js';
+import { testConnection } from './remote-connection.js';
 import { supervisorEnv, supervisorRunWords } from './remote-setup.js';
 
 const aliasField = z.string().max(100).refine(validAlias, 'Invalid ssh alias.');
@@ -78,6 +79,15 @@ export function computerRoutes(
       .strict()
       .parse(await c.req.json());
     return c.json(await computers.setDefaults(body.where, body.alias));
+  });
+  // One ssh login to an alias that may not be saved yet. It opens no tunnel and stores nothing.
+  app.post('/computers/remote/test', async (c) => {
+    const { alias } = z
+      .object({ alias: aliasField })
+      .strict()
+      .parse(await c.req.json());
+    const remote = requireRemote();
+    return c.json(await testConnection(alias, remote.ssh, remote.spawn));
   });
   // An explicit check: it retries problems that do not retry on their own, and stops the tunnel
   // again afterwards when nothing uses that server.

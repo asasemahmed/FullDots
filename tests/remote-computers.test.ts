@@ -31,6 +31,9 @@ import { TunnelError, type RemoteTunnel } from '../src/server/remote-tunnel.js';
 import type { SshChild, SshSpawner } from '../src/server/remote-ssh.js';
 import { completion } from './fixtures/model-stream.js';
 import { RemoteSetup, contextTar } from '../src/server/remote-setup.js';
+import { testConnection } from '../src/server/remote-connection.js';
+import { createApp } from '../src/server/app.js';
+import { Runner } from '../src/server/runner.js';
 
 const stores: { close(): void }[] = [];
 afterEach(() => {
@@ -982,6 +985,135 @@ describe('computers on the owner’s server', () => {
     expect(removeCommand({ where: 'local' }, 'opendots', 'dot-a')).toBe(
       'docker rm -f opendots-computer-dot-a',
     );
+  });
+});
+
+describe('test connection', () => {
+  /** ssh that prints `config` for -G and, for the login, `stderr` before it ends with `code`. */
+  const ssh = (code: number, stderr = '', config = 'connecttimeout none\n') =>
+    spawner((child, args) => {
+      if (args.includes('-G')) {
+        child.stdout.write(config);
+        child.exit(0);
+        return;
+      }
+      child.stderr.write(stderr);
+      child.exit(code);
+    });
+
+  it('logs in once with the fixed options and runs only true', async () => {
+    const { spawn, calls } = ssh(0);
+    expect(await testConnection('my-vps', {}, spawn)).toEqual({
+      alias: 'my-vps',
+      ok: true,
+      message: 'ssh to my-vps works.',
+    });
+    expect(calls).toHaveLength(2);
+    const { file, args } = calls[1]!;
+    expect(file).toBe('ssh');
+    expect(args.slice(-3)).toEqual(['--', 'my-vps', 'true']);
+    for (const option of [
+      'BatchMode=yes',
+      'StrictHostKeyChecking=yes',
+      'ClearAllForwardings=yes',
+      'ConnectTimeout=10',
+    ])
+      expect(args).toContain(option);
+  });
+
+  it.each([
+    [
+      'ssh: Could not resolve hostname my-vps: Name or service not known',
+      'could not be found',
+    ],
+    [
+      'ssh: connect to host 203.0.113.7 port 22: Connection refused',
+      'nothing accepts ssh on that port',
+    ],
+    [
+      'ssh: connect to host 203.0.113.7 port 22: Connection timed out',
+      'did not answer over ssh',
+    ],
+    [
+      'dots@203.0.113.7: Permission denied (publickey).',
+      'refused the ssh login',
+    ],
+    ['Host key verification failed.', 'does not know the host key'],
+    ['something else', 'ssh to my-vps failed'],
+  ])('says what went wrong: %s', async (stderr, message) => {
+    const result = await testConnection('my-vps', {}, ssh(255, stderr).spawn);
+    expect(result).toMatchObject({ ok: false, command: 'ssh my-vps true' });
+    expect(result.message).toContain(message);
+  });
+
+  it('says so when ssh cannot start', async () => {
+    const result = await testConnection('my-vps', {}, () => {
+      throw new Error('spawn ssh ENOENT');
+    });
+    expect(result.ok).toBe(false);
+    expect(result.message).toContain('could not start ssh');
+  });
+
+  it('stops ssh that never answers', async () => {
+    const { spawn, calls } = spawner((child, args) => {
+      if (args.includes('-G')) child.exit(0);
+    });
+    const result = await testConnection('my-vps', {}, spawn, 20);
+    expect(result.message).toContain('did not answer over ssh');
+    expect(calls[1]!.child.exitCode).not.toBeNull();
+  });
+
+  it('does not log in when the alias forwards ports', async () => {
+    const { spawn, calls } = ssh(0, '', 'localforward 8080 [localhost]:80\n');
+    const result = await testConnection('my-vps', {}, spawn);
+    expect(result.ok).toBe(false);
+    expect(result.message).toContain('forwards ports');
+    expect(calls).toHaveLength(1);
+  });
+
+  it('never starts ssh for a name that could read as an option', async () => {
+    const { spawn, calls } = ssh(0);
+    await expect(testConnection('-oProxyCommand=x', {}, spawn)).rejects.toThrow(
+      'ssh config',
+    );
+    expect(calls).toHaveLength(0);
+  });
+
+  it('tests an alias that is not saved, and saves nothing', async () => {
+    const app = new Store(':memory:');
+    const workspace = new WorkspaceStore(':memory:', 'owner');
+    stores.push(app, workspace);
+    const config = { mode: 'live' as const, baseUrl: 'https://example.com' };
+    const platform = new Platform(app, workspace, {
+      baseUrl: config.baseUrl,
+      voiceName: 'voice',
+    });
+    const store = new RemoteStore(
+      new DatabaseSync(':memory:'),
+      randomBytes(32),
+    );
+    const { spawn, calls } = ssh(0);
+    platform.computers.setRemote(
+      new RemoteComputers({ store, computers: workspace.computers, spawn }),
+    );
+    const server = createApp({
+      store: app,
+      runner: new Runner(app, config),
+      config,
+      platform,
+    });
+    const post = (alias: string) =>
+      server.request('/api/computers/remote/test', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ alias }),
+      });
+    expect(await (await post('new-vps')).json()).toMatchObject({ ok: true });
+    expect(store.servers()).toEqual([]);
+    expect(store.defaults()).toEqual({ where: 'local' });
+    const before = calls.length;
+    expect((await post('-oProxyCommand=x')).status).toBe(400);
+    expect(calls).toHaveLength(before);
   });
 });
 

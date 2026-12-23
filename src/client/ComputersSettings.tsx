@@ -12,6 +12,7 @@ import {
   Leftovers,
   RemoteCheckNote,
   RemoteSetupCard,
+  TestConnection,
 } from './computer-panel/RemoteServer';
 
 const GUIDE_URL =
@@ -165,6 +166,7 @@ export function ComputersSettings() {
               dash.
             </p>
           )}
+          <TestConnection alias={trimmed} disabled={saving} />
         </div>
       )}
       <div className="cp-actions">

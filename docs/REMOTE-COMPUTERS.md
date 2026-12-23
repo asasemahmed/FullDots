@@ -78,7 +78,7 @@ If you need forwarding for something else, limit it instead with `PermitOpen 127
 
 ## 5. Set it up from FullDots
 
-1. Open **Settings → Computers**, choose **Your server (SSH)**, type the alias and press **Save**.
+1. Open **Settings → Computers**, choose **Your server (SSH)**, type the alias and press **Test connection**. FullDots logs in once with ssh, runs `true` and says what it found: the name is unknown, nothing accepts ssh on that port, the server does not answer, or the login was refused. It stores nothing. Then press **Save**.
 2. Under **Set up my-vps**, run the steps in order. Each step first shows the exact commands; nothing runs on the server until you press **Allow and run**, and the server side refuses commands that differ from what you saw.
    - **Check the alias** runs `true` over ssh.
    - **Check Docker on the server** asks Docker for its version.
@@ -86,7 +86,7 @@ If you need forwarding for something else, limit it instead with `PermitOpen 127
    - **Start the supervisor** first reads which FullDots server record started the supervisor that is there (a `fulldots.server-id` label), and stops if another alias of yours already set up this server. Then it replaces the supervisor container (Dot computers and their files stay) and starts it with `-p 127.0.0.1:4312:4300`, all capabilities dropped, `no-new-privileges`, a memory and process limit and that label. Its two tokens are sent on standard input and never appear in the command or its output. If the stored tokens no longer decrypt (the connector key changed), this step makes new ones and says so.
 3. Press **Check the server**. Then turn a Dot's computer on from its Computer panel as usual.
 
-A Dot can also use its own server: in the Computer panel's settings, type an alias under **Server (ssh alias)**. Blank means the default from Settings → Computers.
+A Dot can also use its own server: in the Computer panel's settings, type an alias under **Server (ssh alias)**. **Test connection** works there too, before you save. Blank means the default from Settings → Computers.
 
 ### Set it up by hand
 

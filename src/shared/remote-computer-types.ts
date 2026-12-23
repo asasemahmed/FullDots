@@ -24,6 +24,16 @@ export interface RemoteCheckResult {
   command?: string;
 }
 
+/** The answer of "Test connection": one ssh login to an alias, saved or not. */
+export interface RemoteConnectionTest {
+  alias: string;
+  ok: boolean;
+  /** What was found and, when it failed, the step that fixes it. */
+  message: string;
+  /** A command the owner can run by hand to see more. */
+  command?: string;
+}
+
 /** The steps of setting up a server. Each runs a fixed list of commands, shown before it runs. */
 export const REMOTE_SETUP_STEPS = [
   'check-alias',

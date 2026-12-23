@@ -165,6 +165,7 @@ export type SshProblem =
   | 'host_key_changed'
   | 'refused'
   | 'alias_unknown'
+  | 'port_closed'
   | 'unreachable'
   | 'docker_missing'
   | 'docker_denied'
@@ -188,10 +189,10 @@ export function classifySsh(stderr: string): SshProblem {
     text.includes('nodename nor servname')
   )
     return 'alias_unknown';
+  if (text.includes('connection refused')) return 'port_closed';
   if (
     [
       'connection timed out',
-      'connection refused',
       'no route to host',
       'network is unreachable',
       'operation timed out',
@@ -227,6 +228,8 @@ export function sshProblemMessage(problem: SshProblem, alias: string): string {
       return `${alias} refused the ssh login. Check that \`ssh ${alias} true\` works in a terminal without a password prompt (use a key or ssh-agent).`;
     case 'alias_unknown':
       return `${alias} could not be found. Check the Host and HostName lines in your ssh config.`;
+    case 'port_closed':
+      return `${alias} is there, but nothing accepts ssh on that port. Check that the ssh server runs on it and that the Port line in your ssh config is right.`;
     case 'unreachable':
       return `${alias} did not answer over ssh. Check that the server is on and that its firewall allows ssh from here.`;
     case 'docker_missing':

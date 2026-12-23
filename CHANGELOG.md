@@ -4,6 +4,10 @@ All notable changes to FullDots are listed here. The project follows [Semantic V
 
 ## Unreleased
 
+### Added
+
+- **Test an SSH server before you save it.** **Test connection** logs in once and says what is wrong: an unknown name, a closed port, no answer or a refused login. ([#96](https://github.com/asasemahmed/FullDots/issues/96))
+
 ### Fixed
 
 - **Scheduled and activity** clears a refresh error once a refresh works again. ([#134](https://github.com/asasemahmed/FullDots/issues/134))
