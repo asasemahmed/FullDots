@@ -346,7 +346,7 @@ describe('durable task lifecycle', () => {
       workspace.bindTask(task.id, thread.id);
       const now = Date.now();
       const old = store.claim(now)!;
-      const pages = pageAccess(workspace, dot.spaceId, thread.id, () => {});
+      const pages = pageAccess(workspace, dot, thread.id, () => {});
       pages.create({ title: 'Sample', content: 'Synthetic fixture body' });
 
       expect(store.claim(now + 180_001)).toBeNull();

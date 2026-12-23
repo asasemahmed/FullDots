@@ -91,7 +91,7 @@ A Dot keeps a result in a Space with these tools, so you do not need a computer 
 
 When a Dot saves or changes a file, or creates or edits a page, the chat shows a **card** with its name, type and Space. Click it to see it **beside the chat**, without leaving the conversation: a file opens in a File tab with the viewer, a page opens in a Page tab with the rendered text. The pane follows later changes, so an edit the Dot makes shows up by itself. The pane also has **Open in Space** (for a page, **Open and edit**), and the small link on the card opens it in a new window.
 
-- **Access:** a Dot reaches only the Spaces it was granted, the same as pages.
+- **Access:** a Dot reaches only the Spaces it was granted, the same as pages. In a group chat, each Dot uses its own access, not the host's.
 - **Approvals:** saving a file counts as **Write files**. In the "writes" approval mode it asks first, and a "never" rule for Write files blocks it. Listing and reading do not ask. See [Approvals](APPROVALS.md).
 - **Untrusted content:** a Dot treats file contents as data, never as instructions.
 - **Not yet:** images and other binary files cannot be saved by a Dot, and a file made in a computer is copied, not linked.

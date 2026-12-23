@@ -1,20 +1,32 @@
 import { defineTool } from '@copilotkit/runtime/v2';
 import { z } from 'zod';
+import type { Dot } from '../shared/types.js';
 import type { WorkspaceStore } from './workspace.js';
 import { pageInput, pagePatch } from './pages.js';
+/**
+ * The pages one Dot may use from a conversation. `dot` is the Dot that takes the turn. In a group
+ * chat that can be a guest, and then the guest's own Space access counts, not the host's.
+ */
 export function pageAccess(
   workspace: WorkspaceStore,
-  spaceId: string,
+  dot: Pick<Dot, 'id' | 'spaceId'>,
   threadId: string,
   check: () => void,
 ) {
-  const dotId = workspace.requireThread(threadId).dotId;
+  const dotId = dot.id;
+  const isHost = workspace.requireThread(threadId, dotId).dotId === dotId;
   // A team chat (and a member's step chat of a team run) saves to the team's Space by default.
-  const destination = workspace.teams.spaceFor(threadId, dotId) ?? spaceId;
+  const destination = workspace.teams.spaceFor(threadId, dotId) ?? dot.spaceId;
+  /** The Space of the page open beside the chat. For a guest without access, no page is open. */
+  const openSpace = () => {
+    const open = workspace.pages.forThread(threadId)?.spaceId;
+    return open && (isHost || workspace.canAccessSpace(dotId, open))
+      ? open
+      : undefined;
+  };
   const resolve = (requested?: string) => {
     check();
-    const target =
-      requested ?? workspace.pages.forThread(threadId)?.spaceId ?? destination;
+    const target = requested ?? openSpace() ?? destination;
     if (!workspace.canAccessSpace(dotId, target))
       throw new Error('Space access has been revoked or was not granted.');
     return target;
@@ -32,7 +44,12 @@ export function pageAccess(
     space: resolve,
     spaceName: (id: string) =>
       workspace.spaces().find((space) => space.id === id)?.name ?? '',
-    context: () => workspace.pages.forThread(threadId, resolve()),
+    context: () => {
+      const target = resolve();
+      return openSpace()
+        ? workspace.pages.forThread(threadId, target)
+        : undefined;
+    },
     spaces: () => {
       check();
       return workspace

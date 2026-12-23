@@ -13,6 +13,7 @@ import {
 } from '../src/server/group-chat.js';
 import { runThreadTurn } from '../src/server/headless.js';
 import { readIntegrationSettings } from '../src/server/limits.js';
+import { pageAccess } from '../src/server/page-tools.js';
 import { Platform } from '../src/server/platform.js';
 import type { PlatformConfig } from '../src/server/platform-config.js';
 import { Runner } from '../src/server/runner.js';
@@ -21,6 +22,7 @@ import { SqliteAgentRunner } from '../src/server/sqlite-runner.js';
 import { Store } from '../src/server/store.js';
 import { WorkspaceStore } from '../src/server/workspace.js';
 import type { LiveEventMap } from '../src/shared/live-events.js';
+import type { Dot } from '../src/shared/types.js';
 import { completion } from './fixtures/model-stream.js';
 
 const cleanups: (() => void | Promise<void>)[] = [];
@@ -153,6 +155,85 @@ function rig() {
 }
 
 const signal = () => new AbortController().signal;
+
+describe('Spaces in a group chat', () => {
+  /** The host may use the Space "Private". Writer, a guest in the chat, may not. */
+  function shared() {
+    const f = rig();
+    const secret = f.workspace.createSpace('Private', '').id;
+    f.workspace.updateDot(f.host.id, {
+      ...f.host,
+      spaceIds: [f.host.spaceId, secret],
+    });
+    f.workspace.participants.add('room', f.writer.id);
+    return { ...f, secret };
+  }
+  const access = (f: ReturnType<typeof rig>, dot: Dot) =>
+    pageAccess(f.workspace, dot, 'room', () => {});
+
+  it('gives a guest its own access, not the access of the host', async () => {
+    const f = shared();
+    const page = f.workspace.pages.create(f.secret, {
+      title: 'Plan',
+      content: 'For the host only.',
+    });
+    const target = { id: page.id, spaceId: f.secret };
+    f.queue.push(
+      () => calls({ id: 'read', name: 'read_space_page', args: target }),
+      () =>
+        calls({
+          id: 'edit',
+          name: 'edit_space_page',
+          args: { ...target, expectedRevision: 1, content: 'Changed.' },
+        }),
+      () => calls({ id: 'list', name: 'list_authorized_spaces', args: {} }),
+      () => text('Done.'),
+    );
+    await f.platform.turnAs('room', f.writer.id, 'Go.', signal());
+    const results = f.messages().filter((message) => message.role === 'tool');
+    expect(results).toHaveLength(3);
+    expect(JSON.stringify(results)).not.toContain('For the host only.');
+    expect(String(results[2].content)).not.toContain(f.secret);
+    expect(f.workspace.pages.get(f.secret, page.id).content).toBe(
+      'For the host only.',
+    );
+    // The host still may.
+    expect(access(f, f.host).read(page.id, f.secret).content).toBe(
+      'For the host only.',
+    );
+  });
+
+  it('lets a guest work in its own Space when the host may not use it', () => {
+    const f = rig();
+    const own = f.workspace.createSpace('Research', '').id;
+    const guest = f.workspace.createDot(own, 'Reader', 'Reads.', false, false, [
+      own,
+    ]);
+    f.workspace.participants.add('room', guest.id);
+    const pages = access(f, guest);
+    expect(pages.context()).toBeUndefined();
+    expect(pages.create({ title: 'Found', content: 'Text' }).spaceId).toBe(own);
+    expect(() => access(f, f.host).list(own)).toThrow('Space access');
+  });
+
+  it('shows a guest the open page only when it may use its Space', () => {
+    const f = shared();
+    const page = f.workspace.pages.create(f.secret, {
+      title: 'Open',
+      content: 'For the host only.',
+    });
+    f.workspace.pages.reserveThread(page.id, f.host.id, 'room');
+    f.workspace.pages.finishThread(page.id, f.host.id);
+    expect(access(f, f.host).context()?.id).toBe(page.id);
+    expect(access(f, f.writer).context()).toBeUndefined();
+    expect(access(f, f.writer).space()).toBe(f.writer.spaceId);
+    f.workspace.updateDot(f.writer.id, {
+      ...f.writer,
+      spaceIds: [f.writer.spaceId, f.secret],
+    });
+    expect(access(f, f.writer).context()?.id).toBe(page.id);
+  });
+});
 
 describe('participants', () => {
   it('lets the host or a participant act in a thread, and nobody else', () => {

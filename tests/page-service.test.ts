@@ -65,7 +65,7 @@ it('scopes agent tools to the Dot Space and re-reads current context with CAS an
   ws.pages.reserveThread(page.id, dot.id, 'thread');
   ws.pages.finishThread(page.id, dot.id);
   let paused = false;
-  const access = pageAccess(ws, dot.spaceId, 'thread', () => {
+  const access = pageAccess(ws, dot, 'thread', () => {
     if (paused) throw new Error('Paused');
   });
   expect(() => access.read(foreign.id)).toThrow();
@@ -154,7 +154,7 @@ it('grants multiple Spaces without changing thread identity and enforces revocat
     }),
   }));
   const thread = await service.conversation(other.id, page.id, dot.id);
-  const access = pageAccess(ws, dot.spaceId, thread.id, () => {});
+  const access = pageAccess(ws, dot, thread.id, () => {});
   expect(access.context()?.id).toBe(page.id);
   expect(access.read(page.id).title).toBe('Brief');
   expect(access.spaces()).toHaveLength(2);

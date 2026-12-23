@@ -22,7 +22,7 @@ function setup(
   const dot = ws.dots()[0]!;
   ws.bindThread('thread-1', dot.id, 'Chat');
   const check = vi.fn();
-  const access = pageAccess(ws, dot.spaceId, 'thread-1', check);
+  const access = pageAccess(ws, dot, 'thread-1', check);
   const tools = Object.fromEntries(
     spaceFileTools({
       workspace: ws,

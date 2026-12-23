@@ -460,12 +460,7 @@ export class DotAgent extends AbstractAgent {
               }),
             );
         }
-        const pages = pageAccess(
-          this.workspace,
-          dot.spaceId,
-          input.threadId,
-          check,
-        );
+        const pages = pageAccess(this.workspace, dot, input.threadId, check);
         const pageContext = pages.context();
         const memories =
           initialSettings.memoryAllowed && dot.memoryAllowed

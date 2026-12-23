@@ -162,7 +162,7 @@ describe('page history over the API', () => {
       title: 'Plan',
       content: 'Mine',
     });
-    pageAccess(ws, dot.spaceId, 'chat', () => {}).edit(page.id, {
+    pageAccess(ws, dot, 'chat', () => {}).edit(page.id, {
       expectedRevision: 1,
       content: 'Changed by the Dot',
     });
