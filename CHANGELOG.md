@@ -4,6 +4,10 @@ All notable changes to FullDots are listed here. The project follows [Semantic V
 
 ## Unreleased
 
+### Fixed
+
+- **Scheduled and activity** clears a refresh error once a refresh works again. ([#134](https://github.com/asasemahmed/FullDots/issues/134))
+
 ## 2.2.1 (2026-12-23)
 
 A security update. It closes five gaps in approvals, rules, group chats and webhooks that a code review of FullDots found, and fixes five reported bugs. Please update, above all if your Dots use a computer, group chats or webhooks.

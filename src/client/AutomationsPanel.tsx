@@ -87,7 +87,9 @@ export function AutomationsPanel({
   const [usage, setUsage] = useState<DotUsage[]>([]);
   const [warnAt, setWarnAt] = useState(2_000_000);
   const [secret, setSecret] = useState<{ id: string; text: string }>();
-  const [error, setError] = useState('');
+  // Kept apart: a refresh runs every few seconds and must not hide why an action failed.
+  const [loadError, setLoadError] = useState('');
+  const [actionError, setActionError] = useState('');
 
   const load = useCallback(() => {
     void Promise.all([
@@ -98,8 +100,9 @@ export function AutomationsPanel({
         setTriggers(listed.triggers);
         setUsage(used.dots);
         setWarnAt(used.warnAt);
+        setLoadError('');
       })
-      .catch((e) => setError(e.message));
+      .catch((e) => setLoadError(e.message));
   }, []);
   useEffect(() => {
     load();
@@ -107,8 +110,10 @@ export function AutomationsPanel({
     return () => clearInterval(timer);
   }, [load, version]);
 
-  const act = (promise: Promise<unknown>) =>
-    void promise.then(load).catch((e) => setError(e.message));
+  const act = (promise: Promise<unknown>) => {
+    setActionError('');
+    void promise.then(load).catch((e) => setActionError(e.message));
+  };
   const threadTitle = (id: string) =>
     conversations.find((thread) => thread.id === id)?.title ?? 'Conversation';
   const dotName = (id: string) =>
@@ -117,11 +122,11 @@ export function AutomationsPanel({
 
   return (
     <div className="automations">
-      {error && (
-        <p className="automations-error" role="alert">
+      {[...new Set([actionError, loadError])].filter(Boolean).map((error) => (
+        <p key={error} className="automations-error" role="alert">
           <CircleAlert size={15} aria-hidden="true" /> {error}
         </p>
-      )}
+      ))}
       <section
         className="automations-section"
         aria-labelledby="triggers-heading"
