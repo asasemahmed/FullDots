@@ -66,6 +66,7 @@ import {
 import { attachToMessage } from '../shared/attachments';
 import { useAttachments } from './attachments/useAttachments';
 import { useQueue } from './queue/useQueue';
+import { useBookmark } from './bookmark/useBookmark';
 import { mentionPlan } from './room/mentions';
 import { LanesContext, useLanes } from './lanes/useLanes';
 import {
@@ -645,6 +646,13 @@ export function Chat({
     onOpenThread,
     onError: setError,
   });
+  const bookmark = useBookmark({
+    threadId: thread.id,
+    dotName: dot.name,
+    hasMessages: visible.length > 0,
+    onError: setError,
+    focusBox: () => actions.composerRef.current?.focus(),
+  });
   return (
     <div className="live-chat">
       <header className="chat-persona">
@@ -712,6 +720,7 @@ export function Chat({
           >
             <Clock3 size={18} />
           </button>
+          {bookmark.button}
           <DotNotesButton dot={dot} />
           {onTrigger && (
             <button
@@ -756,6 +765,7 @@ export function Chat({
         </div>
       )}
       {actions.pinnedBar}
+      {bookmark.bar}
       <div
         className="chat-transcript"
         onScroll={(event) => {

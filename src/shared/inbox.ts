@@ -11,6 +11,7 @@ import type {
   TurnSource,
 } from './types.js';
 import type { Assumption } from './assumptions.js';
+import type { ParkedChat } from './bookmarks.js';
 
 export type InboxKind = 'question' | 'result' | 'memory';
 
@@ -112,6 +113,8 @@ export interface MissionGroup {
 export interface MissionResponse {
   dots: MissionDot[];
   groups: MissionGroup[];
+  /** Chats the owner parked, newest first. */
+  parked: ParkedChat[];
   /** Whether every Dot is paused from the top bar. */
   allPaused: boolean;
   generatedAt: number;

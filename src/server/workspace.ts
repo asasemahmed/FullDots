@@ -19,6 +19,7 @@ import { PinStore } from './pin-store.js';
 import { copyThreadRows } from './thread-branch.js';
 import { InboxStore } from './inbox-store.js';
 import { AssumptionStore } from './assumption-store.js';
+import { BookmarkStore } from './bookmark-store.js';
 import { DotNotesStore } from './dot-notes-store.js';
 import { ComposioStore, composioFields } from './composio-store.js';
 import { Pages } from './pages.js';
@@ -95,6 +96,8 @@ export class WorkspaceStore {
   readonly participants: ParticipantStore;
   /** Messages pinned to the top of a conversation. */
   readonly pins: PinStore;
+  /** Chats the owner parked, with where they stopped. */
+  readonly bookmarks: BookmarkStore;
   /** Questions from `ask_owner` and results of finished background turns. */
   readonly inbox: InboxStore;
   /** What Dots had to guess, with the owner's answers. */
@@ -196,6 +199,7 @@ export class WorkspaceStore {
     this.prompts = new PromptStore(this.db);
     this.search = new SearchStore(this.db, ownerId);
     this.pins = new PinStore(this.db);
+    this.bookmarks = new BookmarkStore(this.db);
     this.inbox = new InboxStore(this.db);
     this.assumptions = new AssumptionStore(this.db);
     this.notes = new DotNotesStore(this.db);
@@ -614,6 +618,7 @@ export class WorkspaceStore {
          UNION SELECT threadId FROM page_threads
          UNION SELECT threadId FROM calls
          UNION SELECT threadId FROM pinned_messages
+         UNION SELECT threadId FROM bookmarks
          UNION SELECT threadId FROM inbox_items`,
       )
       .all();
@@ -651,6 +656,7 @@ export class WorkspaceStore {
         'DELETE FROM computer_frames WHERE threadId=?',
         'DELETE FROM thread_participants WHERE threadId=?',
         'DELETE FROM pinned_messages WHERE threadId=?',
+        'DELETE FROM bookmarks WHERE threadId=?',
         'DELETE FROM inbox_items WHERE threadId=?',
         'DELETE FROM assumptions WHERE threadId=?',
         'DELETE FROM team_run_steps WHERE runId IN (SELECT id FROM team_runs WHERE threadId=?)',

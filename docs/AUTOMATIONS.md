@@ -55,7 +55,7 @@ A Dot working in the background can ask you something with `ask_owner({ question
 
 ## Mission control
 
-Mission control (the grid icon in the sidebar footer, `#/mission`, or "Open Mission control" in the Ctrl+K palette) shows one card per Dot: its character in its live state (working while it holds a turn, waiting when something needs you, paused, idle), the conversation it works in and its latest computer step, its queued tasks, what waits for you, and today's tokens against its daily budget. Each card has **Open chat**, **Pause** or **Resume**, and **Stop** for a running turn. The view updates live.
+Mission control (the grid icon in the sidebar footer, `#/mission`, or "Open Mission control" in the Ctrl+K palette) shows one card per Dot: its character in its live state (working while it holds a turn, waiting when something needs you, paused, idle), the conversation it works in and its latest computer step, its queued tasks, what waits for you, and today's tokens against its daily budget. Each card has **Open chat**, **Pause** or **Resume**, and **Stop** for a running turn. Chats you [parked](UI.md#in-a-chat) are listed above the Dots, with their next step. The view updates live.
 
 ## Triggers
 

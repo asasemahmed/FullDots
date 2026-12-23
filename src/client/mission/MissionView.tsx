@@ -3,6 +3,7 @@
 // its queue, what waits for the owner and today's tokens against its budget.
 import { useCallback, useState, type ReactNode } from 'react';
 import {
+  Bookmark,
   CircleStop,
   Hourglass,
   Inbox,
@@ -17,6 +18,7 @@ import type { TurnSource } from '../../shared/types';
 import { Mascot, dotColor, dotLook } from '../Mascot';
 import { api } from '../api';
 import { useLiveRefresh } from '../live-refresh';
+import { relativeTime } from '../ApprovalsView';
 import './mission.css';
 
 export const MISSION_EVENTS = [
@@ -148,6 +150,7 @@ export interface MissionViewProps {
   onTogglePause: (dot: MissionDot) => Promise<void> | void;
   onStop: (dot: MissionDot) => Promise<void> | void;
   onOpenInbox: () => void;
+  onOpenThread: (threadId: string) => void;
 }
 
 function DotCard({ dot, ...props }: { dot: MissionDot } & MissionViewProps) {
@@ -264,6 +267,30 @@ export function MissionView(props: MissionViewProps) {
           {props.error}
         </p>
       )}
+      {!!mission?.parked.length && (
+        <section className="mission-group" aria-labelledby="mission-parked">
+          <h2 id="mission-parked">Parked chats</h2>
+          <ul className="mission-parked">
+            {mission.parked.map((chat) => (
+              <li key={chat.threadId}>
+                <button
+                  type="button"
+                  onClick={() => props.onOpenThread(chat.threadId)}
+                >
+                  <Bookmark size={15} aria-hidden="true" />
+                  <span>
+                    <strong>{chat.title}</strong>
+                    {chat.next && <span>Next: {chat.next}</span>}
+                  </span>
+                  <small>
+                    {chat.dotName} · {relativeTime(chat.parkedAt)}
+                  </small>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       {mission?.groups.map((group) => {
         const dots = group.dotIds
           .map((id) => byId.get(id))
@@ -319,6 +346,7 @@ export function MissionPage(props: {
       mission={mission}
       error={error}
       onOpenInbox={props.onOpenInbox}
+      onOpenThread={props.onOpenThread}
       onOpenChat={(dot) =>
         dot.threadId
           ? props.onOpenThread(dot.threadId)

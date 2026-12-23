@@ -11,6 +11,7 @@ All notable changes to FullDots are listed here. The project follows [Semantic V
 - An approval marks email addresses and links that your Dot did not read anywhere, with the closest one it did read, so a made-up address is easy to spot (#190).
 - Write to a Dot while it works: your message waits as **Queued** and goes out when the turn ends, or at once with **Send now** (#189).
 - **What I assumed:** when you leave something open, a Dot lists what it guessed under its finished work. Press **Right**, or **Change** to correct one guess without starting over. Guesses from scheduled work show in the Inbox (#193).
+- **Park this:** press the bookmark in a chat and the Dot writes down where you stopped, the next small step and what is still open. The lines wait at the top of the chat, and mission control lists what you parked (#194).
 
 ### Fixed
 

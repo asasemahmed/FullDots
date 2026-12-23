@@ -4,6 +4,7 @@ import { ChannelService } from './channels/service.js';
 import { defaultLimits } from './limits.js';
 import { PageService } from './page-service.js';
 import { PracticeService } from './practice-service.js';
+import { BookmarkService } from './bookmark-service.js';
 import { textWriter } from './practice-writer.js';
 import { randomUUID } from 'node:crypto';
 import {
@@ -67,6 +68,7 @@ export class Platform {
   /** What a Dot may propose for its note; the owner saves or discards in the inbox. */
   readonly dotNotes: DotNotesService;
   readonly practice: PracticeService;
+  readonly bookmarks: BookmarkService;
   /** The live event feed (GET /api/events): ids and small enums only. */
   readonly events = new EventBus();
   constructor(
@@ -204,6 +206,18 @@ export class Platform {
       }),
       allPaused: () => store.settings().paused,
       timeoutMs: Math.max(limits.agentTurnMs, 180_000),
+      changed: () => this.events.emit('workspace.changed', {}),
+    });
+    this.bookmarks = new BookmarkService({
+      workspace,
+      write: textWriter({
+        models: this.models,
+        maxTokens: limits.agentMaxTokens,
+        usage: (dotId, tokens) => this.recordUsage(dotId, tokens),
+      }),
+      messages: (threadId) => this.runner.getThreadMessages(threadId),
+      allPaused: () => store.settings().paused,
+      timeoutMs: 90_000,
       changed: () => this.events.emit('workspace.changed', {}),
     });
     this.dotNotes = new DotNotesService({
@@ -469,6 +483,7 @@ export class Platform {
     // Open event streams first: they would otherwise hold the HTTP server's close.
     this.events.close();
     this.triggers.stop();
+    this.bookmarks.stop();
     this.resumes.stop();
     this.approvals.stopSweep();
     await this.connectors.stop();

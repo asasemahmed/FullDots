@@ -316,6 +316,7 @@ const missionDot = (patch: Partial<MissionDot>): MissionDot => ({
 
 describe('Mission control view', () => {
   const mission: MissionResponse = {
+    parked: [],
     dots: [
       missionDot({
         state: 'working',
@@ -356,6 +357,7 @@ describe('Mission control view', () => {
       onTogglePause={() => {}}
       onStop={() => {}}
       onOpenInbox={() => {}}
+      onOpenThread={() => {}}
     />,
   );
 

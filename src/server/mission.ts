@@ -114,6 +114,20 @@ export function missionSnapshot(
     groups: deps.groups?.(ids) ?? [
       { id: 'all', label: 'Your Dots', dotIds: ids },
     ],
+    parked: workspace.bookmarks.list().flatMap((bookmark) => {
+      const chat = conversations.find((item) => item.id === bookmark.threadId);
+      return chat
+        ? [
+            {
+              threadId: chat.id,
+              title: chat.title,
+              dotName: dots.find((dot) => dot.id === chat.dotId)?.name ?? '',
+              next: bookmark.next,
+              parkedAt: bookmark.parkedAt,
+            },
+          ]
+        : [];
+    }),
     allPaused,
     generatedAt: now,
   };

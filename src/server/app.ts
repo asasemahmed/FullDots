@@ -33,6 +33,7 @@ import { liveRoutes, workspaceChanges } from './live-routes.js';
 import { inboxRoutes } from './inbox-routes.js';
 import { dotNotesRoutes } from './dot-notes-routes.js';
 import { assumptionRoutes } from './assumption-routes.js';
+import { bookmarkRoutes } from './bookmark-routes.js';
 import { exportRoutes } from './export-routes.js';
 import {
   ATTACHMENT_BODY_BYTES,
@@ -286,6 +287,7 @@ export function createApp({
         notes: platform.dotNotes,
       }),
     );
+    app.route('/api', bookmarkRoutes(platform.bookmarks));
     app.route(
       '/api',
       assumptionRoutes({
