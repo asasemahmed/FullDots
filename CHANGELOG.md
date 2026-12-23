@@ -7,6 +7,7 @@ All notable changes to FullDots are listed here. The project follows [Semantic V
 ### Added
 
 - **A Dot that goes in circles stops early.** After the same call with the same answer three times it is told, and at the fifth the turn ends with a summary of what it found and where it got stuck ([#188](https://github.com/asasemahmed/FullDots/issues/188)).
+- Triggers can have "Only if" rules, such as "type is invoice.payment_failed". Events that do not match are skipped before the Dot starts, and Activity shows how many were skipped (#191).
 
 ### Fixed
 
