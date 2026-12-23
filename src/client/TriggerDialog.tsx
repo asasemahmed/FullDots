@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, CircleAlert, Copy, Webhook, X, Radar } from 'lucide-react';
 import { api } from './api';
 import { useModalDialog } from './useModalDialog';
+import { TriggerRules } from './TriggerRules';
+import type { TriggerRule } from '../shared/trigger-rules';
 import type {
   ConnectorView,
   DotConnectorGrant,
@@ -96,6 +98,7 @@ export function TriggerDialog({
   const [args, setArgs] = useState('{}');
   const [interval, setInterval] = useState('300');
   const [dedupePath, setDedupePath] = useState('');
+  const [rules, setRules] = useState<TriggerRule[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [created, setCreated] = useState<Created>();
@@ -168,7 +171,7 @@ export function TriggerDialog({
         '/triggers',
         'POST',
         kind === 'webhook'
-          ? { kind, threadId, name, prompt, auth }
+          ? { kind, threadId, name, prompt, auth, rules }
           : {
               kind,
               threadId,
@@ -178,6 +181,7 @@ export function TriggerDialog({
               tool,
               args: parsedArgs,
               intervalSeconds: Number(interval),
+              rules,
               ...(dedupePath.trim() ? { dedupePath: dedupePath.trim() } : {}),
             },
       );
@@ -442,6 +446,7 @@ export function TriggerDialog({
                   </p>
                 </>
               )}
+              <TriggerRules rules={rules} onChange={setRules} />
             </div>
             <footer className="dlg-footer">
               {error && (

@@ -8,6 +8,7 @@ import {
   timingSafeEqual,
 } from 'node:crypto';
 import type { ConnectorToolInfo, Trigger } from '../shared/types.js';
+import { eventMatches, pick } from '../shared/trigger-rules.js';
 import type { McpCallOutcome } from './connectors.js';
 import {
   hashSecret,
@@ -71,16 +72,6 @@ function sameText(a: string, b: string) {
   const left = Buffer.from(a, 'utf8');
   const right = Buffer.from(b, 'utf8');
   return left.length === right.length && timingSafeEqual(left, right);
-}
-
-/** Reads `a.b.0.c` from a JSON value. */
-export function pick(value: unknown, path: string): unknown {
-  let current = value;
-  for (const part of path.split('.').filter(Boolean)) {
-    if (current === null || typeof current !== 'object') return undefined;
-    current = (current as Record<string, unknown>)[part];
-  }
-  return current;
 }
 
 /** What a poll result is compared by: a field of its JSON when `path` is set, else the whole text. */
@@ -158,7 +149,7 @@ export class TriggerService {
   update(
     id: string,
     patch: Partial<
-      Pick<Trigger, 'name' | 'prompt' | 'enabled' | 'intervalSeconds'>
+      Pick<Trigger, 'name' | 'prompt' | 'enabled' | 'intervalSeconds' | 'rules'>
     >,
   ): Trigger | undefined {
     const record = this.deps.triggers.update(id, patch);
@@ -227,6 +218,11 @@ export class TriggerService {
     const payload = readBody(request);
     if (payload === undefined)
       return { status: 400, body: { error: 'The JSON body is not valid.' } };
+    // Before the event is recorded: sent again after the rules changed, it can still run.
+    if (!eventMatches(record.rules, payload)) {
+      this.deps.triggers.skipped(id, now);
+      return { status: 200, body: { skipped: true } };
+    }
     const delivery = DELIVERY_HEADERS.map((name) =>
       request.headers.get(name),
     ).find(Boolean);
@@ -301,6 +297,8 @@ export class TriggerService {
     const key = pollKey(outcome.content, record.dedupePath);
     triggers.polled(record.id, key, null, now);
     if (record.lastKey === null || key === record.lastKey) return;
+    if (!eventMatches(record.rules, outcome.content))
+      return triggers.skipped(record.id, now);
     // A value can come back later and is a new change then, so the event key includes the time.
     const eventKey = `p:${now}:${key}`;
     if (!triggers.recordEvent(record.id, eventKey, now)) return;

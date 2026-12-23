@@ -1,6 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { createHash, randomUUID } from 'node:crypto';
 import { open, seal } from './connector-crypto.js';
+import type { TriggerRule } from '../shared/trigger-rules.js';
 import type { Trigger, TriggerAuth, TriggerKind } from '../shared/types.js';
 
 export const hashSecret = (secret: string) =>
@@ -20,6 +21,7 @@ export interface NewTrigger {
   args?: Record<string, unknown>;
   intervalSeconds?: number;
   dedupePath?: string;
+  rules?: TriggerRule[];
 }
 
 /** The stored row: the view plus what verifies a webhook. Never sent to the browser. */
@@ -48,12 +50,15 @@ const toRecord = (row: Record<string, unknown>): TriggerRecord => ({
   intervalSeconds:
     row.intervalSeconds === null ? null : Number(row.intervalSeconds),
   dedupePath: row.dedupePath === null ? null : String(row.dedupePath),
+  rules: row.rules ? (JSON.parse(String(row.rules)) as TriggerRule[]) : [],
   enabled: Number(row.enabled) === 1,
   createdAt: Number(row.createdAt),
   lastFiredAt: row.lastFiredAt === null ? null : Number(row.lastFiredAt),
   lastPolledAt: row.lastPolledAt === null ? null : Number(row.lastPolledAt),
   lastError: row.lastError === null ? null : String(row.lastError),
   eventCount: Number(row.eventCount ?? 0),
+  skippedCount: Number(row.skippedCount),
+  lastSkippedAt: row.lastSkippedAt === null ? null : Number(row.lastSkippedAt),
   secretHash: row.secretHash === null ? null : String(row.secretHash),
   secretSealed: row.secretSealed === null ? null : String(row.secretSealed),
   lastKey: row.lastKey === null ? null : String(row.lastKey),
@@ -79,10 +84,24 @@ export class TriggerStore {
       kind TEXT NOT NULL, name TEXT NOT NULL, prompt TEXT NOT NULL, auth TEXT, secretHash TEXT, secretSealed TEXT,
       hmacHeader TEXT, hmacPrefix TEXT, connectorId TEXT, tool TEXT, args TEXT, intervalSeconds INTEGER,
       dedupePath TEXT, lastKey TEXT, lastPolledAt INTEGER, lastFiredAt INTEGER, lastError TEXT,
-      enabled INTEGER NOT NULL DEFAULT 1, createdAt INTEGER NOT NULL);
+      enabled INTEGER NOT NULL DEFAULT 1, createdAt INTEGER NOT NULL, rules TEXT,
+      skippedCount INTEGER NOT NULL DEFAULT 0, lastSkippedAt INTEGER);
       CREATE TABLE IF NOT EXISTS trigger_events(id TEXT PRIMARY KEY, triggerId TEXT NOT NULL, dedupeKey TEXT NOT NULL,
       receivedAt INTEGER NOT NULL, taskId TEXT, UNIQUE(triggerId, dedupeKey));
       CREATE INDEX IF NOT EXISTS triggers_thread ON triggers(threadId);`);
+    // Added in 2.4; an older database gets the columns here.
+    const present = new Set(
+      (
+        db.prepare('PRAGMA table_info(triggers)').all() as { name: string }[]
+      ).map((column) => column.name),
+    );
+    for (const [column, type] of [
+      ['rules', 'TEXT'],
+      ['skippedCount', 'INTEGER NOT NULL DEFAULT 0'],
+      ['lastSkippedAt', 'INTEGER'],
+    ])
+      if (!present.has(column!))
+        db.exec(`ALTER TABLE triggers ADD COLUMN ${column} ${type}`);
   }
 
   private select = `SELECT t.*, (SELECT COUNT(*) FROM trigger_events e WHERE e.triggerId=t.id) AS eventCount FROM triggers t`;
@@ -105,8 +124,8 @@ export class TriggerStore {
     this.db
       .prepare(
         `INSERT INTO triggers(id, dotId, threadId, kind, name, prompt, auth, secretHash, secretSealed, hmacHeader,
-          hmacPrefix, connectorId, tool, args, intervalSeconds, dedupePath, enabled, createdAt)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)`,
+          hmacPrefix, connectorId, tool, args, intervalSeconds, dedupePath, rules, enabled, createdAt)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)`,
       )
       .run(
         id,
@@ -124,6 +143,7 @@ export class TriggerStore {
         input.kind === 'poll' ? JSON.stringify(input.args ?? {}) : null,
         input.kind === 'poll' ? (input.intervalSeconds ?? 300) : null,
         input.dedupePath ?? null,
+        input.rules?.length ? JSON.stringify(input.rules) : null,
         now,
       );
     return this.get(id)!;
@@ -159,14 +179,14 @@ export class TriggerStore {
   update(
     id: string,
     patch: Partial<
-      Pick<Trigger, 'name' | 'prompt' | 'enabled' | 'intervalSeconds'>
+      Pick<Trigger, 'name' | 'prompt' | 'enabled' | 'intervalSeconds' | 'rules'>
     >,
   ) {
     const current = this.get(id);
     if (!current) return undefined;
     this.db
       .prepare(
-        'UPDATE triggers SET name=?, prompt=?, enabled=?, intervalSeconds=? WHERE id=?',
+        'UPDATE triggers SET name=?, prompt=?, enabled=?, intervalSeconds=?, rules=? WHERE id=?',
       )
       .run(
         patch.name ?? current.name,
@@ -175,6 +195,7 @@ export class TriggerStore {
         current.kind === 'poll'
           ? (patch.intervalSeconds ?? current.intervalSeconds)
           : null,
+        JSON.stringify(patch.rules ?? current.rules),
         id,
       );
     return this.get(id);
@@ -200,6 +221,15 @@ export class TriggerStore {
         .prepare('UPDATE triggers SET lastFiredAt=?, lastError=NULL WHERE id=?')
         .run(now, triggerId);
     return inserted;
+  }
+
+  /** Counts an event that did not match the rules. Nothing of it is kept. */
+  skipped(id: string, now = Date.now()) {
+    this.db
+      .prepare(
+        'UPDATE triggers SET skippedCount=skippedCount+1, lastSkippedAt=? WHERE id=?',
+      )
+      .run(now, id);
   }
 
   /** Whether an event whose key starts with `prefix` came in after `since`. */

@@ -5,6 +5,7 @@ import type { TriggerService } from './trigger-service.js';
 import { WEBHOOK_BODY_MAX } from './trigger-service.js';
 import { readBody } from './request-body.js';
 import type { NewTrigger } from './trigger-store.js';
+import { RULES_MAX } from '../shared/trigger-rules.js';
 
 /**
  * The public webhook endpoint. It is mounted before the owner-token and JSON middleware because the
@@ -46,6 +47,27 @@ export function hookRoutes(deps: {
 
 const name = z.string().trim().min(1).max(80);
 const prompt = z.string().trim().min(3).max(4000);
+const rules = z
+  .array(
+    z
+      .object({
+        field: z.string().trim().max(200),
+        test: z.enum(['is', 'is_not', 'contains', 'more_than']),
+        value: z.string().trim().min(1).max(200),
+      })
+      .strict()
+      .refine(
+        (rule) =>
+          rule.test !== 'more_than' || Number.isFinite(Number(rule.value)),
+      ),
+  )
+  .max(RULES_MAX);
+const rulesProblem = `Each "Only if" rule needs a value, and "is more than" needs a number. A trigger can have up to ${RULES_MAX} rules.`;
+/** The message for a request that did not pass, by what is wrong with it. */
+const problem = (error: z.ZodError, otherwise: string) =>
+  error.issues.some((issue) => issue.path[0] === 'rules')
+    ? rulesProblem
+    : otherwise;
 const interval = z.number().int().min(60).max(86_400);
 const createSchema = z.discriminatedUnion('kind', [
   z
@@ -61,6 +83,7 @@ const createSchema = z.discriminatedUnion('kind', [
         .regex(/^[A-Za-z0-9-]{1,80}$/)
         .optional(),
       hmacPrefix: z.string().max(40).optional(),
+      rules: rules.optional(),
     })
     .strict(),
   z
@@ -79,6 +102,7 @@ const createSchema = z.discriminatedUnion('kind', [
         .max(200)
         .regex(/^[A-Za-z0-9_.-]*$/)
         .optional(),
+      rules: rules.optional(),
     })
     .strict(),
 ]);
@@ -111,8 +135,10 @@ export function triggerRoutes(deps: {
     if (!parsed.success)
       return c.json(
         {
-          error:
+          error: problem(
+            parsed.error,
             'Give the trigger a name and instructions (3 to 4,000 characters). A poll trigger needs a connector, a tool and an interval of 1 minute to 1 day.',
+          ),
         },
         400,
       );
@@ -124,8 +150,8 @@ export function triggerRoutes(deps: {
       return c.json({ error: 'Conversation not found.' }, 404);
     }
     if (data.kind === 'poll') {
-      const problem = deps.pollTool(thread.dotId, data.connectorId, data.tool);
-      if (problem) return c.json({ error: problem }, 400);
+      const refused = deps.pollTool(thread.dotId, data.connectorId, data.tool);
+      if (refused) return c.json({ error: refused }, 400);
     }
     const input: NewTrigger = { ...data, dotId: thread.dotId };
     const { trigger, secret } = deps.triggers.create(input);
@@ -145,11 +171,15 @@ export function triggerRoutes(deps: {
         prompt: prompt.optional(),
         enabled: z.boolean().optional(),
         intervalSeconds: interval.optional(),
+        rules: rules.optional(),
       })
       .strict()
       .safeParse(await c.req.json().catch(() => null));
     if (!parsed.success)
-      return c.json({ error: 'Check the trigger fields.' }, 400);
+      return c.json(
+        { error: problem(parsed.error, 'Check the trigger fields.') },
+        400,
+      );
     const updated = deps.triggers.update(c.req.param('id'), parsed.data);
     return updated
       ? c.json(updated)

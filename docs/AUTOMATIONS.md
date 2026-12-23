@@ -85,6 +85,25 @@ The webhook URL uses `APP_ORIGIN`. For a service on the internet to reach it, Fu
 
 FullDots calls a read-only connector tool on a schedule, from every minute to once a day, and fires when the answer changes. Examples are a list of new issues or the newest messages. The first call only records a baseline. To compare one part of the answer instead of all of it, give a field path such as `issues.0.id`. Only tools that are marked read-only and that the Dot is granted can be polled. If the grant is removed, polling stops and the trigger shows why.
 
+### Only if
+
+A trigger can carry up to five rules under **Only if**. An event starts the Dot only when all of them match. The rules are checked before the Dot starts, so an event that does not match uses no tokens and leaves nothing in the conversation.
+
+| Comparison   | Matches when                                                                         |
+| ------------ | ------------------------------------------------------------------------------------ |
+| is           | the field has this value                                                             |
+| is not       | the field has another value                                                          |
+| contains     | the value appears in the field, or anywhere inside it when it is a list or an object |
+| is more than | the field is a number above this one                                                 |
+
+For example, only failed payments above 100: `type` **is** `invoice.payment_failed` and `data.amount` **is more than** `100`.
+
+- **Fields** are paths into the JSON of the event, such as `data.object.status` or `labels.0.name`. An empty field stands for the whole event, which is also how to search a plain text body.
+- **A missing field** matches nothing, not even **is not**.
+- **Capital letters** make no difference.
+- **Skipped events** are counted in **Scheduled and activity**, where the funnel button changes the rules of an existing trigger. A caller gets the answer 200 with `skipped: true`. FullDots keeps nothing else of a skipped event.
+- **For a poll trigger,** the rules look at the new answer of the tool, after it has changed.
+
 ## Token use and budgets
 
 FullDots records the tokens each Dot uses per UTC day, from the usage the model provider reports at the end of every turn. Turns from a provider that reports no usage are counted as turns but not as tokens, and the activity view says so.

@@ -1,3 +1,4 @@
+import type { TriggerRule } from './trigger-rules.js';
 import type { ComposioConnectField } from './composio.js';
 import type { RuleCategory } from './rules.js';
 import type { ClockSchedule } from './clock-schedule.js';
@@ -75,12 +76,17 @@ export interface Trigger {
   intervalSeconds: number | null;
   /** JSON path (a.b.0.c) a poll compares; null compares the whole answer. */
   dedupePath: string | null;
+  /** "Only if": an event starts work when all of them match; empty means every event does. */
+  rules: TriggerRule[];
   enabled: boolean;
   createdAt: number;
   lastFiredAt: number | null;
   lastPolledAt: number | null;
   lastError: string | null;
   eventCount: number;
+  /** Events that did not match the rules, and when the last one came in. */
+  skippedCount: number;
+  lastSkippedAt: number | null;
 }
 /** Tokens one Dot used on one UTC day (`YYYY-MM-DD`). */
 export interface UsageDay {

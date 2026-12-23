@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
   CircleAlert,
+  Filter,
   KeyRound,
   Radar,
   Trash2,
@@ -9,6 +10,8 @@ import {
 } from 'lucide-react';
 import { api } from './api';
 import { relative } from './TaskPresentation';
+import { TriggerRules } from './TriggerRules';
+import { ruleText, type TriggerRule } from '../shared/trigger-rules';
 import type { Conversation, Dot, DotUsage, Trigger } from '../shared/types';
 import './automations.css';
 
@@ -70,6 +73,53 @@ function BudgetEditor({
   );
 }
 
+/** The "Only if" rules of an existing trigger, edited in place. */
+function RulesEditor({
+  trigger,
+  onSave,
+  onClose,
+}: {
+  trigger: Trigger;
+  onSave: (rules: TriggerRule[]) => Promise<unknown>;
+  onClose: () => void;
+}) {
+  const [rules, setRules] = useState(trigger.rules);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  return (
+    <form
+      className="trigger-rules-form"
+      aria-label={`Rules of ${trigger.name}`}
+      onSubmit={(e) => {
+        e.preventDefault();
+        setBusy(true);
+        setError('');
+        onSave(rules)
+          .then(onClose)
+          .catch((e) => {
+            setError(e.message);
+            setBusy(false);
+          });
+      }}
+    >
+      <TriggerRules rules={rules} onChange={setRules} />
+      {error && (
+        <span className="usage-error" role="alert">
+          {error}
+        </span>
+      )}
+      <div className="trigger-rules-actions">
+        <button type="button" className="ghost-button" onClick={onClose}>
+          Cancel
+        </button>
+        <button type="submit" className="ghost-button" disabled={busy}>
+          Save rules
+        </button>
+      </div>
+    </form>
+  );
+}
+
 /** Triggers and token usage, shown above the task list in "Scheduled and activity". */
 export function AutomationsPanel({
   dots,
@@ -87,6 +137,7 @@ export function AutomationsPanel({
   const [usage, setUsage] = useState<DotUsage[]>([]);
   const [warnAt, setWarnAt] = useState(2_000_000);
   const [secret, setSecret] = useState<{ id: string; text: string }>();
+  const [editing, setEditing] = useState<string>();
   // Kept apart: a refresh runs every few seconds and must not hide why an action failed.
   const [loadError, setLoadError] = useState('');
   const [actionError, setActionError] = useState('');
@@ -173,7 +224,14 @@ export function AutomationsPanel({
                     {trigger.lastFiredAt
                       ? `fired ${relative(trigger.lastFiredAt)} (${trigger.eventCount})`
                       : 'not fired yet'}
+                    {trigger.skippedCount > 0 &&
+                      ` · ${trigger.skippedCount} skipped`}
                   </span>
+                  {trigger.rules.length > 0 && editing !== trigger.id && (
+                    <span>
+                      Only if {trigger.rules.map(ruleText).join(' and ')}
+                    </span>
+                  )}
                   {trigger.lastError && (
                     <span className="trigger-error">{trigger.lastError}</span>
                   )}
@@ -183,6 +241,18 @@ export function AutomationsPanel({
                     </span>
                   )}
                 </div>
+                <button
+                  type="button"
+                  className="icon-button"
+                  aria-label={`Edit the rules of ${trigger.name}`}
+                  aria-expanded={editing === trigger.id}
+                  title="Only if…"
+                  onClick={() =>
+                    setEditing(editing === trigger.id ? undefined : trigger.id)
+                  }
+                >
+                  <Filter size={15} />
+                </button>
                 <label className="trigger-toggle">
                   <input
                     type="checkbox"
@@ -238,6 +308,17 @@ export function AutomationsPanel({
                 >
                   <Trash2 size={15} />
                 </button>
+                {editing === trigger.id && (
+                  <RulesEditor
+                    trigger={trigger}
+                    onClose={() => setEditing(undefined)}
+                    onSave={(rules) =>
+                      api(`/triggers/${trigger.id}`, 'PATCH', { rules }).then(
+                        load,
+                      )
+                    }
+                  />
+                )}
               </li>
             ))}
           </ul>
