@@ -13,6 +13,7 @@ All notable changes to FullDots are listed here. The project follows [Semantic V
 - **An approved key press counts only in the field it was approved for.** The Dot chooses that field again before it presses the key, and a key press in another field asks again.
 - **Search always lists an item whose title matches.** With many newer items that mention the word, the item with that exact title could be missing (closing [#139](https://github.com/asasemahmed/FullDots/issues/139)).
 - An exported conversation no longer shows the internal prompt after a voice call as something you wrote (closing [#135](https://github.com/asasemahmed/FullDots/issues/135)).
+- **An exported Dot pack can always be imported.** A pack holds up to 100 prompts instead of 20, and a Dot that does not fit is not exported, with the reason shown (closing [#140](https://github.com/asasemahmed/FullDots/issues/140)).
 
 ## 2.2.0 (2026-12-23)
 

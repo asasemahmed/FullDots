@@ -210,7 +210,7 @@ Rules to know about:
 - **Approvals can be stricter, not looser.** A pack that asks for **Writes** or **Sensitive** keeps that choice. A pack that asks for **Off** starts on **Sensitive**, because a file cannot turn approvals off.
 - **Locked rules stay locked.** A pack that sets Spend money or Delete things to Allow is refused. Those rules can only be Inherit, Ask me first or Never.
 - **Secrets are removed.** Text that looks like a key, token or password is replaced with `[redacted]` when a pack is exported and again when it is imported. Check the role of an imported Dot before you rely on it.
-- **Limits.** A pack holds at most 20 prompts. The role is at most 2,000 characters, the name 40, and a file at most 200 KB. A file with an unknown field, a file for another kind of tool, or a pack version this FullDots does not read is refused, with the reason shown.
+- **Limits.** A pack holds at most 100 prompts. The role is at most 2,000 characters, the name 40, and a file at most 200 KB. A Dot that does not fit is not exported, and the reason is shown. A file with an unknown field, a file for another kind of tool, or a pack version this FullDots does not read is refused, with the reason shown.
 
 ## Settings
 

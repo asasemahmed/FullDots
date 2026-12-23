@@ -6,6 +6,7 @@ import type { Dot } from '../shared/types.js';
 import {
   DOT_PACK_KIND,
   DOT_PACK_MAX_CHARS,
+  DOT_PACK_MAX_PROMPTS,
   DOT_PACK_VERSION,
   dotPackProblem,
   dotPackSchema,
@@ -15,11 +16,11 @@ import { isLocked, isRuleCategory, RULE_LABELS } from '../shared/rules.js';
 import { redactForStorage } from './redaction.js';
 import type { WorkspaceStore } from './workspace.js';
 
-/** A pack that cannot be imported, with the reason to show the owner. */
+/** A pack that cannot be imported or exported, with the reason to show the owner. */
 export class DotPackError extends Error {
   constructor(
     message: string,
-    public status: 400 | 413 = 400,
+    public status: 400 | 413 | 422 = 400,
   ) {
     super(message);
   }
@@ -65,6 +66,25 @@ export function exportDotPack(workspace: WorkspaceStore, dot: Dot): DotPack {
     rules,
     prompts,
   };
+}
+
+/** The text of the file a Dot is exported to. It refuses to write a file that could not be imported. */
+export function dotPackText(pack: DotPack): string {
+  const refuse = (reason: string) =>
+    new DotPackError(`This Dot cannot be exported. ${reason}`, 422);
+  if (pack.prompts.length > DOT_PACK_MAX_PROMPTS)
+    throw refuse(
+      `It has ${pack.prompts.length} saved prompts, and a pack holds at most ${DOT_PACK_MAX_PROMPTS}. Archive some of them first.`,
+    );
+  const parsed = dotPackSchema.safeParse(pack);
+  if (!parsed.success) throw refuse(dotPackProblem(parsed.error));
+  const text = JSON.stringify(pack, null, 2);
+  // In bytes, as an upload is measured.
+  if (Buffer.byteLength(text) > DOT_PACK_MAX_CHARS)
+    throw refuse(
+      'Its pack would be larger than 200 KB. Shorten or archive some of its saved prompts first.',
+    );
+  return text;
 }
 
 /** Reads a pack file's text. The size check comes first, so an oversize file is never parsed. */

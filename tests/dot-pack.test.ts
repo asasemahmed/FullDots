@@ -88,6 +88,22 @@ function richDot(workspace: WorkspaceStore, spaceId: string): Dot {
   return workspace.dot(dot.id)!;
 }
 
+const addPrompts = (
+  workspace: WorkspaceStore,
+  dotId: string,
+  count: number,
+  body: string,
+) => {
+  for (let index = 0; index < count; index++)
+    workspace.prompts.create({
+      title: `Saved ${index}`,
+      body,
+      scope: 'dot',
+      dotId,
+      teamId: null,
+    });
+};
+
 const send = (method: string, body: unknown) => ({
   method,
   headers: { 'Content-Type': 'application/json' },
@@ -187,6 +203,42 @@ describe('exporting a Dot', () => {
     const body = (await response.json()) as Record<string, unknown>;
     expect(Object.keys(body).sort()).toEqual(LISTED_FIELDS);
   });
+
+  it('exports a Dot with many prompts to a file that can be imported again', async () => {
+    const { app, workspace, space } = boot();
+    const dot = richDot(workspace, space.id);
+    addPrompts(workspace, dot.id, 30, 'Text.');
+    const response = await app.request(`/api/dots/${dot.id}/pack`);
+    expect(response.status).toBe(200);
+    const copy = await app.request('/api/dots/import-pack', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: await response.text(),
+    });
+    expect(copy.status).toBe(201);
+    const { dot: made } = (await copy.json()) as { dot: Dot };
+    expect(
+      workspace.prompts.list(made.id).filter((p) => p.dotId === made.id),
+    ).toHaveLength(31);
+  });
+
+  it.each([
+    { count: DOT_PACK_MAX_PROMPTS, body: 'Text.', reason: 'at most 100' },
+    { count: 60, body: 'x'.repeat(4000), reason: 'larger than 200 KB' },
+    { count: 20, body: '語'.repeat(4000), reason: 'larger than 200 KB' },
+  ])(
+    'says why a Dot cannot be exported: $reason ($count prompts)',
+    async ({ count, body, reason }) => {
+      const { app, workspace, space } = boot();
+      const dot = richDot(workspace, space.id);
+      addPrompts(workspace, dot.id, count, body);
+      const response = await app.request(`/api/dots/${dot.id}/pack`);
+      expect(response.status).toBe(422);
+      const { error } = (await response.json()) as { error: string };
+      expect(error).toContain('This Dot cannot be exported.');
+      expect(error).toContain(reason);
+    },
+  );
 
   it('answers 404 for a Dot that does not exist', async () => {
     const { app } = boot();
