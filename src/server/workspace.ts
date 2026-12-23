@@ -16,6 +16,8 @@ import { PromptStore } from './prompt-store.js';
 import { SearchStore } from './search-store.js';
 import { ParticipantStore } from './participant-store.js';
 import { PinStore } from './pin-store.js';
+import { ImportStore } from './import-store.js';
+import type { ImportSource } from '../shared/chat-import.js';
 import { copyThreadRows } from './thread-branch.js';
 import { InboxStore } from './inbox-store.js';
 import { AssumptionStore } from './assumption-store.js';
@@ -98,6 +100,8 @@ export class WorkspaceStore {
   readonly pins: PinStore;
   /** Chats the owner parked, with where they stopped. */
   readonly bookmarks: BookmarkStore;
+  /** Which chats came from another assistant. */
+  readonly imports: ImportStore;
   /** Questions from `ask_owner` and results of finished background turns. */
   readonly inbox: InboxStore;
   /** What Dots had to guess, with the owner's answers. */
@@ -200,6 +204,7 @@ export class WorkspaceStore {
     this.search = new SearchStore(this.db, ownerId);
     this.pins = new PinStore(this.db);
     this.bookmarks = new BookmarkStore(this.db);
+    this.imports = new ImportStore(this.db);
     this.inbox = new InboxStore(this.db);
     this.assumptions = new AssumptionStore(this.db);
     this.notes = new DotNotesStore(this.db);
@@ -576,6 +581,26 @@ export class WorkspaceStore {
       throw error;
     }
   }
+  /** Binds a chat from another assistant to a Dot, with the day it began there. */
+  bindImport(
+    id: string,
+    dotId: string,
+    source: ImportSource,
+    chat: { sourceId: string; title: string; createdAt: number },
+  ) {
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      this.bindThread(id, dotId, chat.title);
+      this.db
+        .prepare('UPDATE thread_bindings SET createdAt=? WHERE id=?')
+        .run(chat.createdAt, id);
+      this.imports.add(source, chat.sourceId, id);
+      this.db.exec('COMMIT');
+    } catch (error) {
+      this.db.exec('ROLLBACK');
+      throw error;
+    }
+  }
   /** The owner's conversation; with `dotId`, only when that Dot is its host or a participant. */
   requireThread(id: string, dotId?: string): Conversation {
     const thread = this.conversations().find((thread) => thread.id === id);
@@ -657,6 +682,7 @@ export class WorkspaceStore {
         'DELETE FROM thread_participants WHERE threadId=?',
         'DELETE FROM pinned_messages WHERE threadId=?',
         'DELETE FROM bookmarks WHERE threadId=?',
+        'DELETE FROM imported_chats WHERE threadId=?',
         'DELETE FROM inbox_items WHERE threadId=?',
         'DELETE FROM assumptions WHERE threadId=?',
         'DELETE FROM team_run_steps WHERE runId IN (SELECT id FROM team_runs WHERE threadId=?)',

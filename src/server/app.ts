@@ -36,6 +36,11 @@ import { assumptionRoutes } from './assumption-routes.js';
 import { bookmarkRoutes } from './bookmark-routes.js';
 import { exportRoutes } from './export-routes.js';
 import {
+  IMPORT_BODY_BYTES,
+  importRoutes,
+  isImportUpload,
+} from './chat-import.js';
+import {
   ATTACHMENT_BODY_BYTES,
   attachmentRoutes,
   isAttachmentUpload,
@@ -121,8 +126,13 @@ export function createApp({
     onError: (c) =>
       c.json({ error: 'The file is too large to attach to a message.' }, 413),
   });
+  const importLimit = bodyLimit({
+    maxSize: IMPORT_BODY_BYTES,
+    onError: tooLarge,
+  });
   app.use('/api/*', (c, next) => {
     if (isUpload(c)) return uploadLimit(c, next);
+    if (isImportUpload(c.req.method, c.req.path)) return importLimit(c, next);
     if (isAttachmentUpload(c.req.method, c.req.path))
       return attachmentLimit(c, next);
     return generalLimit(c, next);
@@ -351,6 +361,14 @@ export function createApp({
     app.route('/api', messageActionRoutes(platform));
     app.route('/api', exportRoutes(platform));
     app.route('/api', attachmentRoutes(platform));
+    app.route(
+      '/api',
+      importRoutes({
+        workspace: platform.workspace,
+        runner: platform.runner,
+        changed: () => platform.events.emit('workspace.changed', {}),
+      }),
+    );
   }
   if (platform)
     app.route(

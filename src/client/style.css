@@ -2507,6 +2507,13 @@ h3 {
   color: var(--accent);
   font-weight: 500;
 }
+.imported-note {
+  margin: 0;
+  padding: 8px 20px;
+  color: var(--muted);
+  font-size: 12px;
+  text-align: center;
+}
 .page-preview a,
 .chat-bubble a,
 .page-chat-context a {

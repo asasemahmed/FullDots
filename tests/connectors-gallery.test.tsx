@@ -1057,11 +1057,11 @@ describe('Settings dialog tabs', () => {
       />,
     );
 
-  it('renders the seven tabs, General selected, with Save on General only', () => {
+  it('renders the eight tabs, General selected, with Save on General only', () => {
     const html = render();
     expect(html).toContain('modal modal-settings');
     expect(html).toContain('role="tablist"');
-    expect(countOf(html, 'role="tab"')).toBe(7);
+    expect(countOf(html, 'role="tab"')).toBe(8);
     for (const label of [
       'General',
       'Models',

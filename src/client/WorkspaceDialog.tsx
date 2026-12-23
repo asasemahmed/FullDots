@@ -9,6 +9,7 @@ import {
   Bookmark,
   CircleAlert,
   Cpu,
+  FileInput,
   FolderLock,
   Info,
   NotebookPen,
@@ -32,6 +33,7 @@ import { parseToolkitField } from '../shared/composio';
 import { ComposioAccounts } from './ComposioAccounts';
 import { ConnectorsSettings } from './ConnectorsSettings';
 import { ComputersSettings } from './ComputersSettings';
+import { ImportSettings } from './import/ImportSettings';
 import { ChannelsSettings } from './ChannelsSettings';
 import {
   ApprovalModeField,
@@ -86,6 +88,7 @@ export type SettingsTab =
   | 'computers'
   | 'channels'
   | 'prompts'
+  | 'import'
   | 'about';
 const SETTINGS_TABS: { id: SettingsTab; label: string; icon: LucideIcon }[] = [
   { id: 'general', label: 'General', icon: Settings2 },
@@ -94,6 +97,7 @@ const SETTINGS_TABS: { id: SettingsTab; label: string; icon: LucideIcon }[] = [
   { id: 'computers', label: 'Computers', icon: Server },
   { id: 'channels', label: 'Channels', icon: Radio },
   { id: 'prompts', label: 'Prompts', icon: Bookmark },
+  { id: 'import', label: 'Import', icon: FileInput },
   { id: 'about', label: 'About', icon: Info },
 ];
 const TAB_STORAGE_KEY = 'fulldots-settings-tab';
@@ -570,6 +574,7 @@ export function WorkspaceDialog({
   const [modelsSeen, setModelsSeen] = useState(tab === 'models');
   const [promptsSeen, setPromptsSeen] = useState(tab === 'prompts');
   const [computersSeen, setComputersSeen] = useState(tab === 'computers');
+  const [importSeen, setImportSeen] = useState(tab === 'import');
   const selectTab = (next: SettingsTab) => {
     setTab(next);
     if (next === 'connectors') setConnectorsSeen(true);
@@ -577,6 +582,7 @@ export function WorkspaceDialog({
     if (next === 'models') setModelsSeen(true);
     if (next === 'prompts') setPromptsSeen(true);
     if (next === 'computers') setComputersSeen(true);
+    if (next === 'import') setImportSeen(true);
     storeTab(next);
   };
   const onTabKeyDown = (event: ReactKeyboardEvent) => {
@@ -1424,6 +1430,15 @@ export function WorkspaceDialog({
                     hidden={tab !== 'prompts'}
                   >
                     {promptsSeen && <PromptsSettings dots={workspace.dots} />}
+                  </div>
+                  <div
+                    className="ss-panel"
+                    role="tabpanel"
+                    id="settings-panel-import"
+                    aria-labelledby="settings-tab-import"
+                    hidden={tab !== 'import'}
+                  >
+                    {importSeen && <ImportSettings dots={workspace.dots} />}
                   </div>
                   <div
                     className="ss-panel"

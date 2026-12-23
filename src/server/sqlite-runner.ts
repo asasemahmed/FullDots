@@ -2,6 +2,7 @@
 // Adapted from @copilotkit/sqlite-runner (MIT) to use node:sqlite and to serve
 // the runtime's local thread endpoints (thread list, messages, events, state).
 import { DatabaseSync } from 'node:sqlite';
+import { randomUUID } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { ReplaySubject, type Observable } from 'rxjs';
@@ -380,6 +381,53 @@ export class SqliteAgentRunner extends AgentRunner {
   branchRuns(from: string, to: string, atMessageId: string | null): number {
     if (this.active.has(to)) throw new ThreadRunningError();
     return copyHistoryPrefix(this.db, from, to, atMessageId);
+  }
+
+  /**
+   * Stores a chat that happened elsewhere, with its own dates. It is one finished run that only
+   * brings messages in, so nothing was produced by a Dot and nobody is told that a turn ended.
+   */
+  importThread(
+    threadId: string,
+    agentId: string,
+    messages: Message[],
+    { createdAt, updatedAt }: { createdAt: number; updatedAt: number },
+  ) {
+    const runId = randomUUID();
+    const events = [
+      {
+        type: EventType.RUN_STARTED,
+        threadId,
+        runId,
+        input: {
+          threadId,
+          runId,
+          messages,
+          tools: [],
+          context: [],
+          state: {},
+          forwardedProps: {},
+        },
+      },
+      { type: EventType.RUN_FINISHED, threadId, runId },
+    ];
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      this.db
+        .prepare(
+          'INSERT INTO chat_runs(threadId, runId, agentId, events, createdAt) VALUES (?, ?, ?, ?, ?)',
+        )
+        .run(threadId, runId, agentId, JSON.stringify(events), updatedAt);
+      this.db
+        .prepare(
+          'INSERT INTO chat_threads(threadId, agentId, messages, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?)',
+        )
+        .run(threadId, agentId, JSON.stringify(messages), createdAt, updatedAt);
+      this.db.exec('COMMIT');
+    } catch (error) {
+      this.db.exec('ROLLBACK');
+      throw error;
+    }
   }
 
   clearThreads() {

@@ -204,10 +204,10 @@ describe('ranking and limits', () => {
     expect(copies.search('logo')).toHaveLength(1);
   });
 
-  it('reads only the newest 200 chats', () => {
+  it('reads only the newest 1,000 chats', () => {
     const r = rig();
     r.chat('oldest', r.scout, 0, [user('m', 'logo')]);
-    for (let n = 1; n <= 200; n++)
+    for (let n = 1; n <= 1000; n++)
       r.chat(`c${n}`, r.scout, n, [user(`m${n}`, 'nothing')]);
     expect(r.search('logo')).toEqual([]);
   });

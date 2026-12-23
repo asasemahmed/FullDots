@@ -67,6 +67,7 @@ import { attachToMessage } from '../shared/attachments';
 import { useAttachments } from './attachments/useAttachments';
 import { useQueue } from './queue/useQueue';
 import { useBookmark } from './bookmark/useBookmark';
+import { IMPORT_SOURCE_NAMES, importedFrom } from '../shared/chat-import';
 import { mentionPlan } from './room/mentions';
 import { LanesContext, useLanes } from './lanes/useLanes';
 import {
@@ -608,6 +609,9 @@ export function Chat({
     ? turnActivity(agent.messages)
     : { kind: 'thinking' as const };
   const workingName = (!running && room.runningName) || dot.name;
+  const importSource = agent.messages
+    .map((message) => importedFrom(message.id))
+    .find(Boolean);
   const visible = agent.messages.filter(
     (message) =>
       !isInternalVoiceReceipt(message) &&
@@ -756,6 +760,12 @@ export function Chat({
         </div>
       </header>
       {teamChat.banner}
+      {importSource && (
+        <p className="imported-note">
+          Imported from {IMPORT_SOURCE_NAMES[importSource]}. {dot.name} did not
+          write the earlier replies and takes them as a record.
+        </p>
+      )}
       {pageContext && (
         <div className="page-chat-context">
           Working on{' '}

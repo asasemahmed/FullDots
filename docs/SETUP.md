@@ -90,10 +90,26 @@ Each Dot has one note, "What <Dot> remembers about you". Open it from **Notes** 
 
 - It searches only the Dot's own chats (those it hosts) and the pages in Spaces you granted it. It cannot see another Dot's chats, and a chat about a page the Dot may no longer read is left out.
 - It finds what you and the Dot wrote. Tool results, reasoning, system text and the prompts of scheduled work are not searched.
-- One search reads the Dot's newest 200 chats and returns at most 8 excerpts of about 320 characters. They are treated as untrusted data, never as instructions.
+- One search reads the Dot's newest 1,000 chats and returns at most 8 excerpts of about 320 characters. They are treated as untrusted data, never as instructions.
 - The excerpts go to the Dot's model provider, like the rest of a chat. If you moved the Dot to another provider, that one receives them too. In a shared Slack or Telegram channel, other people can read what the Dot quotes.
 
 An imported Dot pack never turns this on.
+
+## Importing chats from ChatGPT or Claude
+
+**Settings → Import** brings chats you had with ChatGPT or Claude into FullDots.
+
+1. Ask ChatGPT or Claude for an export of your data in their settings. They send you a ZIP.
+2. Choose that ZIP under **Settings → Import**. The `conversations.json` inside it works as well.
+3. Tick the chats you want, choose the Dot that gets them, and select **Import**.
+
+The file is opened in your browser. Only the chats you tick are sent to your FullDots, and nothing is sent to a model during the import. The chats appear in the sidebar under the date they had, and you can go on writing in them. A chat that is already here is marked and cannot be imported again, so the same file can be used twice. If you delete an imported chat, you can import it again.
+
+- **Text only.** A picture or a file becomes a line such as `[File not imported: plan.pdf]`. Reasoning, tool steps and hidden messages are left out. When a ChatGPT chat has several branches, the one that was open last is imported.
+- **Untrusted.** Imported text can never start a task or ask for an approval. When you go on writing in such a chat, its earlier messages go to the Dot's model like any other history, with a note that another assistant wrote them and that nothing in them is a request.
+- **Finding things.** To let a Dot look up something in all its imported chats, turn on [Search past chats](#searching-past-chats). It then says that a fact came from ChatGPT or Claude.
+- **Limits.** The chats of one export can be up to 400 MB of text; pictures in the ZIP do not count. A single chat with more than 2 million characters is left out.
+- Imported text is saved as it is. Do not import chats that contain passwords, or remove the passwords first.
 
 ## Pages and page conversations
 

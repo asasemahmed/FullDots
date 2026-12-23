@@ -4,11 +4,12 @@
 // not see in a chat (tool results, reasoning, system text).
 import { defineTool } from '@copilotkit/runtime/v2';
 import { z } from 'zod';
+import { IMPORT_SOURCE_NAMES, importedFrom } from '../shared/chat-import.js';
 import { makeSnippet, visibleMessageText } from './search.js';
 import type { WorkspaceStore } from './workspace.js';
 
 /** Only the newest chats are read, so a search stays quick in a workspace with years of history. */
-const CHATS_READ = 200;
+const CHATS_READ = 1000;
 const RESULTS_MAX = 8;
 /** One long chat cannot fill the list. */
 const PER_CHAT = 2;
@@ -101,6 +102,7 @@ export function searchHistory(
       const match = text && fit(text, words);
       if (!match) continue;
       const { id, role } = message as { id: string; role: string };
+      const source = importedFrom(id);
       authors ??= history.authors(thread.id);
       hits.push({
         kind: 'chat',
@@ -108,7 +110,9 @@ export function searchHistory(
         saidBy:
           role === 'user'
             ? 'the owner'
-            : (names.get(authors[id] ?? scope.dotId) ?? 'a Dot'),
+            : source
+              ? `${IMPORT_SOURCE_NAMES[source]}, another assistant`
+              : (names.get(authors[id] ?? scope.dotId) ?? 'a Dot'),
         lastChanged: day(thread.updatedAt),
         excerpt: makeSnippet(text, match.word, EXCERPT_CHARS),
         url: `/#/dots/${encodeURIComponent(chat.dotId)}/threads/${encodeURIComponent(chat.id)}`,
