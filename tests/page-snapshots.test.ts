@@ -11,6 +11,8 @@ const base: Page = {
   createdAt: 0,
   updatedAt: 0,
   sourceThreadId: null,
+  author: null,
+  editingSince: 0,
 };
 it('retains a newly created document when an earlier list response arrives after creation', async () => {
   let resolve!: (pages: Page[]) => void;

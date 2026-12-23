@@ -17,6 +17,15 @@ Search looks in page text and file names, and the tabs count what it finds.
 
 Pages nest without a depth limit. Any page can have subpages, so a page works as a folder that also has content. Use **New subpage** in a page's menu, or choose a page's **parent** in its settings to move it with everything under it. Deleting a page moves its subpages and files up to its parent.
 
+### Page history
+
+**Page history** in a page's menu lists its earlier versions, with who wrote each one (you or a Dot). **Show** opens the full text and **Restore** makes it the page again. The text that a restore replaces is kept as a version too, so you can always go back.
+
+- Every change a Dot makes keeps the version before it.
+- While you write, the page saves every second or so. Those saves count as one version for about ten minutes. Removing more than half of a longer text always keeps the version before.
+- A page keeps its last 50 versions. Deleting a page deletes its history.
+- Text written before this feature existed shows its author as Unknown.
+
 ## Files
 
 Open a Space and choose **Upload files**, or drop files on the library. Files appear in the library and in the Spaces panel (the folder button in the sidebar footer), under the page they belong to.

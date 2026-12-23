@@ -33,6 +33,8 @@ const page = (id: string, title: string, extra: Partial<Page> = {}): Page => ({
   createdAt: NOW - 30 * 24 * HOUR,
   updatedAt: NOW - 30 * 24 * HOUR,
   sourceThreadId: null,
+  author: null,
+  editingSince: 0,
   ...extra,
 });
 const file = (

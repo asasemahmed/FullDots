@@ -750,6 +750,7 @@ export class TeamRunService {
           parentId: null,
         },
         run.threadId,
+        team.leadDotId,
       );
       workspace.teams.setLog(run.id, spaceId, page.id);
       this.deps.logged?.(spaceId);

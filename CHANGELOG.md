@@ -9,6 +9,7 @@ All notable changes to FullDots are listed here. The project follows [Semantic V
 - **Export a conversation as JSON.** A chat's menu has **Export as JSON** beside the Markdown export, for scripts and other tools. Like the Markdown, it names each tool a Dot used and never holds what the tool was given or returned (closing [#88](https://github.com/asasemahmed/FullDots/issues/88)).
 - **Copy a conversation.** **Copy as Markdown** in the same menu puts the export on the clipboard (closing [#89](https://github.com/asasemahmed/FullDots/issues/89)).
 - **The version in the tray menu.** The desktop app's tray menu starts with the version that is running (closing [#95](https://github.com/asasemahmed/FullDots/issues/95)).
+- **Page history.** A page keeps its last 50 versions, with who wrote each one: you or a Dot. **Page history** in the page’s menu shows an earlier text and restores it, and what a restore replaces is kept too. Before, every save replaced the old text for good (the first step of [#145](https://github.com/asasemahmed/FullDots/issues/145)).
 
 ### Fixed
 

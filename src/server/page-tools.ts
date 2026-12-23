@@ -48,9 +48,9 @@ export function pageAccess(
     read: (id: string, requested?: string) =>
       linked(workspace.pages.get(resolve(requested), id)),
     create: (input: z.input<typeof pageInput>, requested?: string) =>
-      linked(workspace.pages.create(resolve(requested), input)),
+      linked(workspace.pages.create(resolve(requested), input, null, dotId)),
     edit: (id: string, input: z.input<typeof pagePatch>, requested?: string) =>
-      linked(workspace.pages.update(resolve(requested), id, input)),
+      linked(workspace.pages.update(resolve(requested), id, input, dotId)),
   };
 }
 

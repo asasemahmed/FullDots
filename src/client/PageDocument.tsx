@@ -21,6 +21,7 @@ import { usePageAutosave } from './editor/use-page-autosave';
 import { inspectMarkdown } from './editor/markdown';
 import { DocumentMenu } from './editor/DocumentMenu';
 import { PageConversation } from './PageConversation';
+import { PageHistory } from './PageHistory';
 const RichEditor = lazy(() => import('./editor/RichEditor'));
 export function PageDocument({
   page,
@@ -60,6 +61,7 @@ export function PageDocument({
   const [source, setSource] = useState(false);
   const [move, setMove] = useState(false);
   const [notice, setNotice] = useState('');
+  const [history, setHistory] = useState(false);
   const open = useRef(true);
   useEffect(() => {
     open.current = true;
@@ -201,6 +203,7 @@ export function PageDocument({
               },
               { label: 'Move page', action: () => setMove(!move) },
               { label: 'New subpage', action: onSubpage },
+              { label: 'Page history', action: () => setHistory(true) },
               { label: 'Download Markdown', action: download },
               ...(page.sourceThreadId
                 ? [
@@ -347,6 +350,23 @@ export function PageDocument({
           </article>
         </div>
       </div>
+      {history && (
+        <PageHistory
+          page={page}
+          dots={workspace.dots}
+          beforeRestore={async () =>
+            (await controller.flush(true))
+              ? controller.getSnapshot().page?.revision
+              : undefined
+          }
+          onRestored={(next) => {
+            controller.receive(next);
+            onSaved(next);
+            setNotice('Restored. The text it replaced is in Page history.');
+          }}
+          onClose={() => setHistory(false)}
+        />
+      )}
       <div className={`document-assistant ${chatOpen ? 'open' : ''}`}>
         <PageConversation
           page={page}

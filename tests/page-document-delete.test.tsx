@@ -28,6 +28,8 @@ const page = {
   createdAt: 0,
   updatedAt: 0,
   sourceThreadId: null,
+  author: null,
+  editingSince: 0,
 };
 const props = () => ({
   page,

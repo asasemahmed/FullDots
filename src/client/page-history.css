@@ -1,0 +1,118 @@
+.page-history-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  justify-content: flex-end;
+  background: var(--overlay);
+}
+.page-history {
+  display: flex;
+  flex-direction: column;
+  width: min(480px, 100%);
+  height: 100%;
+  background: var(--surface);
+  box-shadow: var(--shadow-lg);
+}
+.page-history:focus {
+  outline: none;
+}
+.page-history-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--space-4) var(--space-5);
+  border-bottom: 1px solid var(--line);
+}
+.page-history-head h3 {
+  margin: 0;
+  font-size: var(--text-xl);
+}
+.page-history-body {
+  flex: 1;
+  padding: var(--space-5);
+  overflow-y: auto;
+}
+.page-history-now,
+.page-history-empty,
+.page-history-preview {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-md);
+  line-height: 1.5;
+}
+.page-history-error {
+  margin: var(--space-3) 0 0;
+  color: var(--danger);
+}
+.page-history-list {
+  display: grid;
+  margin: var(--space-4) 0;
+  padding: 0;
+  list-style: none;
+}
+.page-history-list li {
+  display: grid;
+  gap: 4px;
+  padding: var(--space-3) 0;
+  border-top: 1px solid var(--line);
+}
+.page-history-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+.page-history-row time {
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+.page-history-actions {
+  display: inline-flex;
+  gap: var(--space-2);
+}
+.page-history-actions button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 28px;
+  padding: 3px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  cursor: pointer;
+}
+.page-history-actions button:hover:not(:disabled) {
+  background: var(--surface-raised);
+}
+.page-history-actions button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.page-history-title {
+  margin: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.page-history-preview {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+}
+.page-history-text {
+  max-height: 50vh;
+  margin: 0;
+  padding: var(--space-3);
+  border-radius: var(--radius-md, 8px);
+  background: var(--surface-raised);
+  font-size: var(--text-sm);
+  white-space: pre-wrap;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
