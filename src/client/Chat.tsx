@@ -255,12 +255,14 @@ export function Chat({
     await runTurn();
   };
   useEffect(() => {
-    if (loaded && contextReady && !paused && initialPrompt && !sent.current) {
+    // Also wait for a turn already running here: send() would drop the message.
+    if (!loaded || !contextReady || paused || room.threadBusy) return;
+    if (initialPrompt && !sent.current) {
       sent.current = true;
       onConsumed();
       void send(initialPrompt);
     }
-  }, [loaded, contextReady, paused, initialPrompt]);
+  }, [loaded, contextReady, paused, room.threadBusy, initialPrompt]);
   useEffect(() => {
     followOutput.current = true;
     bottom.current?.scrollIntoView({ behavior: 'instant', block: 'end' });
@@ -610,6 +612,12 @@ export function Chat({
               Your conversation stays with this Dot, across text and calls.
             </p>
           </div>
+        )}
+        {paused && initialPrompt && (
+          <p className="notice" role="status">
+            Paused. Your message is waiting and will be sent from this chat once
+            work resumes: “{initialPrompt}”
+          </p>
         )}
         <LanesContext.Provider value={lanes.value}>
           <ChatTranscript

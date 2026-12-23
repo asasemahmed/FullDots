@@ -3,7 +3,7 @@ import { openPageLink } from './page-navigation';
 import { fileHash } from './space-files-api';
 import type { PaneItem } from './chat-turns';
 import { SpaceWorkspace } from './SpaceWorkspace';
-import { useCallback, useEffect, useState, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useState, useRef } from 'react';
 import { CopilotKitProvider } from '@copilotkit/react-core/v2';
 import {
   BookOpen,
@@ -76,7 +76,7 @@ function describeFailure(error: unknown, fallback: string) {
 
 export function App() {
   const [state, setState] = useState<State>();
-  const [workspace, setWorkspace] = useState<WorkspaceState>();
+  const [savedWorkspace, setWorkspace] = useState<WorkspaceState>();
   const [selectedDot, setSelectedDot] = useState('');
   const [selectedThread, setSelectedThread] = useState<string>();
   const [view, rawSetView] = useState<
@@ -203,7 +203,29 @@ export function App() {
   const [chatItem, setChatItem] = useState<PaneItem>();
   const [capture, setCapture] = useState<Result>();
   const [prompt, setPrompt] = useState('');
-  const [pendingPrompt, setPendingPrompt] = useState<string>();
+  // First messages their chat could not send yet (its Dot is paused, or it is still connecting), by
+  // conversation id: each waits for its own chat, whatever the owner opens in the meantime.
+  const [pendingPrompts, setPendingPrompts] = useState<
+    ReadonlyMap<string, string>
+  >(new Map());
+  const forgetPrompt = (id: string) =>
+    setPendingPrompts((current) => {
+      const next = new Map(current);
+      next.delete(id);
+      return next;
+    });
+  // The server knows nothing of a waiting message and calls its chat empty; the sidebar would hide
+  // that chat and offer to delete it.
+  const workspace = useMemo(
+    () =>
+      savedWorkspace && {
+        ...savedWorkspace,
+        conversations: savedWorkspace.conversations.map((item) =>
+          pendingPrompts.has(item.id) ? { ...item, empty: false } : item,
+        ),
+      },
+    [savedWorkspace, pendingPrompts],
+  );
   const [busy, setBusy] = useState(false);
   const [search, setSearch] = useState('');
   const palette = useCommandPalette();
@@ -303,7 +325,6 @@ export function App() {
     setSelectedThread(latestChat(workspace?.conversations ?? [], next.id)?.id);
     setView('chat');
     setMobile(false);
-    setPendingPrompt(undefined);
   };
   // A new chat is only a fresh composer: the conversation is created, already
   // titled, when the first message is sent, so abandoned chats leave nothing behind.
@@ -311,7 +332,6 @@ export function App() {
     if (!configured) return;
     setSelectedDot(target.id);
     setSelectedThread(undefined);
-    setPendingPrompt(undefined);
     setPrompt(text);
     setView('chat');
     setMobile(false);
@@ -359,6 +379,7 @@ export function App() {
     for (const id of ids) {
       try {
         await api(`/conversations/${id}`, 'DELETE');
+        forgetPrompt(id);
         if (id === selectedThread) setSelectedThread(undefined);
       } catch (e) {
         setError(e instanceof Error ? e.message : 'Could not delete the chat.');
@@ -413,7 +434,8 @@ export function App() {
       });
       await refresh();
       setSelectedThread(next.id);
-      setPendingPrompt(text);
+      if (text)
+        setPendingPrompts((current) => new Map(current).set(next.id, text));
       setPrompt('');
       setView('chat');
       setMobile(false);
@@ -658,8 +680,8 @@ export function App() {
                   thread={thread}
                   dot={dot}
                   dots={workspace.dots}
-                  initialPrompt={pendingPrompt}
-                  onConsumed={() => setPendingPrompt(undefined)}
+                  initialPrompt={pendingPrompts.get(thread.id)}
+                  onConsumed={() => forgetPrompt(thread.id)}
                   voiceReady={workspace.setup.voice}
                   calls={workspace.calls.filter(
                     (call) => call.threadId === thread.id,

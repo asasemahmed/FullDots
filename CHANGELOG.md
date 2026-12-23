@@ -10,6 +10,10 @@ All notable changes to FullDots are listed here. The project follows [Semantic V
 - **Copy a conversation.** **Copy as Markdown** in the same menu puts the export on the clipboard (closing [#89](https://github.com/asasemahmed/FullDots/issues/89)).
 - **The version in the tray menu.** The desktop app's tray menu starts with the version that is running (closing [#95](https://github.com/asasemahmed/FullDots/issues/95)).
 
+### Fixed
+
+- **The first message of a new chat stays with that chat.** When it could not be sent yet, because the Dot was paused or the chat was still connecting, the next chat you opened sent it to its own Dot instead. It now waits for its own chat and is sent once, when that chat is open and can send. While the Dot is paused the chat shows the waiting message, and the sidebar keeps the chat listed (closing [#121](https://github.com/asasemahmed/FullDots/issues/121)).
+
 ### Documentation
 
 - A troubleshooting checklist for the desktop app ([#94](https://github.com/asasemahmed/FullDots/issues/94)), the environment variables FullDots sets itself ([#86](https://github.com/asasemahmed/FullDots/issues/86)), and computers on your own server marked as done in the roadmap ([#97](https://github.com/asasemahmed/FullDots/issues/97)).
