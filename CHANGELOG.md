@@ -4,6 +4,17 @@ All notable changes to FullDots are listed here. The project follows [Semantic V
 
 ## Unreleased
 
+## 2.2.0 (2026-12-23)
+
+Dots learn a job by practising it, pages keep their history, and messages can carry images and files. Tasks can run at a time of day. This release also fixes fifteen reported bugs, several of which could lose text, rules or data.
+
+### Upgrading from 2.1.2
+
+1. **On Windows,** the app updates itself.
+2. **On macOS,** download the new `.dmg` and replace FullDots in Applications. Open it once and close the notice, then choose **Open Anyway** in **System Settings → Privacy & Security**. If macOS then asks to use "FullDots Safe Storage" in your keychain, enter your Mac password and choose **Always Allow**: the window stays on the start screen until you answer. macOS asks again for each new version until the app is signed with an Apple certificate.
+3. **On Linux,** install the new `.deb`.
+4. **On a server,** back up, pull `v2.2.0`, then run `npm ci` (from source), or rebuild or pull the images. The database updates itself on start. The Dot computer images have not changed.
+
 ### Added
 
 - **Export a conversation as JSON.** A chat's menu has **Export as JSON** beside the Markdown export, for scripts and other tools. Like the Markdown, it names each tool a Dot used and never holds what the tool was given or returned (closing [#88](https://github.com/asasemahmed/FullDots/issues/88)).
@@ -30,7 +41,7 @@ All notable changes to FullDots are listed here. The project follows [Semantic V
 - Changing the interval of a goal that is achieved, or of a repeat that reached its run limit, no longer starts it again (closing [#130](https://github.com/asasemahmed/FullDots/issues/130)).
 - Telegram and Slack keep working after you delete their conversation in FullDots: the next message starts a new one (closing [#142](https://github.com/asasemahmed/FullDots/issues/142)).
 - Exporting a conversation works with every title. Before, some long titles made the server answer 500 (closing [#141](https://github.com/asasemahmed/FullDots/issues/141)).
-- - **Dependencies with security advisories are updated.** `axios` 1.23.0 (GHSA-6746-99mh-37fc) and `es-toolkit` 1.54.0 (GHSA-mc5p-3gj7-h877) had high advisories. `hono` 4.13.28 and `@hono/node-server` 2.1.13, which serve the app, close seven moderate and low ones, and `fast-uri`, `semver`, `minimatch`, `ip-address` and `vitest` are updated too.
+- **Dependencies with security advisories are updated.** `axios` 1.23.0 (GHSA-6746-99mh-37fc) and `es-toolkit` 1.54.0 (GHSA-mc5p-3gj7-h877) had high advisories. `hono` 4.13.28 and `@hono/node-server` 2.1.13, which serve the app, close seven moderate and low ones, and `fast-uri`, `semver`, `minimatch`, `ip-address` and `vitest` are updated too.
 
 ### Documentation
 
