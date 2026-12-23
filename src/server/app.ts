@@ -162,18 +162,23 @@ export function createApp({
     app.route('/api', computerReplayRoutes(platform.workspace));
     app.route(
       '/api',
-      turnRoutes(platform.turns, platform.workspace, (dotId) => {
-        for (const task of store.tasks())
-          if (
-            task.status === 'running' &&
-            task.lease &&
-            platform.workspace.taskDot(task.id) === dotId
-          )
-            store.interrupt(
-              { ...task, lease: task.lease },
-              'Interrupted because the Dot was paused. Review completed effects before retrying.',
-            );
-      }),
+      turnRoutes(
+        platform.turns,
+        platform.workspace,
+        (dotId) => {
+          for (const task of store.tasks())
+            if (
+              task.status === 'running' &&
+              task.lease &&
+              platform.workspace.taskDot(task.id) === dotId
+            )
+              store.interrupt(
+                { ...task, lease: task.lease },
+                'Interrupted because the Dot was paused. Review completed effects before retrying.',
+              );
+        },
+        () => platform.resumes.wake(),
+      ),
     );
     app.route(
       '/api',
@@ -439,7 +444,10 @@ export function createApp({
     )
       runner.abortAll();
     if (settings.paused) voice?.abortAll();
-    else void voice?.resumePending();
+    else {
+      void voice?.resumePending();
+      if (previous.paused) platform?.resumes.wake();
+    }
     return c.json(settings);
   });
   app.post('/api/memories', async (c) => {

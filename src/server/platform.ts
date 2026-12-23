@@ -116,13 +116,16 @@ export class Platform {
       resume: (marker) => void this.resumes.enqueue(marker),
       relayMax: config.teamRelayMax ?? 4,
     });
+    // A pause of the whole workspace holds background work back just like a pause of one Dot.
+    const isPaused = (dotId: string) =>
+      store.settings().paused || !!workspace.dot(dotId)?.paused;
     this.resumes = new ResumeQueue({
       store: workspace.resumes,
       registry: turns,
       onTurnFinished: (listener) =>
         this.events.subscribe('turn.finished', listener),
       batches: this.team.batches(config.teamResultBatchMs ?? 1500),
-      isPaused: (dotId) => !!workspace.dot(dotId)?.paused,
+      isPaused,
       belongs: (marker) => {
         try {
           workspace.requireThread(marker.threadId, marker.dotId);
@@ -233,7 +236,7 @@ export class Platform {
         return task.id;
       },
       connectors: this.connectors,
-      isPaused: (dotId) => !!workspace.dot(dotId)?.paused,
+      isPaused,
       grantAllows: (dotId, connectorId, tool) => {
         const grant = workspace.connectors.grant(dotId, connectorId);
         return !!grant && included(grant, tool);

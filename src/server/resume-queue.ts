@@ -4,7 +4,8 @@
 // released, and on a periodic sweep.
 //
 // Rules:
-// - A busy thread or Dot defers the marker without counting as a failure (attempts unchanged).
+// - A busy or paused Dot, or a busy thread, defers the marker without counting as a failure
+//   (attempts unchanged).
 // - Any other error bumps `attempts` and schedules `nextAt` with backoff.
 // - A marker that failed MAX_ATTEMPTS times, or is older than `maxAgeMs`, is given up: it is
 //   removed, logged once (never its prompt) and reported to `onGiveUp`. A resume that keeps
@@ -73,7 +74,7 @@ export interface ResumeQueueDeps {
   backoffMs?: number[];
   /** A marker older than this is given up on (default 7 days). */
   maxAgeMs?: number;
-  /** A paused Dot gets no resume turns until it is resumed. */
+  /** A paused Dot, or one in a paused workspace, gets no resume turns until it is resumed. */
   isPaused?: (dotId: string) => boolean;
   /**
    * False when the marker's Dot may no longer act in its thread (a participant removed from a group
@@ -144,6 +145,11 @@ export class ResumeQueue {
     this.unfinished = undefined;
     for (const { timer } of this.batchTimers.values()) clearTimeout(timer);
     this.batchTimers.clear();
+  }
+
+  /** Tries every waiting marker now, instead of at the next sweep: call it when a pause ends. */
+  wake(): void {
+    this.kickWhere(() => true);
   }
 
   enqueue(input: NewResumeMarker): ResumeMarker {

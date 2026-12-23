@@ -7,6 +7,8 @@ export function turnRoutes(
   workspace: WorkspaceStore,
   /** Called after a Dot is paused, to interrupt its background runs. */
   onPaused?: (dotId: string) => void,
+  /** Called after a Dot is resumed, so work that waited for it starts at once. */
+  onResumed?: () => void,
 ) {
   const app = new Hono();
   app.post('/dots/:id/pause', async (c) => {
@@ -21,7 +23,7 @@ export function turnRoutes(
     if (parsed.data.paused) {
       registry.stop(id);
       onPaused?.(id);
-    }
+    } else onResumed?.();
     return c.json(dot);
   });
   app.post('/dots/:id/turn/stop', (c) => {
