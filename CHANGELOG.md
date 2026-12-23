@@ -11,6 +11,7 @@ All notable changes to FullDots are listed here. The project follows [Semantic V
 - **An approval card shows the whole action.** The text ended after 2,000 characters. It now goes up to 100,000, and a longer one says how many characters are missing. In Slack and Telegram, an action too long to read there has no buttons and is decided in FullDots.
 - **Approvals and rules recognise more forms of a shell command:** inside `if` and loops, behind `timeout` or `sudo`, with options before the command of `git`, `npm` or `docker`, and next to comments. A rule set to **Never** covers them too. A command written in an unusual way can no longer hold up the server while it is checked.
 - **An approved key press counts only in the field it was approved for.** The Dot chooses that field again before it presses the key, and a key press in another field asks again.
+- **Search always lists an item whose title matches.** With many newer items that mention the word, the item with that exact title could be missing (closing [#139](https://github.com/asasemahmed/FullDots/issues/139)).
 
 ## 2.2.0 (2026-12-23)
 

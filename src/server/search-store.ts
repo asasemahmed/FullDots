@@ -44,7 +44,11 @@ export interface TeamRow {
   nameHit: boolean;
 }
 
-/** LIKE queries over the workspace tables. Chat messages are searched separately (see search.ts). */
+/**
+ * LIKE queries over the workspace tables. Chat messages are searched separately (see search.ts).
+ * Title and name matches come first in every query, so the limit never cuts one off for a newer
+ * item that only mentions the text.
+ */
 export class SearchStore {
   constructor(
     private db: DatabaseSync,
@@ -70,7 +74,7 @@ export class SearchStore {
     return this.db
       .prepare(
         `SELECT id, spaceId, title, content, updatedAt, (title ${LIKE}) AS titleHit FROM pages
-         WHERE title ${LIKE} OR content ${LIKE} ORDER BY updatedAt DESC, id LIMIT ?`,
+         WHERE title ${LIKE} OR content ${LIKE} ORDER BY titleHit DESC, updatedAt DESC, id LIMIT ?`,
       )
       .all(pattern, pattern, pattern, limit)
       .map((row) => ({
@@ -88,7 +92,7 @@ export class SearchStore {
     return this.db
       .prepare(
         `SELECT id, name, instructions, createdAt, (name ${LIKE}) AS nameHit FROM dots
-         WHERE name ${LIKE} OR instructions ${LIKE} ORDER BY createdAt DESC, id LIMIT ?`,
+         WHERE name ${LIKE} OR instructions ${LIKE} ORDER BY nameHit DESC, createdAt DESC, id LIMIT ?`,
       )
       .all(pattern, pattern, pattern, limit)
       .map((row) => ({
@@ -107,7 +111,7 @@ export class SearchStore {
       .prepare(
         `SELECT id, name, emoji, description, updatedAt, (name ${LIKE}) AS nameHit FROM teams
          WHERE archivedAt IS NULL AND (name ${LIKE} OR description ${LIKE})
-         ORDER BY updatedAt DESC, id LIMIT ?`,
+         ORDER BY nameHit DESC, updatedAt DESC, id LIMIT ?`,
       )
       .all(pattern, pattern, pattern, limit)
       .map((row) => ({
@@ -127,7 +131,7 @@ export class SearchStore {
       .prepare(
         `SELECT id, title, body, dotId, updatedAt, (title ${LIKE}) AS titleHit FROM prompts
          WHERE archivedAt IS NULL AND (title ${LIKE} OR body ${LIKE})
-         ORDER BY updatedAt DESC, id LIMIT ?`,
+         ORDER BY titleHit DESC, updatedAt DESC, id LIMIT ?`,
       )
       .all(pattern, pattern, pattern, limit)
       .map((row) => ({
