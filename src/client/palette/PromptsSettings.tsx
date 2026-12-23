@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Archive, Pencil, Plus } from 'lucide-react';
 import {
   PROMPT_BODY_MAX,
@@ -7,6 +7,7 @@ import {
 } from '../../shared/prompts';
 import type { Dot } from '../../shared/types';
 import { api } from '../api';
+import { isComposingKey } from '../composing';
 import './palette.css';
 
 interface Draft {
@@ -54,9 +55,9 @@ export function PromptsSettings({
     setError('');
     setNote('');
   };
-  const save = async (event: FormEvent) => {
-    event.preventDefault();
-    if (!draft) return;
+  const ready = !busy && !!draft?.title.trim() && !!draft.body.trim();
+  const save = async () => {
+    if (!draft || !ready) return;
     setBusy(true);
     setError('');
     try {
@@ -105,7 +106,9 @@ export function PromptsSettings({
       </div>
 
       {draft && (
-        <form className="pr-form" onSubmit={save} aria-label="Prompt">
+        // Not a <form>: this sits inside the Settings dialog's form, and a nested form's submit
+        // would save and close Settings too.
+        <div className="pr-form" role="group" aria-label="Prompt">
           <label>
             Title
             <input
@@ -113,8 +116,13 @@ export function PromptsSettings({
               maxLength={PROMPT_TITLE_MAX}
               placeholder="Weekly review"
               autoComplete="off"
-              required
+              aria-required="true"
               onChange={(e) => setDraft({ ...draft, title: e.target.value })}
+              onKeyDown={(event) => {
+                if (event.key !== 'Enter' || isComposingKey(event)) return;
+                event.preventDefault();
+                void save();
+              }}
             />
             <span className="pr-count">
               {draft.title.length}/{PROMPT_TITLE_MAX}
@@ -126,7 +134,7 @@ export function PromptsSettings({
               value={draft.body}
               maxLength={PROMPT_BODY_MAX}
               placeholder="Summarise what changed this week and what is next."
-              required
+              aria-required="true"
               onChange={(e) => setDraft({ ...draft, body: e.target.value })}
             />
             <span className="pr-count">
@@ -157,14 +165,15 @@ export function PromptsSettings({
               Cancel
             </button>
             <button
-              type="submit"
+              type="button"
               className="pr-add"
-              disabled={busy || !draft.title.trim() || !draft.body.trim()}
+              disabled={!ready}
+              onClick={() => void save()}
             >
               {busy ? 'Saving…' : draft.id ? 'Save changes' : 'Save prompt'}
             </button>
           </div>
-        </form>
+        </div>
       )}
 
       {!draft && error && (
