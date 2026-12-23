@@ -7,6 +7,7 @@ All notable changes to FullDots are listed here. The project follows [Semantic V
 ### Fixed
 
 - **Scheduled and activity** clears a refresh error once a refresh works again. ([#134](https://github.com/asasemahmed/FullDots/issues/134))
+- Escape closes the mention list for the current mention only. A new `@` at the same place opens it again. ([#136](https://github.com/asasemahmed/FullDots/issues/136))
 
 ## 2.2.1 (2026-12-23)
 

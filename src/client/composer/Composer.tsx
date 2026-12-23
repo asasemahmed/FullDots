@@ -132,6 +132,9 @@ export function Composer({
     ? activeTrigger(value, caret, triggers)
     : undefined;
   const matchKey = match ? `${match.char}@${match.start}` : undefined;
+  // Escape hides the list for one mention only. Once the caret is no longer in it, forget it, so a
+  // new mention that starts at the same place opens the list again.
+  if (dismissed && dismissed !== matchKey) setDismissed(undefined);
   const trigger =
     match && matchKey !== dismissed
       ? triggers?.find((item) => item.char === match.char)
