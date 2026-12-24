@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import type { Page } from '../server/pages';
-import { diffLines } from '../shared/line-diff';
 import {
   PRACTICE_MAX_NOTES,
   PRACTICE_TRIES_NEEDED,
@@ -14,57 +13,11 @@ import {
 import type { Dot } from '../shared/types';
 import { relativeTime } from './ApprovalsView';
 import { api } from './api';
+import { TextComparison } from './TextComparison';
 import { useModalDialog } from './useModalDialog';
 import './practice.css';
 
 const count = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
-
-/** The two versions next to each other; lines that differ are marked with a sign as well as a colour. */
-export function Comparison({
-  attempt,
-  mine,
-  dotName,
-}: {
-  attempt: string;
-  mine: string;
-  dotName: string;
-}) {
-  const rows = diffLines(attempt, mine);
-  return (
-    <div className="practice-compare">
-      <table>
-        <thead>
-          <tr>
-            <th scope="col">{dotName} wrote</th>
-            <th scope="col">Your version</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row, index) => (
-            <tr key={index} className={row.same ? '' : 'is-different'}>
-              <td>
-                {!row.same && row.left !== undefined && (
-                  <span className="practice-sign" aria-label="Only the Dot">
-                    −
-                  </span>
-                )}
-                {row.left}
-              </td>
-              <td>
-                {!row.same && row.right !== undefined && (
-                  <span className="practice-sign" aria-label="Only you">
-                    +
-                  </span>
-                )}
-                {row.right}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
-}
 
 function TryItem({
   item,
@@ -120,7 +73,14 @@ function TryItem({
       {open && item.attempt && (
         <>
           {mine?.trim() ? (
-            <Comparison attempt={item.attempt} mine={mine} dotName={dotName} />
+            <TextComparison
+              left={{
+                text: item.attempt,
+                title: `${dotName} wrote`,
+                only: 'Only the Dot',
+              }}
+              right={{ text: mine, title: 'Your version', only: 'Only you' }}
+            />
           ) : (
             <>
               <p className="practice-hint">

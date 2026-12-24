@@ -180,45 +180,6 @@
   gap: var(--space-2);
   font-size: var(--text-md);
 }
-.practice-compare {
-  max-height: 55vh;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-md);
-  overflow: auto;
-}
-.practice-compare table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: var(--text-sm);
-  line-height: 1.5;
-  table-layout: fixed;
-}
-.practice-compare th {
-  position: sticky;
-  top: 0;
-  padding: 8px 12px;
-  border-bottom: 1px solid var(--line);
-  background: var(--surface-raised);
-  text-align: left;
-}
-.practice-compare td {
-  padding: 4px 12px;
-  vertical-align: top;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-.practice-compare td + td,
-.practice-compare th + th {
-  border-left: 1px solid var(--line);
-}
-.practice-compare .is-different td {
-  background: var(--accent-soft-bg);
-}
-.practice-sign {
-  margin-right: 6px;
-  color: var(--accent);
-  font-weight: 700;
-}
 .practice-text {
   max-height: 50vh;
   margin: 0;

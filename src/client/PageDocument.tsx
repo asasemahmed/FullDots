@@ -23,6 +23,7 @@ import { DocumentMenu } from './editor/DocumentMenu';
 import { PageConversation } from './PageConversation';
 import { PageHistory } from './PageHistory';
 import { PracticePanel } from './PracticePanel';
+import { LessonSheet } from './lessons/LessonSheet';
 const RichEditor = lazy(() => import('./editor/RichEditor'));
 export function PageDocument({
   page,
@@ -67,6 +68,7 @@ export function PageDocument({
   const [notice, setNotice] = useState('');
   const [history, setHistory] = useState(false);
   const [practice, setPractice] = useState(false);
+  const [lesson, setLesson] = useState(false);
   const open = useRef(true);
   useEffect(() => {
     open.current = true;
@@ -210,6 +212,13 @@ export function PageDocument({
               { label: 'New subpage', action: onSubpage },
               { label: 'Page history', action: () => setHistory(true) },
               { label: 'Practise this job', action: () => setPractice(true) },
+              {
+                label: 'Learn from my changes',
+                action: async () => {
+                  // The Dot compares its draft with what is saved.
+                  if (await controller.flush(true)) setLesson(true);
+                },
+              },
               { label: 'Download Markdown', action: download },
               ...(page.sourceThreadId
                 ? [
@@ -373,6 +382,7 @@ export function PageDocument({
           onClose={() => setHistory(false)}
         />
       )}
+      {lesson && <LessonSheet page={page} onClose={() => setLesson(false)} />}
       {practice && (
         <PracticePanel
           page={{ ...page, title: draft.title, content: draft.content }}

@@ -4,6 +4,7 @@ import { ChannelService } from './channels/service.js';
 import { defaultLimits } from './limits.js';
 import { PageService } from './page-service.js';
 import { PracticeService } from './practice-service.js';
+import { LessonService } from './lessons/service.js';
 import { BookmarkService } from './bookmark-service.js';
 import { BriefService } from './brief/service.js';
 import { inboxSnapshot } from './inbox-routes.js';
@@ -87,6 +88,7 @@ export class Platform {
   /** What a Dot may propose for its note; the owner saves or discards in the inbox. */
   readonly dotNotes: DotNotesService;
   readonly practice: PracticeService;
+  readonly lessons: LessonService;
   readonly bookmarks: BookmarkService;
   /** The steps of repeating tasks that no longer need the model. */
   readonly byHeart: ByHeart;
@@ -272,7 +274,7 @@ export class Platform {
       maxTokens: limits.agentMaxTokens,
       usage: (dotId, used) => this.recordUsage(dotId, used),
     });
-    this.practice = new PracticeService({
+    const documents = {
       workspace,
       write: textWriter({
         models: this.models,
@@ -280,9 +282,16 @@ export class Platform {
         maxTokens: Math.max(limits.agentMaxTokens, 4000),
         usage: (dotId, used) => this.recordUsage(dotId, used),
       }),
-      allPaused: () => store.settings().paused,
       timeoutMs: Math.max(limits.agentTurnMs, 180_000),
+    };
+    this.practice = new PracticeService({
+      ...documents,
+      allPaused: () => store.settings().paused,
       changed: () => this.events.emit('workspace.changed', {}),
+    });
+    this.lessons = new LessonService({
+      ...documents,
+      settings: () => store.settings(),
     });
     this.bookmarks = new BookmarkService({
       workspace,

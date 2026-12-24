@@ -1,0 +1,67 @@
+/* The sheet itself comes from page-history.css. */
+.lesson-sheet {
+  width: min(720px, 100%);
+}
+.lesson-body {
+  display: grid;
+  grid-auto-rows: max-content;
+  align-content: start;
+  gap: var(--space-3);
+}
+.lesson-body p {
+  margin: 0;
+  line-height: 1.55;
+}
+.lesson-body label {
+  font-size: var(--text-md);
+  font-weight: 600;
+}
+.lesson-body textarea {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface-0);
+  color: var(--ink);
+  font: inherit;
+  resize: vertical;
+}
+.lesson-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.lesson-actions button {
+  padding: 8px 14px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: transparent;
+  color: var(--ink);
+}
+.lesson-actions button.is-primary {
+  border-color: var(--accent-solid);
+  background: var(--accent-solid);
+  color: var(--on-accent);
+}
+.lesson-actions button:disabled {
+  opacity: 0.55;
+}
+.lesson-body section {
+  display: grid;
+  gap: var(--space-3);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--line);
+}
+.lesson-body .lesson-trial {
+  color: var(--muted);
+}
+.lesson-trial strong {
+  color: var(--ink);
+}
+.lesson-trial summary {
+  padding: 6px 0;
+  cursor: pointer;
+}
+.lesson-trial .text-comparison {
+  color: var(--ink);
+}

@@ -42,6 +42,16 @@ Times are entered by hand; FullDots does not measure them. **Download as CSV** s
 
 A Dot that may use the Space gets one extra tool, `past_job_times`, as soon as the list has a job in it. When you plan or quote, it shows you the range and asks whether you want to keep your number. It can only read the list, it gives a range and never one exact number, and it is told not to change a quote itself. The part it reads goes to its model provider, as in a chat. A Dot without access to the Space does not see the list.
 
+## Learn from my changes
+
+When you change a page that a Dot wrote, it can take a lesson from that. Choose **Learn from my changes** in the page's menu:
+
+1. **The rule.** The Dot compares its draft with your version and writes one rule for next time, such as "Offers to small clients: at most one page, with the price in the first lines." Change the words as you like, or write your own rule.
+2. **The proof.** **Try it on older pages** shows up to three other pages of that Dot as they are now and as they would be with the rule, side by side. The pages stay as they are. If one gets worse, make the rule narrower and try again.
+3. **Keep it.** The rule becomes a line in the Dot's [notes](SETUP.md#dot-notes), together with the name of the page it comes from. There you can change or delete it. Before that, nothing is stored and the Dot does not use it.
+
+The Dot learns only from a page whose latest text is yours. It uses model calls without any tools: one for the rule and one for each page, and none when it is paused, over its token budget or not allowed to use saved memories. The two versions, and the pages it is tried on, go to the Dot's model provider, as in a chat. From long pages it takes only the first 8,000 characters. A Dot that runs on another agent server cannot learn this way.
+
 ## Quiet practice
 
 With **Practise this job** in a page's menu, a Dot tries a job you still do yourself, for example a weekly client update. It asks to take the job over only after it has shown that it can do it.
