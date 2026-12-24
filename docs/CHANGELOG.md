@@ -39,6 +39,7 @@ All notable changes to FullDots are listed here. The project follows [Semantic V
 
 ### Fixed
 
+- **Rules are readable on a phone.** In the settings of a Dot, the line that says what **Inherit** means for a rule stood in a column one word wide.
 - **DeepSeek and Mistral models that think.** DeepSeek now thinks by default and then refuses requests with tools that do not return its thinking; FullDots tells it not to. The replies of Mistral models that think can be read now. Research no longer sets a temperature, which newer models refuse ([#233](https://github.com/asasemahmed/FullDots/issues/233)).
 
 ## 2.4.0 (2026-12-24)

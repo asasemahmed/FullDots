@@ -33,7 +33,7 @@
   grid-template-columns: 34px minmax(0, 1fr) auto;
   grid-template-areas:
     'icon text segments'
-    'icon inherit inherit'
+    'icon outcome outcome'
     'icon warning warning';
   align-items: center;
   column-gap: 12px;
@@ -149,7 +149,7 @@
   opacity: 0;
 }
 .dr-inherit {
-  grid-area: inherit;
+  grid-area: outcome;
   font-size: 11px;
   color: var(--dr-muted);
 }
@@ -179,7 +179,7 @@
     grid-template-areas:
       'icon text'
       'segments segments'
-      'inherit inherit'
+      'outcome outcome'
       'warning warning';
   }
   .dr-segments {
