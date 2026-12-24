@@ -121,7 +121,9 @@
     "@ag-ui/encoder": "1.0.3",
     "@ag-ui/proto": "1.0.3",
     "follow-redirects": "1.16.2",
-    "graphql-scalars": "1.24.0"
+    "graphql-scalars": "1.24.0",
+    "@hono/node-server": "$@hono/node-server",
+    "katex": "0.18.2"
   },
   "contributors": [
     "Atai Barkai (original OpenDots)"

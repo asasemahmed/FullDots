@@ -18,6 +18,7 @@ All notable changes to FullDots are listed here. The project follows [Semantic V
 ### Fixed
 
 - **A schedule goes on after a failed run.** Before, one failure ended it until you retried it by hand. You hear about a row of failures once, and ten in a row switch the schedule off ([#187](https://github.com/asasemahmed/FullDots/issues/187)).
+- **Dependencies with security advisories are updated.** `cross-spawn` 7.1.2 (one critical and two high advisories, on Windows only), `hono` 4.13.28 and `@hono/node-server` 2.1.13 in the coding agents of a Dot's computer, `katex` 0.18.2, which comes with CopilotKit, and `glob` and `minimatch` in the tools that build the desktop app. These agents run in Linux containers, so the critical one did not affect them. One advisory stays: `zod` 3 inside the CopilotKit packages, which do not work with the fixed version yet; `audit-allowlist.json` says why it is acceptable for now.
 
 ## 2.3.0 (2026-12-23)
 
