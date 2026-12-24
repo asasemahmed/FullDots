@@ -12,5 +12,8 @@ export default defineConfig({
     // File writes are slow on Windows CI runners: the on-disk SQLite tests take 0.3 s elsewhere and
     // have passed 5 s there. Other platforms keep the default, so a real hang still fails fast.
     testTimeout: process.platform === 'win32' ? 30_000 : 5_000,
+    // The app turns CopilotKit's usage reports off in src/server/privacy.ts, which most tests do not
+    // import. Without this they would send reports, and count them as calls of the app.
+    env: { COPILOTKIT_TELEMETRY_DISABLED: 'true', DO_NOT_TRACK: '1' },
   },
 });
