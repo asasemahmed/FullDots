@@ -1,5 +1,6 @@
 // The signing folder: what a run wanted to send or change, kept back until the owner has signed it.
 import type { UnseenFact } from './types.js';
+import type { NewFact } from './whats-new.js';
 
 /** One value of a held call, as the owner reads it and may change it. */
 export interface HeldField {
@@ -22,6 +23,8 @@ export interface HeldAction {
   hardToUndo: boolean;
   /** Addresses and links in it that the Dot never read. */
   unseen?: UnseenFact[];
+  /** What no earlier approval or signature for this Dot had. */
+  whatsNew?: NewFact[];
   /** The owner changed it after the Dot wrote it. */
   changed: boolean;
   createdAt: number;

@@ -53,6 +53,7 @@ import type { TurnBudget } from './turn-budget.js';
 import type { FactLog } from './fact-check.js';
 import { askOwnerInput, type QuestionResult } from './inbox-tools.js';
 import type { InboxService } from './inbox-service.js';
+import { factsOf, type ActionFact } from './whats-new/action-facts.js';
 import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import type {
@@ -447,6 +448,7 @@ export function approvalGate(deps: GateDeps): {
         tool === 'docker_setup' && deps.dockerCommands
           ? deps.dockerCommands(parsed.step as DockerStep).join('\n')
           : redactArgs(tool, parsed, element, focus),
+      facts: factsOf(tool, parsed, url),
     };
   }
 
@@ -476,6 +478,7 @@ export function approvalGate(deps: GateDeps): {
     argsRedacted: string;
     argsPreview?: string;
     unseen?: UnseenFact[];
+    facts?: ActionFact[];
   }) {
     const approval = deps.approvals.request({
       threadId: deps.threadId,
@@ -612,13 +615,19 @@ export function approvalGate(deps: GateDeps): {
     if (ruled.denied) return skip({ error: ruleDenied(ruled) });
     const kept = keep(action, true);
     if (kept) return kept;
-    const { hash, redacted } = fingerprint(intent.tool, parsed, element, focus);
+    const { hash, redacted, facts } = fingerprint(
+      intent.tool,
+      parsed,
+      element,
+      focus,
+    );
     return pendApproval({
       toolCallId,
       tool: intent.tool,
       argsHash: hash,
       summary,
       argsRedacted: redacted,
+      facts,
       ...unseenIn(intent.tool, parsed),
       ...(intent.tool === 'desktop_type'
         ? { argsPreview: String(parsed.text) }
@@ -701,7 +710,12 @@ export function approvalGate(deps: GateDeps): {
       if (kept) return kept;
       if (!classification.gated) return undefined;
 
-      const { hash, redacted } = fingerprint(toolName, parsed, element, focus);
+      const { hash, redacted, facts } = fingerprint(
+        toolName,
+        parsed,
+        element,
+        focus,
+      );
       // The owner approved exactly this action: it runs now, once, and only on the turn the
       // approval resumed. A later turn of the thread asks again.
       if (
@@ -720,6 +734,7 @@ export function approvalGate(deps: GateDeps): {
         argsHash: hash,
         summary: `${deps.dotName} wants to ${describeAction(toolName, parsed, element, focus)}`,
         argsRedacted: redacted,
+        facts,
         ...unseenIn(toolName, parsed),
         ...(toolName === 'desktop_type'
           ? { argsPreview: String(parsed.text) }

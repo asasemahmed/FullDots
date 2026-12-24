@@ -7,8 +7,10 @@ import type {
   HeldField,
   SigningFolder,
 } from '../../shared/signing';
+import { whatsNewTag } from '../../shared/whats-new';
 import { UnseenFacts } from '../ApprovalCard';
 import { api } from '../api';
+import { WhatsNew } from '../whats-new/WhatsNew';
 import './signing.css';
 
 /** Runs a request, and says what went wrong with it. */
@@ -144,6 +146,7 @@ function HeldActionRow({
   const [editing, setEditing] = useState(false);
   const { id, summary, fields, expired } = action;
   const about = aboutText(fields);
+  const news = whatsNewTag(action.whatsNew);
   const one = { ids: [id] };
   return (
     <li className="signing-action" data-open={open}>
@@ -158,6 +161,7 @@ function HeldActionRow({
           <strong>{summary}</strong>
           {about && <small>{about}</small>}
         </span>
+        {news && <span className="signing-tag">{news}</span>}
         {action.changed && <span className="signing-tag">Changed by you</span>}
         {expired ? (
           <span className="signing-tag is-warning">Too old</span>
@@ -169,6 +173,7 @@ function HeldActionRow({
       </button>
       {open && (
         <div className="signing-detail">
+          <WhatsNew facts={action.whatsNew} />
           <UnseenFacts facts={action.unseen} />
           {editing ? (
             <FieldsEditor

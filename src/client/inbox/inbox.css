@@ -120,6 +120,34 @@
 
 /* ---- Who asked ----------------------------------------------------------- */
 
+.inbox-alike > summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: var(--text-md);
+  cursor: pointer;
+}
+.inbox-alike > summary svg {
+  align-self: center;
+  flex: none;
+  color: var(--muted);
+  transition: transform var(--dur-fast) var(--ease-out);
+}
+.inbox-alike[open] > summary svg {
+  transform: rotate(90deg);
+}
+.inbox-alike > summary span {
+  color: var(--muted);
+}
+.inbox-alike > ul {
+  margin-top: var(--space-4);
+}
 .inbox-entry {
   display: grid;
   gap: var(--space-2);

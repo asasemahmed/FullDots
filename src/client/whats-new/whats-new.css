@@ -1,0 +1,30 @@
+/* What is new in a request: calm, because new does not mean wrong. */
+.whats-new {
+  margin: 0 0 14px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--ap-soft);
+  color: var(--text);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+.whats-new strong {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+}
+.whats-new ul {
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.whats-new li {
+  overflow-wrap: anywhere;
+}
+.whats-new li::first-letter {
+  text-transform: uppercase;
+}
+.signing-detail .whats-new {
+  margin: 0;
+}

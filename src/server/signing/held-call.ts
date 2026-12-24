@@ -1,12 +1,11 @@
 // What can be kept back for a signature, and how a kept call looks to the owner.
 import type { HeldChange, HeldField } from '../../shared/signing.js';
 import type { RuleCategory } from '../../shared/rules.js';
-import { categoriesOf, maskSecrets, type ClassifyInput } from '../approvals.js';
+import { categoriesOf, maskedArgs, type ClassifyInput } from '../approvals.js';
 import {
   composioParts,
   composioSlug,
   isComposioTool,
-  maskComposio,
 } from '../composio-approval.js';
 import { mcpToolName } from '../../shared/step-label.js';
 import { mayChange } from '../receipt/lines.js';
@@ -114,10 +113,8 @@ const labelOf = (keys: string[]) => capital(keys.map(words).join(' '));
 const isEditable = (value: unknown): value is string | number =>
   typeof value === 'string' || typeof value === 'number';
 
-const masked = (tool: string, args: Args) =>
-  isComposioTool(tool) ? maskComposio(maskSecrets(args)) : maskSecrets(args);
 const allLeaves = (tool: string, args: Args) => [
-  ...leaves(args, masked(tool, args)),
+  ...leaves(args, maskedArgs(tool, args)),
 ];
 const isEmpty = (value: unknown) =>
   !!value && typeof value === 'object' && !Object.keys(value).length;
@@ -130,7 +127,7 @@ export function fieldsOf(tool: string, args: Args): HeldField[] {
       {
         path: '',
         label: 'Everything it is called with',
-        value: JSON.stringify(masked(tool, args), null, 2),
+        value: JSON.stringify(maskedArgs(tool, args), null, 2),
         editable: false,
       },
     ];

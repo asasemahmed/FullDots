@@ -152,6 +152,14 @@ Text typed into a field with a secret-looking name, such as password, passcode, 
 
 **Not in anything your Dot read** appears when the action holds an email address or a link that the Dot did not read in this conversation, so it may have made it up. The mark shows the address and the closest one the Dot did read, such as "billing@acme-corp.com, closest match: billing@acme.com". Your messages and attached files, the Dot's instructions and notes, pages and tool results count as read; what the Dot wrote itself does not. The mark blocks nothing: compare the two and decide. It checks only email addresses and links, not names, dates or amounts.
 
+**New compared with what you approved before** stands at the top of a request that differs from your earlier approvals, so that the one that is different does not look like all the others. It names a recipient, a website or a folder that no approval of the same tool for the same Dot had, and an amount that is larger than every one before, with the most so far. The first request for a tool says that you have not approved this kind of action for this Dot yet.
+
+- FullDots reads these facts from the arguments of the action with fixed rules. No model takes part, and neither does the Dot's description. An argument with an unusual name can be missed, a shell command shows only its web addresses, and a click or a key press only the website it is on.
+- A request without the mark is not called safe. It has nothing new that FullDots could see. Read the exact action either way.
+- Only what you approved or signed counts. What you denied and what ran out stays new.
+- FullDots remembers a recipient, a website or a folder as a fingerprint that it can compare and not read, also after you delete the chat. Amounts are kept as numbers.
+- In the Inbox, three or more requests of one Dot for the same tool with nothing new in them are one closed group. Open it to read them: each one still needs its own decision.
+
 Approve or deny, with an optional note of up to 1,000 characters. Pending approvals appear in the Inbox, which has a count in the sidebar and in the browser tab title, and on the card in the conversation.
 
 ## How a paused turn resumes
@@ -171,7 +179,7 @@ An approval stops a run at its first risky step. For work that runs while you ar
 
 Turn on **Hold what goes out** for a task, when you schedule it or later in the task under **Scheduled and activity**. From then on its runs keep every connector or connected-app call that may change something outside FullDots. The Dot is told that the call was not done, goes on with the rest, and finishes with a summary. The Inbox shows one folder per run under **To sign**.
 
-- **Read.** Each action is one line, those that are hard to undo first. Open it to see every value that would be sent. Values with a secret-looking name are not shown, but the line says that they are there. The mark **Not in anything your Dot read** works as on an approval card.
+- **Read.** Each action is one line, those that are hard to undo first. Open it to see every value that would be sent. Values with a secret-looking name are not shown, but the line says that they are there. The marks **New compared with what you approved before** and **Not in anything your Dot read** work as on an approval card, and the closed line says what kind of thing is new, such as "New recipient".
 - **Change.** Correct a text or a number before it goes out. Other values, such as a yes or no, can only be thrown away with the action.
 - **Sign.** FullDots does exactly what you read, once, with the values you left there. The model is not asked to repeat the call, so it cannot word it differently. It only writes a short closing message, which appears under **Finished work** with [what was done](UI.md#in-a-chat). **Sign all** becomes available once you have opened every action.
 - **Throw away.** Nothing is done. The Dot is reminded on its next run, so that it does not prepare the same action again.

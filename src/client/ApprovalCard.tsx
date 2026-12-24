@@ -24,6 +24,7 @@ import { TAKE_BACK_TOOLS } from '../shared/take-back';
 import type { ApprovalToolResult } from './chat-turns';
 import { api } from './api';
 import { ConnectorLogo } from './connector-logos';
+import { WhatsNew } from './whats-new/WhatsNew';
 import './approvals.css';
 
 export const NOTE_LIMIT = 1000;
@@ -844,6 +845,7 @@ export function ApprovalCard({
         </div>
         <ApprovalBadge status={status} />
       </header>
+      {status === 'pending' && <WhatsNew facts={approval?.whatsNew} />}
       <ApprovalParts
         summary={approval?.summary || asked.summary}
         exact={approval?.argsRedacted || asked.exact}

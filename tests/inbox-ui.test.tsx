@@ -272,6 +272,21 @@ describe('Inbox view', () => {
     expect(html).toContain('Scout');
   });
 
+  it('closes requests that only repeat each other, each with its own decision inside', () => {
+    const repeated = ['a1', 'a2', 'a3'].map((id) => ({ ...approval, id }));
+    const html = renderInbox({ ...inbox, approvals: repeated });
+    expect(html).toContain('3 requests from Scout: computer exec');
+    expect(html).toContain('<details class="inbox-alike"><summary><svg');
+    expect(html.match(/>Approve</g)).toHaveLength(3);
+    const whatsNew = [{ kind: 'website' as const, text: 'a.com' }];
+    expect(
+      renderInbox({
+        ...inbox,
+        approvals: [{ ...repeated[0]!, whatsNew }, ...repeated.slice(1)],
+      }),
+    ).not.toContain('inbox-alike');
+  });
+
   it('shows an all-clear state when nothing is there, and a loading line before the first load', () => {
     const empty: InboxResponse = {
       counts: {

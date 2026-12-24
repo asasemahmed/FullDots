@@ -6,6 +6,7 @@ import type { Cost, RunLimit } from './costs.js';
 import type { ReasoningEffort } from './reasoning-effort.js';
 import type { SpeechModel } from './voice-notes.js';
 import type { FileReader } from './file-reader.js';
+import type { NewFact } from './whats-new.js';
 export type Status =
   | 'queued'
   | 'running'
@@ -531,6 +532,8 @@ export interface Approval {
   argsPreview?: string | null;
   /** Addresses and links in the action that the Dot did not read anywhere. */
   unseen?: UnseenFact[];
+  /** Only while it waits: what no approval of this tool for this Dot had before. */
+  whatsNew?: NewFact[];
   status: ApprovalStatus;
   note: string | null;
   createdAt: number;

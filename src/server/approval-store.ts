@@ -1,6 +1,8 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { randomUUID } from 'node:crypto';
 import type { Approval, ApprovalStatus, UnseenFact } from '../shared/types.js';
+import { factsOfShown, type ActionFact } from './whats-new/action-facts.js';
+import { ApprovedBefore } from './whats-new/approved-before.js';
 
 export type ApprovalCreateInput = Omit<
   Approval,
@@ -11,7 +13,12 @@ export type ApprovalCreateInput = Omit<
   | 'expiresAt'
   | 'decidedAt'
   | 'consumedAt'
-> & { ttlMs: number };
+  | 'whatsNew'
+> & {
+  ttlMs: number;
+  /** What the action touches, to say what is new in it. Without them nothing is said. */
+  facts?: ActionFact[];
+};
 
 export interface ApprovalFilter {
   status?: ApprovalStatus;
@@ -22,19 +29,14 @@ export interface ApprovalFilter {
 
 const DEFAULT_LIMIT = 100;
 
-function toApproval(row: Record<string, unknown>): Approval {
-  const approval = { ...row };
-  delete approval.argsPreview;
-  delete approval.unseen;
-  return {
-    ...approval,
-    ...(typeof row.unseen === 'string'
-      ? { unseen: JSON.parse(row.unseen) as UnseenFact[] }
-      : {}),
-  } as unknown as Approval;
-}
+const factsIn = (row: Record<string, unknown>) =>
+  typeof row.facts === 'string'
+    ? (JSON.parse(row.facts) as ActionFact[])
+    : undefined;
 
 export class ApprovalStore {
+  private before: ApprovedBefore;
+
   /** `now` is injectable for tests. */
   constructor(
     private db: DatabaseSync,
@@ -46,11 +48,53 @@ export class ApprovalStore {
       CREATE UNIQUE INDEX IF NOT EXISTS approvals_call ON approvals(threadId, toolCallId);
       CREATE INDEX IF NOT EXISTS approvals_status ON approvals(status, createdAt);`);
     const columns = db.prepare('PRAGMA table_info(approvals)').all();
-    for (const added of ['argsPreview', 'unseen'])
+    for (const added of ['argsPreview', 'unseen', 'facts'])
       if (!columns.some((row) => row.name === added))
         db.exec(`ALTER TABLE approvals ADD COLUMN ${added} TEXT`);
     this.clearExpiredPreviews();
+    this.before = new ApprovedBefore(db);
+    if (this.before.isEmpty()) this.learnFromEarlier();
   }
+
+  /** What was approved before FullDots compared requests, so that not everything looks new. */
+  private learnFromEarlier() {
+    const rows = this.db
+      .prepare(
+        "SELECT dotId, tool, argsRedacted FROM approvals WHERE argsHash IS NOT NULL AND decidedAt IS NOT NULL AND status<>'denied'",
+      )
+      .all();
+    for (const { dotId, tool, argsRedacted } of rows)
+      this.before.add(
+        String(dotId),
+        String(tool),
+        factsOfShown(String(tool), String(argsRedacted)),
+      );
+  }
+
+  /** What is new is worked out on every read: each approval can make it known. */
+  private newIn(
+    approval: Pick<Approval, 'dotId' | 'tool' | 'status'>,
+    facts: ActionFact[] | undefined,
+  ): Pick<Approval, 'whatsNew'> {
+    if (!facts || approval.status !== 'pending') return {};
+    const whatsNew = this.before.whatsNew(approval.dotId, approval.tool, facts);
+    return whatsNew.length ? { whatsNew } : {};
+  }
+
+  private toApproval = (row: Record<string, unknown>): Approval => {
+    const stored = { ...row };
+    delete stored.argsPreview;
+    delete stored.unseen;
+    delete stored.facts;
+    const approval = stored as unknown as Approval;
+    return {
+      ...approval,
+      ...(typeof row.unseen === 'string'
+        ? { unseen: JSON.parse(row.unseen) as UnseenFact[] }
+        : {}),
+      ...this.newIn(approval, factsIn(row)),
+    };
+  };
 
   /** Idempotent on (threadId, toolCallId): a repeat call returns the stored row. */
   create(input: ApprovalCreateInput): Approval {
@@ -74,9 +118,10 @@ export class ApprovalStore {
       decidedAt: null,
       consumedAt: null,
     };
+    Object.assign(approval, this.newIn(approval, input.facts));
     this.db
       .prepare(
-        'INSERT INTO approvals(id,threadId,dotId,toolCallId,tool,argsHash,summary,argsRedacted,status,note,createdAt,expiresAt,decidedAt,consumedAt,argsPreview,unseen) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+        'INSERT INTO approvals(id,threadId,dotId,toolCallId,tool,argsHash,summary,argsRedacted,status,note,createdAt,expiresAt,decidedAt,consumedAt,argsPreview,unseen,facts) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
       )
       .run(
         approval.id,
@@ -97,6 +142,7 @@ export class ApprovalStore {
           ? input.argsPreview
           : null,
         approval.unseen ? JSON.stringify(approval.unseen) : null,
+        input.facts ? JSON.stringify(input.facts) : null,
       );
     return approval;
   }
@@ -106,13 +152,13 @@ export class ApprovalStore {
     const row = this.db
       .prepare('SELECT * FROM approvals WHERE threadId=? AND toolCallId=?')
       .get(threadId, toolCallId);
-    return row ? toApproval(row) : undefined;
+    return row ? this.toApproval(row) : undefined;
   }
 
   get(id: string): Approval | undefined {
     this.clearExpiredPreviews();
     const row = this.db.prepare('SELECT * FROM approvals WHERE id=?').get(id);
-    return row ? toApproval(row) : undefined;
+    return row ? this.toApproval(row) : undefined;
   }
 
   /** Newest first. */
@@ -142,7 +188,7 @@ export class ApprovalStore {
         `SELECT * FROM approvals${where.length ? ` WHERE ${where.join(' AND ')}` : ''} ORDER BY createdAt DESC, rowid DESC LIMIT ?`,
       )
       .all(...params)
-      .map(toApproval);
+      .map(this.toApproval);
   }
 
   /** Only from 'pending' and before its expiry; otherwise throws. */
@@ -163,7 +209,12 @@ export class ApprovalStore {
         now,
         id,
       );
-    if (row) return toApproval(row);
+    if (row) {
+      const facts = factsIn(row);
+      if (decision === 'approve' && facts)
+        this.before.add(String(row.dotId), String(row.tool), facts);
+      return this.toApproval(row);
+    }
     if (!this.get(id)) throw new Error('Approval not found.');
     throw new Error('Approval is not pending.');
   }
@@ -190,7 +241,7 @@ export class ApprovalStore {
         approvalId ?? null,
         approvalId ?? null,
       );
-    return row ? toApproval(row) : undefined;
+    return row ? this.toApproval(row) : undefined;
   }
 
   /** An approval not used on its resume turn stops counting: true when it was still approved. */

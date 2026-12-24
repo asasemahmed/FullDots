@@ -35,6 +35,7 @@ import {
 import { artifactLinks } from './artifacts.js';
 import { isDotBusy } from '../turn-registry.js';
 import { unseenText } from '../fact-check.js';
+import { WHATS_NEW_TITLE, factText } from '../../shared/whats-new.js';
 type IngressEventBase = Pick<
   IncomingTurn,
   'actor' | 'identityContext' | 'replyTarget' | 'conversationKey'
@@ -648,14 +649,25 @@ export class ChannelService {
         )
           continue;
         const length = approval.argsRedacted.length;
-        const unseen = approval.unseen?.length
-          ? `\nCheck this: not in anything the Dot read: ${unseenText(approval.unseen)}`
-          : '';
+        const notes = [
+          ...(approval.whatsNew
+            ? [
+                `${WHATS_NEW_TITLE}: ${approval.whatsNew.map(factText).join('; ')}`,
+              ]
+            : []),
+          ...(approval.unseen?.length
+            ? [
+                `Check this: not in anything the Dot read: ${unseenText(approval.unseen)}`,
+              ]
+            : []),
+        ]
+          .map((note) => `\n${note}`)
+          .join('');
         if (approval.tool !== 'desktop_type' && length > CHANNEL_ACTION_MAX) {
           // Too long to read here, so there are no buttons to decide without reading it.
           this.enqueueText(
             thread,
-            `Approval needed: ${approval.summary}\nTool: ${approval.tool}\nThe action is ${length.toLocaleString('en-US')} characters long, too long to show here. Open FullDots to read it and to approve or deny it.${unseen}`,
+            `Approval needed: ${approval.summary}\nTool: ${approval.tool}\nThe action is ${length.toLocaleString('en-US')} characters long, too long to show here. Open FullDots to read it and to approve or deny it.${notes}`,
             `approval:${approval.id}:details`,
           );
           this.store.markApproval(approval.id);
@@ -690,7 +702,7 @@ export class ChannelService {
           thread,
           approval.tool === 'desktop_type'
             ? `Approval needed: type ${this.platform.workspace.approvals.desktopTypeCharacters(approval.id) ?? 'an unknown number of'} characters on the desktop. Open FullDots to see the text.`
-            : `Approval needed: ${approval.summary}\nTool: ${approval.tool}\nArguments: ${approval.argsRedacted}${unseen}`,
+            : `Approval needed: ${approval.summary}\nTool: ${approval.tool}\nArguments: ${approval.argsRedacted}${notes}`,
           `approval:${approval.id}:details`,
         );
         this.store.enqueue(

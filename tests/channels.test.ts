@@ -417,6 +417,35 @@ it('sends no buttons for an action that is too long to read in the chat', async 
   expect(sent).toContain('Open FullDots to read it');
   expect(sent).not.toContain('xxxx');
 });
+it('says in the chat what is new in a request', async () => {
+  const f = fixture();
+  await f.enable('slack');
+  await f.receive('slack');
+  const [thread] = f.workspace.conversations();
+  const ask = (toolCallId: string, to: string) =>
+    f.platform.approvals.request({
+      dotId: f.dotId,
+      threadId: thread.id,
+      toolCallId,
+      tool: 'mcp__mail__send',
+      argsHash: to,
+      summary: 'Send an email',
+      argsRedacted: to,
+      facts: [{ kind: 'recipient', text: to }],
+    });
+  f.workspace.approvals.decide(ask('first', 'anna@a.com').id, 'approve');
+  ask('second', 'bo@b.com');
+  ask('third', 'anna@a.com');
+  f.transport.posts.length = 0;
+  await f.platform.channels.tick();
+  await f.platform.channels.tick();
+  const sent = JSON.stringify(f.transport.posts);
+  expect(sent).toContain(
+    'New compared with what you approved before: recipient: bo@b.com',
+  );
+  expect(sent.split('New compared')).toHaveLength(2);
+  expect(sent.split('Send an email').length).toBeGreaterThan(2);
+});
 it('does not resolve approvals from a text yes', async () => {
   const f = fixture();
   await f.enable();

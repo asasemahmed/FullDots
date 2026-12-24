@@ -1,6 +1,9 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { randomUUID } from 'node:crypto';
 import type { UnseenFact } from '../../shared/types.js';
+import type { NewFact } from '../../shared/whats-new.js';
+import { factsOf } from '../whats-new/action-facts.js';
+import { ApprovedBefore } from '../whats-new/approved-before.js';
 
 /**
  * held: waits for the owner. signed: the owner signed it and the Dot's next turn does it. running: that
@@ -50,6 +53,8 @@ const toRow = (row: Record<string, unknown>): HeldRow => {
 const marks = (list: readonly unknown[]) => list.map(() => '?').join(',');
 
 export class SigningStore {
+  private before: ApprovedBefore;
+
   /** `now` is injectable for tests. */
   constructor(
     private db: DatabaseSync,
@@ -60,6 +65,7 @@ export class SigningStore {
       hardToUndo INTEGER NOT NULL, unseen TEXT, changed INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL,
       batch TEXT, createdAt INTEGER NOT NULL, expiresAt INTEGER NOT NULL);
       CREATE INDEX IF NOT EXISTS held_actions_status ON held_actions(status, threadId);`);
+    this.before = new ApprovedBefore(db);
   }
 
   /** Keeps a call. The same call that already waits in this chat stays the one it was. */
@@ -131,6 +137,10 @@ export class SigningStore {
 
   isExpired = (row: Pick<HeldRow, 'expiresAt'>) => row.expiresAt <= this.now();
 
+  /** What no action of this tool had that the owner signed or approved for this Dot. */
+  whatsNew = ({ dotId, tool, args }: HeldRow): NewFact[] =>
+    this.before.whatsNew(dotId, tool, factsOf(tool, args));
+
   /** False when it does not wait any more, or is too old. */
   change(id: string, next: Pick<HeldRow, 'args' | 'hash' | 'unseen'>): boolean {
     return !!this.db
@@ -155,6 +165,9 @@ export class SigningStore {
       )
       .run(batch, this.now(), ...ids);
     const all = Number(changes) === ids.length;
+    if (all)
+      for (const { dotId, tool, args } of this.ofBatch(batch))
+        this.before.add(dotId, tool, factsOf(tool, args));
     this.db.exec(
       all ? 'RELEASE signing' : 'ROLLBACK TO signing; RELEASE signing',
     );

@@ -15,7 +15,7 @@ const EMAIL =
 /** In what the Dot read, a site can also be written without https://. */
 const ANY_LINK =
   /(?<![\p{L}\p{N}@._-])(?:https?:\/\/)?(?:[\p{L}\p{N}-]{1,63}\.){1,8}\p{L}{2,24}(?::\d{1,5})?(?:[/?#][^\s"'<>`\\)\]}]{0,2000})?/giu;
-const LINK =
+export const LINK =
   /(?:https?:\/\/|(?<![\p{L}\p{N}@./-])www\.)[^\s"'<>`\\)\]}]{1,2000}/giu;
 
 /** One spelling for an address: without https://, www, a last slash or the punctuation after it. */
@@ -39,11 +39,11 @@ function* texts(value: unknown, depth = 0): Generator<string> {
   else if (value && typeof value === 'object' && depth < 12)
     for (const item of Object.values(value)) yield* texts(item, depth + 1);
 }
-const emailsIn = (value: unknown) =>
+export const emailsIn = (value: unknown) =>
   [...texts(value)].flatMap((text) =>
     [...text.matchAll(EMAIL)].map(([found]) => found.toLowerCase()),
   );
-const linksIn = (value: unknown, pattern = ANY_LINK) =>
+export const linksIn = (value: unknown, pattern = ANY_LINK) =>
   [...texts(value)].flatMap((text) =>
     [...text.matchAll(pattern)].map(([found]) => found),
   );

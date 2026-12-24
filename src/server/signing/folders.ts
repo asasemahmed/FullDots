@@ -5,15 +5,17 @@ import type { HeldRow, SigningStore } from './store.js';
 
 export function heldAction(
   row: HeldRow,
-  store: Pick<SigningStore, 'isExpired'>,
+  store: Pick<SigningStore, 'isExpired' | 'whatsNew'>,
 ): HeldAction {
   const { id, summary, hardToUndo, unseen, changed, createdAt } = row;
+  const whatsNew = store.whatsNew(row);
   return {
     id,
     summary,
     fields: fieldsOf(row.tool, row.args),
     hardToUndo,
     ...(unseen ? { unseen } : {}),
+    ...(whatsNew.length ? { whatsNew } : {}),
     changed,
     createdAt,
     expired: store.isExpired(row),
@@ -22,7 +24,7 @@ export function heldAction(
 
 /** Everything that waits: one folder for each run, newest first. In it, what is hard to undo comes first. */
 export function signingFolders(
-  store: Pick<SigningStore, 'held' | 'isExpired'>,
+  store: Pick<SigningStore, 'held' | 'isExpired' | 'whatsNew'>,
 ): SigningFolder[] {
   const folders = new Map<string, SigningFolder>();
   for (const row of store.held()) {

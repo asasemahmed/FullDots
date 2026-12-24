@@ -14,6 +14,7 @@ import {
   BellOff,
   BookmarkPlus,
   Check,
+  ChevronRight,
   LoaderCircle,
   MessageSquare,
   Send,
@@ -43,6 +44,7 @@ import {
   VoiceNoteCard,
   type VoiceNoteActions,
 } from '../voice-notes/VoiceNoteCard';
+import { groupAlike, toolText } from './alike';
 import { notificationPermission, type NotifyPermission } from './notifications';
 import { ActionButton, Who } from './parts';
 import '../approvals.css';
@@ -462,6 +464,35 @@ export function InboxView(props: InboxViewProps) {
   };
 
   const needsYou = counts?.needsYou ?? 0;
+  const approvalEntry = (approval: Approval) => (
+    <li key={approval.id} className="inbox-entry">
+      <Who
+        dot={dotOf(approval.dotId)}
+        where={where(approval.threadId)}
+        at={approval.createdAt}
+        state="needs-input"
+      />
+      <ApprovalCard
+        result={{
+          status: 'pending_approval',
+          approvalId: approval.id,
+          summary: approval.summary,
+          exact: approval.argsRedacted,
+          ...(approval.argsHash === null ? { advisory: true as const } : {}),
+        }}
+        approval={approval}
+        onDecide={props.onDecide}
+      />
+      <button
+        type="button"
+        className="inbox-open"
+        onClick={() => props.onOpenThread(approval.threadId)}
+      >
+        <MessageSquare size={13} aria-hidden="true" />
+        Open conversation
+      </button>
+    </li>
+  );
   return (
     <main className="main-content approvals-view inbox-view">
       <header className="approvals-header inbox-header">
@@ -565,37 +596,28 @@ export function InboxView(props: InboxViewProps) {
       {inbox && inbox.approvals.length > 0 && (
         <Section section="approvals" count={inbox.approvals.length}>
           <ul className="approvals-list">
-            {inbox.approvals.map((approval: Approval) => (
-              <li key={approval.id} className="inbox-entry">
-                <Who
-                  dot={dotOf(approval.dotId)}
-                  where={where(approval.threadId)}
-                  at={approval.createdAt}
-                  state="needs-input"
-                />
-                <ApprovalCard
-                  result={{
-                    status: 'pending_approval',
-                    approvalId: approval.id,
-                    summary: approval.summary,
-                    exact: approval.argsRedacted,
-                    ...(approval.argsHash === null
-                      ? { advisory: true as const }
-                      : {}),
-                  }}
-                  approval={approval}
-                  onDecide={props.onDecide}
-                />
-                <button
-                  type="button"
-                  className="inbox-open"
-                  onClick={() => props.onOpenThread(approval.threadId)}
-                >
-                  <MessageSquare size={13} aria-hidden="true" />
-                  Open conversation
-                </button>
-              </li>
-            ))}
+            {groupAlike(inbox.approvals).map((group) =>
+              group.length === 1 ? (
+                approvalEntry(group[0])
+              ) : (
+                <li key={group[0].tool + group[0].dotId}>
+                  <details className="inbox-alike">
+                    <summary>
+                      <ChevronRight size={15} aria-hidden="true" />
+                      <strong>
+                        {group.length} requests from{' '}
+                        {dotOf(group[0].dotId)?.name ?? 'a Dot'}:{' '}
+                        {toolText(group[0].tool)}
+                      </strong>
+                      <span>Open to read and decide each one.</span>
+                    </summary>
+                    <ul className="approvals-list">
+                      {group.map(approvalEntry)}
+                    </ul>
+                  </details>
+                </li>
+              ),
+            )}
           </ul>
         </Section>
       )}

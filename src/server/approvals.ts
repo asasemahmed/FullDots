@@ -13,6 +13,7 @@ import {
   composioSlug,
   isComposioRead,
   isComposioTool,
+  maskComposio,
 } from './composio-approval.js';
 
 export type ActionLevel = 'none' | 'write' | 'sensitive';
@@ -855,6 +856,10 @@ export function maskSecrets(value: unknown, depth = 0): unknown {
   }
   return value;
 }
+
+/** The arguments as the owner may see them; those of a connected app are also masked by how they look. */
+export const maskedArgs = (tool: string, args: Record<string, unknown>) =>
+  isComposioTool(tool) ? maskComposio(maskSecrets(args)) : maskSecrets(args);
 
 /** Leaves out the middle of a very long text and says so in its place: what is missing is never silent. */
 function clipText(text: string): string {

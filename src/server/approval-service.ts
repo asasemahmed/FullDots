@@ -6,6 +6,7 @@ import type { ApprovalStore } from './approval-store.js';
 import type { ComputerStore } from './computer-store.js';
 import type { Notify } from './notify.js';
 import type { ResumeQueue } from './resume-queue.js';
+import type { ActionFact } from './whats-new/action-facts.js';
 
 export interface ApprovalServiceDeps {
   approvals: ApprovalStore;
@@ -30,6 +31,8 @@ export interface ApprovalRequestInput {
   argsRedacted: string;
   argsPreview?: string;
   unseen?: UnseenFact[];
+  /** What the action touches, compared with what was approved before. */
+  facts?: ActionFact[];
 }
 
 const DEFAULT_SWEEP_MS = 600_000;
