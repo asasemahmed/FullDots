@@ -91,6 +91,18 @@ When the time comes, FullDots says it without asking a model, so a reminder cost
 - **What a Dot sees.** Only the reminders it set itself. Of the others it learns how many there are.
 - **Deleting a conversation** keeps its reminders. FullDots keeps up to 200 that you have not marked as done.
 
+## The morning brief
+
+One card at the top of the [Inbox](APPROVALS.md#the-inbox) that tells you where things stand, at a time you choose. Open the Inbox, press **Morning brief**, pick the time and the days, and press **Turn on**. The first one appears at once, so you see what it looks like. It is off until you do that.
+
+- **What finished** since the last brief you closed, and that you have not read yet, with a click to its conversation.
+- **What needs you:** how many approvals, questions and other things wait below.
+- **What is planned for today:** scheduled tasks, goals and your reminders, with their times. Checks are left out, because they come to you when they find something. So is the work of a paused Dot.
+
+FullDots puts the brief together from its own records. No model writes it, so it costs nothing and comes even when your provider is down, and no Dot gets to read the chats of another one for it.
+
+You also get it as one or two sentences through the [notification webhook](APPROVALS.md#notifications), and the browser says that it is there if you turned on desktop notifications. On a day with nothing to say it does not come. If you did not press **Got it** on the last one, the next brief takes its place and still holds what you have not read. After more than a week it starts with the last seven days. A brief that was due while FullDots was off comes when it starts again.
+
 ## Results and questions in the Inbox
 
 When a background turn finishes (a scheduled task, a [check](#checks) with news, a goal run, a trigger, the turn in which a Dot receives its teammates' results, the turn after you answered a question, or the one that did what you signed), FullDots writes one **Finished work** item in the [Inbox](APPROVALS.md#the-inbox): a short title such as "Scout finished a scheduled task" and the first 600 characters of the Dot's final reply. If the Dot had to guess something, [its guesses](UI.md#in-a-chat) are listed there too. Nothing else from the turn is copied. Your own chat turns write nothing, and neither does a teammate's turn on handed-over work (its result goes to the Dot that asked). A turn that ended waiting for you (an approval, a handoff or a question) writes no result: its own Inbox item stands for it.

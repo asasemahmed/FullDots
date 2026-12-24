@@ -25,6 +25,7 @@ export function inboxSnapshot(workspace: WorkspaceStore): InboxResponse {
     due: workspace.reminders.due(),
     coming: workspace.reminders.coming(),
   };
+  const { clock, latest } = workspace.brief.get();
   const voiceNotes = workspace.voiceNotes.list();
   const approvals = workspace.approvals.list({ status: 'pending' });
   const folders = signingFolders(workspace.signing);
@@ -63,6 +64,7 @@ export function inboxSnapshot(workspace: WorkspaceStore): InboxResponse {
         handoffs.length +
         counts.questions,
     },
+    brief: { clock, latest },
     reminders,
     voiceNotes,
     approvals,

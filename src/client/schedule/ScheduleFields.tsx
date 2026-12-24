@@ -7,7 +7,6 @@ import {
   isClockTime,
   nextClockRun,
   type ClockSchedule,
-  type Weekday,
 } from '../../shared/clock-schedule';
 import type { Task } from '../../shared/types';
 import './schedule.css';
@@ -19,13 +18,10 @@ const PRESETS = [
   ['604800', 'Every week'],
 ] as const;
 
-export interface ScheduleDraft {
+export interface ScheduleDraft extends ClockSchedule {
   /** Seconds of a preset interval, or one of the other choices. */
   repeat: (typeof PRESETS)[number][0] | 'minutes' | 'clock' | 'none';
   minutes: string;
-  time: string;
-  days: Weekday[];
-  timeZone: string;
 }
 
 export const localTimeZone = () =>
@@ -57,6 +53,17 @@ export function scheduleOf(
       };
 }
 
+/** The same for a time of day alone. */
+export function clockPayload({
+  time,
+  days,
+  timeZone,
+}: ClockSchedule): { clock: ClockSchedule } | { error: string } {
+  if (!isClockTime(time)) return { error: 'Enter a time of day.' };
+  if (!days.length) return { error: 'Choose at least one day.' };
+  return { clock: { time, days, timeZone } };
+}
+
 /** What the server is sent, or why this draft cannot be saved. */
 export function schedulePayload(
   draft: ScheduleDraft,
@@ -65,12 +72,7 @@ export function schedulePayload(
   | { clock: ClockSchedule }
   | { error: string } {
   if (draft.repeat === 'none') return { intervalSeconds: null };
-  if (draft.repeat === 'clock') {
-    if (!isClockTime(draft.time)) return { error: 'Enter a time of day.' };
-    if (!draft.days.length) return { error: 'Choose at least one day.' };
-    const { time, days, timeZone } = draft;
-    return { clock: { time, days, timeZone } };
-  }
+  if (draft.repeat === 'clock') return clockPayload(draft);
   const seconds =
     draft.repeat === 'minutes'
       ? Math.round(Number(draft.minutes) * 60)
@@ -98,6 +100,86 @@ function timeZones(current: string): string[] {
   return [...new Set([localTimeZone(), current, 'UTC', ...known])];
 }
 
+/** A time, its time zone and the days, and below them in words what was chosen. */
+export function ClockFields({
+  value,
+  onChange,
+  runs,
+  next,
+}: {
+  value: ClockSchedule;
+  onChange: (patch: Partial<ClockSchedule>) => void;
+  /** Begins the sentence: "Runs weekdays at 08:00." */
+  runs: string;
+  next: string;
+}) {
+  const id = useId();
+  const payload = clockPayload(value);
+  return (
+    <>
+      <div className="sched-row">
+        <div>
+          <label className="field-label" htmlFor={`${id}-time`}>
+            Time
+          </label>
+          <input
+            id={`${id}-time`}
+            className="dlg-input"
+            type="time"
+            required
+            value={value.time}
+            onChange={(event) => onChange({ time: event.target.value })}
+          />
+        </div>
+        <div>
+          <label className="field-label" htmlFor={`${id}-zone`}>
+            Time zone
+          </label>
+          <select
+            id={`${id}-zone`}
+            className="dlg-input dlg-select"
+            value={value.timeZone}
+            onChange={(event) => onChange({ timeZone: event.target.value })}
+          >
+            {timeZones(value.timeZone).map((zone) => (
+              <option key={zone} value={zone}>
+                {zone.replaceAll('_', ' ')}
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
+      <fieldset className="sched-days">
+        <legend className="field-label">Days</legend>
+        {WEEKDAYS.map(({ day, short, long }) => (
+          <label key={day} data-checked={value.days.includes(day)}>
+            <input
+              type="checkbox"
+              aria-label={long}
+              checked={value.days.includes(day)}
+              onChange={(event) =>
+                onChange({
+                  days: WEEKDAYS.map((item) => item.day).filter((item) =>
+                    item === day
+                      ? event.target.checked
+                      : value.days.includes(item),
+                  ),
+                })
+              }
+            />
+            <span aria-hidden="true">{short}</span>
+          </label>
+        ))}
+      </fieldset>
+      <p className="dlg-hint" role="status">
+        {'clock' in payload
+          ? `${runs} ${clockText(payload.clock, localTimeZone())}. ${next}: ${whenText(nextClockRun(payload.clock, Date.now()))}.`
+          : payload.error}
+      </p>
+    </>
+  );
+}
+
 export function ScheduleFields({
   value,
   onChange,
@@ -113,7 +195,6 @@ export function ScheduleFields({
   const id = useId();
   const set = (patch: Partial<ScheduleDraft>) =>
     onChange({ ...value, ...patch });
-  const payload = schedulePayload(value);
   return (
     <div className="sched">
       <label className="field-label" htmlFor={`${id}-repeat`}>
@@ -156,69 +237,7 @@ export function ScheduleFields({
         </>
       )}
       {value.repeat === 'clock' && (
-        <>
-          <div className="sched-row">
-            <div>
-              <label className="field-label" htmlFor={`${id}-time`}>
-                Time
-              </label>
-              <input
-                id={`${id}-time`}
-                className="dlg-input"
-                type="time"
-                required
-                value={value.time}
-                onChange={(event) => set({ time: event.target.value })}
-              />
-            </div>
-            <div>
-              <label className="field-label" htmlFor={`${id}-zone`}>
-                Time zone
-              </label>
-              <select
-                id={`${id}-zone`}
-                className="dlg-input dlg-select"
-                value={value.timeZone}
-                onChange={(event) => set({ timeZone: event.target.value })}
-              >
-                {timeZones(value.timeZone).map((zone) => (
-                  <option key={zone} value={zone}>
-                    {zone.replaceAll('_', ' ')}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-          <fieldset className="sched-days">
-            <legend className="field-label">Days</legend>
-            {WEEKDAYS.map(({ day, short, long }) => (
-              <label key={day} data-checked={value.days.includes(day)}>
-                <input
-                  type="checkbox"
-                  aria-label={long}
-                  checked={value.days.includes(day)}
-                  onChange={(event) =>
-                    set({
-                      days: WEEKDAYS.map((item) => item.day).filter((item) =>
-                        item === day
-                          ? event.target.checked
-                          : value.days.includes(item),
-                      ),
-                    })
-                  }
-                />
-                <span aria-hidden="true">{short}</span>
-              </label>
-            ))}
-          </fieldset>
-          <p className="dlg-hint" role="status">
-            {'clock' in payload
-              ? `Runs ${clockText(payload.clock, localTimeZone())}. Next run: ${whenText(nextClockRun(payload.clock, Date.now()))}.`
-              : 'error' in payload
-                ? payload.error
-                : ''}
-          </p>
-        </>
+        <ClockFields value={value} onChange={set} runs="Runs" next="Next run" />
       )}
     </div>
   );

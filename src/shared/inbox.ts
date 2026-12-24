@@ -12,6 +12,7 @@ import type {
 } from './types.js';
 import type { Assumption } from './assumptions.js';
 import type { ParkedChat } from './bookmarks.js';
+import type { MorningBrief } from './brief.js';
 import type { Receipt } from './receipt.js';
 import type { Reminders } from './reminders.js';
 import type { SigningFolder } from './signing.js';
@@ -30,6 +31,8 @@ export interface InboxItem {
   title: string;
   /** The question, an excerpt of the Dot's final reply, or the line a Dot proposes to remember. */
   text: string;
+  /** A result the owner asked to hear about: what a check found. */
+  news?: true;
   createdAt: number;
   readAt: number | null;
   archivedAt: number | null;
@@ -83,6 +86,7 @@ export interface InboxCounts {
 
 export interface InboxResponse {
   counts: InboxCounts;
+  brief: MorningBrief;
   reminders: Reminders;
   voiceNotes: VoiceNote[];
   approvals: Approval[];

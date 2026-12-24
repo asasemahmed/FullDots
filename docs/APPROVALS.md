@@ -258,7 +258,7 @@ Chat messages still reach a Dot that is waiting for a handoff. A browser action 
 
 ## The Inbox
 
-The Inbox (the tray icon in the sidebar footer, or `#/inbox`) collects everything that waits for you, with a badge counting it in the sidebar and in the tab title, for example "(3) FullDots". It has seven sections:
+The Inbox (the tray icon in the sidebar footer, or `#/inbox`) collects everything that waits for you, with a badge counting it in the sidebar and in the tab title, for example "(3) FullDots". A [morning brief](AUTOMATIONS.md#the-morning-brief) can sum it up at a time you choose. The Inbox has seven sections:
 
 - **Reminders:** those whose time has come, with **Done** and ways to hear them later. The line above the sections opens the ones still to come. See [Reminders](AUTOMATIONS.md#reminders).
 - **Voice messages:** what you said to your Telegram bot, sorted into reminders, notes and drafts to keep, change or discard. See [Voice messages](CHANNELS.md#voice-messages).
@@ -272,11 +272,11 @@ The Inbox (the tray icon in the sidebar footer, or `#/inbox`) collects everythin
 
 ### Desktop notifications
 
-Press **Enable desktop notifications** in the Inbox to let the browser show a notification when a new approval, signing folder, handoff, question or reminder arrives while FullDots is open in a tab. The browser asks for permission only after that click. A notification names the Dot and the kind of request, for example "Scout needs your approval"; it never contains the prompt, the action's arguments, the question, a result or what a reminder says. Clicking it opens the Inbox. Nothing is shown for the chat you are looking at, and finished work never notifies.
+Press **Enable desktop notifications** in the Inbox to let the browser show a notification when a new approval, signing folder, handoff, question or reminder arrives, a [check](AUTOMATIONS.md#checks) has news or your [morning brief](AUTOMATIONS.md#the-morning-brief) is there, while FullDots is open in a tab. The browser asks for permission only after that click. A notification names the Dot and the kind of request, for example "Scout needs your approval"; it never contains the prompt, the action's arguments, the question, a result or what a reminder says. Clicking it opens the Inbox. Nothing is shown for the chat you are looking at, and other finished work never notifies.
 
 ## Notifications
 
-Set `NOTIFY_WEBHOOK_URL` to receive a POST for each new approval (title "Approval needed"), each new handoff (title "Your turn on the computer"), each new question (title "<Dot> has a question"; `text` is the question), each reminder whose time has come (title "Reminder"; `text` is what it says) and each run that put something in the signing folder (title "<Dot> has 2 actions for you to sign", without their content).
+Set `NOTIFY_WEBHOOK_URL` to receive a POST for each new approval (title "Approval needed"), each new handoff (title "Your turn on the computer"), each new question (title "<Dot> has a question"; `text` is the question), each reminder whose time has come (title "Reminder"; `text` is what it says), each check with news (title "<Dot> has something to tell you"; `text` is the start of its reply), each morning brief (title "Your morning brief"; `text` counts what waits and names what is planned) and each run that put something in the signing folder (title "<Dot> has 2 actions for you to sign", without their content).
 
 - The body is JSON with `title`, `text` and `url`. `text` is the short summary, cut to 500 characters. It does not include the arguments, the exact action or any secret.
 - The webhook only notifies. You cannot approve or deny from it.

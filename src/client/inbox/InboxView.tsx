@@ -36,6 +36,8 @@ import { api } from '../api';
 import { takeOverHere } from '../computer-panel/take-over';
 import { AssumptionList } from '../assumptions/AssumptionList';
 import { ReceiptList } from '../receipt/ReceiptList';
+import { BriefCard } from '../brief/BriefCard';
+import { BriefButton, BriefForm } from '../brief/BriefSchedule';
 import { ComingReminders } from '../reminders/ComingReminders';
 import { ReminderCard } from '../reminders/ReminderCard';
 import type { ReminderActions } from '../reminders/ReminderForm';
@@ -87,6 +89,8 @@ export interface InboxViewProps {
   voiceNotes: VoiceNoteActions;
   /** After something in a signing folder was changed, signed or thrown away. */
   onSigned: () => Promise<void> | void;
+  /** After the morning brief was read, or its time was changed. */
+  onBrief: () => Promise<void> | void;
   /** The notification switch, injectable for tests. */
   notifications?: ReactNode;
 }
@@ -419,6 +423,7 @@ export function NotificationSwitch({
 
 export function InboxView(props: InboxViewProps) {
   const { inbox, dots, conversations, focus } = props;
+  const [briefOpen, setBriefOpen] = useState(false);
   const dotOf = (id: string) => dots.find((dot) => dot.id === id);
   const where = (threadId: string) =>
     conversations.find((chat) => chat.id === threadId)?.title ??
@@ -511,8 +516,32 @@ export function InboxView(props: InboxViewProps) {
             </p>
           </div>
         </div>
-        {props.notifications ?? <NotificationSwitch />}
+        <div className="inbox-switches">
+          {inbox && (
+            <BriefButton
+              clock={inbox.brief.clock}
+              open={briefOpen}
+              onToggle={() => setBriefOpen(!briefOpen)}
+            />
+          )}
+          {props.notifications ?? <NotificationSwitch />}
+        </div>
       </header>
+      {inbox && briefOpen && (
+        <BriefForm
+          clock={inbox.brief.clock}
+          onChanged={props.onBrief}
+          onClose={() => setBriefOpen(false)}
+        />
+      )}
+      {inbox?.brief.latest && (
+        <BriefCard
+          brief={inbox.brief.latest}
+          needsYou={needsYou}
+          onOpenThread={props.onOpenThread}
+          onChanged={props.onBrief}
+        />
+      )}
 
       {present.length > 1 && (
         <nav className="inbox-jump" aria-label="Inbox sections">
@@ -765,6 +794,7 @@ export function InboxPage(
     | 'onTakeOver'
     | 'onSaveNote'
     | 'onSigned'
+    | 'onBrief'
     | 'reminders'
     | 'voiceNotes'
   > & { onRefresh: () => Promise<void> | void },
@@ -802,6 +832,7 @@ export function InboxPage(
       onSaveNote={(id) => post(`/inbox/${encodeURIComponent(id)}/save-note`)}
       onRead={(id) => post(`/inbox/${encodeURIComponent(id)}/read`)}
       onSigned={onRefresh}
+      onBrief={onRefresh}
       reminders={{
         add: (reminder) => post('/reminders', reminder),
         change: (id, patch) => send('PATCH', reminderPath(id), patch),

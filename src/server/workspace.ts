@@ -16,6 +16,7 @@ import { TriggerStore } from './trigger-store.js';
 import { TeamStore } from './team-store.js';
 import { NamedTeamStore } from './teams/named-team-store.js';
 import { RuleStore } from './rule-store.js';
+import { BriefStore } from './brief/store.js';
 import { OutsideTextStore } from './outside-text/store.js';
 import { PromptStore } from './prompt-store.js';
 import { SearchStore } from './search-store.js';
@@ -130,6 +131,8 @@ export class WorkspaceStore {
   /** Questions from `ask_owner` and results of finished background turns. */
   readonly inbox: InboxStore;
   readonly reminders: ReminderStore;
+  /** The morning brief: when it comes, and the latest one. */
+  readonly brief: BriefStore;
   /** Voice messages the owner has not decided about yet. */
   readonly voiceNotes: VoiceNoteStore;
   /** What Dots had to guess, with the owner's answers. */
@@ -259,6 +262,7 @@ export class WorkspaceStore {
     this.imports = new ImportStore(this.db);
     this.inbox = new InboxStore(this.db);
     this.reminders = new ReminderStore(this.db);
+    this.brief = new BriefStore(this.db);
     this.voiceNotes = new VoiceNoteStore(this.db);
     this.assumptions = new AssumptionStore(this.db);
     this.receipts = new ReceiptStore(this.db);
@@ -805,6 +809,7 @@ export class WorkspaceStore {
         'DELETE FROM team_runs WHERE threadId=?',
       ])
         this.db.prepare(sql).run(id);
+      this.brief.forgetThread(id);
       this.attachments.deleteThread(id);
       this.db
         .prepare('DELETE FROM thread_bindings WHERE id=? AND ownerId=?')

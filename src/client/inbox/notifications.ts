@@ -1,4 +1,5 @@
-// Desktop notifications for what needs the owner: a new approval, a handoff, a question or a reminder.
+// Desktop notifications for what needs the owner: a new approval, a handoff, a question or a reminder. Also
+// for what the owner asked to hear: the news of a check, and the morning brief.
 // Off until the owner clicks "Enable desktop notifications". A notification carries a title made of the
 // Dot's name and the kind of request only: never the prompt, the action's arguments, the question, a
 // result or what a reminder says. Nothing is shown while the owner is looking at that very chat.
@@ -6,7 +7,13 @@ import { useEffect, useRef } from 'react';
 import type { InboxResponse } from '../../shared/inbox';
 
 export type NeedsYouKind =
-  'reminder' | 'approval' | 'signing' | 'handoff' | 'question';
+  | 'reminder'
+  | 'approval'
+  | 'signing'
+  | 'handoff'
+  | 'question'
+  | 'news'
+  | 'brief';
 
 /** A new thing that needs the owner, reduced to ids: the text never reaches this module. */
 export interface NeedsYouEvent {
@@ -25,6 +32,8 @@ export interface NotificationState {
   focused: boolean;
   /** The chat on screen, when the chat view is open. */
   openThreadId?: string;
+  /** The Inbox is on screen. */
+  inboxOpen?: boolean;
   dotName: (dotId: string) => string | undefined;
 }
 
@@ -64,6 +73,17 @@ export function needsYouEvents(inbox: InboxResponse): NeedsYouEvent[] {
       dotId,
       threadId,
     })),
+    ...inbox.results
+      .filter(({ news, readAt }) => news && readAt === null)
+      .map(({ id, dotId, threadId }) => ({
+        kind: 'news' as const,
+        id,
+        dotId,
+        threadId,
+      })),
+    ...(inbox.brief.latest
+      ? [{ kind: 'brief' as const, id: String(inbox.brief.latest.at) }]
+      : []),
   ];
 }
 
@@ -77,6 +97,8 @@ export function notificationFor(
   if (state.permission !== 'granted') return null;
   if (event.threadId && state.focused && state.openThreadId === event.threadId)
     return null;
+  // It is at the top of the Inbox, and it comes at once when it is switched on there.
+  if (event.kind === 'brief' && state.focused && state.inboxOpen) return null;
   const name = (event.dotId && state.dotName(event.dotId)?.trim()) || 'A Dot';
   const titles: Record<NeedsYouKind, string> = {
     reminder: 'You have a reminder',
@@ -84,6 +106,8 @@ export function notificationFor(
     signing: `${name} has something for you to sign`,
     handoff: `Your turn on the computer: ${name}`,
     question: `${name} has a question`,
+    news: `${name} has something to tell you`,
+    brief: 'Your morning brief is here',
   };
   return {
     title: titles[event.kind],
@@ -127,10 +151,7 @@ function show(notification: DesktopNotification) {
  */
 export function useDesktopNotifications(
   inbox: InboxResponse | undefined,
-  context: {
-    openThreadId?: string;
-    dotName: (dotId: string) => string | undefined;
-  },
+  context: Pick<NotificationState, 'openThreadId' | 'inboxOpen' | 'dotName'>,
 ) {
   const seen = useRef<Set<string> | undefined>(undefined);
   const latest = useRef(context);
@@ -145,8 +166,7 @@ export function useDesktopNotifications(
       focused:
         document.visibilityState === 'visible' &&
         (typeof document.hasFocus !== 'function' || document.hasFocus()),
-      openThreadId: latest.current.openThreadId,
-      dotName: latest.current.dotName,
+      ...latest.current,
     };
     for (const event of newSince(seen.current, events)) {
       const notification = notificationFor(event, state);

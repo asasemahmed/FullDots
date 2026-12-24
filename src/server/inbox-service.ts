@@ -168,6 +168,7 @@ export class InboxService {
         threadId: input.threadId,
         title: `${this.name(input.dotId)} ${RESULT_TITLES[input.work]}`,
         text,
+        news: input.work === 'check',
       });
       this.deps.attach?.(input.threadId, item.id);
       this.changed();

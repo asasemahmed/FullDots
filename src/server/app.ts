@@ -8,11 +8,7 @@ import { connectorRoutes } from './connector-routes.js';
 import { composioRoutes } from './composio-routes.js';
 import { connectorAuthRoutes } from './connector-auth-routes.js';
 import { modelProviderRoutes } from './model-provider-routes.js';
-import {
-  isClockTime,
-  isTimeZone,
-  type Weekday,
-} from '../shared/clock-schedule.js';
+import { isTimeZone } from '../shared/clock-schedule.js';
 import { connectorPresets } from '../shared/connector-presets.js';
 import { approvalRoutes } from './approval-routes.js';
 import { usageRoutes } from './usage-routes.js';
@@ -35,7 +31,9 @@ import { inboxRoutes } from './inbox-routes.js';
 import { dotNotesRoutes } from './dot-notes-routes.js';
 import { assumptionRoutes } from './assumption-routes.js';
 import { bookmarkRoutes } from './bookmark-routes.js';
+import { briefRoutes } from './brief/routes.js';
 import { byHeartRoutes } from './by-heart/routes.js';
+import { clockInput } from './clock-input.js';
 import { checkProblem } from './checks/checks.js';
 import { runCostRoutes } from './costs/run-cost-routes.js';
 import { handoverRoutes } from './handover/routes.js';
@@ -67,19 +65,6 @@ import { VoiceService } from './voice.js';
 import { workspaceRoutes } from './workspace-routes.js';
 import { originAllowed } from './origins.js';
 const interval = z.number().int().min(60).max(31_536_000).nullable();
-const clock = z
-  .object({
-    time: z.string().refine(isClockTime, 'Enter a time as HH:MM.'),
-    days: z
-      .array(z.number().int().min(1).max(7))
-      .min(1, 'Choose at least one day.')
-      .max(7)
-      .transform(
-        (days) => [...new Set(days)].sort((a, b) => a - b) as Weekday[],
-      ),
-    timeZone: z.string().max(100).refine(isTimeZone, 'Unknown time zone.'),
-  })
-  .strict();
 export interface AppOptions {
   store: Store;
   runner: Runner;
@@ -316,6 +301,7 @@ export function createApp({
     app.route('/api', handoverRoutes(platform.handover));
     app.route('/api', receiptRoutes(platform.workspace));
     app.route('/api', reminderRoutes(platform.reminders));
+    app.route('/api', briefRoutes(platform.brief));
     app.route('/api', signingRoutes(platform.signing));
     app.route('/api', voiceNoteRoutes(platform.voiceNotes));
     app.route(
@@ -422,7 +408,7 @@ export function createApp({
       .object({
         prompt: z.string().trim().min(3).max(4000),
         intervalSeconds: interval.optional(),
-        clock: clock.nullable().optional(),
+        clock: clockInput.nullable().optional(),
         threadId: z.string().optional(),
         kind: z.enum(['once', 'repeat', 'goal', 'check']).optional(),
         maxRuns: z.number().int().min(1).max(1000).nullable().optional(),
@@ -513,7 +499,7 @@ export function createApp({
     const parsed = z
       .union([
         z.object({ intervalSeconds: interval }).strict(),
-        z.object({ clock }).strict(),
+        z.object({ clock: clockInput }).strict(),
       ])
       .safeParse(await c.req.json().catch(() => null));
     if (!parsed.success)

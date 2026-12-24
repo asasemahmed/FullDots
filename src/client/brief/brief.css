@@ -1,0 +1,107 @@
+/* The morning brief in the Inbox. Cards and buttons come from approvals.css, the fields from schedule.css. */
+
+.brief-card {
+  display: grid;
+  gap: var(--space-3);
+  margin-bottom: var(--space-5);
+}
+.brief-card p {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-md);
+}
+.brief-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px var(--space-4);
+}
+.brief-head h3 {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  font-size: var(--text-xl);
+}
+.brief-head svg {
+  color: var(--dot-amber-dark);
+}
+.brief-head time {
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+.brief-card .brief-needs {
+  color: var(--ink);
+}
+.brief-card h4 {
+  margin: 0 0 var(--space-1);
+  color: var(--muted);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+.brief-card ul {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.brief-card li {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-3);
+  color: var(--ink);
+  font-size: var(--text-md);
+  line-height: 1.5;
+}
+.brief-card li time {
+  flex: none;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.brief-card li button {
+  display: block;
+  margin: 0;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+}
+.brief-card li button:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.brief-card li button,
+.brief-card li span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.inbox-view .brief-form {
+  margin-bottom: var(--space-5);
+  padding-top: var(--space-4);
+}
+.brief-form .approval-buttons {
+  justify-content: flex-end;
+  margin-top: var(--space-4);
+}
+.brief-form > p:first-child {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-md);
+  line-height: 1.5;
+}
+.inbox-switches {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+@media (max-width: 640px) {
+  .inbox-switches {
+    justify-content: flex-start;
+  }
+}

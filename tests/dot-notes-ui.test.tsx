@@ -193,6 +193,7 @@ const inbox = (memory: InboxItem[]): InboxResponse => ({
     unread: 0,
     needsYou: 0,
   },
+  brief: { clock: null, latest: null },
   reminders: { due: [], coming: [] },
   voiceNotes: [],
   approvals: [],
@@ -219,6 +220,7 @@ const renderInbox = (data: InboxResponse) =>
       onSaveNote={asyncNoop}
       onRead={asyncNoop}
       onSigned={asyncNoop}
+      onBrief={asyncNoop}
       reminders={{ add: asyncNoop, change: asyncNoop, remove: asyncNoop }}
       voiceNotes={{
         correct: asyncNoop,

@@ -515,6 +515,8 @@ describe('in the browser', () => {
       folders: [],
       handoffs: [],
       questions: [],
+      results: [],
+      brief: { clock: null, latest: null },
     } as unknown as InboxResponse;
     const [event] = needsYouEvents(inbox);
     const shown = notificationFor(event!, {

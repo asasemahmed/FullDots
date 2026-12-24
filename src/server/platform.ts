@@ -5,6 +5,8 @@ import { defaultLimits } from './limits.js';
 import { PageService } from './page-service.js';
 import { PracticeService } from './practice-service.js';
 import { BookmarkService } from './bookmark-service.js';
+import { BriefService } from './brief/service.js';
+import { inboxSnapshot } from './inbox-routes.js';
 import { ByHeart } from './by-heart/service.js';
 import { Checks } from './checks/checks.js';
 import { SigningService } from './signing/service.js';
@@ -79,6 +81,7 @@ export class Platform {
   /** The owner's inbox: questions and the results of finished background work. */
   readonly inbox: InboxService;
   readonly reminders: ReminderService;
+  readonly brief: BriefService;
   readonly voiceNotes: VoiceNotes;
   readonly localReader: LocalReader;
   /** What a Dot may propose for its note; the owner saves or discards in the inbox. */
@@ -236,6 +239,25 @@ export class Platform {
       timeZone: () => ownerTimeZone(store),
       notify,
       tellChannel: (...said) => this.channels.tell(...said),
+      changed: () => this.events.emit('inbox.changed', {}),
+    });
+    this.brief = new BriefService({
+      store: workspace.brief,
+      records: () => ({
+        unread: workspace.inbox
+          .list('result')
+          .filter(({ readAt }) => readAt === null),
+        tasks: store
+          .tasks()
+          .map((task) => ({
+            ...task,
+            threadId: workspace.taskThread(task.id) ?? null,
+          }))
+          .filter(({ id }) => !isPaused(workspace.taskDot(id) ?? '')),
+        reminders: workspace.reminders.coming(),
+      }),
+      needsYou: () => inboxSnapshot(workspace).counts.needsYou,
+      notify,
       changed: () => this.events.emit('inbox.changed', {}),
     });
     const limits = config.limits ?? defaultLimits;
@@ -593,6 +615,7 @@ export class Platform {
     this.teamRuns.recover();
     this.triggers.start();
     this.reminders.start();
+    this.brief.start();
   }
   /** Why a connector tool cannot be polled for this Dot; undefined when it can. */
   pollProblem(dotId: string, connectorId: string, toolName: string) {
@@ -613,6 +636,7 @@ export class Platform {
     // Ends the ssh tunnels to the owner's servers that FullDots started.
     this.computers.remoteComputers?.stop();
     this.reminders.stop();
+    this.brief.stop();
     await this.channels.stop();
     // Open event streams first: they would otherwise hold the HTTP server's close.
     this.events.close();

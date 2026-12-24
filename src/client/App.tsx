@@ -282,6 +282,7 @@ export function App() {
   useTimeZone(state?.settings);
   useDesktopNotifications(inbox, {
     openThreadId: view === 'chat' ? selectedThread : undefined,
+    inboxOpen: view === 'inbox',
     dotName: (id) => workspace?.dots.find((item) => item.id === id)?.name,
   });
   useEffect(() => {

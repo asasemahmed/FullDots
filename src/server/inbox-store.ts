@@ -13,6 +13,7 @@ const toItem = (row: Record<string, unknown>): InboxItem => ({
   teamRunId: row.teamRunId === null ? null : String(row.teamRunId),
   title: String(row.title),
   text: String(row.text),
+  ...(row.news ? { news: true as const } : {}),
   createdAt: Number(row.createdAt),
   readAt: row.readAt === null ? null : Number(row.readAt),
   archivedAt: row.archivedAt === null ? null : Number(row.archivedAt),
@@ -32,9 +33,18 @@ export class InboxStore {
   ) {
     db.exec(`CREATE TABLE IF NOT EXISTS inbox_items(id TEXT PRIMARY KEY, kind TEXT NOT NULL, dotId TEXT NOT NULL, threadId TEXT NOT NULL,
       teamRunId TEXT, title TEXT NOT NULL, text TEXT NOT NULL, createdAt INTEGER NOT NULL, readAt INTEGER, archivedAt INTEGER,
-      answer TEXT, answeredAt INTEGER);
+      answer TEXT, answeredAt INTEGER, news INTEGER NOT NULL DEFAULT 0);
       CREATE INDEX IF NOT EXISTS inbox_items_thread ON inbox_items(threadId, kind);
       CREATE INDEX IF NOT EXISTS inbox_items_open ON inbox_items(kind, archivedAt, createdAt);`);
+    if (
+      !db
+        .prepare('PRAGMA table_info(inbox_items)')
+        .all()
+        .some((column) => column.name === 'news')
+    )
+      db.exec(
+        'ALTER TABLE inbox_items ADD COLUMN news INTEGER NOT NULL DEFAULT 0',
+      );
   }
 
   create(input: {
@@ -44,6 +54,7 @@ export class InboxStore {
     title: string;
     text: string;
     teamRunId?: string | null;
+    news?: boolean;
   }): InboxItem {
     const item: InboxItem = {
       id: randomUUID(),
@@ -53,6 +64,7 @@ export class InboxStore {
       teamRunId: input.teamRunId ?? null,
       title: input.title,
       text: input.text,
+      ...(input.news ? { news: true as const } : {}),
       createdAt: this.now(),
       readAt: null,
       archivedAt: null,
@@ -61,8 +73,8 @@ export class InboxStore {
     };
     this.db
       .prepare(
-        `INSERT INTO inbox_items(id,kind,dotId,threadId,teamRunId,title,text,createdAt,readAt,archivedAt,answer,answeredAt)
-         VALUES (?,?,?,?,?,?,?,?,NULL,NULL,NULL,NULL)`,
+        `INSERT INTO inbox_items(id,kind,dotId,threadId,teamRunId,title,text,createdAt,news)
+         VALUES (?,?,?,?,?,?,?,?,?)`,
       )
       .run(
         item.id,
@@ -73,6 +85,7 @@ export class InboxStore {
         item.title,
         item.text,
         item.createdAt,
+        item.news ? 1 : 0,
       );
     return item;
   }

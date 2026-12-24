@@ -112,6 +112,7 @@ const inbox: InboxResponse = {
     unread: 1,
     needsYou: 3,
   },
+  brief: { clock: null, latest: null },
   reminders: { due: [], coming: [] },
   voiceNotes: [],
   approvals: [approval],
@@ -231,6 +232,7 @@ const renderInbox = (data?: InboxResponse) =>
       onSaveNote={noop}
       onRead={noop}
       onSigned={noop}
+      onBrief={noop}
       reminders={{ add: noop, change: noop, remove: noop }}
       voiceNotes={{ correct: noop, remove: noop, keep: noop, discard: noop }}
       notifications={<span>switch</span>}
@@ -300,6 +302,7 @@ describe('Inbox view', () => {
         unread: 0,
         needsYou: 0,
       },
+      brief: { clock: null, latest: null },
       reminders: { due: [], coming: [] },
       voiceNotes: [],
       approvals: [],
