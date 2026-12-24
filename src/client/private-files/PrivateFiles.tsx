@@ -3,7 +3,7 @@ import { useId, useState } from 'react';
 import type { Space } from '../../shared/types';
 import { api } from '../api';
 import { ModelPicker, type ModelChoice } from '../ModelPicker';
-import { SpaceSheet } from '../space-sheet/SpaceSheet';
+import { SideSheet } from '../side-sheet/SideSheet';
 
 const DOCS_URL =
   'https://github.com/asasemahmed/FullDots/blob/main/docs/SPACES.md#private-files';
@@ -41,7 +41,7 @@ export function PrivateFiles({
   };
 
   return (
-    <SpaceSheet title="Private files" onClose={onClose}>
+    <SideSheet title="Private files" onClose={onClose}>
       <p className="sheet-hint">
         Let a model on your own computer read the files in {space.name}, and no
         other. Your Dots ask it questions. Their model gets short answers and
@@ -81,6 +81,6 @@ export function PrivateFiles({
           What leaves and what stays
         </a>
       </p>
-    </SpaceSheet>
+    </SideSheet>
   );
 }

@@ -20,6 +20,7 @@ import type {
   PendingApprovalResult,
   UnseenFact,
 } from '../shared/types';
+import { TAKE_BACK_TOOLS } from '../shared/take-back';
 import type { ApprovalToolResult } from './chat-turns';
 import { api } from './api';
 import { ConnectorLogo } from './connector-logos';
@@ -129,6 +130,10 @@ export function UnseenFacts({ facts }: { facts?: UnseenFact[] }) {
   );
 }
 
+/** True for an action whose effect is outside the Spaces, where nothing can be put back. */
+const isFinal = (tool: string | undefined) =>
+  !!tool && tool !== 'request_approval' && !TAKE_BACK_TOOLS.has(tool);
+
 /** The two labelled parts every approval shows: what the Dot says, and what will run. */
 export function ApprovalParts({
   summary,
@@ -185,6 +190,11 @@ export function ApprovalParts({
             >
               {more ? 'Show less' : 'Show more'}
             </button>
+          )}
+          {isFinal(tool) && (
+            <p className="approval-final">
+              Once it is done, FullDots cannot take it back.
+            </p>
           )}
         </dd>
       </div>

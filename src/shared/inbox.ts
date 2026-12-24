@@ -12,7 +12,7 @@ import type {
 } from './types.js';
 import type { Assumption } from './assumptions.js';
 import type { ParkedChat } from './bookmarks.js';
-import type { ReceiptLine } from './receipt.js';
+import type { Receipt } from './receipt.js';
 import type { Reminders } from './reminders.js';
 import type { SigningFolder } from './signing.js';
 import type { VoiceNote } from './voice-notes.js';
@@ -39,7 +39,7 @@ export interface InboxItem {
   /** What the Dot had to guess in this work; only on results that have any. */
   assumptions?: Assumption[];
   /** What the Dot did in this work; only on results that have any. */
-  receipt?: ReceiptLine[];
+  receipt?: Receipt;
 }
 
 /** The inbox sections; `#/approvals` opens the first one. */

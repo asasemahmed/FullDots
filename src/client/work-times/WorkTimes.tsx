@@ -16,7 +16,7 @@ import {
 } from '../../shared/work-times';
 import { api } from '../api';
 import { downloadWorkTimes } from '../conversation-export';
-import { SpaceSheet } from '../space-sheet/SpaceSheet';
+import { SideSheet } from '../side-sheet/SideSheet';
 import './work-times.css';
 
 const EXAMPLES = 'For example 6, 1:30 or 45 min';
@@ -180,7 +180,7 @@ export function WorkTimes({
   const remove = (job: WorkTime) =>
     void run(() => api(`/work-times/${job.id}`, 'DELETE', {}));
   return (
-    <SpaceSheet title="Job times" onClose={onClose}>
+    <SideSheet title="Job times" onClose={onClose}>
       <p className="sheet-hint">
         Write down what you expect and, later, what it took. The next time you
         plan the same kind of job, you see how long the last ones really took.
@@ -337,6 +337,6 @@ export function WorkTimes({
           <Download size={16} /> Download as CSV
         </button>
       )}
-    </SpaceSheet>
+    </SideSheet>
   );
 }

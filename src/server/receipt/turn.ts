@@ -18,6 +18,7 @@ import type { ReceiptStore } from './store.js';
 
 export interface ReceiptTurnOptions {
   store: Pick<ReceiptStore, 'finish'>;
+  turnId?: string;
   threadId: string;
   source: TurnSource | 'chat';
   /** The chat so far. */
@@ -152,6 +153,7 @@ export class ReceiptTurn {
     for (const text of this.notes) lines.push({ state: 'switched', text });
     this.options.store.finish({
       messageId: this.messageId,
+      turnId: this.options.turnId,
       threadId: this.options.threadId,
       forInbox: !['chat', 'channel'].includes(this.options.source),
       lines,

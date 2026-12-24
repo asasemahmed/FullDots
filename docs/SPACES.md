@@ -114,6 +114,20 @@ When a Dot saves or changes a file, or creates or edits a page, the chat shows a
 
 Files a Dot creates inside its computer stay in that computer's workspace unless it copies them to a Space.
 
+## Take it back
+
+A Dot can tidy fourteen pages in the wrong Space overnight. When a turn changed pages or files, **Take it back** stands under its reply, and on the finished work in your Inbox.
+
+- **All of it or one thing.** The panel lists every page and file the turn created or changed. Taking a change back puts the older version there again, and removes what the turn had created.
+- **You can bring it back** the same way, as often as you like.
+- **Your own edits are safe.** What somebody changed after the turn is marked, and the button for everything leaves it alone. To take it back too, select it and confirm. If two turns changed the same page, start with the newer one.
+- **The Dot knows.** With your next message in that chat, it hears what you took back, so it does not do it again.
+- **What stays.** Commands, messages, connector tools and everything else outside your Spaces cannot be taken back. The panel lists them, and an approval says it before you approve.
+
+Older versions are kept for 30 days and up to 100 MB in all. When there is more, the oldest turns go first. They go with the chat when you delete it, and when you delete a page or a file, its versions go too.
+
+This covers one turn at a time, for pages and files that a Dot changed with its own tools. Work that a Dot handed to a teammate is listed under the teammate's reply. Files on a Dot's computer are not covered.
+
 ## Private files
 
 Some files should not go to a hosted model: a contract, a medical letter, the data of a client. With **Private files** on, only a model on your own computer reads the files of a Space. Your Dots keep their own model. They ask the local one questions about a file, and get short answers instead of the file.

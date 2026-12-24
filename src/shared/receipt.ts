@@ -1,4 +1,5 @@
 // The receipt under a reply: what the turn really did, from FullDots' own record of its tool calls.
+import type { ChangeCount } from './take-back.js';
 
 export type ReceiptState =
   /** FullDots did it, or saw it done. */
@@ -18,6 +19,8 @@ export type ReceiptState =
 export interface ReceiptLine {
   state: ReceiptState;
   text: string;
+  /** About a page or a file in a Space. */
+  inSpace?: true;
   /** What a click shows: for a private file, everything that left of it. */
   details?: string[];
 }
@@ -25,5 +28,9 @@ export interface ReceiptLine {
 export interface Receipt {
   /** The reply it stands under. */
   messageId: string;
+  /** Missing on receipts from before turns had a name. */
+  turnId?: string;
   lines: ReceiptLine[];
+  /** The pages and files it changed, when that can still be taken back. */
+  changes?: ChangeCount;
 }

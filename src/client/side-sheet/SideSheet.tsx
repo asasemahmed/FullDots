@@ -1,10 +1,10 @@
-// A panel at the side of the window with one thing of a Space: its job times, or who reads its files.
+// A panel at the side of the window for one thing, such as the job times of a Space.
 import { useId, useRef, type ReactNode } from 'react';
 import { X } from 'lucide-react';
 import { useModalDialog } from '../useModalDialog';
-import './space-sheet.css';
+import './side-sheet.css';
 
-export function SpaceSheet({
+export function SideSheet({
   title,
   onClose,
   children,
@@ -17,10 +17,10 @@ export function SpaceSheet({
   const heading = useId();
   const modal = useModalDialog(sheet, { onClose });
   return (
-    <div className="space-sheet-backdrop" onClick={onClose}>
+    <div className="side-sheet-backdrop" onClick={onClose}>
       <aside
         ref={sheet}
-        className="space-sheet"
+        className="side-sheet"
         role="dialog"
         aria-modal="true"
         aria-labelledby={heading}
@@ -39,7 +39,7 @@ export function SpaceSheet({
             <X size={18} />
           </button>
         </header>
-        <div className="space-sheet-body">{children}</div>
+        <div className="side-sheet-body">{children}</div>
       </aside>
     </div>
   );

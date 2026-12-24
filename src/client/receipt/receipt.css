@@ -48,6 +48,23 @@
 .work-receipt li[data-state='unproven'] svg {
   color: var(--warning);
 }
+.work-receipt > button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 6px;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.work-receipt > button svg {
+  margin-top: 0;
+}
 .inbox-card .work-receipt {
   margin: 10px 0 0;
 }

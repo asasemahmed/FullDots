@@ -9,6 +9,7 @@ import type { pageAccess } from './page-tools.js';
 import { SpaceFileError, cleanFileName } from './space-files.js';
 import type { WorkspaceStore } from './workspace.js';
 import { ASK_SPACE_FILE } from '../shared/file-reader.js';
+import type { Recorder } from './take-back/changes.js';
 import {
   TEXT_KINDS,
   typeOfName,
@@ -43,6 +44,8 @@ export interface SpaceFileToolDeps {
   check: () => void;
   signal: AbortSignal;
   maxBytes: number;
+  /** Notes how a file was before the Dot changed it. */
+  record?: Recorder;
   /** Present when the Dot has a computer, for copying a file out of it. */
   computer?: ComputerService;
 }
@@ -111,6 +114,8 @@ export function readableText({
 
 export function spaceFileTools(deps: SpaceFileToolDeps) {
   const { workspace, access } = deps;
+  const record: Recorder =
+    deps.record ?? ((_kind, _spaceId, _id, write) => write());
   const find = (space: string, id?: string, name?: string) =>
     findSpaceFile(workspace, space, id, name);
   const where = (file: SpaceFile) => ({
@@ -137,10 +142,12 @@ export function spaceFileTools(deps: SpaceFileToolDeps) {
     parentPageId: string | undefined,
   ) => {
     const space = access.space(spaceId);
-    const file = workspace.spaceFiles.create(
-      space,
-      { name, data, parentId: parentPageId ?? null },
-      { maxBytes: deps.maxBytes, sourceThreadId: deps.threadId },
+    const file = record('file', space, null, () =>
+      workspace.spaceFiles.create(
+        space,
+        { name, data, parentId: parentPageId ?? null },
+        { maxBytes: deps.maxBytes, sourceThreadId: deps.threadId },
+      ),
     );
     return saved(
       file,
@@ -213,11 +220,13 @@ export function spaceFileTools(deps: SpaceFileToolDeps) {
             existing.length && existing.at(-1) !== 0x0a ? '\n' : '';
           data = Buffer.concat([existing, Buffer.from(separator), data]);
         }
-        const file = workspace.spaceFiles.replaceContent(
-          space,
-          match.id,
-          data,
-          deps.maxBytes,
+        const file = record('file', space, match.id, () =>
+          workspace.spaceFiles.replaceContent(
+            space,
+            match.id,
+            data,
+            deps.maxBytes,
+          ),
         );
         return saved(file, undefined, true);
       },

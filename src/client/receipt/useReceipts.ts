@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
-import type { Receipt, ReceiptLine } from '../../shared/receipt';
+import type { Receipt } from '../../shared/receipt';
 import { api } from '../api';
 
-export type ChatReceipts = ReadonlyMap<string, readonly ReceiptLine[]>;
+export type ChatReceipts = ReadonlyMap<string, Receipt>;
 
 /** The receipts of a chat by reply. `latest` is its newest reply, empty while a Dot still writes. */
 export function useReceipts(threadId: string, latest: string): ChatReceipts {
@@ -17,7 +17,7 @@ export function useReceipts(threadId: string, latest: string): ChatReceipts {
         (data) =>
           current &&
           setReceipts(
-            new Map(data.receipts.map((item) => [item.messageId, item.lines])),
+            new Map(data.receipts.map((item) => [item.messageId, item])),
           ),
       )
       // The chat works without them, and the next reply asks again.

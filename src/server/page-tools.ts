@@ -3,6 +3,7 @@ import { z } from 'zod';
 import type { Dot } from '../shared/types.js';
 import type { WorkspaceStore } from './workspace.js';
 import { pageInput, pagePatch } from './pages.js';
+import type { Recorder } from './take-back/changes.js';
 /**
  * The pages one Dot may use from a conversation. `dot` is the Dot that takes the turn. In a group
  * chat that can be a guest, and then the guest's own Space access counts, not the host's.
@@ -12,6 +13,8 @@ export function pageAccess(
   dot: Pick<Dot, 'id' | 'spaceId'>,
   threadId: string,
   check: () => void,
+  /** Notes how a page was before the Dot changed it. */
+  record: Recorder = (_kind, _spaceId, _id, write) => write(),
 ) {
   const dotId = dot.id;
   const isHost = workspace.requireThread(threadId, dotId).dotId === dotId;
@@ -64,10 +67,26 @@ export function pageAccess(
         ),
     read: (id: string, requested?: string) =>
       linked(workspace.pages.get(resolve(requested), id)),
-    create: (input: z.input<typeof pageInput>, requested?: string) =>
-      linked(workspace.pages.create(resolve(requested), input, null, dotId)),
-    edit: (id: string, input: z.input<typeof pagePatch>, requested?: string) =>
-      linked(workspace.pages.update(resolve(requested), id, input, dotId)),
+    create: (input: z.input<typeof pageInput>, requested?: string) => {
+      const space = resolve(requested);
+      return linked(
+        record('page', space, null, () =>
+          workspace.pages.create(space, input, null, dotId),
+        ),
+      );
+    },
+    edit: (
+      id: string,
+      input: z.input<typeof pagePatch>,
+      requested?: string,
+    ) => {
+      const space = resolve(requested);
+      return linked(
+        record('page', space, id, () =>
+          workspace.pages.update(space, id, input, dotId),
+        ),
+      );
+    },
   };
 }
 

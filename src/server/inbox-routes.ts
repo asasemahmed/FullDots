@@ -8,6 +8,7 @@ import {
   InboxError,
   type InboxService,
 } from './inbox-service.js';
+import { withChanges } from './receipt/routes.js';
 import { signingFolders } from './signing/folders.js';
 import type { WorkspaceStore } from './workspace.js';
 
@@ -40,7 +41,7 @@ export function inboxSnapshot(workspace: WorkspaceStore): InboxResponse {
     return {
       ...item,
       ...(assumptions.length ? { assumptions } : {}),
-      ...(receipt ? { receipt } : {}),
+      ...(receipt ? { receipt: withChanges(workspace, receipt) } : {}),
     };
   });
   const counts = workspace.inbox.counts();

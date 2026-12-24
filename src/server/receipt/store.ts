@@ -3,8 +3,10 @@
 import type { DatabaseSync } from 'node:sqlite';
 import type { Receipt, ReceiptLine } from '../../shared/receipt.js';
 
-const toReceipt = (row: Record<string, unknown>): Receipt => ({
+type StoredReceipt = Omit<Receipt, 'changes'>;
+const toReceipt = (row: Record<string, unknown>): StoredReceipt => ({
   messageId: String(row.messageId),
+  ...(row.turnId ? { turnId: String(row.turnId) } : {}),
   lines: JSON.parse(String(row.lines)) as ReceiptLine[],
 });
 
@@ -17,20 +19,27 @@ export class ReceiptStore {
       open INTEGER NOT NULL, inboxItemId TEXT, lines TEXT NOT NULL, createdAt INTEGER NOT NULL);
       CREATE INDEX IF NOT EXISTS receipts_thread ON receipts(threadId, createdAt);
       CREATE INDEX IF NOT EXISTS receipts_item ON receipts(inboxItemId);`);
+    if (
+      !db
+        .prepare('PRAGMA table_info(receipts)')
+        .all()
+        .some(({ name }) => name === 'turnId')
+    )
+      db.exec('ALTER TABLE receipts ADD COLUMN turnId TEXT');
   }
 
   /**
    * A turn is over. `forInbox` marks work the owner did not watch: its receipt waits for the inbox
    * item about it. One that is still waiting then belongs to a turn that never got an item.
    */
-  finish(turn: Receipt & { threadId: string; forInbox: boolean }) {
+  finish(turn: StoredReceipt & { threadId: string; forInbox: boolean }) {
     this.db
       .prepare('UPDATE receipts SET open=0 WHERE threadId=? AND open=1')
       .run(turn.threadId);
     if (!turn.lines.length) return;
     this.db
       .prepare(
-        'INSERT OR REPLACE INTO receipts(messageId, threadId, open, lines, createdAt) VALUES (?,?,?,?,?)',
+        'INSERT OR REPLACE INTO receipts(messageId, threadId, open, lines, createdAt, turnId) VALUES (?,?,?,?,?,?)',
       )
       .run(
         turn.messageId,
@@ -38,11 +47,12 @@ export class ReceiptStore {
         +turn.forInbox,
         JSON.stringify(turn.lines),
         this.now(),
+        turn.turnId ?? null,
       );
   }
 
   /** The newest receipts of a chat. */
-  list(threadId: string, limit = 200): Receipt[] {
+  list(threadId: string, limit = 200): StoredReceipt[] {
     return this.db
       .prepare(
         'SELECT * FROM receipts WHERE threadId=? ORDER BY createdAt DESC, rowid DESC LIMIT ?',
@@ -61,10 +71,17 @@ export class ReceiptStore {
   }
 
   /** What was done in the work an inbox item is about. */
-  ofItem(inboxItemId: string): ReceiptLine[] | undefined {
+  ofItem(inboxItemId: string): StoredReceipt | undefined {
     const row = this.db
       .prepare('SELECT * FROM receipts WHERE inboxItemId=?')
       .get(inboxItemId);
-    return row && toReceipt(row).lines;
+    return row && toReceipt(row);
+  }
+
+  ofTurn(turnId: string): StoredReceipt | undefined {
+    const row = this.db
+      .prepare('SELECT * FROM receipts WHERE turnId=?')
+      .get(turnId);
+    return row && toReceipt(row);
   }
 }

@@ -4,6 +4,7 @@ import { practiceRoutes } from './practice-routes.js';
 import { workTimeRoutes } from './work-time-routes.js';
 import { fileReaderRoutes } from './local-reader/routes.js';
 import { onOwnNetwork } from './model-providers.js';
+import { takeBackRoutes } from './take-back/routes.js';
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { Platform } from './platform.js';
@@ -243,6 +244,7 @@ export function workspaceRoutes(platform: Platform, voice: VoiceService) {
   app.route('/', practiceRoutes(platform));
   app.route('/', workTimeRoutes(platform.workspace));
   app.route('/', fileReaderRoutes(platform.workspace, platform.models));
+  app.route('/', takeBackRoutes(platform.workspace));
   app.get('/workspace', async (c) =>
     c.json({
       spaces: platform.workspace.spaces(),

@@ -336,7 +336,7 @@ describe('a turn of a Dot with a fallback', () => {
     const line =
       'Answered by second-1 (Second), because Default (from .env) is not available (HTTP 503)';
     expect(t.workspace.receipts.list('chat')[0]!.lines).toEqual([
-      { state: 'done', text: 'Created the page “Prices”' },
+      { state: 'done', text: 'Created the page “Prices”', inSpace: true },
       { state: 'switched', text: line },
     ]);
     expect(t.store.detail(task.id)!.events.map(({ text }) => text)).toContain(

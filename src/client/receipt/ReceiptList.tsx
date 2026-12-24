@@ -1,4 +1,5 @@
 // What a turn really did, under its reply and on finished work in the inbox.
+import { lazy, Suspense, useState } from 'react';
 import {
   ArrowUpRight,
   Check,
@@ -6,10 +7,18 @@ import {
   PenLine,
   Shuffle,
   TriangleAlert,
+  Undo2,
   X,
 } from 'lucide-react';
-import type { ReceiptLine, ReceiptState } from '../../shared/receipt';
+import type { Receipt, ReceiptState } from '../../shared/receipt';
+import type { ChangeCount } from '../../shared/take-back';
 import './receipt.css';
+
+const TakeBack = lazy(() =>
+  import('../take-back/TakeBack').then((module) => ({
+    default: module.TakeBack,
+  })),
+);
 
 const STATES: Record<ReceiptState, { icon: typeof Check; label: string }> = {
   done: { icon: Check, label: 'Done' },
@@ -21,8 +30,20 @@ const STATES: Record<ReceiptState, { icon: typeof Check; label: string }> = {
   stayed: { icon: Lock, label: 'Private' },
 };
 
-export function ReceiptList({ lines }: { lines: readonly ReceiptLine[] }) {
-  return (
+const takeBackLabel = ({ total, takenBack }: ChangeCount) => {
+  if (!takenBack) return 'Take it back';
+  return takenBack === total
+    ? 'Taken back'
+    : `${takenBack} of ${total} taken back`;
+};
+
+export function ReceiptList({ receipt }: { receipt: Receipt }) {
+  const { lines, turnId } = receipt;
+  const [open, setOpen] = useState(false);
+  // Newer than the receipt once something was taken back here.
+  const [moved, setMoved] = useState<ChangeCount>();
+  const changes = moved ?? receipt.changes;
+  const list = (
     <section
       className="work-receipt"
       aria-label="What was done"
@@ -53,6 +74,29 @@ export function ReceiptList({ lines }: { lines: readonly ReceiptLine[] }) {
           );
         })}
       </ul>
+      {changes && (
+        <button type="button" onClick={() => setOpen(true)}>
+          <Undo2 size={13} aria-hidden="true" /> {takeBackLabel(changes)}
+        </button>
+      )}
     </section>
+  );
+  if (!open || !turnId) return list;
+  return (
+    <>
+      {list}
+      <Suspense fallback={null}>
+        <TakeBack
+          turnId={turnId}
+          onMoved={(all) =>
+            setMoved({
+              total: all.length,
+              takenBack: all.filter(({ takenBack }) => takenBack).length,
+            })
+          }
+          onClose={() => setOpen(false)}
+        />
+      </Suspense>
+    </>
   );
 }

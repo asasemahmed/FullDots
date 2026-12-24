@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { z } from 'zod';
 import {
@@ -12,6 +12,7 @@ import {
   type PageVersion,
   type PageVersionText,
 } from '../shared/page-versions.js';
+import type { Shelf, Snapshot } from './take-back/shelf.js';
 export const pageInput = z
   .object({
     title: z.string().trim().min(1).max(160),
@@ -58,7 +59,7 @@ export class PageError extends Error {
     super(message);
   }
 }
-export class Pages {
+export class Pages implements Shelf {
   constructor(
     private db: DatabaseSync,
     private spaceExists: (id: string) => boolean,
@@ -430,40 +431,103 @@ export class Pages {
       ? this.get(spaceId ?? String(row.spaceId), String(row.pageId))
       : undefined;
   }
+  snapshot(spaceId: string, id: string): Snapshot | undefined {
+    if (!this.exists(spaceId, id)) return undefined;
+    const { title, content, parentId, ...page } = this.get(spaceId, id);
+    return {
+      name: title,
+      parentId,
+      rest: {
+        author: page.author,
+        revision: page.revision,
+        createdAt: page.createdAt,
+        sourceThreadId: page.sourceThreadId,
+      },
+      data: Buffer.from(content, 'utf8'),
+    };
+  }
+  stamp(spaceId: string, id: string): string {
+    if (!this.exists(spaceId, id)) return '';
+    const { title, content, parentId } = this.get(spaceId, id);
+    return createHash('sha256')
+      .update(JSON.stringify([title, parentId, content]))
+      .digest('hex');
+  }
+  putBack(spaceId: string, id: string, to: Snapshot | null) {
+    if (!to) {
+      this.remove(spaceId, id);
+      return;
+    }
+    const page = this.exists(spaceId, id) ? this.get(spaceId, id) : undefined;
+    const content = Buffer.from(to.data).toString('utf8');
+    const author = to.rest.author as PageAuthor;
+    let { parentId } = to;
+    try {
+      this.parent(spaceId, parentId, id);
+    } catch {
+      // Its old place is gone, or is now somewhere under this page.
+      parentId = page?.parentId ?? null;
+    }
+    if (page) {
+      this.write(page, to.name, content, parentId, author, true);
+      return;
+    }
+    const now = this.now();
+    this.db
+      .prepare(
+        'INSERT INTO pages(id,spaceId,parentId,title,content,revision,createdAt,updatedAt,sourceThreadId,author,editingSince) VALUES (?,?,?,?,?,?,?,?,?,?,?)',
+      )
+      .run(
+        id,
+        spaceId,
+        parentId,
+        to.name,
+        content,
+        // An editor that still shows the old page must not save over this one.
+        Number(to.rest.revision) + 1,
+        to.rest.createdAt,
+        now,
+        to.rest.sourceThreadId,
+        author,
+        now,
+      );
+  }
   delete(spaceId: string, id: string): boolean {
     this.requireSpace(spaceId);
     this.db.exec('BEGIN IMMEDIATE');
     try {
-      const page = this.db
-        .prepare('SELECT parentId FROM pages WHERE id=? AND spaceId=?')
-        .get(id, spaceId) as { parentId: string | null } | undefined;
-      if (!page) {
-        this.db.exec('COMMIT');
-        return false;
-      }
-      const now = Date.now();
-      this.db
-        .prepare(
-          'UPDATE pages SET parentId=?, revision=revision+1, updatedAt=? WHERE spaceId=? AND parentId=?',
-        )
-        .run(page.parentId, now, spaceId, id);
-      // Files under the page move up with its subpages (space_files is created by SpaceFiles).
-      this.db
-        .prepare(
-          'UPDATE space_files SET parentId=?, updatedAt=? WHERE spaceId=? AND parentId=?',
-        )
-        .run(page.parentId, now, spaceId, id);
-      // page_reviews rows stay: a retried approval must not recreate this page.
-      this.db.prepare('DELETE FROM page_threads WHERE pageId=?').run(id);
-      this.db.prepare('DELETE FROM page_versions WHERE pageId=?').run(id);
-      this.db
-        .prepare('DELETE FROM pages WHERE id=? AND spaceId=?')
-        .run(id, spaceId);
+      const removed = this.remove(spaceId, id);
       this.db.exec('COMMIT');
-      return true;
+      return removed;
     } catch (error) {
       this.db.exec('ROLLBACK');
       throw error;
     }
+  }
+  /** Deletes a page inside the caller's transaction. What was under it moves up. */
+  private remove(spaceId: string, id: string): boolean {
+    const page = this.db
+      .prepare('SELECT parentId FROM pages WHERE id=? AND spaceId=?')
+      .get(id, spaceId) as { parentId: string | null } | undefined;
+    if (!page) return false;
+    const now = Date.now();
+    this.db
+      .prepare(
+        'UPDATE pages SET parentId=?, revision=revision+1, updatedAt=? WHERE spaceId=? AND parentId=?',
+      )
+      .run(page.parentId, now, spaceId, id);
+    // Files under the page move up with its subpages (space_files is created by SpaceFiles).
+    this.db
+      .prepare(
+        'UPDATE space_files SET parentId=?, updatedAt=? WHERE spaceId=? AND parentId=?',
+      )
+      .run(page.parentId, now, spaceId, id);
+    // page_reviews rows stay: a retried approval must not recreate this page.
+    this.db.prepare('DELETE FROM page_threads WHERE pageId=?').run(id);
+    this.db.prepare('DELETE FROM page_versions WHERE pageId=?').run(id);
+    this.db
+      .prepare('DELETE FROM pages WHERE id=? AND spaceId=?')
+      .run(id, spaceId);
+    return true;
   }
 }

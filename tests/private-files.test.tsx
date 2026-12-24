@@ -437,7 +437,11 @@ describe('the receipt', () => {
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
     let view!: ReactTestRenderer;
     await act(async () => {
-      view = create(<ReceiptList lines={stayedLines([asked(['One.'])])} />);
+      view = create(
+        <ReceiptList
+          receipt={{ messageId: 'm', lines: stayedLines([asked(['One.'])]) }}
+        />,
+      );
     });
     cleanups.push(() => act(async () => view.unmount()));
     expect(view.root.findByType('summary').children.join('')).toContain(

@@ -269,6 +269,12 @@
   overflow-wrap: anywhere;
   font-size: 12px;
 }
+.approval-final {
+  margin: 6px 0 0;
+  color: var(--ap-muted);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
 .approval-hint,
 .approval-note {
   margin: 12px 0 0;

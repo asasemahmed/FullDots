@@ -1,0 +1,53 @@
+.take-back-list {
+  display: grid;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.take-back-list li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--space-3) 0;
+  border-bottom: 1px solid var(--line);
+}
+.take-back-name {
+  flex: 1 1 200px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.take-back-name strong {
+  font-weight: 600;
+}
+.take-back-name small,
+.take-back-ask {
+  display: block;
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+.take-back-ask {
+  margin-top: var(--space-2);
+  color: var(--text);
+  line-height: 1.5;
+}
+.take-back-actions {
+  display: flex;
+  flex: none;
+  gap: var(--space-2);
+}
+.take-back-stays h4 {
+  margin-bottom: 4px;
+  font-size: var(--text-md);
+}
+.take-back-stays ul {
+  display: grid;
+  gap: 4px;
+  margin: var(--space-3) 0 0;
+  padding-left: 18px;
+  font-size: var(--text-md);
+  overflow-wrap: anywhere;
+}

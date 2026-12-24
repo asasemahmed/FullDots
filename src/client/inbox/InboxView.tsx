@@ -325,7 +325,7 @@ function ResultCard({
       </div>
       <h3 className="inbox-result-title">{item.title}</h3>
       <p className="inbox-excerpt">{item.text}</p>
-      {item.receipt && <ReceiptList lines={item.receipt} />}
+      {item.receipt && <ReceiptList receipt={item.receipt} />}
       {item.assumptions && (
         <AssumptionList
           items={item.assumptions}

@@ -130,7 +130,7 @@ describe('the lines of a turn', () => {
       ]),
     ).toEqual([
       { state: 'failed', text: 'Could not edit the page “B”' },
-      { state: 'done', text: 'Edited the page “A”' },
+      { state: 'done', text: 'Edited the page “A”', inSpace: true },
     ]);
   });
 
@@ -251,7 +251,7 @@ describe('a turn', () => {
     await t.say('Save the prices.');
     const [receipt] = t.workspace.receipts.list('chat');
     expect(receipt!.lines).toEqual([
-      { state: 'done', text: 'Created the page “Prices”' },
+      { state: 'done', text: 'Created the page “Prices”', inSpace: true },
     ]);
     // The chat finds the reply it stands under by the id of the stored message.
     const reply = t.platform.runner.getThreadMessages('chat').at(-1)!;
@@ -286,7 +286,7 @@ describe('a turn', () => {
     t.workspace.rules.set(t.dot.id, { edit_pages: 'never' });
     await t.say('Save the prices.');
     expect(t.workspace.receipts.list('chat')[0]!.lines).toEqual([
-      { state: 'done', text: 'Created the page “Prices”' },
+      { state: 'done', text: 'Created the page “Prices”', inSpace: true },
     ]);
   });
 
@@ -340,7 +340,9 @@ describe('a turn', () => {
     t.platform.finishedWork('chat', 'task', 'Nothing to do.');
     const results = inboxSnapshot(t.workspace).results;
     expect(
-      results.map(({ text, receipt }) => [text, receipt?.[0]?.text]).sort(),
+      results
+        .map(({ text, receipt }) => [text, receipt?.lines[0]?.text])
+        .sort(),
     ).toEqual([
       ['Done.', 'Created the page “Monday”'],
       ['Nothing to do.', undefined],
@@ -405,7 +407,7 @@ describe('on the screen', () => {
       messages,
       [],
       undefined,
-      new Map([['a1', lines]]),
+      new Map([['a1', { messageId: 'a1', lines }]]),
     );
     expect(items.map(({ kind }) => kind)).toEqual([
       'bubble',
@@ -422,10 +424,13 @@ describe('on the screen', () => {
     await act(async () => {
       view = create(
         <ReceiptList
-          lines={[
-            { state: 'done', text: 'Created the page “A”' },
-            { state: 'unproven', text: 'The reply says something was sent' },
-          ]}
+          receipt={{
+            messageId: 'a1',
+            lines: [
+              { state: 'done', text: 'Created the page “A”' },
+              { state: 'unproven', text: 'The reply says something was sent' },
+            ],
+          }}
         />,
       );
     });

@@ -6,6 +6,7 @@ import {
   typeOfName,
   type SpaceFile,
 } from '../shared/space-files.js';
+import type { Shelf, Snapshot } from './take-back/shelf.js';
 
 export class SpaceFileError extends Error {
   constructor(
@@ -59,7 +60,7 @@ const withKind = (row: Row): SpaceFile => ({
 });
 
 /** Files stored in a Space: details in `space_files`, the bytes in the same row. */
-export class SpaceFiles {
+export class SpaceFiles implements Shelf {
   constructor(
     private readonly db: DatabaseSync,
     private readonly spaceExists: (id: string) => boolean,
@@ -153,25 +154,40 @@ export class SpaceFiles {
         `Files can be at most ${Math.floor(options.maxBytes / 1024 / 1024)} MB. Raise SPACE_FILE_MAX_MB (up to ${MAX_SPACE_FILE_MB}) to allow more.`,
         413,
       );
-    const name = this.uniqueName(spaceId, parentId, cleanFileName(input.name));
     const id = randomUUID();
-    const now = Date.now();
+    this.insert(spaceId, id, {
+      name: cleanFileName(input.name),
+      parentId,
+      sourceThreadId: options.sourceThreadId ?? null,
+      createdAt: Date.now(),
+      data: input.data,
+    });
+    return this.get(spaceId, id);
+  }
+
+  private insert(
+    spaceId: string,
+    id: string,
+    file: Pick<Row, 'name' | 'parentId' | 'sourceThreadId' | 'createdAt'> & {
+      data: Uint8Array;
+    },
+  ) {
+    const name = this.uniqueName(spaceId, file.parentId, file.name);
     this.db
       .prepare('INSERT INTO space_files VALUES (?,?,?,?,?,?,?,?,?,?,?)')
       .run(
         id,
         spaceId,
-        parentId,
+        file.parentId,
         name,
         typeOfName(name).mediaType,
-        input.data.byteLength,
-        createHash('sha256').update(input.data).digest('hex'),
-        options.sourceThreadId ?? null,
-        now,
-        now,
-        input.data,
+        file.data.byteLength,
+        createHash('sha256').update(file.data).digest('hex'),
+        file.sourceThreadId,
+        file.createdAt,
+        Date.now(),
+        file.data,
       );
-    return this.get(spaceId, id);
   }
 
   /** Replaces a file's contents, keeping its name and place. The limit is the same as for a new file. */
@@ -187,6 +203,10 @@ export class SpaceFiles {
         `Files can be at most ${Math.floor(maxBytes / 1024 / 1024)} MB. Raise SPACE_FILE_MAX_MB (up to ${MAX_SPACE_FILE_MB}) to allow more.`,
         413,
       );
+    this.write(spaceId, id, data);
+    return this.get(spaceId, id);
+  }
+  private write(spaceId: string, id: string, data: Uint8Array) {
     this.db
       .prepare(
         'UPDATE space_files SET size=?, sha256=?, data=?, updatedAt=? WHERE id=? AND spaceId=?',
@@ -199,7 +219,36 @@ export class SpaceFiles {
         id,
         spaceId,
       );
-    return this.get(spaceId, id);
+  }
+
+  private find(spaceId: string, id: string) {
+    return this.list(spaceId).find((file) => file.id === id);
+  }
+  snapshot(spaceId: string, id: string): Snapshot | undefined {
+    if (!this.find(spaceId, id)) return undefined;
+    const { file, data } = this.content(spaceId, id);
+    const { name, parentId, sourceThreadId, createdAt } = file;
+    return { name, parentId, rest: { sourceThreadId, createdAt }, data };
+  }
+  stamp(spaceId: string, id: string): string {
+    const file = this.find(spaceId, id);
+    return file ? JSON.stringify([file.name, file.parentId, file.sha256]) : '';
+  }
+  putBack(spaceId: string, id: string, to: Snapshot | null) {
+    if (!to) this.delete(spaceId, id);
+    // A Dot changes only what is in a file, so its name and place stay as the owner has them now.
+    else if (this.find(spaceId, id)) this.write(spaceId, id, to.data);
+    else
+      this.insert(spaceId, id, {
+        name: to.name,
+        parentId:
+          to.parentId && this.pageExists(spaceId, to.parentId)
+            ? to.parentId
+            : null,
+        sourceThreadId: to.rest.sourceThreadId as string | null,
+        createdAt: Number(to.rest.createdAt),
+        data: to.data,
+      });
   }
 
   /** Renames and moves. Changing the extension changes how the file is shown, so it is allowed. */

@@ -28,6 +28,7 @@ import { AssumptionStore } from './assumption-store.js';
 import { BookmarkStore } from './bookmark-store.js';
 import { ByHeartStore } from './by-heart/service.js';
 import { ReceiptStore } from './receipt/store.js';
+import { SpaceChanges } from './take-back/changes.js';
 import { ReminderStore } from './reminders/store.js';
 import { VoiceNoteStore } from './voice-notes/store.js';
 import { SigningStore } from './signing/store.js';
@@ -132,6 +133,7 @@ export class WorkspaceStore {
   readonly assumptions: AssumptionStore;
   /** What each turn really did. */
   readonly receipts: ReceiptStore;
+  readonly changes: SpaceChanges;
   /** Actions of background work that wait for the owner's signature. */
   readonly signing: SigningStore;
   /** What each Dot remembers about the owner, with every earlier text kept. */
@@ -237,6 +239,11 @@ export class WorkspaceStore {
       this.pages.exists(spaceId, id),
     );
     this.pages = new Pages(this.db, spaceExists);
+    this.changes = new SpaceChanges(
+      this.db,
+      { page: this.pages, file: this.spaceFiles },
+      (id) => this.space(id)?.name ?? '',
+    );
     this.attachments = new AttachmentStore(this.db);
     this.prompts = new PromptStore(this.db);
     this.search = new SearchStore(this.db, ownerId);
@@ -786,6 +793,7 @@ export class WorkspaceStore {
         'DELETE FROM voice_notes WHERE threadId=?',
         'DELETE FROM assumptions WHERE threadId=?',
         'DELETE FROM receipts WHERE threadId=?',
+        'DELETE FROM space_changes WHERE threadId=?',
         'DELETE FROM held_actions WHERE threadId=?',
         'DELETE FROM team_run_steps WHERE runId IN (SELECT id FROM team_runs WHERE threadId=?)',
         'DELETE FROM team_runs WHERE threadId=?',

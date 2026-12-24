@@ -24,7 +24,7 @@ import {
   convertInputToTanStackAI,
 } from '@copilotkit/runtime/v2';
 import { chat, maxIterations } from '@tanstack/ai';
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { tanstackTools, type ServerTool } from './tanstack-tools.js';
 import { composioPrompt, composioToolsForTurn } from './composio-tools.js';
@@ -521,7 +521,18 @@ export class DotAgent extends AbstractAgent {
               }),
             );
         }
-        const pages = pageAccess(this.workspace, dot, input.threadId, check);
+        const turnId = randomUUID();
+        const record = this.workspace.changes.forTurn({
+          turnId,
+          threadId: input.threadId,
+        });
+        const pages = pageAccess(
+          this.workspace,
+          dot,
+          input.threadId,
+          check,
+          record,
+        );
         const pageContext = pages.context();
         const memories =
           initialSettings.memoryAllowed && dot.memoryAllowed
@@ -612,6 +623,7 @@ export class DotAgent extends AbstractAgent {
             check,
             signal: controller.signal,
             maxBytes: this.config.limits?.spaceFileBytes ?? 10_485_760,
+            record,
             ...(computerReady ? { computer } : {}),
           }),
           ...(localReader
@@ -705,6 +717,7 @@ export class DotAgent extends AbstractAgent {
             : undefined;
         receipt = new ReceiptTurn({
           store: this.workspace.receipts,
+          turnId,
           threadId: input.threadId,
           source,
           messages: input.messages,
@@ -873,6 +886,7 @@ export class DotAgent extends AbstractAgent {
                   now: new Date(),
                   timeZone: ownerTimeZone(this.store),
                   page: pageContext,
+                  takenBack: this.workspace.changes.takenBack(input.threadId),
                 },
               ),
               systemPrompts: [

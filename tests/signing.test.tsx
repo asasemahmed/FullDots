@@ -347,7 +347,7 @@ describe('a run that holds what goes out', () => {
       },
     ]);
     expect(t.workspace.receipts.list('chat')[0]!.lines).toEqual([
-      { state: 'done', text: 'Created the page “Answers”' },
+      { state: 'done', text: 'Created the page “Answers”', inSpace: true },
       {
         state: 'waiting',
         text: 'Waits for your signature: Send email in mail (2 times)',
@@ -410,7 +410,9 @@ describe('signing', () => {
     expect(inboxSnapshot(t.workspace).results[0]).toMatchObject({
       title: `${t.dot.name} did what you signed`,
       text: 'Anna has her answer.',
-      receipt: [{ state: 'called', text: 'Called “send_email” in mail' }],
+      receipt: {
+        lines: [{ state: 'called', text: 'Called “send_email” in mail' }],
+      },
     });
     expect((await t.request('/signing/sign', { ids: [anna!.id] })).status).toBe(
       409,
@@ -443,7 +445,9 @@ describe('signing', () => {
     ]);
     expect(t.asked).toHaveLength(1);
     expect(t.held()).toEqual([]);
-    expect(inboxSnapshot(t.workspace).results[0]!.receipt).toContainEqual({
+    expect(
+      inboxSnapshot(t.workspace).results[0]!.receipt!.lines,
+    ).toContainEqual({
       state: 'failed',
       text: 'Called “send_email” in mail, which failed',
     });

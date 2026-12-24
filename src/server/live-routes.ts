@@ -2,7 +2,7 @@ import { Hono, type MiddlewareHandler } from 'hono';
 import type { Platform } from './platform.js';
 
 /** Mutating requests under these paths change Spaces, Dots, teams or conversations. */
-const WORKSPACE_PATH = /^\/api\/(spaces|dots|teams|conversations)(\/|$)/;
+const WORKSPACE_PATH = /^\/api\/(spaces|dots|teams|conversations|turns)(\/|$)/;
 
 /** Mounted under /api, behind the owner and origin checks like every other route. */
 export function liveRoutes(platform: Platform) {

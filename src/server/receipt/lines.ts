@@ -3,6 +3,7 @@
 import { ASK_SPACE_FILE } from '../../shared/file-reader.js';
 import type { ReceiptLine } from '../../shared/receipt.js';
 import { mcpToolName } from '../../shared/step-label.js';
+import { TAKE_BACK_TOOLS } from '../../shared/take-back.js';
 import { SENSITIVE_ACTION, type McpToolMeta } from '../approvals.js';
 import {
   composioParts,
@@ -188,7 +189,11 @@ export function lineOf(call: FinishedCall): ReceiptLine | undefined {
     const [past, verb, object] = own;
     return failed
       ? { state: 'failed', text: `Could not ${verb} ${object.trim()}` }
-      : { state: 'done', text: `${past} ${object.trim()}` };
+      : {
+          state: 'done',
+          text: `${past} ${object.trim()}`,
+          ...(TAKE_BACK_TOOLS.has(call.tool) ? { inSpace: true as const } : {}),
+        };
   }
   const action = outsideAction(call);
   const { exitCode } = result;

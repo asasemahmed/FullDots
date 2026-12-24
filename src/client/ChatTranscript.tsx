@@ -266,7 +266,7 @@ export function ChatTranscript({
               <PageCard key={item.key} page={item.page} onOpen={onOpenItem} />
             );
           case 'done':
-            return <ReceiptList key={item.key} lines={item.lines} />;
+            return <ReceiptList key={item.key} receipt={item.receipt} />;
           case 'assumptions':
             return (
               <AssumptionCard

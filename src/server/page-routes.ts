@@ -141,6 +141,7 @@ export function pageRoutes(platform: Platform) {
     );
     if (!deleted)
       return c.json({ error: 'Page not found in this Space.' }, 404);
+    platform.workspace.changes.forget('page', c.req.param('id'));
     return c.json({ ok: true });
   });
   app.post('/spaces/:spaceId/pages/:id/conversation', async (c) => {
