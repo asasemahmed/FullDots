@@ -10,6 +10,7 @@ import type {
 import { whatsNewTag } from '../../shared/whats-new';
 import { UnseenFacts } from '../ApprovalCard';
 import { api } from '../api';
+import { OutsideNote } from '../outside-text/OutsideNote';
 import { WhatsNew } from '../whats-new/WhatsNew';
 import './signing.css';
 
@@ -132,6 +133,7 @@ function HeldActionRow({
   action,
   open,
   onToggle,
+  dotId,
   dotName,
   busy,
   run,
@@ -139,6 +141,7 @@ function HeldActionRow({
   action: HeldAction;
   open: boolean;
   onToggle: () => void;
+  dotId: string;
   dotName: string;
   busy: boolean;
   run: Run;
@@ -174,6 +177,7 @@ function HeldActionRow({
       {open && (
         <div className="signing-detail">
           <WhatsNew facts={action.whatsNew} />
+          <OutsideNote sources={action.outside} dotId={dotId} />
           <UnseenFacts facts={action.unseen} />
           {editing ? (
             <FieldsEditor
@@ -298,6 +302,7 @@ export function SigningFolderCard({
             action={action}
             open={open === action.id}
             onToggle={() => toggle(action.id)}
+            dotId={folder.dotId}
             dotName={dotName}
             busy={busy}
             run={run}

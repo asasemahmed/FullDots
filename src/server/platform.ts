@@ -368,6 +368,9 @@ export class Platform {
           triggerId: trigger.id,
         });
         workspace.bindTask(task.id, trigger.threadId);
+        workspace.outsideText.wasRead(trigger.threadId, [
+          { kind: 'trigger', name: trigger.name },
+        ]);
         return task.id;
       },
       connectors: this.connectors,

@@ -36,6 +36,7 @@ import { artifactLinks } from './artifacts.js';
 import { isDotBusy } from '../turn-registry.js';
 import { unseenText } from '../fact-check.js';
 import { WHATS_NEW_TITLE, factText } from '../../shared/whats-new.js';
+import { sourcesText } from '../../shared/outside-text.js';
 type IngressEventBase = Pick<
   IncomingTurn,
   'actor' | 'identityContext' | 'replyTarget' | 'conversationKey'
@@ -653,6 +654,11 @@ export class ChannelService {
           ...(approval.whatsNew
             ? [
                 `${WHATS_NEW_TITLE}: ${approval.whatsNew.map(factText).join('; ')}`,
+              ]
+            : []),
+          ...(approval.outside
+            ? [
+                `This chat has read text from outside, from ${sourcesText(approval.outside)}. Such text can try to steer a Dot. Check that this is what you asked for.`,
               ]
             : []),
           ...(approval.unseen?.length

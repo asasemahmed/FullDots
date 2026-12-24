@@ -774,6 +774,18 @@ export class DotAgent extends AbstractAgent {
                 ? { dockerCommands: (step) => dockerSetup.commandsFor(step) }
                 : {}),
               rules: () => this.workspace.rules.get(dot.id),
+              outside: {
+                wasRead: (sources) =>
+                  this.workspace.outsideText.wasRead(input.threadId, sources),
+                // A Dot in mode `off` never asks: its owner has decided that for everything.
+                doubtful: () =>
+                  mode === 'off'
+                    ? []
+                    : this.workspace.outsideText.doubtful(
+                        input.threadId,
+                        dot.id,
+                      ),
+              },
               facts: () =>
                 factsOf(
                   withAttachments(

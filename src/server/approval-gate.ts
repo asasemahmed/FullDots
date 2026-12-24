@@ -9,7 +9,11 @@
 // IMPORTANT: TanStack may run the hooks of the tool calls of one reply concurrently. Everything in
 // `onBeforeToolCall` up to the moment a decision is made is therefore synchronous, and `gate.pause`
 // runs before the first `await`, so a sibling call sees the pause.
-import { defineChatMiddleware, type ChatMiddleware } from '@tanstack/ai';
+import {
+  defineChatMiddleware,
+  type AfterToolCallInfo,
+  type ChatMiddleware,
+} from '@tanstack/ai';
 import { z } from 'zod';
 import {
   computerInputs,
@@ -25,6 +29,7 @@ import type {
   TurnSource,
   UnseenFact,
 } from '../shared/types.js';
+import type { OutsideSource } from '../shared/outside-text.js';
 import { RULE_LABELS, type DotRules } from '../shared/rules.js';
 import type { ApprovalService } from './approval-service.js';
 import { describeComposioAction } from './composio-approval.js';
@@ -53,6 +58,7 @@ import type { TurnBudget } from './turn-budget.js';
 import type { FactLog } from './fact-check.js';
 import { askOwnerInput, type QuestionResult } from './inbox-tools.js';
 import type { InboxService } from './inbox-service.js';
+import { sendsOut, sourcesOf } from './outside-text/tools.js';
 import { factsOf, type ActionFact } from './whats-new/action-facts.js';
 import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -206,6 +212,11 @@ export interface GateDeps {
   questions?: Pick<InboxService, 'ask'>;
   /** What the Dot has read in this conversation before the turn; built when it is first needed. */
   facts?: () => FactLog;
+  /** Text from outside in this conversation: noted when it is read, and doubted before anything goes out. */
+  outside?: {
+    wasRead(sources: OutsideSource[]): void;
+    doubtful(): OutsideSource[];
+  };
   /** A run that keeps what goes out for the owner to sign, instead of stopping for it. */
   hold?: Pick<HoldTurn, 'holds' | 'hold'>;
   /** The actions the owner has signed, on the turn that does them. */
@@ -420,6 +431,17 @@ export function approvalGate(deps: GateDeps): {
       return {};
     }
   };
+  /** The outside text that could have talked the Dot into an action, when that can send something out. */
+  const outsideOf = (action: ClassifyInput) =>
+    (sendsOut(action) && deps.outside?.doubtful()) || [];
+  /** What the owner should look at before deciding about an action. */
+  const marksOf = (action: ClassifyInput, outside: OutsideSource[]) => ({
+    ...unseenIn(action.tool, action.args),
+    ...(outside.length ? { outside } : {}),
+  });
+  /** The calls the gate answered itself: such an answer is nothing the Dot has read. */
+  const answered = new Set<string>();
+
   /** One handoff per turn is enough: the turn ends with the first one. */
   let handoffStarted = false;
 
@@ -464,10 +486,13 @@ export function approvalGate(deps: GateDeps): {
   }
 
   /** Puts an action into the signing folder and lets the run go on, on a run that holds what goes out. */
-  function keep(action: ClassifyInput, gated: boolean) {
+  function keep(
+    action: ClassifyInput,
+    gated: boolean,
+    outside: OutsideSource[],
+  ) {
     if (!deps.hold?.holds(action, gated)) return undefined;
-    const { unseen } = unseenIn(action.tool, action.args);
-    return skip(deps.hold.hold(action, unseen));
+    return skip(deps.hold.hold(action, marksOf(action, outside)));
   }
 
   function pendApproval(input: {
@@ -478,6 +503,7 @@ export function approvalGate(deps: GateDeps): {
     argsRedacted: string;
     argsPreview?: string;
     unseen?: UnseenFact[];
+    outside?: OutsideSource[];
     facts?: ActionFact[];
   }) {
     const approval = deps.approvals.request({
@@ -613,7 +639,8 @@ export function approvalGate(deps: GateDeps): {
     };
     const ruled = classify(action, deps.mode, deps.rules?.());
     if (ruled.denied) return skip({ error: ruleDenied(ruled) });
-    const kept = keep(action, true);
+    const outside = outsideOf(action);
+    const kept = keep(action, true, outside);
     if (kept) return kept;
     const { hash, redacted, facts } = fingerprint(
       intent.tool,
@@ -628,7 +655,7 @@ export function approvalGate(deps: GateDeps): {
       summary,
       argsRedacted: redacted,
       facts,
-      ...unseenIn(intent.tool, parsed),
+      ...marksOf(action, outside),
       ...(intent.tool === 'desktop_type'
         ? { argsPreview: String(parsed.text) }
         : {}),
@@ -656,103 +683,127 @@ export function approvalGate(deps: GateDeps): {
     return skip(result);
   }
 
+  /** Undefined lets the call run; anything else is the answer it gets instead. */
+  function decide(toolName: string, toolCallId: string, args: unknown) {
+    // Once the turn is paused nothing else may act: siblings of the paused call get a stored answer.
+    if (gate.paused) return skip(pausedResult());
+    if (unknownComputerTool(toolName))
+      return skip({ error: 'Unknown computer tool.' });
+    if (toolName === 'request_approval')
+      return requestApproval(toolCallId, args);
+    if (toolName === 'request_handoff') return requestHandoff(args);
+    if (toolName === 'ask_owner' && deps.questions) return askOwner(args);
+
+    let parsed: Record<string, unknown>;
+    try {
+      parsed = deps.parse(toolName, args);
+    } catch {
+      // Invalid arguments: the tool's own validation reports them, and nothing runs.
+      return undefined;
+    }
+    const computer = deps.computer;
+    const element = elementOf(toolName, parsed);
+    // An element that is not from this turn: AgentComputer refuses to act blind and hands back a fresh page.
+    if (REF_TOOLS.has(toolName) && !element) return undefined;
+
+    if (toolName === 'computer_type') {
+      const detection = detectTypeHandoff(
+        element,
+        computer?.latestElements() ?? [],
+      );
+      if (detection) return beginHandoff(detection);
+    }
+
+    const mcp = deps.mcpInfo(toolName);
+    if (mcp?.override === 'deny') return skip({ error: DENIED });
+    const focus =
+      toolName === 'computer_key' ? computer?.presumedFocus() : undefined;
+    const action = {
+      tool: toolName,
+      args: parsed,
+      element,
+      focus,
+      latestElements: computer?.latestElements(),
+      mcp,
+    };
+    const classification = classify(action, deps.mode, deps.rules?.());
+    // Never: refused before anything runs, and no approval can unlock it.
+    if (classification.denied)
+      return skip({ error: ruleDenied(classification) });
+    // The owner signed exactly this action, and FullDots itself asks for it now.
+    if (deps.signed?.take(toolCallId, toolName, parsed)) return undefined;
+    const outside = outsideOf(action);
+    const gated = classification.gated || outside.length > 0;
+    const kept = keep(action, gated, outside);
+    if (kept) return kept;
+    // On the turn after an approval, an action that needs none any more still uses it up.
+    if (!gated && deps.source !== 'approval') return undefined;
+
+    const { hash, redacted, facts } = fingerprint(
+      toolName,
+      parsed,
+      element,
+      focus,
+    );
+    // The owner approved exactly this action: it runs now, once, and only on the turn the
+    // approval resumed. A later turn of the thread asks again.
+    if (
+      deps.source === 'approval' &&
+      deps.ref &&
+      deps.approvals.consume(deps.threadId, hash, deps.ref)
+    )
+      return undefined;
+    if (!gated) return undefined;
+    // The turn after an approval starts without a known focus. Asking the owner again would not
+    // help: the Dot has to choose the approved field first.
+    if (deps.source === 'approval' && toolName === 'computer_key' && !focus)
+      return skip({ error: FOCUS_FIRST });
+    return pendApproval({
+      toolCallId,
+      tool: toolName,
+      argsHash: hash,
+      summary: `${deps.dotName} wants to ${describeAction(toolName, parsed, element, focus)}`,
+      argsRedacted: redacted,
+      facts,
+      ...marksOf(action, outside),
+      ...(toolName === 'desktop_type'
+        ? { argsPreview: String(parsed.text) }
+        : {}),
+    });
+  }
+
+  /** Remembers what a call has shown the Dot: the facts in it, and whose words they were. */
+  function remember({
+    toolName: tool,
+    toolCall,
+    result,
+    ok,
+  }: AfterToolCallInfo) {
+    let args: Record<string, unknown>;
+    try {
+      args = JSON.parse(toolCall.function.arguments || '{}');
+    } catch {
+      // Arguments that are not JSON: the call did not run, so there is nothing to remember.
+      return;
+    }
+    facts()?.result(tool, args, result, ok);
+    deps.outside?.wasRead(
+      sourcesOf(
+        { tool, args, mcp: deps.mcpInfo(tool) },
+        deps.computer?.latestUrl(),
+      ),
+    );
+  }
+
   const middleware = defineChatMiddleware({
     name: 'approval-gate',
     onBeforeToolCall(_ctx, { toolName, toolCallId, args }) {
-      // Once the turn is paused nothing else may act: siblings of the paused call get a stored answer.
-      if (gate.paused) return skip(pausedResult());
-      if (unknownComputerTool(toolName))
-        return skip({ error: 'Unknown computer tool.' });
-      if (toolName === 'request_approval')
-        return requestApproval(toolCallId, args);
-      if (toolName === 'request_handoff') return requestHandoff(args);
-      if (toolName === 'ask_owner' && deps.questions) return askOwner(args);
-
-      let parsed: Record<string, unknown>;
-      try {
-        parsed = deps.parse(toolName, args);
-      } catch {
-        // Invalid arguments: the tool's own validation reports them, and nothing runs.
-        return undefined;
-      }
-      const computer = deps.computer;
-      const element = elementOf(toolName, parsed);
-      // An element that is not from this turn: AgentComputer refuses to act blind and hands back a fresh page.
-      if (REF_TOOLS.has(toolName) && !element) return undefined;
-
-      if (toolName === 'computer_type') {
-        const detection = detectTypeHandoff(
-          element,
-          computer?.latestElements() ?? [],
-        );
-        if (detection) return beginHandoff(detection);
-      }
-
-      const mcp = deps.mcpInfo(toolName);
-      if (mcp?.override === 'deny') return skip({ error: DENIED });
-      const focus =
-        toolName === 'computer_key' ? computer?.presumedFocus() : undefined;
-      const action = {
-        tool: toolName,
-        args: parsed,
-        element,
-        focus,
-        latestElements: computer?.latestElements(),
-        mcp,
-      };
-      const classification = classify(action, deps.mode, deps.rules?.());
-      // Never: refused before anything runs, and no approval can unlock it.
-      if (classification.denied)
-        return skip({ error: ruleDenied(classification) });
-      // The owner signed exactly this action, and FullDots itself asks for it now.
-      if (deps.signed?.take(toolCallId, toolName, parsed)) return undefined;
-      const kept = keep(action, classification.gated);
-      if (kept) return kept;
-      if (!classification.gated) return undefined;
-
-      const { hash, redacted, facts } = fingerprint(
-        toolName,
-        parsed,
-        element,
-        focus,
-      );
-      // The owner approved exactly this action: it runs now, once, and only on the turn the
-      // approval resumed. A later turn of the thread asks again.
-      if (
-        deps.source === 'approval' &&
-        deps.ref &&
-        deps.approvals.consume(deps.threadId, hash, deps.ref)
-      )
-        return undefined;
-      // The turn after an approval starts without a known focus. Asking the owner again would not
-      // help: the Dot has to choose the approved field first.
-      if (deps.source === 'approval' && toolName === 'computer_key' && !focus)
-        return skip({ error: FOCUS_FIRST });
-      return pendApproval({
-        toolCallId,
-        tool: toolName,
-        argsHash: hash,
-        summary: `${deps.dotName} wants to ${describeAction(toolName, parsed, element, focus)}`,
-        argsRedacted: redacted,
-        facts,
-        ...unseenIn(toolName, parsed),
-        ...(toolName === 'desktop_type'
-          ? { argsPreview: String(parsed.text) }
-          : {}),
-      });
+      const answer = decide(toolName, toolCallId, args);
+      if (answer) answered.add(toolCallId);
+      return answer;
     },
     async onAfterToolCall(_ctx, info) {
-      if (!gate.paused)
-        try {
-          facts()?.result(
-            info.toolName,
-            JSON.parse(info.toolCall.function.arguments || '{}'),
-            info.result,
-            info.ok,
-          );
-        } catch {
-          // Arguments that are not JSON: the call did not run, so there is nothing to remember.
-        }
+      if (!answered.delete(info.toolCallId)) remember(info);
       if (
         !info.ok ||
         (!info.toolName.startsWith('computer_') &&

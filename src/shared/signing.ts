@@ -1,6 +1,7 @@
 // The signing folder: what a run wanted to send or change, kept back until the owner has signed it.
 import type { UnseenFact } from './types.js';
 import type { NewFact } from './whats-new.js';
+import type { OutsideSource } from './outside-text.js';
 
 /** One value of a held call, as the owner reads it and may change it. */
 export interface HeldField {
@@ -25,6 +26,8 @@ export interface HeldAction {
   unseen?: UnseenFact[];
   /** What no earlier approval or signature for this Dot had. */
   whatsNew?: NewFact[];
+  /** Text from outside the chat had read before. */
+  outside?: OutsideSource[];
   /** The owner changed it after the Dot wrote it. */
   changed: boolean;
   createdAt: number;

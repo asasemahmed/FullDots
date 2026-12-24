@@ -7,7 +7,7 @@ export function heldAction(
   row: HeldRow,
   store: Pick<SigningStore, 'isExpired' | 'whatsNew'>,
 ): HeldAction {
-  const { id, summary, hardToUndo, unseen, changed, createdAt } = row;
+  const { id, summary, hardToUndo, unseen, outside, changed, createdAt } = row;
   const whatsNew = store.whatsNew(row);
   return {
     id,
@@ -16,6 +16,7 @@ export function heldAction(
     hardToUndo,
     ...(unseen ? { unseen } : {}),
     ...(whatsNew.length ? { whatsNew } : {}),
+    ...(outside ? { outside } : {}),
     changed,
     createdAt,
     expired: store.isExpired(row),

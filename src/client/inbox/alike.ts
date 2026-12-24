@@ -6,8 +6,11 @@ import type { Approval } from '../../shared/types';
 /** Two are read as quickly as a group is opened. */
 const GROUP_FROM = 3;
 
-const standsOut = ({ whatsNew, unseen, argsHash }: Approval) =>
-  !!whatsNew?.length || !!unseen?.length || argsHash === null;
+const standsOut = ({ whatsNew, unseen, outside, argsHash }: Approval) =>
+  !!whatsNew?.length ||
+  !!unseen?.length ||
+  !!outside?.length ||
+  argsHash === null;
 
 /** Every request, in its order; those of one Dot for one tool together when nothing in them is new. */
 export function groupAlike(approvals: readonly Approval[]): Approval[][] {

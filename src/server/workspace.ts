@@ -16,6 +16,7 @@ import { TriggerStore } from './trigger-store.js';
 import { TeamStore } from './team-store.js';
 import { NamedTeamStore } from './teams/named-team-store.js';
 import { RuleStore } from './rule-store.js';
+import { OutsideTextStore } from './outside-text/store.js';
 import { PromptStore } from './prompt-store.js';
 import { SearchStore } from './search-store.js';
 import { ParticipantStore } from './participant-store.js';
@@ -109,6 +110,8 @@ export class WorkspaceStore {
   readonly teams: NamedTeamStore;
   /** Rules per Dot (send messages, spend money, ...): see docs/APPROVALS.md. */
   readonly rules: RuleStore;
+  /** Which chats have read text from outside, and which sources a Dot's owner trusts. */
+  readonly outsideText: OutsideTextStore;
   readonly prompts: PromptStore;
   readonly search: SearchStore;
   /** Group chats: Dots added to a conversation besides its host. */
@@ -232,6 +235,7 @@ export class WorkspaceStore {
     this.team = new TeamStore(this.db);
     this.teams = new NamedTeamStore(this.db);
     this.rules = new RuleStore(this.db);
+    this.outsideText = new OutsideTextStore(this.db);
     const spaceExists = (id: string) =>
       this.spaces().some((space) => space.id === id);
     // Created first: deleting a page moves its files up, so Pages needs the table to exist.
@@ -677,6 +681,7 @@ export class WorkspaceStore {
         .run(source.id, messageId, id);
       copyThreadRows(this.db, 'thread_participants', source.id, id);
       copyThreadRows(this.db, 'attachments', source.id, id);
+      this.outsideText.carry(source.id, id);
       this.db.exec('COMMIT');
       return { ...value, branchedFrom: { threadId: source.id, messageId } };
     } catch (error) {
@@ -795,6 +800,7 @@ export class WorkspaceStore {
         'DELETE FROM receipts WHERE threadId=?',
         'DELETE FROM space_changes WHERE threadId=?',
         'DELETE FROM held_actions WHERE threadId=?',
+        'DELETE FROM outside_text WHERE threadId=?',
         'DELETE FROM team_run_steps WHERE runId IN (SELECT id FROM team_runs WHERE threadId=?)',
         'DELETE FROM team_runs WHERE threadId=?',
       ])

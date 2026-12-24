@@ -1,6 +1,7 @@
 // Owns the life of an approval: asked for (and the owner told), decided (and the Dot told to continue),
 // used once, expired. The gate (approval-gate.ts) asks and consumes; the HTTP routes decide.
 import { randomUUID } from 'node:crypto';
+import type { OutsideSource } from '../shared/outside-text.js';
 import type { Approval, UnseenFact } from '../shared/types.js';
 import type { ApprovalStore } from './approval-store.js';
 import type { ComputerStore } from './computer-store.js';
@@ -33,6 +34,7 @@ export interface ApprovalRequestInput {
   unseen?: UnseenFact[];
   /** What the action touches, compared with what was approved before. */
   facts?: ActionFact[];
+  outside?: OutsideSource[];
 }
 
 const DEFAULT_SWEEP_MS = 600_000;

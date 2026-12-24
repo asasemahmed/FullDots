@@ -24,6 +24,7 @@ import { namedTeamRoutes } from './teams/named-team-routes.js';
 import { teamGroups } from './teams/team-groups.js';
 import { groupRoutes } from './group-routes.js';
 import { ruleRoutes } from './rule-routes.js';
+import { outsideTextRoutes } from './outside-text/routes.js';
 import { dotPackRoutes } from './dot-pack-routes.js';
 import { promptRoutes } from './prompt-routes.js';
 import { searchRoutes } from './search-routes.js';
@@ -363,6 +364,7 @@ export function createApp({
     );
   if (platform) app.route('/api', groupRoutes(platform));
   if (platform) app.route('/api', ruleRoutes(platform.workspace));
+  if (platform) app.route('/api', outsideTextRoutes(platform.workspace));
   if (platform) app.route('/api', dotPackRoutes(platform.workspace));
   if (platform) {
     app.route(

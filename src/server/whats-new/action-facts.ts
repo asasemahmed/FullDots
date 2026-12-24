@@ -6,6 +6,7 @@ import type { NewFactKind } from '../../shared/whats-new.js';
 import { maskedArgs } from '../approvals.js';
 import { COMPOSIO_TOOL_PREFIX } from '../composio-approval.js';
 import { LINK, emailsIn, linksIn } from '../fact-check.js';
+import { siteName } from '../site-name.js';
 
 export interface ActionFact {
   kind: Exclude<NewFactKind, 'action'>;
@@ -97,23 +98,12 @@ function recipientsIn({ words, value }: Leaf): string[] {
   return isName && text && text.length <= NAME_MAX ? [text] : [];
 }
 
-const siteOf = (link: string) => {
-  try {
-    return new URL(
-      /^https?:\/\//i.test(link) ? link : `https://${link}`,
-    ).hostname
-      .replace(/^www\./, '')
-      .replace(/\.$/, '');
-  } catch {
-    return '';
-  }
-};
 function websitesIn({ words, value }: Leaf): string[] {
   const links = linksIn(value, LINK);
   const topic = topicOf(words);
-  if (links.length) return links.map(siteOf).filter(Boolean);
+  if (links.length) return links.map(siteName).filter(Boolean);
   if (!topic || !WEBSITE.has(topic)) return [];
-  return [siteOf(String(value))].filter((site) => site.includes('.'));
+  return [siteName(String(value))].filter((site) => site.includes('.'));
 }
 
 function foldersIn({ words, value }: Leaf): string[] {
@@ -163,12 +153,12 @@ const CONNECTOR = new RegExp(`^(?:mcp__|${COMPOSIO_TOOL_PREFIX})`);
 export function factsOf(tool: string, args: Args, page?: string): ActionFact[] {
   const website = (text: string): ActionFact => ({ kind: 'website', text });
   if (page) {
-    const site = siteOf(page);
+    const site = siteName(page);
     return site ? [website(site)] : [];
   }
   if (tool === 'computer_exec')
     return distinct(
-      linksIn(args.command, LINK).map(siteOf).filter(Boolean).map(website),
+      linksIn(args.command, LINK).map(siteName).filter(Boolean).map(website),
     );
   if (tool === 'computer_files_write' || tool === 'copy_computer_file_to_space')
     return foldersIn({

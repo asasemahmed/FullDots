@@ -215,6 +215,8 @@ export class TeamService {
       target.id,
       TeamService.title(from.name, target.name, input.brief),
     );
+    // The brief can hold what this chat read outside, and the result what the teammate read.
+    workspace.outsideText.carry(input.threadId, child.id);
     const intro = input.intro ?? `${from.name} handed you this work.`;
     const context = input.context ? `\n\n${input.context}` : '';
     const prompt = `${intro}\n\nBrief: ${input.brief}${context}\n\nWhat to deliver: ${input.deliverable}\n\nDo the work, then reply with the deliverable only: no preamble, no plan, no "I am ready", no notes about what you are about to do. Your final reply goes to ${from.name} exactly as you write it.`;
@@ -329,6 +331,10 @@ export class TeamService {
     const delegation = this.deps.workspace.team.byTask(taskId);
     if (!delegation || delegation.status !== 'running') return;
     this.deps.workspace.team.finish(delegation.id, 'done', text);
+    this.deps.workspace.outsideText.carry(
+      delegation.childThreadId,
+      delegation.parentThreadId,
+    );
     if (this.runHook?.(this.deps.workspace.team.get(delegation.id)!)) return;
     const name =
       this.deps.workspace.dot(delegation.childDotId)?.name ?? 'Your teammate';

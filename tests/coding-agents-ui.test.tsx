@@ -76,6 +76,7 @@ async function fixture(
     if (path.endsWith('/connectors')) return { grants: [] };
     if (path.endsWith('/team')) return { delegateIds: [], implied: [] };
     if (path.endsWith('/rules')) return { rules: {} };
+    if (path.endsWith('/outside-text')) return { alarm: true, trusted: [] };
     return {};
   });
   const mutate = vi.fn(

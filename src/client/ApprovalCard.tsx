@@ -24,6 +24,7 @@ import { TAKE_BACK_TOOLS } from '../shared/take-back';
 import type { ApprovalToolResult } from './chat-turns';
 import { api } from './api';
 import { ConnectorLogo } from './connector-logos';
+import { OutsideNote } from './outside-text/OutsideNote';
 import { WhatsNew } from './whats-new/WhatsNew';
 import './approvals.css';
 
@@ -851,7 +852,12 @@ export function ApprovalCard({
         exact={approval?.argsRedacted || asked.exact}
         tool={approval?.tool}
       />
-      {status === 'pending' && <UnseenFacts facts={approval?.unseen} />}
+      {status === 'pending' && approval && (
+        <>
+          <OutsideNote sources={approval.outside} dotId={approval.dotId} />
+          <UnseenFacts facts={approval.unseen} />
+        </>
+      )}
       <DesktopTypePreview approval={approval} />
       {advisory && <p className="approval-hint">{ADVISORY_NOTE}</p>}
       {approval?.note && status !== 'pending' && (

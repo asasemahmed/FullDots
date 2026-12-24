@@ -7,6 +7,7 @@ import type { ReasoningEffort } from './reasoning-effort.js';
 import type { SpeechModel } from './voice-notes.js';
 import type { FileReader } from './file-reader.js';
 import type { NewFact } from './whats-new.js';
+import type { OutsideSource } from './outside-text.js';
 export type Status =
   | 'queued'
   | 'running'
@@ -534,6 +535,8 @@ export interface Approval {
   unseen?: UnseenFact[];
   /** Only while it waits: what no approval of this tool for this Dot had before. */
   whatsNew?: NewFact[];
+  /** Text from outside this chat had read, when the action can send something out. */
+  outside?: OutsideSource[];
   status: ApprovalStatus;
   note: string | null;
   createdAt: number;

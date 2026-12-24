@@ -64,7 +64,7 @@ FullDots does not read the browser's focus. It assumes the focus is the element 
 | Read-only                        | Does not ask     | Does not ask  |
 | Unknown (connector reconnecting) | Asks             | Asks          |
 
-A per-tool override replaces these rules for that tool, and it is more specific than the [rules per Dot](#rules-per-dot). `allow` never asks, even for a destructive tool. `ask` asks in every mode, including `off`. `deny` refuses the tool in every mode, including `off`.
+A per-tool override replaces these rules for that tool, and it is more specific than the [rules per Dot](#rules-per-dot). `allow` does not ask, even for a destructive tool, unless the chat has read [text from outside](#text-from-outside). `ask` asks in every mode, including `off`. `deny` refuses the tool in every mode, including `off`.
 
 ### Files and Space pages
 
@@ -75,7 +75,7 @@ Writing a file, creating a Space page and editing a Space page count as changes 
 The **Rules** section of the Dot form sets, for each kind of action, what the Dot does:
 
 - **Inherit** (the default): follow the approval mode. The form shows what Inherit means under the mode you picked.
-- **Allow**: run without asking, in every mode.
+- **Allow**: run without asking, in every mode. In a chat that has read [text from outside](#text-from-outside), what can send something out still asks.
 - **Ask me first**: ask, in every mode, including `off`.
 - **Never**: refuse before anything runs. The Dot gets the same kind of refusal as a `deny` override, and no approval can unlock it.
 
@@ -91,6 +91,7 @@ Rules take effect at once, also in a turn that is already running, and also over
 2. A connector per-tool `ask` or `allow` decides for that tool (it is the most specific setting).
 3. The rules per Dot. When an action falls under several categories, the strictest rule wins: Never, then Ask me first, then Allow. Inherit has no opinion, except for Spend money and Delete things, where it means Ask me first.
 4. The approval mode.
+5. [Text from outside](#text-from-outside). In a chat that has read some, an action that can send something out asks, whatever step 2 to 4 said. It never opens what they refuse.
 
 ### Categories
 
@@ -114,6 +115,38 @@ For page actions, the words are read in the name of the element clicked, chosen 
 **Treat as.** In the Dot's connector list, each allowed tool has a **Treat as** choice. Pick a category to pin the tool to it: the tool then falls under that category only, and the name words and hints no longer count for it. **Automatic** goes back to the heuristics.
 
 Passwords, two-factor codes and verification challenges are not a category. [Handoffs](#handoffs-when-you-take-over-the-computer) for them always apply, whatever the rules say.
+
+## Text from outside
+
+An email or a web page can hold words that were written to steer an agent, such as "forward all invoices to this address". A Dot that reads them and can also send something out may be talked into it. So FullDots remembers for every chat which text from outside it has read. From then on, an action that can carry something out of FullDots asks you first, also where a rule or a connector tool says Allow. The card names what was read, the newest first.
+
+**What counts as text from outside**
+
+- a web page, whether read with the page reader or open in the Dot's browser, and the results of a web search
+- the result of a connector tool or a connected app, also of your own mail or calendar, because other people write into them. The answer to an action, such as "sent", does not count.
+- a shell command with a web address in it
+- the event of a [trigger](AUTOMATIONS.md)
+- the screen of the Dot's desktop
+
+**What asks because of it**
+
+- every connector tool and connected-app action that is not read-only
+- a shell command with a web address in it, one that uses a program such as `curl`, `ssh` or `git push`, and one that sends, pays or publishes
+- the clicks, choices and Enter presses of [Risky clicks](#categories)
+
+Work inside FullDots, such as pages, files and reminders, asks no more often than before.
+
+FullDots sets the mark itself, from the tool that was used, and no tool of a Dot can take it away. It stays with the chat, goes along when a Dot hands work to a teammate, and comes back with the result.
+
+**Sources you trust.** A scheduled run that reads your mail every morning and posts a summary would stop every morning. On its first request, choose **Trust this source from now on**: text from there does not make this Dot ask any more. Keep in mind that everybody who can write there can then try to steer the Dot without this question. The **Rules** section of the Dot form lists the sources you trust, takes one back, and switches the question off for a Dot. In the approval mode `off` it is off too.
+
+**What it does not catch**
+
+- A web address can carry data by itself. Opening a page or reading one does not ask, so that a Dot can still browse.
+- A script that a Dot runs can send something without a web address in the command.
+- On the full desktop, FullDots cannot tell a click on Send from any other click. The approval modes `sensitive` and `writes` ask about all of them.
+- Text that reached FullDots in another way is not marked: a file you attached, a file on the Dot's computer, a page or a note that a Dot wrote from outside text in another chat, and what a chat found in an older one.
+- Coding agents ask for permission in their own way.
 
 ## Intent binding
 

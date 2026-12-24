@@ -2,7 +2,6 @@
 // owner has signed. In the second one FullDots asks for the call itself, word for word as it was signed;
 // the model only reads the results.
 import { defineChatMiddleware, type AnyTextAdapter } from '@tanstack/ai';
-import type { UnseenFact } from '../../shared/types.js';
 import { intentHash, type ClassifyInput } from '../approvals.js';
 import { answeringWith, askFor, newCallId } from '../scripted-calls.js';
 import { isHardToUndo, isHeld, summaryOf } from './held-call.js';
@@ -34,7 +33,11 @@ export class HoldTurn {
 
   holds = isHeld;
 
-  hold(input: ClassifyInput, unseen: UnseenFact[] = []): HeldResult {
+  /** `marks` is what the owner should look at before signing. */
+  hold(
+    input: ClassifyInput,
+    marks: Pick<NewHeldRow, 'unseen' | 'outside'> = {},
+  ): HeldResult {
     const { tool, args } = input;
     const { row, isNew } = this.options.store.add({
       ...this.options.about,
@@ -43,7 +46,7 @@ export class HoldTurn {
       hash: hashOf(tool, args),
       summary: summaryOf(input),
       hardToUndo: isHardToUndo(input),
-      unseen,
+      ...marks,
     });
     if (isNew) this.options.added(row);
     return { status: 'held', summary: row.summary, note: NOT_DONE };

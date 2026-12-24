@@ -80,6 +80,7 @@ beforeEach(() => {
     if (answers[path]) return answers[path]();
     if (path.endsWith('/connectors')) return { grants: [] };
     if (path.endsWith('/coding-agents')) return { enabled: false };
+    if (path.endsWith('/outside-text')) return { alarm: true, trusted: [] };
     return {};
   });
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);

@@ -1,5 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { randomUUID } from 'node:crypto';
+import type { OutsideSource } from '../../shared/outside-text.js';
 import type { UnseenFact } from '../../shared/types.js';
 import type { NewFact } from '../../shared/whats-new.js';
 import { factsOf } from '../whats-new/action-facts.js';
@@ -25,6 +26,7 @@ export interface HeldRow {
   summary: string;
   hardToUndo: boolean;
   unseen?: UnseenFact[];
+  outside?: OutsideSource[];
   changed: boolean;
   status: HeldStatus;
   /** The signing it belongs to. */
@@ -39,12 +41,15 @@ export type NewHeldRow = Omit<
 > & { ttlMs: number };
 
 const toRow = (row: Record<string, unknown>): HeldRow => {
-  const { args, unseen, hardToUndo, changed, ...rest } = row;
+  const { args, unseen, outside, hardToUndo, changed, ...rest } = row;
   return {
     ...rest,
     args: JSON.parse(String(args)) as Record<string, unknown>,
     ...(typeof unseen === 'string'
       ? { unseen: JSON.parse(unseen) as UnseenFact[] }
+      : {}),
+    ...(typeof outside === 'string'
+      ? { outside: JSON.parse(outside) as OutsideSource[] }
       : {}),
     hardToUndo: !!hardToUndo,
     changed: !!changed,
@@ -65,6 +70,13 @@ export class SigningStore {
       hardToUndo INTEGER NOT NULL, unseen TEXT, changed INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL,
       batch TEXT, createdAt INTEGER NOT NULL, expiresAt INTEGER NOT NULL);
       CREATE INDEX IF NOT EXISTS held_actions_status ON held_actions(status, threadId);`);
+    if (
+      !db
+        .prepare('PRAGMA table_info(held_actions)')
+        .all()
+        .some((column) => column.name === 'outside')
+    )
+      db.exec('ALTER TABLE held_actions ADD COLUMN outside TEXT');
     this.before = new ApprovedBefore(db);
   }
 
@@ -79,8 +91,8 @@ export class SigningStore {
     if (waiting) return { row: toRow(waiting), isNew: false };
     const row = this.db
       .prepare(
-        `INSERT INTO held_actions(id, runId, threadId, dotId, tool, args, hash, summary, hardToUndo, unseen, status, createdAt, expiresAt)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'held', ?, ?) RETURNING *`,
+        `INSERT INTO held_actions(id, runId, threadId, dotId, tool, args, hash, summary, hardToUndo, unseen, outside, status, createdAt, expiresAt)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'held', ?, ?) RETURNING *`,
       )
       .get(
         randomUUID(),
@@ -93,6 +105,7 @@ export class SigningStore {
         input.summary,
         input.hardToUndo ? 1 : 0,
         input.unseen?.length ? JSON.stringify(input.unseen) : null,
+        input.outside?.length ? JSON.stringify(input.outside) : null,
         now,
         now + input.ttlMs,
       );

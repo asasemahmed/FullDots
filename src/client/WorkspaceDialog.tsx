@@ -60,6 +60,7 @@ import {
 import { useThemePreference, type ThemePreference } from './theme';
 import { DotDelegatesField } from './teams/DotDelegatesField';
 import { HoldOutgoing } from './signing/HoldOutgoing';
+import { OutsideTextField } from './outside-text/OutsideTextField';
 import {
   CodingAgentsField,
   type CodingProviderChoice,
@@ -1019,6 +1020,12 @@ export function WorkspaceDialog({
                     onChange={rules.change}
                     disabled={!rules.loaded}
                   />
+                  {dialog.dot && (
+                    <OutsideTextField
+                      dotId={dialog.dot.id}
+                      mode={approvalMode}
+                    />
+                  )}
                 </DotSection>
                 {dialog.dot && (
                   <DotSection
