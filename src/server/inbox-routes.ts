@@ -28,7 +28,12 @@ export function inboxSnapshot(workspace: WorkspaceStore): InboxResponse {
   const memory = workspace.inbox.list('memory', LIST_LIMIT);
   const results = workspace.inbox.list('result', LIST_LIMIT).map((item) => {
     const assumptions = workspace.assumptions.ofItem(item.id);
-    return assumptions.length ? { ...item, assumptions } : item;
+    const receipt = workspace.receipts.ofItem(item.id);
+    return {
+      ...item,
+      ...(assumptions.length ? { assumptions } : {}),
+      ...(receipt ? { receipt } : {}),
+    };
   });
   const counts = workspace.inbox.counts();
   return {

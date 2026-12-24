@@ -35,6 +35,7 @@ import { Mascot, dotLook } from '../Mascot';
 import { api } from '../api';
 import { takeOverHere } from '../computer-panel/take-over';
 import { AssumptionList } from '../assumptions/AssumptionList';
+import { ReceiptList } from '../receipt/ReceiptList';
 import { notificationPermission, type NotifyPermission } from './notifications';
 import '../approvals.css';
 import './inbox.css';
@@ -399,6 +400,7 @@ function ResultCard({
       </div>
       <h3 className="inbox-result-title">{item.title}</h3>
       <p className="inbox-excerpt">{item.text}</p>
+      {item.receipt && <ReceiptList lines={item.receipt} />}
       {item.assumptions && (
         <AssumptionList
           items={item.assumptions}

@@ -1,0 +1,36 @@
+// What a turn really did, under its reply and on finished work in the inbox.
+import { ArrowUpRight, Check, TriangleAlert, X } from 'lucide-react';
+import type { ReceiptLine, ReceiptState } from '../../shared/receipt';
+import './receipt.css';
+
+const STATES: Record<ReceiptState, { icon: typeof Check; label: string }> = {
+  done: { icon: Check, label: 'Done' },
+  called: { icon: ArrowUpRight, label: 'Called' },
+  failed: { icon: X, label: 'Failed' },
+  unproven: { icon: TriangleAlert, label: 'Please check' },
+};
+
+export function ReceiptList({ lines }: { lines: readonly ReceiptLine[] }) {
+  return (
+    <section
+      className="work-receipt"
+      aria-label="What was done"
+      title="From FullDots’ own record of this turn, not from the reply"
+    >
+      <ul>
+        {lines.map(({ state, text }) => {
+          const { icon: Icon, label } = STATES[state];
+          return (
+            <li key={`${state}:${text}`} data-state={state}>
+              <Icon size={13} aria-hidden="true" />
+              <span>
+                <span className="sr-only">{label}: </span>
+                {text}
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}

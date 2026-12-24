@@ -35,6 +35,7 @@ import { dotNotesRoutes } from './dot-notes-routes.js';
 import { assumptionRoutes } from './assumption-routes.js';
 import { bookmarkRoutes } from './bookmark-routes.js';
 import { byHeartRoutes } from './by-heart/routes.js';
+import { receiptRoutes } from './receipt/routes.js';
 import { exportRoutes } from './export-routes.js';
 import {
   IMPORT_BODY_BYTES,
@@ -300,6 +301,7 @@ export function createApp({
     );
     app.route('/api', bookmarkRoutes(platform.bookmarks));
     app.route('/api', byHeartRoutes(platform.byHeart));
+    app.route('/api', receiptRoutes(platform.workspace));
     app.route(
       '/api',
       assumptionRoutes({

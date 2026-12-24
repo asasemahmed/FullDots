@@ -21,8 +21,8 @@ export interface InboxServiceDeps {
    * question): a turn that ended that way already has its inbox item.
    */
   waitsForOwner?: (threadId: string) => boolean;
-  /** Hangs what the Dot had to guess in this work on its result. */
-  attachAssumptions?: (threadId: string, itemId: string) => void;
+  /** Hangs what the Dot did, and what it had to guess, on the result of this work. */
+  attach?: (threadId: string, itemId: string) => void;
   /** Masks provider keys a reply could echo. */
   redact?: (text: string) => string;
   log?: (line: string) => void;
@@ -167,7 +167,7 @@ export class InboxService {
         title: `${this.name(input.dotId)} ${RESULT_TITLES[input.work]}`,
         text,
       });
-      this.deps.attachAssumptions?.(input.threadId, item.id);
+      this.deps.attach?.(input.threadId, item.id);
       this.changed();
       return item;
     } catch (error) {

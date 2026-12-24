@@ -1,0 +1,42 @@
+.work-receipt {
+  margin: -16px 0 18px;
+  color: var(--muted);
+  font-size: 12.5px;
+  text-align: left;
+}
+.work-receipt ul {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.work-receipt li {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  overflow-wrap: anywhere;
+}
+.work-receipt li > span {
+  min-width: 0;
+}
+.work-receipt svg {
+  flex: none;
+  margin-top: 3px;
+}
+.work-receipt li[data-state='done'] svg {
+  color: var(--success);
+}
+.work-receipt li[data-state='failed'],
+.work-receipt li[data-state='unproven'] {
+  color: var(--text);
+}
+.work-receipt li[data-state='failed'] svg {
+  color: var(--danger);
+}
+.work-receipt li[data-state='unproven'] svg {
+  color: var(--warning);
+}
+.inbox-card .work-receipt {
+  margin: 10px 0 0;
+}

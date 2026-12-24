@@ -23,6 +23,7 @@ import {
   parseConnectFields,
 } from '../shared/composio';
 import type { FileKind } from '../shared/space-files';
+import type { ReceiptLine } from '../shared/receipt';
 
 export function isComputerTool(name: string): boolean {
   return name.startsWith('computer_');
@@ -275,6 +276,8 @@ export type TranscriptItem =
   | { kind: 'file'; key: string; file: SavedFile }
   /** A page a Dot created or edited: a card that opens it beside the chat. */
   | { kind: 'page'; key: string; page: SavedPage }
+  /** What the turn really did, under its reply. */
+  | { kind: 'done'; key: string; lines: readonly ReceiptLine[] }
   /** What the Dot had to guess: a list under the reply. */
   | {
       kind: 'assumptions';
@@ -426,6 +429,7 @@ export function buildTranscriptItems(
   messages: Message[],
   receipts: CallReceipt[],
   results: ReadonlyMap<string, string> = toolResults(messages),
+  done: ReadonlyMap<string, readonly ReceiptLine[]> = new Map(),
 ): TranscriptItem[] {
   const ids = new Set(messages.map((message) => message.id));
   const items: TranscriptItem[] = receipts
@@ -469,6 +473,8 @@ export function buildTranscriptItems(
         items.push(item);
       }
     }
+    const lines = done.get(message.id);
+    if (lines) items.push({ kind: 'done', key: `done:${message.id}`, lines });
     for (const call of receipts)
       if (call.anchorMessageId === message.id)
         items.push({ kind: 'receipt', key: `receipt:${call.id}`, call });

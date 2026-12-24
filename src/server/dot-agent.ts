@@ -31,6 +31,7 @@ import { turnTimers } from './turn-limit.js';
 import { turnContextPrompt, withTurnContext } from './turn-context.js';
 import { modelSafeToolContent, type ChatSummaries } from './chat-summary.js';
 import { onlyReads, type ByHeart } from './by-heart/service.js';
+import { ReceiptTurn } from './receipt/turn.js';
 import { AgentComputer } from './computer-agent.js';
 import { DesktopVision } from './computer-desktop-vision.js';
 import {
@@ -236,6 +237,17 @@ export class DotAgent extends AbstractAgent {
       // The turn limit first asks for a summary, then, after a grace period, stops the turn.
       const budget: TurnBudget = {};
       const messages = new TurnMessages();
+      let receipt: ReceiptTurn | undefined;
+      const writeReceipt = () => {
+        try {
+          receipt?.end();
+        } catch (error) {
+          console.error(
+            'The receipt could not be stored:',
+            error instanceof Error ? error.message : 'unknown error',
+          );
+        }
+      };
       let timedOut = false;
       let ended = false;
       let release = () => {};
@@ -641,6 +653,15 @@ export class DotAgent extends AbstractAgent {
           connectors
             ? mcpToolInfo(connectors, this.workspace.connectors, dot.id, name)
             : undefined;
+        receipt = new ReceiptTurn({
+          store: this.workspace.receipts,
+          threadId: input.threadId,
+          source,
+          messages: input.messages,
+          computer: agentComputer,
+          mcpInfo,
+        });
+        const { middleware: noteCalls } = receipt;
         // Behind the gate only, like everything else that acts without the model being asked.
         const heart =
           gated && source === 'task' && ref
@@ -800,12 +821,17 @@ export class DotAgent extends AbstractAgent {
               middleware: gate
                 ? [
                     gate,
+                    noteCalls,
                     ...(heart ? [heart.middleware] : []),
                     loopGuard(budget),
                     turnBudget(limits.agentMaxSteps, budget),
                     ...(desktopVision ? [desktopVision.middleware()] : []),
                   ]
-                : [loopGuard(budget), turnBudget(limits.agentMaxSteps, budget)],
+                : [
+                    noteCalls,
+                    loopGuard(budget),
+                    turnBudget(limits.agentMaxSteps, budget),
+                  ],
               tools: [
                 ...tanstackTools([...serverTools, ...connected]),
                 ...converted.tools,
@@ -857,7 +883,12 @@ export class DotAgent extends AbstractAgent {
                 typeof message === 'string'
                   ? ({ ...event, message: models.redact(message) } as BaseEvent)
                   : event;
-              for (const mapped of messages.map(safe)) subscriber.next(mapped);
+              for (const mapped of messages.map(safe)) {
+                receipt?.saw(mapped);
+                // Stored first: the chat asks for the receipt when it hears that the turn is over.
+                if (over) writeReceipt();
+                subscriber.next(mapped);
+              }
             },
             error: (error: unknown) => {
               // A provider's error body can echo the key it was sent.
@@ -874,8 +905,11 @@ export class DotAgent extends AbstractAgent {
               if (timedOut && !ended) {
                 for (const event of messages.notice(
                   `I stopped because this turn reached its time limit (${Math.round((turnLimit?.limitMs ?? limits.agentTurnMs) / 1000)} seconds) before I could finish. What I did so far is in the actions above. Ask me to continue and I will pick up from there.`,
-                ))
+                )) {
+                  receipt?.saw(event);
                   subscriber.next(event);
+                }
+                writeReceipt();
                 subscriber.next({
                   type: EventType.RUN_FINISHED,
                   threadId: input.threadId,
@@ -894,6 +928,8 @@ export class DotAgent extends AbstractAgent {
         subscriber.complete();
       }
       return () => {
+        // Also for a turn that was stopped: what it did until then stays done.
+        writeReceipt();
         lapse();
         release();
         stopTimers();

@@ -12,6 +12,7 @@ import type {
 } from './types.js';
 import type { Assumption } from './assumptions.js';
 import type { ParkedChat } from './bookmarks.js';
+import type { ReceiptLine } from './receipt.js';
 
 export type InboxKind = 'question' | 'result' | 'memory';
 
@@ -34,6 +35,8 @@ export interface InboxItem {
   answeredAt: number | null;
   /** What the Dot had to guess in this work; only on results that have any. */
   assumptions?: Assumption[];
+  /** What the Dot did in this work; only on results that have any. */
+  receipt?: ReceiptLine[];
 }
 
 /** The inbox sections; `#/approvals` opens the first one. */

@@ -11,6 +11,8 @@ import { ComputerActivity } from './ComputerActivity';
 import { ApprovalCard, type DecideApproval } from './ApprovalCard';
 import { FileCard, PageCard } from './FileCard';
 import { AssumptionCard } from './assumptions/useAssumptions';
+import { ReceiptList } from './receipt/ReceiptList';
+import type { ChatReceipts } from './receipt/useReceipts';
 import { describeComputerSteps } from './ComputerToolCard';
 import { buildTranscriptItems, toolResults, type PaneItem } from './chat-turns';
 import { AddressedLine, AuthoredBubble } from './room/AuthorBubble';
@@ -108,6 +110,7 @@ function Bubble({
 export function ChatTranscript({
   messages,
   calls,
+  receipts,
   renderTools,
   allMessages,
   running = false,
@@ -122,6 +125,8 @@ export function ChatTranscript({
 }: {
   messages: Message[];
   calls: CallReceipt[];
+  /** What each turn really did, by its reply. */
+  receipts?: ChatReceipts;
   /** Renders the UI of non-computer tool calls (an assistant message holding only those calls). */
   renderTools?: (message: AssistantMessage) => ReactNode;
   /** The complete message list, used to find tool results. Defaults to `messages`. */
@@ -150,7 +155,7 @@ export function ChatTranscript({
   const results = toolResults(allMessages ?? messages);
   // A retried message's earlier answers fold under it; nothing is dropped.
   const folded = foldRetries(messages);
-  const items = buildTranscriptItems(folded.messages, calls, results);
+  const items = buildTranscriptItems(folded.messages, calls, results, receipts);
   const lastActivity = items.findLastIndex((item) => item.kind === 'activity');
   const lastUser = items.findLastIndex(
     (item) =>
@@ -210,6 +215,7 @@ export function ChatTranscript({
                         key={attempt[0].id}
                         messages={attempt}
                         calls={[]}
+                        receipts={receipts}
                         allMessages={allMessages ?? messages}
                         dotName={dotName}
                         renderTools={renderTools}
@@ -259,6 +265,8 @@ export function ChatTranscript({
             return (
               <PageCard key={item.key} page={item.page} onOpen={onOpenItem} />
             );
+          case 'done':
+            return <ReceiptList key={item.key} lines={item.lines} />;
           case 'assumptions':
             return (
               <AssumptionCard

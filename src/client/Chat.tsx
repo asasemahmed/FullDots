@@ -75,6 +75,7 @@ import {
   AssumptionsContext,
   useAssumptions,
 } from './assumptions/useAssumptions';
+import { useReceipts } from './receipt/useReceipts';
 import { StopEverything } from './lanes/StopEverything';
 import { isOwnAgentError } from './lanes/lane-model';
 import { isLaneTool } from '../shared/lanes';
@@ -449,6 +450,13 @@ export function Chat({
     dot.id,
     (id) => dots?.find((item) => item.id === id)?.name,
   );
+  const receipts = useReceipts(
+    thread.id,
+    running
+      ? ''
+      : (agent.messages.findLast((message) => message.role === 'assistant')
+          ?.id ?? ''),
+  );
   useLiveEvent('approval.changed', (event) => {
     if (idsKey && event.threadId === thread.id) void refreshApprovals();
   });
@@ -810,6 +818,7 @@ export function Chat({
             <ChatTranscript
               messages={visible}
               calls={calls}
+              receipts={receipts}
               allMessages={agent.messages}
               running={running}
               dotName={dot.name}
