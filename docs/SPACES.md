@@ -130,7 +130,7 @@ This covers one turn at a time, for pages and files that a Dot changed with its 
 
 ## Private files
 
-Some files should not go to a hosted model: a contract, a medical letter, the data of a client. With **Private files** on, only a model on your own computer reads the files of a Space. Your Dots keep their own model. They ask the local one questions about a file, and get short answers instead of the file.
+Some files should not go to a hosted model: a contract, a medical letter, the data of a client. (When only the names in them are private, [private names](PRIVATE-NAMES.md) are enough.) With **Private files** on, only a model on your own computer reads the files of a Space. Your Dots keep their own model. They ask the local one questions about a file, and get short answers instead of the file.
 
 1. Add Ollama or LM Studio in **Settings → Models**. See [Local providers](MODELS.md#local-providers).
 2. Open the Space, select **Private files** at the top of the library, choose a model and save.

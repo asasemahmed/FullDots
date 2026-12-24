@@ -1069,6 +1069,7 @@ describe('Settings dialog tabs', () => {
       'Channels',
       'Prompts',
       'Skills',
+      'Private names',
       'Import',
       'About',
     ];

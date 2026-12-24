@@ -80,6 +80,7 @@ When FullDots runs in Docker, or the Whisper server on another machine at home, 
 
 - **The recording** goes from Telegram to FullDots and from there to the provider you chose. FullDots keeps it in memory for that time only and never writes it to disk. Telegram keeps its own copy in your chat, and a provider follows its own rules.
 - **The text** goes to the model of the Dot, in one call without tools, to be sorted. It stays in the conversation, like a message you typed, and on the card until you decided about everything on it.
+- **With [private names](PRIVATE-NAMES.md#pictures-and-voice)** on the list, a recording only goes to a speech model on your own computer, unless you allow others.
 - **When that provider is gone** or turned off, the bot says so. FullDots never sends a recording to another one instead.
 - **Limits.** Up to 15 minutes and 15 MB for each message. The list of [what a Dot spent](AUTOMATIONS.md#what-a-run-costs-before-it-starts) has the sorting, but not what a provider charges for speech.
 

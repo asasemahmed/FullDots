@@ -41,6 +41,7 @@ import { handoverRoutes } from './handover/routes.js';
 import { receiptRoutes } from './receipt/routes.js';
 import { reminderRoutes } from './reminders/routes.js';
 import { signingRoutes } from './signing/routes.js';
+import { privateNameRoutes } from './private-names/routes.js';
 import { voiceNoteRoutes } from './voice-notes/routes.js';
 import { exportRoutes } from './export-routes.js';
 import {
@@ -305,6 +306,7 @@ export function createApp({
     app.route('/api', briefRoutes(platform.brief));
     app.route('/api', signingRoutes(platform.signing));
     app.route('/api', voiceNoteRoutes(platform.voiceNotes));
+    app.route('/api', privateNameRoutes(platform.workspace.privateNames));
     app.route(
       '/api',
       assumptionRoutes({

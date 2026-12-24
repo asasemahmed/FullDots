@@ -7,6 +7,8 @@ import type { McpToolMeta } from '../approvals.js';
 import type { GateComputer } from '../computer-agent.js';
 import { claimsIn, unprovenText } from './claims.js';
 import { stayedLines } from '../local-reader/receipt.js';
+import { hiddenLines } from '../private-names/receipt.js';
+import type { HiddenFromModel } from '../private-names/request.js';
 import type { HeldResult } from '../signing/turn.js';
 import {
   linesOf,
@@ -52,6 +54,8 @@ export class ReceiptTurn {
   /** Actions of this turn that wait in the signing folder. */
   private held: string[] = [];
   private readonly notes: string[] = [];
+  /** What the requests of this turn kept from the model. */
+  private readonly hidden: HiddenFromModel[] = [];
   private messageId?: string;
   private reply = '';
   private written = false;
@@ -97,6 +101,11 @@ export class ReceiptTurn {
   /** Something the owner should know about how the work was done. */
   note(text: string) {
     this.notes.push(text);
+  }
+
+  /** A request went to a model without some private names or pictures. */
+  hid(hidden: HiddenFromModel) {
+    this.hidden.push(hidden);
   }
 
   /** An event on its way to the chat: tells which message is the reply, and what it says. */
@@ -145,6 +154,7 @@ export class ReceiptTurn {
     const lines = [
       ...linesOf(this.calls),
       ...stayedLines(this.calls),
+      ...hiddenLines(this.hidden),
       ...waitingLines(this.held),
     ];
     if (!this.canHaveDone())

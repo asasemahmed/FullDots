@@ -145,6 +145,7 @@ Other providers must use `https://`. Private addresses are refused for them.
 - **Variables stay in .env.** With **Use a variable from .env**, the key stays in `.env`. FullDots reads it when it calls the provider.
 - **No attribution headers.** FullDots sends no identifying headers, such as OpenRouter's `HTTP-Referer` or `X-Title`, to any provider.
 - **Fixed destination.** Requests go only to the base URL you set. Redirects are not followed.
+- **Private names.** Put names and numbers that no provider should read on a list, and hosted models get stand-ins instead. See [Private names](PRIVATE-NAMES.md).
 
 ## Troubleshooting
 

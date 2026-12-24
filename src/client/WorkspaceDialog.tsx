@@ -9,6 +9,7 @@ import {
   Bookmark,
   CircleAlert,
   Cpu,
+  EyeOff,
   FileInput,
   FolderLock,
   GraduationCap,
@@ -52,6 +53,7 @@ import { ModelPicker, modelFields, type ModelChoice } from './ModelPicker';
 import { ModelProvidersSettings } from './ModelProvidersSettings';
 import { ReasoningEffortField } from './ReasoningEffortField';
 import { PromptsSettings } from './palette/PromptsSettings';
+import { PrivateNamesSettings } from './private-names/PrivateNamesSettings';
 import { SkillsSettings } from './skills/SkillsSettings';
 import {
   ScheduleFields,
@@ -97,6 +99,7 @@ export type SettingsTab =
   | 'channels'
   | 'prompts'
   | 'skills'
+  | 'names'
   | 'import'
   | 'about';
 const SETTINGS_TABS: { id: SettingsTab; label: string; icon: LucideIcon }[] = [
@@ -107,6 +110,7 @@ const SETTINGS_TABS: { id: SettingsTab; label: string; icon: LucideIcon }[] = [
   { id: 'channels', label: 'Channels', icon: Radio },
   { id: 'prompts', label: 'Prompts', icon: Bookmark },
   { id: 'skills', label: 'Skills', icon: GraduationCap },
+  { id: 'names', label: 'Private names', icon: EyeOff },
   { id: 'import', label: 'Import', icon: FileInput },
   { id: 'about', label: 'About', icon: Info },
 ];
@@ -598,6 +602,7 @@ export function WorkspaceDialog({
   const [modelsSeen, setModelsSeen] = useState(tab === 'models');
   const [promptsSeen, setPromptsSeen] = useState(tab === 'prompts');
   const [skillsSeen, setSkillsSeen] = useState(tab === 'skills');
+  const [namesSeen, setNamesSeen] = useState(tab === 'names');
   const [computersSeen, setComputersSeen] = useState(tab === 'computers');
   const [importSeen, setImportSeen] = useState(tab === 'import');
   const selectTab = (next: SettingsTab) => {
@@ -607,6 +612,7 @@ export function WorkspaceDialog({
     if (next === 'models') setModelsSeen(true);
     if (next === 'prompts') setPromptsSeen(true);
     if (next === 'skills') setSkillsSeen(true);
+    if (next === 'names') setNamesSeen(true);
     if (next === 'computers') setComputersSeen(true);
     if (next === 'import') setImportSeen(true);
     storeTab(next);
@@ -1507,6 +1513,15 @@ export function WorkspaceDialog({
                     hidden={tab !== 'skills'}
                   >
                     {skillsSeen && <SkillsSettings dots={workspace.dots} />}
+                  </div>
+                  <div
+                    className="ss-panel"
+                    role="tabpanel"
+                    id="settings-panel-names"
+                    aria-labelledby="settings-tab-names"
+                    hidden={tab !== 'names'}
+                  >
+                    {namesSeen && <PrivateNamesSettings />}
                   </div>
                   <div
                     className="ss-panel"

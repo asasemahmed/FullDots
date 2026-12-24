@@ -37,6 +37,10 @@ export class VoiceService {
       throw new Error('Voice setup required: VOICE_API_KEY and VOICE_MODEL.');
     if (this.platform.store.settings().paused)
       throw new Error('Dot is paused.');
+    if (this.platform.workspace.privateNames.list().names.length)
+      throw new Error(
+        'Calls are off while there are names in Settings → Private names: FullDots cannot hide them in what you say.',
+      );
     if (!sdp.startsWith('v=0') || !sdp.includes('m=audio'))
       throw new Error('An audio WebRTC SDP offer is required.');
     if (this.jobs.size)

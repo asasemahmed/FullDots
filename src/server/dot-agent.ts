@@ -307,9 +307,12 @@ export class DotAgent extends AbstractAgent {
         const noteInTask = (text: string) => {
           if (taskId) this.store.event(taskId, null, text);
         };
-        const { resolved, answering } = models.forDot(dot, (text) => {
-          receipt?.note(text);
-          noteInTask(text);
+        const { resolved, answering } = models.forDot(dot, {
+          onSwitch: (text) => {
+            receipt?.note(text);
+            noteInTask(text);
+          },
+          onHidden: (hidden) => receipt?.hid(hidden),
         });
         if (resolved.warning) warnOnce(dot.id, dot.name, resolved.warning);
         const usageOfTurn = new TurnUsage(

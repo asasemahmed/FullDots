@@ -14,14 +14,16 @@ export type ReceiptState =
   /** Not an action: another model than the chosen one answered. */
   | 'switched'
   /** A private file that only a local model read. */
-  | 'stayed';
+  | 'stayed'
+  /** Private names or pictures that a hosted model did not get. */
+  | 'hidden';
 
 export interface ReceiptLine {
   state: ReceiptState;
   text: string;
   /** About a page or a file in a Space. */
   inSpace?: true;
-  /** What a click shows: for a private file, everything that left of it. */
+  /** What a click shows: everything that left of a private file, or what a model got instead of names. */
   details?: string[];
 }
 

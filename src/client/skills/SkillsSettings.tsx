@@ -116,7 +116,7 @@ function SkillForm({
         />
         {count(draft.text, SKILL_TEXT_MAX)}
       </label>
-      <label className="skill-check">
+      <label className="pr-check">
         <input
           type="checkbox"
           checked={draft.fromOthers}
@@ -134,7 +134,7 @@ function SkillForm({
       <fieldset className="skill-dots">
         <legend>Turned on for</legend>
         {dots.map(({ id, name }) => (
-          <label key={id} className="skill-check">
+          <label key={id} className="pr-check">
             <input
               type="checkbox"
               checked={draft.dotIds.includes(id)}

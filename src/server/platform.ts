@@ -110,6 +110,7 @@ export class Platform {
     this.models = new ModelProviderRegistry(workspace.modelProviders, {
       env: config,
       processEnv: process.env,
+      privateNames: workspace.privateNames,
       ...(config.publicOrigin ? { publicOrigin: config.publicOrigin } : {}),
     });
     this.computers = new ComputerService(

@@ -3,6 +3,7 @@ import { lazy, Suspense, useState } from 'react';
 import {
   ArrowUpRight,
   Check,
+  EyeOff,
   Lock,
   PenLine,
   Shuffle,
@@ -28,6 +29,7 @@ const STATES: Record<ReceiptState, { icon: typeof Check; label: string }> = {
   unproven: { icon: TriangleAlert, label: 'Please check' },
   switched: { icon: Shuffle, label: 'Another model' },
   stayed: { icon: Lock, label: 'Private' },
+  hidden: { icon: EyeOff, label: 'Hidden' },
 };
 
 const takeBackLabel = ({ total, takenBack }: ChangeCount) => {

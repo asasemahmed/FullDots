@@ -25,10 +25,14 @@ import {
 } from './model-provider-store.js';
 import type { PlatformConfig } from './platform-config.js';
 import { withFallback, type TurnModel } from './fallback-model.js';
+import { withPrivateNames } from './private-names/fetch.js';
+import type { HiddenFromModel } from './private-names/request.js';
+import type { PrivateNameStore } from './private-names/store.js';
 import { withTextContent } from './content-parts.js';
 import { httpErrorText } from './provider-error.js';
 import { withReasoningEffort } from './reasoning-effort.js';
 import { withResponsesApi } from './responses-api/fetch.js';
+import { isCloudModel } from '../shared/file-reader.js';
 import type { DotModels } from '../shared/types.js';
 
 type Fetch = typeof fetch;
@@ -82,9 +86,22 @@ export interface ModelProviderRegistryOptions {
   processEnv?: NodeJS.ProcessEnv;
   /** The underlying fetch every provider request goes through (tests inject an in-process app). */
   fetch?: Fetch;
+  /** What a model that does not run on the owner's own computers may not see. */
+  privateNames?: Pick<PrivateNameStore, 'list'>;
   /** Reserved: where the app is opened. */
   publicOrigin?: string;
   now?: () => number;
+}
+
+/** What a turn hears about its models while it runs. */
+export interface TurnListeners {
+  /** The fallback has taken over. */
+  onSwitch?: (text: string) => void;
+  /** A request went out with stand-ins for private names, or without a picture. */
+  onHidden?: (hidden: HiddenFromModel) => void;
+}
+interface BuildOptions extends Pick<TurnListeners, 'onHidden'> {
+  retryDelaysMs?: readonly number[];
 }
 
 /* ------------------------------------------------------------------ */
@@ -110,6 +127,10 @@ export function onOwnNetwork(baseUrl: string): boolean {
     return false;
   }
 }
+
+/** Whether what a model reads stays on the owner's own computers. */
+export const runsAtHome = (baseUrl: string, model: string) =>
+  onOwnNetwork(baseUrl) && !isCloudModel(model);
 
 /**
  * Why `rawUrl` may not be a provider's base URL, or undefined when it may. Save-time rule;
@@ -591,11 +612,14 @@ export class ModelProviderRegistry {
    * The model of a Dot for one turn, with its fallback behind it. A fallback that cannot be used is left
    * out with a warning: the Dot still has its own model.
    */
-  forDot(dot: DotModels, onSwitch?: (text: string) => void): TurnModel {
+  forDot(
+    dot: DotModels,
+    { onSwitch, onHidden }: TurnListeners = {},
+  ): TurnModel {
     const own = { providerId: dot.modelProviderId, model: dot.model };
     const alone = (warning?: string): TurnModel => {
       const resolved = withReasoningEffort(
-        this.resolve(own),
+        this.resolve(own, { onHidden }),
         dot.reasoningEffort,
       );
       if (warning) resolved.warning ??= warning;
@@ -606,16 +630,19 @@ export class ModelProviderRegistry {
       return alone('The provider of its fallback model no longer exists.');
     let second: ResolvedModel;
     try {
-      second = this.resolve({
-        providerId: dot.fallbackProviderId,
-        model: dot.fallbackModel,
-      });
+      second = this.resolve(
+        { providerId: dot.fallbackProviderId, model: dot.fallbackModel },
+        { onHidden },
+      );
     } catch (error) {
       return alone(
         `Its fallback model cannot be used. ${error instanceof Error ? error.message : ''}`.trim(),
       );
     }
-    const first = this.resolve(own, FALLBACK_RETRY_DELAYS_MS);
+    const first = this.resolve(own, {
+      onHidden,
+      retryDelaysMs: FALLBACK_RETRY_DELAYS_MS,
+    });
     if (first.providerId === second.providerId && first.model === second.model)
       return alone();
     return withFallback({
@@ -629,14 +656,14 @@ export class ModelProviderRegistry {
 
   resolve(
     ref: { providerId?: string | null; model?: string | null } = {},
-    retryDelaysMs?: readonly number[],
+    options: BuildOptions = {},
   ): ResolvedModel {
     const model = ref.model?.trim() || undefined;
     const providerId = ref.providerId?.trim() || undefined;
     if (!providerId) {
       const target = this.defaultTarget();
       if (!target) throw this.noProvider();
-      return this.build(target.entry, model ?? target.model, retryDelaysMs);
+      return this.build(target.entry, model ?? target.model, options);
     }
     const entry = this.find(providerId);
     if (!entry) {
@@ -653,7 +680,7 @@ export class ModelProviderRegistry {
         : entry.builtIn
           ? this.options.env.model?.trim() || undefined
           : undefined;
-    return this.build(entry, model ?? fallback, retryDelaysMs);
+    return this.build(entry, model ?? fallback, options);
   }
 
   resolveDefault(): ResolvedModel {
@@ -885,7 +912,7 @@ export class ModelProviderRegistry {
   private build(
     entry: Entry,
     model: string | undefined,
-    retryDelaysMs?: readonly number[],
+    { retryDelaysMs, onHidden }: BuildOptions = {},
   ): ResolvedModel {
     const { record, preset } = entry;
     if (!record.enabled)
@@ -909,6 +936,12 @@ export class ModelProviderRegistry {
       );
     const defaultHeaders = this.headersOf(entry);
     const baseURL = record.baseUrl.replace(/\/+$/, '');
+    const ask = withResponsesApi(
+      this.fetchFor(entry, 'stream', defaultHeaders, retryDelaysMs),
+      this.needResponses,
+      `${baseURL} ${model}`,
+    );
+    const { privateNames } = this.options;
     return {
       providerId: record.id,
       providerName: record.name,
@@ -917,11 +950,14 @@ export class ModelProviderRegistry {
       apiKey: key ?? PLACEHOLDER_KEY,
       maxTokensKey: preset.maxTokensKey,
       preset,
-      fetch: withResponsesApi(
-        this.fetchFor(entry, 'stream', defaultHeaders, retryDelaysMs),
-        this.needResponses,
-        `${baseURL} ${model}`,
-      ),
+      fetch:
+        privateNames && !runsAtHome(baseURL, model)
+          ? withPrivateNames(ask, {
+              model,
+              names: () => privateNames.list(),
+              onHidden,
+            })
+          : ask,
       defaultHeaders,
     };
   }

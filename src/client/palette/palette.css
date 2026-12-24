@@ -13,7 +13,6 @@
   --pal-accent: var(--text);
   --pal-accent-soft: var(--faint-3);
   --pal-mark: var(--amber-100);
-  --pal-danger: var(--red-300);
 }
 
 /* ---- Palette shell ---------------------------------------------------- */
@@ -300,6 +299,11 @@
   color: var(--pal-muted);
   font-size: 13px;
 }
+.pr-head a {
+  color: inherit;
+  text-underline-offset: 3px;
+  text-decoration: underline;
+}
 .pr .pr-add {
   gap: 6px;
   padding: 7px 12px;
@@ -405,6 +409,26 @@
   min-height: 120px;
   resize: vertical;
 }
+.pr .pr-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 12.5px;
+  font-weight: 560;
+}
+.pr .pr-check input {
+  flex: none;
+  width: auto;
+  margin: 2px 0 0;
+}
+.pr-check small {
+  display: block;
+  margin-top: 2px;
+  color: var(--pal-muted);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.45;
+}
 .pr-count {
   color: var(--text-faint);
   font-size: 11.5px;
@@ -418,7 +442,7 @@
 }
 .pr-error {
   margin: 0;
-  color: var(--pal-danger);
+  color: var(--red-ink);
   font-size: 13px;
 }
 .pr-empty {

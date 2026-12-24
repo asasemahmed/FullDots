@@ -19,6 +19,7 @@ import { RuleStore } from './rule-store.js';
 import { BriefStore } from './brief/store.js';
 import { OutsideTextStore } from './outside-text/store.js';
 import { SkillStore } from './skills/store.js';
+import { PrivateNameStore } from './private-names/store.js';
 import { PromptStore } from './prompt-store.js';
 import { SearchStore } from './search-store.js';
 import { ParticipantStore } from './participant-store.js';
@@ -114,6 +115,7 @@ export class WorkspaceStore {
   readonly rules: RuleStore;
   /** Which chats have read text from outside, and which sources a Dot's owner trusts. */
   readonly outsideText: OutsideTextStore;
+  readonly privateNames: PrivateNameStore;
   readonly prompts: PromptStore;
   /** How certain jobs are done, for the Dots they are turned on for. */
   readonly skills: SkillStore;
@@ -242,6 +244,7 @@ export class WorkspaceStore {
     this.teams = new NamedTeamStore(this.db);
     this.rules = new RuleStore(this.db);
     this.outsideText = new OutsideTextStore(this.db);
+    this.privateNames = new PrivateNameStore(this.db, connectorKey);
     const spaceExists = (id: string) =>
       this.spaces().some((space) => space.id === id);
     // Created first: deleting a page moves its files up, so Pages needs the table to exist.
