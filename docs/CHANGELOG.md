@@ -11,6 +11,7 @@ All notable changes to FullDots are listed here. The project follows [Semantic V
 
 ### Changed
 
+- **Faster and cheaper replies in longer chats.** The time and the page you have open used to stand in the middle of a Dot's instructions, so every message changed the start of the request and the model read the whole chat again. They now go behind your newest message. Everything before it stays the same, and providers and local servers that reuse what they have already read, such as Ollama and LM Studio, can do so. (#217)
 - **The repository has a tidier root.** Nothing in the app changes, but two Compose files have moved. If you start Dot computers by hand, use `deployment/computers/compose.yml` instead of `compose.computers.yml`, and `deployment/computers/compose.app.yml` instead of `compose.computers-app.yml`. On its own, the first one also needs `--project-directory .`, as [Computers](COMPUTERS.md) shows. `docker compose up` and Dokploy work as before. If you build the app image without Compose, its Dockerfile is now `deployment/Dockerfile`.
 
 ## 2.4.0 (2026-12-24)

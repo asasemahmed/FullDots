@@ -284,11 +284,9 @@ it('tells the model the current time so scheduled runs do not invent one', async
       );
     await lastValueFrom(f.agent.run(f.input).pipe(toArray()));
     const request = JSON.parse(String(network.mock.calls[0][1]?.body));
-    const system = request.messages.find(
-      (message: { role: string }) => message.role === 'system',
-    );
-    expect(system.content).toContain(
-      'Current time: 2026-10-04T07:33:12.000Z (UTC).',
+    expect(request.messages.at(-1).role).toBe('user');
+    expect(request.messages.at(-1).content).toContain(
+      '"time":"2026-10-04T07:33:12.000Z"',
     );
   } finally {
     vi.useRealTimers();

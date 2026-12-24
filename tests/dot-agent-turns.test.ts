@@ -141,7 +141,7 @@ it('keeps provider requests free of newly automatic prompt-cache fields', async 
   expect(f.requests[0].prompt_cache_retention).toBeUndefined();
   expect(f.requests[0].messages.at(-1)).toMatchObject({
     role: 'user',
-    content: 'Do the task.',
+    content: expect.stringMatching(/^Do the task\.\n/),
   });
 });
 
