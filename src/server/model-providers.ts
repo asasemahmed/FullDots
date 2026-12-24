@@ -25,6 +25,7 @@ import {
 } from './model-provider-store.js';
 import type { PlatformConfig } from './platform-config.js';
 import { withFallback, type TurnModel } from './fallback-model.js';
+import { withTextContent } from './content-parts.js';
 import { httpErrorText } from './provider-error.js';
 import { withResponsesApi } from './responses-api/fetch.js';
 import type { DotModels } from '../shared/types.js';
@@ -198,15 +199,19 @@ const pause = (ms: number, signal?: AbortSignal | null) =>
 
 const ABORT_NAMES = new Set(['AbortError', 'TimeoutError']);
 
-function dropBodyFields(body: unknown, fields: string[]): unknown {
-  if (typeof body !== 'string' || !fields.length) return body;
+/** The request with the fields its provider needs, and without those it rejects. */
+function fitBody(
+  body: unknown,
+  { dropFields = [], addFields }: ModelPreset,
+): unknown {
+  if (typeof body !== 'string' || !(dropFields.length || addFields))
+    return body;
   try {
     const parsed = JSON.parse(body) as unknown;
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed))
       return body;
-    const record = parsed as Record<string, unknown>;
-    if (!fields.some((field) => field in record)) return body;
-    for (const field of fields) delete record[field];
+    const record: Record<string, unknown> = { ...addFields, ...parsed };
+    for (const field of dropFields) delete record[field];
     return JSON.stringify(record);
   } catch {
     return body;
@@ -216,7 +221,7 @@ function dropBodyFields(body: unknown, fields: string[]): unknown {
 /**
  * The single wrapper for chat and model-list traffic of one provider. Built on `guardedFetch`
  * (https or loopback http, no private literals, no redirects) plus the preset's default headers,
- * `dropFields` body rewriting, and error text with known secrets removed.
+ * the request and the reply in the form both sides know, and error text with known secrets removed.
  */
 export function providerFetch(
   preset: ModelPreset,
@@ -231,7 +236,6 @@ export function providerFetch(
   };
   const redact = options.redact ?? ((text: string) => text);
   const extraHeaders = { ...preset.defaultHeaders, ...options.headers };
-  const dropFields = preset.dropFields ?? [];
   // Gemini 3 needs each tool call's thought signature back on the next request.
   const gemini = isGeminiEndpoint(preset.id, baseUrl);
 
@@ -294,7 +298,7 @@ export function providerFetch(
       for (const [name, value] of Object.entries(extraHeaders))
         if (!headers.has(name)) headers.set(name, value);
       next.headers = headers;
-      let body = dropBodyFields(next.body, dropFields);
+      let body = fitBody(next.body, preset);
       if (gemini) body = addThoughtSignatures(body);
       if (body !== next.body) next.body = body as BodyInit;
       // A busy provider often answers the same request a moment later. Only a body that can be
@@ -314,6 +318,7 @@ export function providerFetch(
         await pause(wait, next.signal);
         response = await send(target, next);
       }
+      if (preset.contentParts && !list) return withTextContent(response);
       return gemini ? captureThoughtSignatures(response) : response;
     } catch (error) {
       if (!(error instanceof Error) || ABORT_NAMES.has(error.name)) throw error;

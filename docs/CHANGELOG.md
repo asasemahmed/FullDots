@@ -21,6 +21,10 @@ All notable changes to FullDots are listed here. The project follows [Semantic V
 - **Faster and cheaper replies in longer chats.** The time and the page you have open used to stand in the middle of a Dot's instructions, so every message changed the start of the request and the model read the whole chat again. They now go behind your newest message. Everything before it stays the same, and providers and local servers that reuse what they have already read, such as Ollama and LM Studio, can do so. (#217)
 - **The repository has a tidier root.** Nothing in the app changes, but two Compose files have moved. If you start Dot computers by hand, use `deployment/computers/compose.yml` instead of `compose.computers.yml`, and `deployment/computers/compose.app.yml` instead of `compose.computers-app.yml`. On its own, the first one also needs `--project-directory .`, as [Computers](COMPUTERS.md) shows. `docker compose up` and Dokploy work as before. If you build the app image without Compose, its Dockerfile is now `deployment/Dockerfile`.
 
+### Fixed
+
+- **DeepSeek and Mistral models that think.** DeepSeek now thinks by default and then refuses requests with tools that do not return its thinking; FullDots tells it not to. The replies of Mistral models that think can be read now. Research no longer sets a temperature, which newer models refuse ([#233](https://github.com/asasemahmed/FullDots/issues/233)).
+
 ## 2.4.0 (2026-12-24)
 
 A Dot shows what it had to guess, a chat can be parked and picked up later, and you can bring your chats from ChatGPT or Claude. A Space can also remember how long your jobs really take. This release keeps schedules going after a failed run, stops a Dot that goes in circles, and updates packages with security advisories.

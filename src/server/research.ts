@@ -134,7 +134,6 @@ export async function research(
       signal,
       body: JSON.stringify({
         model: provider?.model ?? config.model,
-        temperature: 0.3,
         [provider?.maxTokensKey ?? 'max_tokens']: 1800,
         messages: [
           {

@@ -1,4 +1,5 @@
 // A reply of the Responses API, as Chat Completions would have sent it.
+import { changeEvents } from '../event-stream.js';
 import type { Reasoning, ReasoningItem } from './reasoning.js';
 import type { ChatToolCall } from './request.js';
 
@@ -135,7 +136,7 @@ export function toCompletion(reply: Reply, reasoning: Reasoning) {
 }
 
 /** Turns the events of one streamed reply into the chunks of a streamed completion. */
-export class ChunkWriter {
+class ChunkWriter {
   private readonly thoughts: ThoughtsBeforeCalls;
   /** Place of a call in the reply, to its place among the calls and whether its arguments came. */
   private readonly calls = new Map<
@@ -235,32 +236,7 @@ export class ChunkWriter {
 export function toCompletionStream(
   body: ReadableStream<Uint8Array>,
   reasoning: Reasoning,
-): ReadableStream<Uint8Array> {
+) {
   const writer = new ChunkWriter(reasoning);
-  const decoder = new TextDecoder();
-  const encoder = new TextEncoder();
-  let rest = '';
-  const translate = (
-    text: string,
-    out: TransformStreamDefaultController<Uint8Array>,
-  ) => {
-    const lines = (rest + text).split('\n');
-    rest = lines.pop()!;
-    for (const line of lines) {
-      const data = line.startsWith('data:') ? line.slice(5).trim() : '';
-      if (!data.startsWith('{')) continue;
-      for (const chunk of writer.write(JSON.parse(data) as ReplyEvent))
-        out.enqueue(encoder.encode(`data: ${JSON.stringify(chunk)}\n\n`));
-    }
-  };
-  return body.pipeThrough(
-    new TransformStream<Uint8Array, Uint8Array>({
-      transform: (bytes, out) =>
-        translate(decoder.decode(bytes, { stream: true }), out),
-      flush: (out) => {
-        translate(`${decoder.decode()}\n`, out);
-        out.enqueue(encoder.encode('data: [DONE]\n\n'));
-      },
-    }),
-  );
+  return changeEvents(body, (event) => writer.write(event as ReplyEvent));
 }

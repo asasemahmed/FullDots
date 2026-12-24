@@ -48,6 +48,10 @@ export interface ModelPreset {
   keyCheckPath?: string;
   /** Top-level request fields the provider rejects (removed before sending). */
   dropFields?: string[];
+  /** Top-level request fields the provider needs, unless the request has its own. */
+  addFields?: Record<string, unknown>;
+  /** A model that thinks sends its content as a list of parts (see src/server/content-parts.ts). */
+  contentParts?: boolean;
   defaultHeaders?: Record<string, string>;
   extraFields?: { id: 'anthropicWorkspaceId'; label: string; header: string }[];
 }
@@ -187,6 +191,7 @@ export const modelPresets: ModelPreset[] = [
     baseUrl: 'https://api.mistral.ai/v1',
     maxTokensKey: 'max_tokens',
     models: openaiList,
+    contentParts: true,
   },
   {
     id: 'deepseek',
@@ -198,6 +203,9 @@ export const modelPresets: ModelPreset[] = [
     keyHint: { prefix: ['sk-'], label: 'DeepSeek keys usually start with sk-' },
     maxTokensKey: 'max_tokens',
     models: openaiList,
+    // On by default, and then every request with tools must return the reasoning_content of all
+    // earlier replies, which FullDots does not keep.
+    addFields: { thinking: { type: 'disabled' } },
   },
   {
     id: 'xai',
