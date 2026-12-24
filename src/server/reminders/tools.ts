@@ -76,7 +76,7 @@ export function reminderTools(deps: ReminderToolDeps) {
     defineTool({
       name: 'set_reminder',
       description:
-        'Remind the owner of something once, at a day and time. FullDots tells them itself when the time comes; you do not have to do anything then. Give either `at` or `inMinutes`. When they name a day but no time, use 09:00. When it is not clear which day they mean, ask first. Then tell them the day and time in `when`. It cannot repeat: for something that repeats, point them to the clock button of this conversation.',
+        'Remind the owner of something once, at a day and time. FullDots tells them itself when the time comes; you do not have to do anything then. Give either `at` or `inMinutes`. When they name a day but no time, use 09:00. When it is not clear which day they mean, ask first. Then tell them the day and time in `when`. It cannot repeat: for something that repeats, call propose_schedule if you have it, or point them to the clock button of this conversation.',
       parameters: setReminderInput,
       execute: async ({ text, at, inMinutes, id }) =>
         act(() => {

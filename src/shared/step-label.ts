@@ -45,6 +45,7 @@ const OTHER_STEP_LABELS: Record<string, string> = {
   set_reminder: 'Setting a reminder',
   list_reminders: 'Looking through reminders',
   cancel_reminder: 'Cancelling a reminder',
+  propose_schedule: 'Proposing a schedule',
   list_assumptions: 'Listing its guesses',
   search_past_chats: 'Looking through past chats',
   past_job_times: 'Looking at past job times',

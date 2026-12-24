@@ -57,9 +57,11 @@ import { PrivateNamesSettings } from './private-names/PrivateNamesSettings';
 import { SkillsSettings } from './skills/SkillsSettings';
 import { TryFirstField } from './first-try/TryFirstField';
 import { readTopics } from '../shared/first-try';
+import type { ScheduleProposal } from '../shared/schedule-proposal';
 import {
   ScheduleFields,
   newSchedule,
+  scheduleOf,
   schedulePayload,
   type ScheduleDraft,
 } from './schedule/ScheduleFields';
@@ -92,7 +94,13 @@ export type Dialog =
   | { type: 'dot'; dot?: Dot; spaceId: string }
   | { type: 'settings'; tab?: SettingsTab }
   | { type: 'memory'; memory?: Memory }
-  | { type: 'schedule'; threadId: string; prompt?: string };
+  | {
+      type: 'schedule';
+      threadId: string;
+      prompt?: string;
+      /** What a Dot proposed, to begin with. */
+      proposal?: ScheduleProposal;
+    };
 export type SettingsTab =
   | 'general'
   | 'models'
@@ -402,7 +410,7 @@ export function WorkspaceDialog({
       : dialog.type === 'memory'
         ? (dialog.memory?.text ?? '')
         : dialog.type === 'schedule'
-          ? (dialog.prompt ?? '')
+          ? (dialog.proposal?.prompt ?? dialog.prompt ?? '')
           : '',
   );
   const [research, setResearch] = useState(
@@ -440,8 +448,13 @@ export function WorkspaceDialog({
   const [defaultSpace, setDefaultSpace] = useState(
     dialog.type === 'dot' ? (dialog.dot?.spaceId ?? dialog.spaceId) : '',
   );
-  const [schedule, setSchedule] = useState<ScheduleDraft>(newSchedule);
-  const [scheduleKind, setScheduleKind] = useState<ScheduleKind>('repeat');
+  const proposal = dialog.type === 'schedule' ? dialog.proposal : undefined;
+  const [schedule, setSchedule] = useState<ScheduleDraft>(() =>
+    proposal ? scheduleOf(proposal) : newSchedule(),
+  );
+  const [scheduleKind, setScheduleKind] = useState<ScheduleKind>(
+    proposal?.kind ?? 'repeat',
+  );
   const kind = SCHEDULE_KINDS[scheduleKind];
   const [maxRuns, setMaxRuns] = useState('');
   const [holdOutgoing, setHoldOutgoing] = useState(false);

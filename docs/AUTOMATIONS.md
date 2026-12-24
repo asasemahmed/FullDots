@@ -19,6 +19,12 @@ A goal's run starts with "Standing goal, run N" and the objective. The Dot reads
 
 Repeats, checks and goals take an optional run limit ("Stop after"). When it is reached, nothing more is scheduled.
 
+### Just say it
+
+You can also ask for it in a chat: "Look at our status page every weekday at 8 and tell me when something is wrong." The Dot fills in the form and shows it as a card under its reply, with what it will do and when. **Turn on** starts it, and **Change** opens the form with everything filled in. Nothing is scheduled before you press the button, and the card shows later whether it is on.
+
+A Dot can propose repeating work and checks. For a goal, for work that runs once and for a limit on the number of runs, use the clock button. It cannot propose anything in background work, in a group chat or in Slack and Telegram.
+
 ### At a time of day
 
 Choose **At a time of day** instead of an interval to run a task on a clock, for example on weekdays at 08:00. You pick the time, the days and the time zone; the time zone of your device is chosen already.

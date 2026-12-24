@@ -1,4 +1,68 @@
-/* How often a task runs: in the schedule dialog and in the editor of the task list. */
+/* How often a task runs: in the schedule dialog, in the editor of the task list and on the card in a chat. */
+.sched-card {
+  display: grid;
+  gap: 8px;
+  margin: 4px 0 18px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+  text-align: left;
+}
+.sched-card h4 {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+.sched-card p {
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.sched-card svg {
+  flex: none;
+}
+.sched-card > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.sched-card button {
+  padding: 7px 13px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: transparent;
+  color: var(--text);
+  font-size: 13px;
+}
+.sched-card button.is-primary {
+  border-color: var(--accent-solid);
+  background: var(--accent-solid);
+  color: var(--on-accent);
+}
+.sched-card button:disabled {
+  opacity: 0.55;
+}
+.sched-card small {
+  color: var(--muted);
+  font-size: 12px;
+}
+.sched-card .sched-card-on {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.sched-card [role='alert'] {
+  color: var(--red-ink);
+  font-size: 13px;
+}
 .sched-row {
   display: grid;
   grid-template-columns: minmax(120px, 1fr) minmax(0, 2fr);

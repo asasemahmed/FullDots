@@ -5,7 +5,7 @@ import {
   LoaderCircle,
   MessageCircle,
 } from 'lucide-react';
-import type { Approval, Handoff, Task } from '../shared/types';
+import type { Approval, Handoff, ListedTask, Task } from '../shared/types';
 import { clockText } from '../shared/clock-schedule';
 import { Mascot } from './Mascot';
 import { localTimeZone, whenText } from './schedule/ScheduleFields';
@@ -34,6 +34,17 @@ const every = (seconds: number) =>
       ? `${seconds / 3600} hr`
       : `${Math.round(seconds / 60)} min`;
 
+/** "weekdays at 08:00" or "every 3 hr"; empty when it does not repeat. */
+export const repeatText = ({
+  clock,
+  intervalSeconds,
+}: Pick<Task, 'clock' | 'intervalSeconds'>) =>
+  clock
+    ? clockText(clock, localTimeZone())
+    : intervalSeconds
+      ? `every ${every(intervalSeconds)}`
+      : '';
+
 /** The line a task is listed by: an event task's prompt starts with its trigger's instructions. */
 export const taskTitle = (task: Task) =>
   task.kind === 'event'
@@ -54,11 +65,7 @@ export function taskSchedule(task: Task): string {
       : task.status === 'failed'
         ? ' · Schedule off'
         : '';
-  const when = task.clock
-    ? clockText(task.clock, localTimeZone())
-    : task.intervalSeconds
-      ? `every ${every(task.intervalSeconds)}`
-      : '';
+  const when = repeatText(task);
   if (task.kind === 'goal')
     return task.summary
       ? `Goal achieved${runs}`
@@ -80,14 +87,6 @@ export function Status({ task }: { task: Task }) {
     </span>
   );
 }
-
-/** A task as the server lists it. */
-export type ListedTask = Task & {
-  /** The conversation it runs in, when it has one. */
-  threadId?: string | null;
-  /** Its first steps are done without the model. */
-  byHeart?: boolean;
-};
 
 /** What the owner has to do before this task's conversation can go on. */
 export function taskWaits(

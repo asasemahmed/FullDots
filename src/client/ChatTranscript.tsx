@@ -10,6 +10,7 @@ import { FileCard, PageCard } from './FileCard';
 import { Markdown } from './Markdown';
 import { AssumptionCard } from './assumptions/useAssumptions';
 import { FirstTryCard } from './first-try/FirstTryCard';
+import { ScheduleProposalCard } from './schedule/ScheduleProposalCard';
 import { ReceiptList } from './receipt/ReceiptList';
 import type { ChatReceipts } from './receipt/useReceipts';
 import { describeComputerSteps } from './ComputerToolCard';
@@ -249,6 +250,10 @@ export function ChatTranscript({
                 items={item.assumptions}
                 dotName={dotName}
               />
+            );
+          case 'schedule':
+            return (
+              <ScheduleProposalCard key={item.key} proposal={item.proposal} />
             );
           case 'try':
             return onTry && !running ? (

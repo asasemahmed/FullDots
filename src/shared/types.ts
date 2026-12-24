@@ -209,9 +209,17 @@ export interface Detail {
   runs: Run[];
   events: TaskEvent[];
 }
+/** A task as the server lists it. */
+export type ListedTask = Task & {
+  /** The conversation it runs in, when it has one. */
+  threadId?: string | null;
+  /** Its first steps are done without the model. */
+  byHeart?: boolean;
+};
+
 export interface State {
   settings: Settings;
-  tasks: Task[];
+  tasks: ListedTask[];
   memories: Memory[];
   mode: 'sample' | 'live';
   configured: boolean;

@@ -25,6 +25,11 @@ import {
 import type { FileKind } from '../shared/space-files';
 import type { Receipt } from '../shared/receipt';
 import { ASK_FOR_TRY } from '../shared/first-try';
+import {
+  parseProposal,
+  PROPOSE_SCHEDULE,
+  type ScheduleProposal,
+} from '../shared/schedule-proposal';
 
 export function isComputerTool(name: string): boolean {
   return name.startsWith('computer_');
@@ -50,7 +55,8 @@ export function hasResultCard(name: string): boolean {
     FILE_TOOLS.includes(name) ||
     PAGE_TOOLS.includes(name) ||
     name === 'list_assumptions' ||
-    name === ASK_FOR_TRY
+    name === ASK_FOR_TRY ||
+    name === PROPOSE_SCHEDULE
   );
 }
 
@@ -300,6 +306,8 @@ export type TranscriptItem =
       key: string;
       assumptions: { id: string; guess: string; reason: string }[];
     }
+  /** A schedule the Dot filled in, for the owner to turn on. */
+  | { kind: 'schedule'; key: string; proposal: ScheduleProposal }
   /** Room for the owner's own try, under the question of the Dot. */
   | { kind: 'try'; key: string; topic: string };
 
@@ -371,6 +379,9 @@ function assistantItems(
         key: `assumptions:${call.id}`,
         assumptions,
       });
+    const proposal = parseProposal(call.function.name, results.get(call.id));
+    if (proposal)
+      actions.push({ kind: 'schedule', key: `schedule:${call.id}`, proposal });
     const topic = parseFirstTry(call.function.name, results.get(call.id));
     if (topic) actions.push({ kind: 'try', key: `try:${call.id}`, topic });
   }
@@ -456,12 +467,13 @@ export function buildTranscriptItems(
     .filter((call) => !call.anchorMessageId || !ids.has(call.anchorMessageId))
     .map((call) => ({ kind: 'receipt', key: `receipt:${call.id}`, call }));
   const final = finalAssistantIndexes(messages);
-  // What a Dot had to guess stands under everything its turn made, the final reply included.
-  const guesses: TranscriptItem[] = [];
+  // What a Dot had to guess, and the schedules it proposes, stand under everything its turn made, the
+  // final reply included.
+  const below: TranscriptItem[] = [];
   let openTry: TranscriptItem | undefined;
   messages.forEach((message, index) => {
     if (message.role === 'user') {
-      items.push(...guesses.splice(0));
+      items.push(...below.splice(0));
       // Whatever the owner wrote is the answer.
       openTry = undefined;
     }
@@ -472,8 +484,8 @@ export function buildTranscriptItems(
           ? [textItem(message, message.content)]
           : [];
     for (const item of incoming) {
-      if (item.kind === 'assumptions') {
-        guesses.push(item);
+      if (item.kind === 'assumptions' || item.kind === 'schedule') {
+        below.push(item);
         continue;
       }
       if (item.kind === 'try') {
@@ -509,7 +521,7 @@ export function buildTranscriptItems(
       if (call.anchorMessageId === message.id)
         items.push({ kind: 'receipt', key: `receipt:${call.id}`, call });
   });
-  return [...items, ...guesses, ...(openTry ? [openTry] : [])];
+  return [...items, ...below, ...(openTry ? [openTry] : [])];
 }
 
 /** Tool results by tool call id, from `role: "tool"` messages. */

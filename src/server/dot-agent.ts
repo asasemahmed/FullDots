@@ -39,6 +39,7 @@ import { modelSafeToolContent, type ChatSummaries } from './chat-summary.js';
 import { onlyReads, type ByHeart } from './by-heart/service.js';
 import type { Checks } from './checks/checks.js';
 import { FirstTry } from './first-try/first-try.js';
+import { proposeScheduleTool } from './schedules/propose.js';
 import { ReceiptTurn } from './receipt/turn.js';
 import type { FolderTurn, SigningService } from './signing/service.js';
 import { AgentComputer } from './computer-agent.js';
@@ -629,15 +630,17 @@ export class DotAgent extends AbstractAgent {
           source,
         });
         const jobTimes = hasWorkTimes(this.workspace, dot.id);
-        // A teammate works for another Dot, and in a group the question would come from any of them.
-        const firstTry =
-          chatMates.length || this.workspace.team.byChildThread(input.threadId)
-            ? undefined
-            : FirstTry.forTurn({
-                topics: initialSettings.tryFirst,
-                source,
-                messages: input.messages,
-              });
+        // A teammate works for another Dot, and in a group any of them could mean it.
+        const alone =
+          !chatMates.length &&
+          !this.workspace.team.byChildThread(input.threadId);
+        const firstTry = !alone
+          ? undefined
+          : FirstTry.forTurn({
+              topics: initialSettings.tryFirst,
+              source,
+              messages: input.messages,
+            });
         const skills = this.workspace.skills.forDot(dot.id);
         // What says when to use a skill is in front of the model from the start.
         this.workspace.outsideText.wasRead(
@@ -692,6 +695,15 @@ export class DotAgent extends AbstractAgent {
                 threadId: input.threadId,
                 check,
               })
+            : []),
+          // Only where the owner sees the card and can turn it on.
+          ...(alone && source === 'chat'
+            ? [
+                proposeScheduleTool({
+                  timeZone: () => ownerTimeZone(this.store),
+                  check,
+                }),
+              ]
             : []),
           ...(proposeNotes
             ? [

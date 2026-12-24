@@ -24,6 +24,7 @@ A skill does not replace the role of a Dot. The role says who the Dot is and goe
 - **Client promises:** one page for each client with who promised what, by when, and the sentence it comes from. Says whether a new wish is part of what was agreed.
 - **Late invoice:** a payment reminder that gets firmer step by step.
 - **Meeting notes:** what was decided, who does what, and what is still open.
+- **Remember why:** keeps the reasons for a decision on a page, and proposes a [check](AUTOMATIONS.md#checks) that tells you when one of them is no longer true.
 - **Weekly review:** what is finished, what is stuck, and at most three things for next week.
 
 They write texts for you to check. Whether anything is sent is decided by your [approvals](APPROVALS.md), as always.

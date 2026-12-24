@@ -2,6 +2,7 @@
 // what the model says about it.
 import { ASK_SPACE_FILE } from '../../shared/file-reader.js';
 import { ASK_FOR_TRY } from '../../shared/first-try.js';
+import { PROPOSE_SCHEDULE } from '../../shared/schedule-proposal.js';
 import type { ReceiptLine } from '../../shared/receipt.js';
 import { mcpToolName } from '../../shared/step-label.js';
 import { NOTHING_TO_TELL } from '../checks/tools.js';
@@ -47,6 +48,7 @@ const SILENT = new Set([
   READ_SKILL,
   'list_assumptions',
   ASK_FOR_TRY,
+  PROPOSE_SCHEDULE,
   'remember_preference',
   'list_reminders',
   'check_delegation',

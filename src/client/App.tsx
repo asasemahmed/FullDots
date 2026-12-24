@@ -52,12 +52,16 @@ import { useDotLive } from './sidebar/useDotLive';
 import { readFlag, writeFlag } from './sidebar/hooks';
 import { latestChat } from './sidebar/chat-groups';
 import { ResultPane } from './ResultPane';
-import { TaskRow, taskWaits, type ListedTask } from './TaskPresentation';
+import { TaskRow, taskWaits } from './TaskPresentation';
 import { TaskActions } from './TaskActions';
 import { ByHeartCard } from './by-heart/ByHeartCard';
 import { RunCostCard } from './costs/RunCostCard';
 import { isScheduleKind } from './schedule/kinds';
 import { ScheduleEditor } from './schedule/ScheduleEditor';
+import {
+  SchedulesContext,
+  type ChatSchedules,
+} from './schedule/ScheduleProposalCard';
 import { HoldOutgoing } from './signing/HoldOutgoing';
 import { WorkspaceDialog, type Dialog } from './WorkspaceDialog';
 import { TriggerDialog } from './TriggerDialog';
@@ -520,6 +524,19 @@ export function App() {
         )}
       </main>
     );
+  const schedulesOf = (threadId: string): ChatSchedules => ({
+    tasks: state.tasks.filter((task) => task.threadId === threadId),
+    turnOn: async ({ kind, prompt, clock, intervalSeconds }) => {
+      await api('/tasks', 'POST', {
+        kind,
+        prompt,
+        threadId,
+        ...(clock ? { clock } : { intervalSeconds }),
+      });
+      await refresh();
+    },
+    change: (proposal) => setDialog({ type: 'schedule', threadId, proposal }),
+  });
   const content = (
     <div className={`app template-app ${navCollapsed ? 'nav-collapsed' : ''}`}>
       <button
@@ -692,34 +709,39 @@ export function App() {
           <div className={`chat-workspace ${pane ? 'split' : ''}`}>
             <div className="chat-column">
               {thread && configured ? (
-                <Chat
-                  key={thread.id}
-                  thread={thread}
-                  dot={dot}
-                  dots={workspace.dots}
-                  initialPrompt={pendingPrompts.get(thread.id)}
-                  onConsumed={() => forgetPrompt(thread.id)}
-                  voiceReady={workspace.setup.voice}
-                  calls={workspace.calls.filter(
-                    (call) => call.threadId === thread.id,
-                  )}
-                  paused={state.settings.paused || !!dot.paused}
-                  onSaved={refresh}
-                  onComputer={() => setPane(true)}
-                  onOpenItem={(item) => {
-                    setChatItem(item);
-                    setPane(true);
-                  }}
-                  onOpenThread={(id) =>
-                    void refresh().then(() => selectThread(id))
-                  }
-                  onSchedule={() =>
-                    setDialog({ type: 'schedule', threadId: thread.id })
-                  }
-                  onTrigger={() =>
-                    setTriggerFor({ threadId: thread.id, dotId: thread.dotId })
-                  }
-                />
+                <SchedulesContext.Provider value={schedulesOf(thread.id)}>
+                  <Chat
+                    key={thread.id}
+                    thread={thread}
+                    dot={dot}
+                    dots={workspace.dots}
+                    initialPrompt={pendingPrompts.get(thread.id)}
+                    onConsumed={() => forgetPrompt(thread.id)}
+                    voiceReady={workspace.setup.voice}
+                    calls={workspace.calls.filter(
+                      (call) => call.threadId === thread.id,
+                    )}
+                    paused={state.settings.paused || !!dot.paused}
+                    onSaved={refresh}
+                    onComputer={() => setPane(true)}
+                    onOpenItem={(item) => {
+                      setChatItem(item);
+                      setPane(true);
+                    }}
+                    onOpenThread={(id) =>
+                      void refresh().then(() => selectThread(id))
+                    }
+                    onSchedule={() =>
+                      setDialog({ type: 'schedule', threadId: thread.id })
+                    }
+                    onTrigger={() =>
+                      setTriggerFor({
+                        threadId: thread.id,
+                        dotId: thread.dotId,
+                      })
+                    }
+                  />
+                </SchedulesContext.Provider>
               ) : (
                 <div className="new-conversation">
                   <ChatWelcome
@@ -896,7 +918,7 @@ export function App() {
                         key={task.id}
                         task={task}
                         waits={taskWaits(
-                          task as ListedTask,
+                          task,
                           pendingApprovals,
                           waitingHandoffs,
                         )}

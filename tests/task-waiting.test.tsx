@@ -1,11 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it } from 'vitest';
-import {
-  TaskRow,
-  taskWaits,
-  type ListedTask,
-} from '../src/client/TaskPresentation';
-import type { Approval, Handoff } from '../src/shared/types';
+import { TaskRow, taskWaits } from '../src/client/TaskPresentation';
+import type { Approval, Handoff, ListedTask } from '../src/shared/types';
 
 const task: ListedTask = {
   id: 't1',
