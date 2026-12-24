@@ -56,6 +56,7 @@ import {
   type DotSpecies,
   type Space,
 } from '../shared/types.js';
+import type { FileReader } from '../shared/file-reader.js';
 import type { ReasoningEffort } from '../shared/reasoning-effort.js';
 /** A call still marked active after this long is treated as abandoned. */
 const LIVE_CALL_MS = 60 * 60 * 1000;
@@ -184,6 +185,8 @@ export class WorkspaceStore {
       // A remote AG-UI agent. The header is sealed; the public Dot never carries it.
       ['dots', 'agentEndpoint', 'TEXT'],
       ['dots', 'agentAuth', 'TEXT'],
+      // The local model that alone reads the files of the Space, as JSON.
+      ['spaces', 'fileReader', 'TEXT'],
     ]) {
       if (
         !this.db
@@ -291,7 +294,26 @@ export class WorkspaceStore {
   spaces(): Space[] {
     return this.db
       .prepare('SELECT * FROM spaces ORDER BY createdAt')
-      .all() as unknown as Space[];
+      .all()
+      .map(
+        (row) =>
+          ({
+            ...row,
+            fileReader: row.fileReader
+              ? (JSON.parse(String(row.fileReader)) as FileReader)
+              : null,
+          }) as unknown as Space,
+      );
+  }
+  space(id: string): Space | undefined {
+    return this.spaces().find((space) => space.id === id);
+  }
+  /** From now on only this model reads the files of the Space; null lets every Dot read them again. */
+  setFileReader(id: string, reader: FileReader | null): Space | undefined {
+    this.db
+      .prepare('UPDATE spaces SET fileReader=? WHERE id=?')
+      .run(reader && JSON.stringify(reader), id);
+    return this.space(id);
   }
   createSpace(name: string, description: string): Space {
     const space = {
@@ -299,9 +321,12 @@ export class WorkspaceStore {
       name,
       description,
       createdAt: Date.now(),
+      fileReader: null,
     };
     this.db
-      .prepare('INSERT INTO spaces VALUES (?, ?, ?, ?)')
+      .prepare(
+        'INSERT INTO spaces(id, name, description, createdAt) VALUES (?, ?, ?, ?)',
+      )
       .run(space.id, name, description, space.createdAt);
     return space;
   }

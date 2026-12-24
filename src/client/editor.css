@@ -898,6 +898,7 @@
     padding: 35px 23px;
   }
   .library-heading {
+    flex-direction: column;
     align-items: flex-start;
     gap: 16px;
     margin-bottom: 25px;

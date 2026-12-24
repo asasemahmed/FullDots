@@ -17,6 +17,7 @@ import { Handover } from './handover/service.js';
 import { ownerTimeZone } from './owner-time.js';
 import { ReminderService } from './reminders/service.js';
 import { VoiceNotes } from './voice-notes/service.js';
+import { LocalReader } from './local-reader/reader.js';
 import { randomUUID } from 'node:crypto';
 import {
   CopilotRuntime,
@@ -78,6 +79,7 @@ export class Platform {
   readonly inbox: InboxService;
   readonly reminders: ReminderService;
   readonly voiceNotes: VoiceNotes;
+  readonly localReader: LocalReader;
   /** What a Dot may propose for its note; the owner saves or discards in the inbox. */
   readonly dotNotes: DotNotesService;
   readonly practice: PracticeService;
@@ -235,6 +237,11 @@ export class Platform {
       changed: () => this.events.emit('inbox.changed', {}),
     });
     const limits = config.limits ?? defaultLimits;
+    const write = textWriter({
+      models: this.models,
+      maxTokens: limits.agentMaxTokens,
+      usage: (dotId, used) => this.recordUsage(dotId, used),
+    });
     this.practice = new PracticeService({
       workspace,
       write: textWriter({
@@ -249,24 +256,17 @@ export class Platform {
     });
     this.bookmarks = new BookmarkService({
       workspace,
-      write: textWriter({
-        models: this.models,
-        maxTokens: limits.agentMaxTokens,
-        usage: (dotId, used) => this.recordUsage(dotId, used),
-      }),
+      write,
       messages: (threadId) => this.runner.getThreadMessages(threadId),
       allPaused: () => store.settings().paused,
       timeoutMs: 90_000,
       changed: () => this.events.emit('workspace.changed', {}),
     });
+    this.localReader = new LocalReader({ models: this.models, write });
     this.voiceNotes = new VoiceNotes({
       notes: workspace.voiceNotes,
       dot: (id) => workspace.dot(id),
-      write: textWriter({
-        models: this.models,
-        maxTokens: limits.agentMaxTokens,
-        usage: (dotId, used) => this.recordUsage(dotId, used),
-      }),
+      write,
       reminders: this.reminders,
       pages: workspace.pages,
       timeZone: () => ownerTimeZone(store),
@@ -308,11 +308,7 @@ export class Platform {
     });
     this.summaries = new ChatSummaries({
       store: workspace.summaries,
-      write: textWriter({
-        models: this.models,
-        maxTokens: limits.agentMaxTokens,
-        usage: (dotId, used) => this.recordUsage(dotId, used),
-      }),
+      write,
       limitTokens: limits.chatHistoryTokens,
       expand: (threadId, messages) =>
         withAttachments(
@@ -480,6 +476,7 @@ export class Platform {
       group: this.group,
       questions: this.inbox,
       reminders: this.reminders,
+      localReader: this.localReader,
       notes: this.dotNotes,
       history: {
         threads: () =>

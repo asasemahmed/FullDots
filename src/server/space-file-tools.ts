@@ -8,6 +8,7 @@ import type { ComputerService } from './computer-service.js';
 import type { pageAccess } from './page-tools.js';
 import { SpaceFileError, cleanFileName } from './space-files.js';
 import type { WorkspaceStore } from './workspace.js';
+import { ASK_SPACE_FILE } from '../shared/file-reader.js';
 import {
   TEXT_KINDS,
   typeOfName,
@@ -60,8 +61,58 @@ const scope = {
     .describe('A page in that Space to keep the file under. Omit for the top.'),
 };
 
+/**
+ * The file a Dot means. It knows names, not ids, so a name is accepted in either field; when nothing
+ * matches the error lists what is there instead of leaving it to guess again.
+ */
+export function findSpaceFile(
+  { spaceFiles }: Pick<WorkspaceStore, 'spaceFiles'>,
+  space: string,
+  id?: string,
+  name?: string,
+): SpaceFile {
+  const wanted = (name ?? id ?? '').trim();
+  if (!wanted) throw new SpaceFileError('Give the file name or its id.');
+  const files = spaceFiles.list(space);
+  const byId = files.find((file) => file.id === wanted);
+  if (byId) return byId;
+  const named = files.filter(
+    (file) => file.name.toLowerCase() === wanted.toLowerCase(),
+  );
+  if (named.length === 1) return named[0]!;
+  if (named.length > 1)
+    throw new SpaceFileError(
+      `More than one file is named "${wanted}". Use its id from list_space_files.`,
+    );
+  const names = files.slice(0, NAMES_SHOWN).map((file) => file.name);
+  throw new SpaceFileError(
+    `There is no file "${wanted}" in this Space. ${
+      names.length
+        ? `Files here: ${names.join(', ')}${files.length > NAMES_SHOWN ? ', …' : ''}.`
+        : 'It has no files yet.'
+    } Do not guess: call list_space_files.`,
+  );
+}
+
+/** The text of a file, and whether all of its characters could be read. */
+export function readableText({
+  file,
+  data,
+}: {
+  file: SpaceFile;
+  data: Buffer;
+}) {
+  if (!TEXT_KINDS.includes(file.kind))
+    throw new SpaceFileError(
+      `${file.name} is not a text file, so it cannot be read here.`,
+    );
+  return { text: data.toString('utf8'), whole: isPlainUtf8(data) };
+}
+
 export function spaceFileTools(deps: SpaceFileToolDeps) {
   const { workspace, access } = deps;
+  const find = (space: string, id?: string, name?: string) =>
+    findSpaceFile(workspace, space, id, name);
   const where = (file: SpaceFile) => ({
     id: file.id,
     spaceId: file.spaceId,
@@ -79,33 +130,6 @@ export function spaceFileTools(deps: SpaceFileToolDeps) {
     space: access.spaceName(file.spaceId),
     note: note ? `${note} ${CARD_NOTE}` : CARD_NOTE,
   });
-  /**
-   * The file a Dot means. It knows names, not ids, so a name is accepted in either field; when
-   * nothing matches the error lists what is there instead of leaving it to guess again.
-   */
-  const find = (space: string, id?: string, name?: string): SpaceFile => {
-    const wanted = (name ?? id ?? '').trim();
-    if (!wanted) throw new SpaceFileError('Give the file name or its id.');
-    const files = workspace.spaceFiles.list(space);
-    const byId = files.find((file) => file.id === wanted);
-    if (byId) return byId;
-    const named = files.filter(
-      (file) => file.name.toLowerCase() === wanted.toLowerCase(),
-    );
-    if (named.length === 1) return named[0]!;
-    if (named.length > 1)
-      throw new SpaceFileError(
-        `More than one file is named "${wanted}". Use its id from list_space_files.`,
-      );
-    const names = files.slice(0, NAMES_SHOWN).map((file) => file.name);
-    throw new SpaceFileError(
-      `There is no file "${wanted}" in this Space. ${
-        names.length
-          ? `Files here: ${names.join(', ')}${files.length > NAMES_SHOWN ? ', …' : ''}.`
-          : 'It has no files yet.'
-      } Do not guess: call list_space_files.`,
-    );
-  };
   const store = (
     name: string,
     data: Uint8Array,
@@ -226,18 +250,21 @@ export function spaceFileTools(deps: SpaceFileToolDeps) {
         .strict(),
       execute: async ({ id, name, spaceId }) => {
         const space = access.space(spaceId);
-        const match = find(space, id, name);
-        const { file, data } = workspace.spaceFiles.content(space, match.id);
-        if (!TEXT_KINDS.includes(file.kind))
+        // The only place where the text of a file goes to the model of a Dot.
+        if (workspace.space(space)?.fileReader)
           throw new SpaceFileError(
-            `${file.name} is not a text file, so it cannot be read here.`,
+            `Only a model on the owner's own computer reads the files of this Space. Use ${ASK_SPACE_FILE} with a question about the file.`,
           );
-        const text = data.toString('utf8');
+        const found = workspace.spaceFiles.content(
+          space,
+          find(space, id, name).id,
+        );
+        const { text, whole } = readableText(found);
         return {
-          ...where(file),
+          ...where(found.file),
           content: text.slice(0, READ_CHARS),
           truncated: text.length > READ_CHARS,
-          ...(isPlainUtf8(data)
+          ...(whole
             ? {}
             : {
                 note: 'This file is not saved as UTF-8 text, so some characters cannot be read here. Do not write this text back over the file: save a new file instead, and tell the owner.',

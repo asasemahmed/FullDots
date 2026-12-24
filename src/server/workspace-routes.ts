@@ -2,6 +2,8 @@ import { pageRoutes } from './page-routes.js';
 import { spaceFileRoutes } from './space-file-routes.js';
 import { practiceRoutes } from './practice-routes.js';
 import { workTimeRoutes } from './work-time-routes.js';
+import { fileReaderRoutes } from './local-reader/routes.js';
+import { onOwnNetwork } from './model-providers.js';
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { Platform } from './platform.js';
@@ -240,6 +242,7 @@ export function workspaceRoutes(platform: Platform, voice: VoiceService) {
   app.route('/', spaceFileRoutes(platform));
   app.route('/', practiceRoutes(platform));
   app.route('/', workTimeRoutes(platform.workspace));
+  app.route('/', fileReaderRoutes(platform.workspace, platform.models));
   app.get('/workspace', async (c) =>
     c.json({
       spaces: platform.workspace.spaces(),
@@ -268,6 +271,7 @@ export function workspaceRoutes(platform: Platform, voice: VoiceService) {
             id: provider.id,
             name: provider.name,
             presetId: provider.presetId,
+            local: onOwnNetwork(provider.baseUrl),
             models,
           };
         }),

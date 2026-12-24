@@ -59,6 +59,7 @@ const dot = (id: string, name: string, paused = false): Dot => ({
 const space: Space = {
   id: 'space-1',
   name: 'Everyday',
+  fileReader: null,
   description: '',
   createdAt: 1,
 };

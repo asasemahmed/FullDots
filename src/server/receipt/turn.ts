@@ -6,6 +6,7 @@ import type { TurnSource } from '../../shared/types.js';
 import type { McpToolMeta } from '../approvals.js';
 import type { GateComputer } from '../computer-agent.js';
 import { claimsIn, unprovenText } from './claims.js';
+import { stayedLines } from '../local-reader/receipt.js';
 import type { HeldResult } from '../signing/turn.js';
 import {
   linesOf,
@@ -140,7 +141,11 @@ export class ReceiptTurn {
   end() {
     if (this.written || !this.messageId) return;
     this.written = true;
-    const lines = [...linesOf(this.calls), ...waitingLines(this.held)];
+    const lines = [
+      ...linesOf(this.calls),
+      ...stayedLines(this.calls),
+      ...waitingLines(this.held),
+    ];
     if (!this.canHaveDone())
       for (const claim of claimsIn(this.reply))
         lines.push({ state: 'unproven', text: unprovenText(claim) });

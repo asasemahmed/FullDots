@@ -36,6 +36,7 @@ const OTHER_STEP_LABELS: Record<string, string> = {
   copy_computer_file_to_space: 'Moving a file to a Space',
   list_space_files: 'Looking through files',
   read_space_file: 'Reading a file',
+  ask_space_file: 'Asking your local model about a file',
   review_space_page: 'Preparing a page for review',
   request_approval: 'Asking for approval',
   request_handoff: 'Asking you to take over',

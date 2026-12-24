@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { api } from './api';
 import { ModelLogo } from './model-logos';
+import { isCloudModel } from '../shared/file-reader';
 import type { ModelInfo } from '../shared/model-presets';
 import { isComposingKey } from './composing';
 import './model-providers.css';
@@ -27,6 +28,8 @@ export interface PickerProvider {
   id: string;
   name: string;
   presetId: string;
+  /** Its address is on this computer or the owner's network. */
+  local?: boolean;
   models: ModelInfo[];
 }
 
@@ -180,6 +183,8 @@ export interface ModelPickerProps {
   allowDefault?: boolean;
   /** For a model that may be left out: the first option then means "none", in these words. */
   none?: { title: string; detail: string };
+  /** Offer only models that run on the owner's own computers. */
+  localOnly?: boolean;
   /** `field` is the wide trigger in a form; `button` is a small button that opens the same list. */
   variant?: 'field' | 'button';
   buttonLabel?: string;
@@ -200,6 +205,7 @@ export function ModelPicker({
   defaultLabel,
   allowDefault = true,
   none,
+  localOnly = false,
   variant = 'field',
   buttonLabel = 'Change',
   describedBy,
@@ -260,7 +266,14 @@ export function ModelPicker({
     return () => document.removeEventListener('mousedown', onDown);
   }, [open]);
 
-  const providers = data?.providers;
+  const providers = localOnly
+    ? data?.providers
+        .filter(({ local }) => local)
+        .map((provider) => ({
+          ...provider,
+          models: provider.models.filter(({ id }) => !isCloudModel(id)),
+        }))
+    : data?.providers;
   const groups = pickerGroups(providers ?? [], query);
   const options = pickerOptions(groups, allowDefault);
   const activeIndex = Math.min(active, options.length - 1);
@@ -531,7 +544,9 @@ export function ModelPicker({
                 )}
                 {noProviders && (
                   <p className="mp-note">
-                    No providers are turned on. Add one in Settings → Models.
+                    {localOnly
+                      ? 'No model runs on your own computer yet. Add Ollama or LM Studio in Settings → Models.'
+                      : 'No providers are turned on. Add one in Settings → Models.'}
                   </p>
                 )}
                 {groups.map((group, groupIndex) => {

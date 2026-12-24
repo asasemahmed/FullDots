@@ -13,6 +13,7 @@ import {
   Timer,
   LayoutGrid,
   List,
+  Lock,
   Upload,
   UserRound,
 } from 'lucide-react';
@@ -223,6 +224,7 @@ export function SpaceLibrary({
   onNew,
   onDownload,
   onJobTimes,
+  onPrivateFiles,
   now = Date.now(),
 }: {
   space: Space;
@@ -238,6 +240,7 @@ export function SpaceLibrary({
   /** Saves every page of the Space as Markdown files in one ZIP. */
   onDownload?: () => void;
   onJobTimes?: () => void;
+  onPrivateFiles?: () => void;
   now?: number;
 }) {
   const picker = useRef<HTMLInputElement>(null);
@@ -350,6 +353,21 @@ export function SpaceLibrary({
               onClick={onJobTimes}
             >
               <Timer size={16} /> Job times
+            </button>
+          )}
+          {onPrivateFiles && (
+            <button
+              type="button"
+              className="document-secondary"
+              title={
+                space.fileReader
+                  ? `Only ${space.fileReader.model} on your own computer reads the files here`
+                  : 'Let only a model on your own computer read the files here'
+              }
+              onClick={onPrivateFiles}
+            >
+              <Lock size={16} />{' '}
+              {space.fileReader ? 'Private files: on' : 'Private files'}
             </button>
           )}
           {onDownload && pages.length > 0 && (

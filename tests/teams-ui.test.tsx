@@ -85,7 +85,15 @@ const team: Team = {
   ],
 };
 const workspace: WorkspaceState = {
-  spaces: [{ id: 'space-1', name: 'Everyday', description: '', createdAt: 1 }],
+  spaces: [
+    {
+      id: 'space-1',
+      name: 'Everyday',
+      description: '',
+      createdAt: 1,
+      fileReader: null,
+    },
+  ],
   dots,
   conversations: [],
   setup: {

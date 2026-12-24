@@ -98,12 +98,12 @@ Two files in one place never share a name: a clash becomes `report (2).csv`.
 
 A Dot keeps a result in a Space with these tools, so you do not need a computer for it:
 
-| Tool                                  | What it does                                                                                                                                |
-| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| `save_space_file`                     | Saves text the Dot wrote as a file (CSV, Markdown, HTML, JSON or text). The extension decides how it is shown.                              |
-| `list_space_files`, `read_space_file` | Lists a Space's files and reads a text file, so a Dot can build on earlier results.                                                         |
-| `update_space_file`                   | Changes a text file that is already in a Space: replaces its content or adds to the end (for example, new rows in a CSV).                   |
-| `copy_computer_file_to_space`         | Copies a text file from the Dot's computer into a Space (up to the computer's read limit, about 64 KB). Needs Files access on the computer. |
+| Tool                                  | What it does                                                                                                                                                       |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `save_space_file`                     | Saves text the Dot wrote as a file (CSV, Markdown, HTML, JSON or text). The extension decides how it is shown.                                                     |
+| `list_space_files`, `read_space_file` | Lists a Space's files and reads a text file, so a Dot can build on earlier results. In a Space with [private files](#private-files) it asks a local model instead. |
+| `update_space_file`                   | Changes a text file that is already in a Space: replaces its content or adds to the end (for example, new rows in a CSV).                                          |
+| `copy_computer_file_to_space`         | Copies a text file from the Dot's computer into a Space (up to the computer's read limit, about 64 KB). Needs Files access on the computer.                        |
 
 When a Dot saves or changes a file, or creates or edits a page, the chat shows a **card** with its name, type and Space. Click it to see it **beside the chat**, without leaving the conversation: a file opens in a File tab with the viewer, a page opens in a Page tab with the rendered text. The pane follows later changes, so an edit the Dot makes shows up by itself. The pane also has **Open in Space** (for a page, **Open and edit**), and the small link on the card opens it in a new window.
 
@@ -113,3 +113,39 @@ When a Dot saves or changes a file, or creates or edits a page, the chat shows a
 - **Not yet:** images and other binary files cannot be saved by a Dot, and a file made in a computer is copied, not linked.
 
 Files a Dot creates inside its computer stay in that computer's workspace unless it copies them to a Space.
+
+## Private files
+
+Some files should not go to a hosted model: a contract, a medical letter, the data of a client. With **Private files** on, only a model on your own computer reads the files of a Space. Your Dots keep their own model. They ask the local one questions about a file, and get short answers instead of the file.
+
+1. Add Ollama or LM Studio in **Settings → Models**. See [Local providers](MODELS.md#local-providers).
+2. Open the Space, select **Private files** at the top of the library, choose a model and save.
+3. Ask a Dot as usual, for example "How long is the notice period in contract.md?"
+
+Under the reply, a line names each file that only your local model read, and how many answers the Dot's model got. Select it to read every one of them.
+
+### What leaves and what stays
+
+**Less leaves your computer, not nothing.** An answer can hold a private detail, because that can be just what you asked for.
+
+| What                                                       | Where it goes           |
+| ---------------------------------------------------------- | ----------------------- |
+| The text of the files in the Space                         | Only to the local model |
+| Your question, as the Dot asks it, and the answers         | To the model of the Dot |
+| Names, kinds and sizes of the files                        | To the model of the Dot |
+| Pages, files you attach to a chat, and everything you type | To the model of the Dot |
+
+FullDots checks each answer before the Dot gets it. An answer has at most 600 characters, and a turn stops asking after 40 answers. Keys and passwords that FullDots recognizes are removed, and so is every piece of 160 characters or more that is word for word in the file. That makes it hard to get a whole file out in pieces. It cannot make it impossible.
+
+The setting looks forward. What a Dot read before you turned it on is still in that chat, and a copy of the file in another Space is not covered. When a Dot writes a file itself, its own model wrote the text and knows it.
+
+### What counts as local
+
+Before each part of a file is sent, FullDots looks at the address of the provider. It has to be this computer or, with `MODEL_PROVIDERS_ALLOW_LAN`, your own network. If the provider is gone, turned off or at another address, the file is not read. FullDots never uses another model instead.
+
+- **Ollama's cloud models** run on Ollama's servers, although your own Ollama offers them. FullDots refuses them by their name, which ends in `cloud`. To switch them off in Ollama itself, start it with `OLLAMA_NO_CLOUD=1`.
+- **FullDots cannot look inside a local server.** A program on your computer that passes requests on to a hosted service looks local.
+
+### Long files
+
+The local model reads a file in parts of about 6,000 characters, so it works with the short context that Ollama uses by default. A Dot gets the answers from what was read in about 40 seconds and can ask to go on from there. On a slow computer, give Dots more time with `AGENT_TURN_TIMEOUT`. Only text files can be read (CSV, Markdown, HTML, JSON and text), as without this setting.

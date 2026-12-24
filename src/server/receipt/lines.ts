@@ -1,5 +1,6 @@
 // What a tool call did, in words for the owner. The words come from the call and its result, never from
 // what the model says about it.
+import { ASK_SPACE_FILE } from '../../shared/file-reader.js';
 import type { ReceiptLine } from '../../shared/receipt.js';
 import { mcpToolName } from '../../shared/step-label.js';
 import { SENSITIVE_ACTION, type McpToolMeta } from '../approvals.js';
@@ -35,6 +36,8 @@ const SILENT = new Set([
   'review_space_page',
   'list_space_files',
   'read_space_file',
+  // It has a line of its own (see local-reader/receipt.ts).
+  ASK_SPACE_FILE,
   'past_job_times',
   'search_past_chats',
   'list_assumptions',

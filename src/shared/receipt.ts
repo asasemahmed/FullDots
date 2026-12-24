@@ -11,11 +11,15 @@ export type ReceiptState =
   /** The reply says so, and nothing in the turn can have done it. */
   | 'unproven'
   /** Not an action: another model than the chosen one answered. */
-  | 'switched';
+  | 'switched'
+  /** A private file that only a local model read. */
+  | 'stayed';
 
 export interface ReceiptLine {
   state: ReceiptState;
   text: string;
+  /** What a click shows: for a private file, everything that left of it. */
+  details?: string[];
 }
 
 export interface Receipt {

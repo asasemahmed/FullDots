@@ -4,6 +4,7 @@ import type { Page } from '../server/pages';
 import type { Space, WorkspaceState } from '../shared/types';
 import { api } from './api';
 import { SpaceLibrary } from './SpaceLibrary';
+import { PrivateFiles } from './private-files/PrivateFiles';
 import { WorkTimes } from './work-times/WorkTimes';
 import { PageDocument } from './PageDocument';
 import { PageOutline } from './PageOutline';
@@ -51,6 +52,7 @@ export function SpaceWorkspace({
   const [loaded, setLoaded] = useState(false);
   const [outline, setOutline] = useState(false);
   const [jobTimes, setJobTimes] = useState(false);
+  const [privateFiles, setPrivateFiles] = useState(false);
   useEffect(() => {
     let active = true;
     const load = async () => {
@@ -147,6 +149,14 @@ export function SpaceWorkspace({
           onClose={() => setJobTimes(false)}
         />
       )}
+      {privateFiles && (
+        <PrivateFiles
+          key={space.id}
+          space={space}
+          onChanged={onRefresh}
+          onClose={() => setPrivateFiles(false)}
+        />
+      )}
       {fileId ? (
         file ? (
           <FileViewer
@@ -185,6 +195,7 @@ export function SpaceWorkspace({
           onUpload={(picked) => void upload(picked)}
           onNew={() => void create(null)}
           onJobTimes={() => setJobTimes(true)}
+          onPrivateFiles={() => setPrivateFiles(true)}
           onDownload={() => {
             setActionError('');
             downloadSpacePages(space.id).catch((e) =>

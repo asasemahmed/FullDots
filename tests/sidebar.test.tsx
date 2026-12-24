@@ -262,7 +262,15 @@ const workspace = (
   dots: Dot[],
   conversations: ConversationSummary[],
 ): WorkspaceState => ({
-  spaces: [{ id: 'space-1', name: 'Everyday', description: '', createdAt: 1 }],
+  spaces: [
+    {
+      id: 'space-1',
+      name: 'Everyday',
+      description: '',
+      createdAt: 1,
+      fileReader: null,
+    },
+  ],
   dots,
   conversations,
   setup: {

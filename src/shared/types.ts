@@ -5,6 +5,7 @@ import type { ClockSchedule } from './clock-schedule.js';
 import type { Cost, RunLimit } from './costs.js';
 import type { ReasoningEffort } from './reasoning-effort.js';
 import type { SpeechModel } from './voice-notes.js';
+import type { FileReader } from './file-reader.js';
 export type Status =
   | 'queued'
   | 'running'
@@ -216,6 +217,8 @@ export interface Space {
   name: string;
   description: string;
   createdAt: number;
+  /** The local model that alone reads the files here; null: a Dot reads them with its own model. */
+  fileReader: FileReader | null;
 }
 /** Per-Dot colour palettes. A Dot without one gets a palette derived from its id. */
 export const DOT_COLORS = [

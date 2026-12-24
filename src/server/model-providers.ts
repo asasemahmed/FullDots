@@ -102,6 +102,15 @@ function lanHostAllowed(host: string): boolean {
   return !host.includes('.') || /\.(local|lan|internal|home\.arpa)$/.test(host);
 }
 
+/** A server on this computer or the owner's network, as far as its address tells. */
+export function onOwnNetwork(baseUrl: string): boolean {
+  try {
+    return lanHostAllowed(bareHost(new URL(baseUrl)));
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Why `rawUrl` may not be a provider's base URL, or undefined when it may. Save-time rule;
  * `providerFetch` enforces the same at request time.

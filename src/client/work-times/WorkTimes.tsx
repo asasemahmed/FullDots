@@ -1,7 +1,7 @@
 // Job times of a Space: what a job was expected to take and what it took. As soon as the kind of job
 // is known, the earlier ones show how long they really took.
 import { useEffect, useId, useRef, useState } from 'react';
-import { Download, Trash2, X } from 'lucide-react';
+import { Download, Trash2 } from 'lucide-react';
 import {
   WORK_NAME_MAX,
   WORK_TIMES_NEEDED,
@@ -16,7 +16,7 @@ import {
 } from '../../shared/work-times';
 import { api } from '../api';
 import { downloadWorkTimes } from '../conversation-export';
-import { useModalDialog } from '../useModalDialog';
+import { SpaceSheet } from '../space-sheet/SpaceSheet';
 import './work-times.css';
 
 const EXAMPLES = 'For example 6, 1:30 or 45 min';
@@ -134,10 +134,8 @@ export function WorkTimes({
   space: { id: string; name: string };
   onClose: () => void;
 }) {
-  const sheet = useRef<HTMLElement>(null);
   const firstField = useRef<HTMLInputElement>(null);
   const uid = useId().replace(/:/g, '');
-  const modal = useModalDialog(sheet, { onClose });
   const [jobs, setJobs] = useState<WorkTime[]>();
   const [type, setType] = useState('');
   const [name, setName] = useState('');
@@ -182,193 +180,163 @@ export function WorkTimes({
   const remove = (job: WorkTime) =>
     void run(() => api(`/work-times/${job.id}`, 'DELETE', {}));
   return (
-    <div className="work-backdrop" onClick={onClose}>
-      <aside
-        ref={sheet}
-        className="work-times"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={`${uid}-title`}
-        tabIndex={-1}
-        onClick={(event) => event.stopPropagation()}
-        onKeyDown={modal.onKeyDown}
+    <SpaceSheet title="Job times" onClose={onClose}>
+      <p className="sheet-hint">
+        Write down what you expect and, later, what it took. The next time you
+        plan the same kind of job, you see how long the last ones really took.
+        Dots that may use {space.name} can read this list, and only you can
+        change it.
+      </p>
+      {error && (
+        <p className="sheet-error" role="alert">
+          {error}
+        </p>
+      )}
+      <form
+        className="work-form"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (!ready || busy) return;
+          void run(async () => {
+            await api(base, 'POST', {
+              type,
+              name,
+              expectedMinutes,
+              tookMinutes: tookMinutes ?? null,
+            });
+            setType('');
+            setName('');
+            setExpected('');
+            setTook('');
+            firstField.current?.focus();
+          });
+        }}
       >
-        <header>
-          <h3 id={`${uid}-title`}>Job times</h3>
-          <button
-            type="button"
-            className="document-icon"
-            aria-label="Close job times"
-            onClick={onClose}
-          >
-            <X size={18} />
-          </button>
-        </header>
-        <div className="work-body">
-          <p className="work-hint">
-            Write down what you expect and, later, what it took. The next time
-            you plan the same kind of job, you see how long the last ones really
-            took. Dots that may use {space.name} can read this list, and only
-            you can change it.
-          </p>
-          {error && (
-            <p className="work-error" role="alert">
-              {error}
-            </p>
-          )}
-          <form
-            className="work-form"
-            onSubmit={(event) => {
-              event.preventDefault();
-              if (!ready || busy) return;
-              void run(async () => {
-                await api(base, 'POST', {
-                  type,
-                  name,
-                  expectedMinutes,
-                  tookMinutes: tookMinutes ?? null,
-                });
-                setType('');
-                setName('');
-                setExpected('');
-                setTook('');
-                firstField.current?.focus();
-              });
-            }}
-          >
-            <label htmlFor={`${uid}-type`}>
-              Kind of job
-              <input
-                ref={firstField}
-                id={`${uid}-type`}
-                list={`${uid}-types`}
-                maxLength={WORK_TYPE_MAX}
-                placeholder="Landing page"
-                autoComplete="off"
-                value={type}
-                onChange={(event) => setType(event.target.value)}
+        <label htmlFor={`${uid}-type`}>
+          Kind of job
+          <input
+            ref={firstField}
+            id={`${uid}-type`}
+            list={`${uid}-types`}
+            maxLength={WORK_TYPE_MAX}
+            placeholder="Landing page"
+            autoComplete="off"
+            value={type}
+            onChange={(event) => setType(event.target.value)}
+          />
+        </label>
+        <datalist id={`${uid}-types`}>
+          {workTypes(jobs ?? []).map((item) => (
+            <option key={typeKey(item)} value={item} />
+          ))}
+        </datalist>
+        <label htmlFor={`${uid}-expected`}>
+          Expected time
+          <input
+            id={`${uid}-expected`}
+            placeholder="6"
+            title={EXAMPLES}
+            aria-describedby={`${uid}-format`}
+            value={expected}
+            onChange={(event) => setExpected(event.target.value)}
+          />
+        </label>
+        <label htmlFor={`${uid}-name`}>
+          Which one (optional)
+          <input
+            id={`${uid}-name`}
+            maxLength={WORK_NAME_MAX}
+            placeholder="Daniel’s shop"
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+          />
+        </label>
+        <label htmlFor={`${uid}-took`}>
+          Took (if it is done)
+          <input
+            id={`${uid}-took`}
+            title={EXAMPLES}
+            aria-describedby={`${uid}-format`}
+            value={took}
+            onChange={(event) => setTook(event.target.value)}
+          />
+        </label>
+        <p
+          id={`${uid}-format`}
+          className={unclear ? 'sheet-error' : 'sheet-hint'}
+        >
+          A number is hours. {EXAMPLES}.
+        </p>
+        <button className="document-primary" disabled={busy || !ready}>
+          {took.trim() ? 'Add' : 'Start'}
+        </button>
+      </form>
+      {type.trim() && (
+        <Comparison jobs={jobs ?? []} type={type} expected={expectedMinutes} />
+      )}
+      {!jobs && !error && <p role="status">Loading…</p>}
+      {open.length > 0 && (
+        <section aria-labelledby={`${uid}-open`}>
+          <h4 id={`${uid}-open`}>Started</h4>
+          <ul className="work-list">
+            {open.map((job) => (
+              <OpenJob
+                key={job.id}
+                job={job}
+                busy={busy}
+                onFinish={(minutes) =>
+                  void run(() =>
+                    api(`/work-times/${job.id}/finish`, 'POST', {
+                      tookMinutes: minutes,
+                    }),
+                  )
+                }
+                onRemove={() => remove(job)}
               />
-            </label>
-            <datalist id={`${uid}-types`}>
-              {workTypes(jobs ?? []).map((item) => (
-                <option key={typeKey(item)} value={item} />
-              ))}
-            </datalist>
-            <label htmlFor={`${uid}-expected`}>
-              Expected time
-              <input
-                id={`${uid}-expected`}
-                placeholder="6"
-                title={EXAMPLES}
-                aria-describedby={`${uid}-format`}
-                value={expected}
-                onChange={(event) => setExpected(event.target.value)}
-              />
-            </label>
-            <label htmlFor={`${uid}-name`}>
-              Which one (optional)
-              <input
-                id={`${uid}-name`}
-                maxLength={WORK_NAME_MAX}
-                placeholder="Daniel’s shop"
-                value={name}
-                onChange={(event) => setName(event.target.value)}
-              />
-            </label>
-            <label htmlFor={`${uid}-took`}>
-              Took (if it is done)
-              <input
-                id={`${uid}-took`}
-                title={EXAMPLES}
-                aria-describedby={`${uid}-format`}
-                value={took}
-                onChange={(event) => setTook(event.target.value)}
-              />
-            </label>
-            <p
-              id={`${uid}-format`}
-              className={unclear ? 'work-error' : 'work-hint'}
-            >
-              A number is hours. {EXAMPLES}.
-            </p>
-            <button className="document-primary" disabled={busy || !ready}>
-              {took.trim() ? 'Add' : 'Start'}
-            </button>
-          </form>
-          {type.trim() && (
-            <Comparison
-              jobs={jobs ?? []}
-              type={type}
-              expected={expectedMinutes}
-            />
-          )}
-          {!jobs && !error && <p role="status">Loading…</p>}
-          {open.length > 0 && (
-            <section aria-labelledby={`${uid}-open`}>
-              <h4 id={`${uid}-open`}>Started</h4>
-              <ul className="work-list">
-                {open.map((job) => (
-                  <OpenJob
-                    key={job.id}
-                    job={job}
-                    busy={busy}
-                    onFinish={(minutes) =>
-                      void run(() =>
-                        api(`/work-times/${job.id}/finish`, 'POST', {
-                          tookMinutes: minutes,
-                        }),
-                      )
-                    }
-                    onRemove={() => remove(job)}
-                  />
-                ))}
-              </ul>
-            </section>
-          )}
-          {finished.length > 0 && (
-            <section aria-labelledby={`${uid}-finished`}>
-              <h4 id={`${uid}-finished`}>Finished</h4>
-              <ul className="work-list">
-                {finished.map((job) => (
-                  <li key={job.id}>
-                    <span className="work-name">
-                      <strong>{job.type}</strong> {job.name}
-                      <small>{day(job.finishedAt!)}</small>
-                    </span>
-                    <span className="work-took">
-                      <strong>{formatDuration(job.tookMinutes!)}</strong>
-                      <small>
-                        expected {formatDuration(job.expectedMinutes)}
-                      </small>
-                    </span>
-                    <button
-                      type="button"
-                      className="document-icon"
-                      aria-label={`Remove ${job.type} ${job.name}`.trim()}
-                      disabled={busy}
-                      onClick={() => remove(job)}
-                    >
-                      <Trash2 size={15} />
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )}
-          {!!jobs?.length && (
-            <button
-              type="button"
-              className="document-secondary"
-              onClick={() => {
-                setError('');
-                downloadWorkTimes(space.id).catch(fail);
-              }}
-            >
-              <Download size={16} /> Download as CSV
-            </button>
-          )}
-        </div>
-      </aside>
-    </div>
+            ))}
+          </ul>
+        </section>
+      )}
+      {finished.length > 0 && (
+        <section aria-labelledby={`${uid}-finished`}>
+          <h4 id={`${uid}-finished`}>Finished</h4>
+          <ul className="work-list">
+            {finished.map((job) => (
+              <li key={job.id}>
+                <span className="work-name">
+                  <strong>{job.type}</strong> {job.name}
+                  <small>{day(job.finishedAt!)}</small>
+                </span>
+                <span className="work-took">
+                  <strong>{formatDuration(job.tookMinutes!)}</strong>
+                  <small>expected {formatDuration(job.expectedMinutes)}</small>
+                </span>
+                <button
+                  type="button"
+                  className="document-icon"
+                  aria-label={`Remove ${job.type} ${job.name}`.trim()}
+                  disabled={busy}
+                  onClick={() => remove(job)}
+                >
+                  <Trash2 size={15} />
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {!!jobs?.length && (
+        <button
+          type="button"
+          className="document-secondary"
+          onClick={() => {
+            setError('');
+            downloadWorkTimes(space.id).catch(fail);
+          }}
+        >
+          <Download size={16} /> Download as CSV
+        </button>
+      )}
+    </SpaceSheet>
   );
 }

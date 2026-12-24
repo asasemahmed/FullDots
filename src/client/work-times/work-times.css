@@ -1,61 +1,5 @@
-.work-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 60;
-  display: flex;
-  justify-content: flex-end;
-  background: var(--overlay);
-}
-.work-times {
-  display: flex;
-  flex-direction: column;
-  width: min(560px, 100%);
-  height: 100%;
-  background: var(--surface);
-  color: var(--ink);
-  box-shadow: var(--shadow-lg);
-}
-.work-times:focus {
-  outline: none;
-}
-.work-times > header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: var(--space-4) var(--space-5);
-  border-bottom: 1px solid var(--line);
-}
-.work-times h3,
-.work-times h4,
-.work-times p {
-  margin: 0;
-}
-.work-times h3 {
-  font-size: var(--text-xl);
-}
-.work-body {
-  display: grid;
-  flex: 1;
-  grid-auto-rows: max-content;
-  align-content: start;
-  justify-items: start;
-  gap: var(--space-5);
-  padding: var(--space-5);
-  overflow-y: auto;
-}
-.work-body > section,
-.work-body > form,
 .work-compare {
   width: 100%;
-}
-.work-hint {
-  color: var(--muted);
-  font-size: var(--text-md);
-  line-height: 1.5;
-}
-.work-error {
-  color: var(--danger);
-  font-size: var(--text-md);
 }
 .work-form {
   display: grid;
@@ -72,7 +16,8 @@
 .work-form button {
   justify-self: end;
 }
-.work-times input {
+.work-form input,
+.work-list input {
   width: 100%;
   min-width: 0;
   min-height: 38px;

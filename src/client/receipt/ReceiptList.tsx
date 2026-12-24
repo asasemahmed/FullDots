@@ -2,6 +2,7 @@
 import {
   ArrowUpRight,
   Check,
+  Lock,
   PenLine,
   Shuffle,
   TriangleAlert,
@@ -17,6 +18,7 @@ const STATES: Record<ReceiptState, { icon: typeof Check; label: string }> = {
   waiting: { icon: PenLine, label: 'Not done yet' },
   unproven: { icon: TriangleAlert, label: 'Please check' },
   switched: { icon: Shuffle, label: 'Another model' },
+  stayed: { icon: Lock, label: 'Private' },
 };
 
 export function ReceiptList({ lines }: { lines: readonly ReceiptLine[] }) {
@@ -27,14 +29,25 @@ export function ReceiptList({ lines }: { lines: readonly ReceiptLine[] }) {
       title="From FullDots’ own record of this turn, not from the reply"
     >
       <ul>
-        {lines.map(({ state, text }) => {
+        {lines.map(({ state, text, details }) => {
           const { icon: Icon, label } = STATES[state];
           return (
             <li key={`${state}:${text}`} data-state={state}>
               <Icon size={13} aria-hidden="true" />
               <span>
                 <span className="sr-only">{label}: </span>
-                {text}
+                {details ? (
+                  <details>
+                    <summary>{text}</summary>
+                    <ol>
+                      {details.map((detail, index) => (
+                        <li key={index}>{detail}</li>
+                      ))}
+                    </ol>
+                  </details>
+                ) : (
+                  text
+                )}
               </span>
             </li>
           );

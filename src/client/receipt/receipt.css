@@ -11,13 +11,23 @@
   padding: 0;
   list-style: none;
 }
-.work-receipt li {
+.work-receipt summary {
+  cursor: pointer;
+}
+.work-receipt ol {
+  display: grid;
+  gap: 6px;
+  margin: 6px 0 4px;
+  padding-left: 18px;
+  color: var(--text);
+}
+.work-receipt ul > li {
   display: flex;
   align-items: flex-start;
   gap: 7px;
   overflow-wrap: anywhere;
 }
-.work-receipt li > span {
+.work-receipt ul > li > span {
   min-width: 0;
 }
 .work-receipt svg {
