@@ -63,6 +63,8 @@ import { mcpPrompt, mcpToolInfo, mcpToolsForDot } from './mcp-tools.js';
 import type { TurnRegistry } from './turn-registry.js';
 import { TURN_SOURCES, type TurnSource } from '../shared/types.js';
 import { TurnMessages } from './turn-messages.js';
+import { identityOf, TurnUsage } from './costs/turn-usage.js';
+import type { ModelTokens } from '../shared/costs.js';
 import { withAttachments } from './attachments.js';
 import { turnBudget, type TurnBudget } from './turn-budget.js';
 import { factsOf } from './fact-check.js';
@@ -118,28 +120,8 @@ export interface DotAgentServices {
   signing?: Pick<SigningService, 'forTurn'>;
   /** Long chats: a summary in place of the older messages. */
   summaries?: Pick<ChatSummaries, 'shorten'>;
-  /** Records the tokens of each finished turn (null when the provider reported none). */
-  usage?: (
-    dotId: string,
-    tokens: { input: number; output: number } | null,
-  ) => void;
-}
-/** Sums the AG-UI `usage` list a finished run carries; null when the provider sent none. */
-export function runUsage(
-  event: BaseEvent,
-): { input: number; output: number } | null {
-  const list = (event as { usage?: unknown }).usage;
-  if (!Array.isArray(list) || !list.length) return null;
-  let input = 0;
-  let output = 0;
-  for (const item of list as {
-    inputTokens?: unknown;
-    outputTokens?: unknown;
-  }[]) {
-    if (typeof item.inputTokens === 'number') input += item.inputTokens;
-    if (typeof item.outputTokens === 'number') output += item.outputTokens;
-  }
-  return { input, output };
+  /** Records what each model used in a turn; an empty list when the provider reported nothing. */
+  usage?: (dotId: string, used: ModelTokens[]) => void;
 }
 /**
  * The registry for a DotAgent built without services: only the provider described by the config
@@ -242,6 +224,7 @@ export class DotAgent extends AbstractAgent {
       const messages = new TurnMessages();
       let receipt: ReceiptTurn | undefined;
       let folder: FolderTurn | undefined;
+      let used: TurnUsage | undefined;
       const writeReceipt = () => {
         try {
           receipt?.end();
@@ -307,6 +290,10 @@ export class DotAgent extends AbstractAgent {
           model: dot.model,
         });
         if (resolved.warning) warnOnce(dot.id, dot.name, resolved.warning);
+        const usageOfTurn = new TurnUsage(identityOf(resolved), (tokens) =>
+          usage?.(dot.id, tokens),
+        );
+        used = usageOfTurn;
         const initialSettings = this.store.settings();
         const check = () => {
           const settings = this.store.settings();
@@ -838,6 +825,7 @@ export class DotAgent extends AbstractAgent {
               middleware: gate
                 ? [
                     gate,
+                    usageOfTurn.middleware,
                     noteCalls,
                     ...(signed ? [signed.middleware] : []),
                     ...(heart ? [heart.middleware] : []),
@@ -846,6 +834,7 @@ export class DotAgent extends AbstractAgent {
                     ...(desktopVision ? [desktopVision.middleware()] : []),
                   ]
                 : [
+                    usageOfTurn.middleware,
                     noteCalls,
                     loopGuard(budget),
                     turnBudget(limits.agentMaxSteps, budget),
@@ -871,15 +860,7 @@ export class DotAgent extends AbstractAgent {
                 event.type === EventType.RUN_FINISHED ||
                 event.type === EventType.RUN_ERROR;
               if (over) ended = true;
-              if (event.type === EventType.RUN_FINISHED && usage)
-                try {
-                  usage(dot.id, runUsage(event));
-                } catch (error) {
-                  console.error(
-                    'Usage could not be recorded:',
-                    error instanceof Error ? error.message : 'unknown error',
-                  );
-                }
+              if (over) used?.end(event.type === EventType.RUN_FINISHED);
               // A turn that was stopped, ran out of steps or time, or went in circles is no example.
               if (
                 over &&
@@ -946,9 +927,10 @@ export class DotAgent extends AbstractAgent {
         subscriber.complete();
       }
       return () => {
-        // Also for a turn that was stopped: what it did until then stays done.
+        // Also for a turn that was stopped: what it did and used until then stays.
         writeReceipt();
         folder?.end();
+        used?.end(false);
         lapse();
         release();
         stopTimers();

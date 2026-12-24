@@ -292,7 +292,9 @@ it('shows the rules in the activity view and edits them there', async () => {
     rules: [rule('type', 'is', 'failed')],
   };
   vi.mocked(api).mockImplementation(async (path) =>
-    path === '/triggers' ? { triggers: [trigger] } : { warnAt: 1000, dots: [] },
+    path === '/triggers'
+      ? { triggers: [trigger] }
+      : { warnAt: 1000, dots: [], models: [] },
   );
   let root!: ReactTestRenderer;
   await act(async () => {

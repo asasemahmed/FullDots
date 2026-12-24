@@ -186,6 +186,7 @@ h3 {
   padding: 0;
 }
 .main-content {
+  width: 100%;
   max-width: 1090px;
   margin: 0 auto;
   padding: 64px 54px 36px;

@@ -8,6 +8,8 @@ import { ModelProviderStore } from './model-provider-store.js';
 import { HandoffStore } from './handoff-store.js';
 import { ResumeStore } from './resume-store.js';
 import { UsageStore } from './usage-store.js';
+import { Costs } from './costs/costs.js';
+import { PriceStore } from './costs/price-store.js';
 import { TriggerStore } from './trigger-store.js';
 import { TeamStore } from './team-store.js';
 import { NamedTeamStore } from './teams/named-team-store.js';
@@ -91,6 +93,8 @@ export class WorkspaceStore {
   readonly handoffs: HandoffStore;
   readonly resumes: ResumeStore;
   readonly usage: UsageStore;
+  readonly prices: PriceStore;
+  readonly costs: Costs;
   readonly triggers: TriggerStore;
   readonly team: TeamStore;
   /** Named teams (a lead and its members) and their runs: see docs/TEAMS.md. */
@@ -203,6 +207,8 @@ export class WorkspaceStore {
     this.resumes = new ResumeStore(this.db);
     this.participants = new ParticipantStore(this.db);
     this.usage = new UsageStore(this.db);
+    this.prices = new PriceStore(this.db);
+    this.costs = new Costs(this.usage, this.prices);
     this.triggers = new TriggerStore(this.db, connectorKey);
     this.team = new TeamStore(this.db);
     this.teams = new NamedTeamStore(this.db);

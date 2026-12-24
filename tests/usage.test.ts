@@ -11,6 +11,7 @@ import { createApp } from '../src/server/app.js';
 import { Runner } from '../src/server/runner.js';
 import type { PlatformConfig } from '../src/server/platform-config.js';
 import { completion } from './fixtures/model-stream.js';
+import { used } from './fixtures/usage.js';
 
 const closers: Array<{ close(): void }> = [];
 afterEach(() => {
@@ -24,13 +25,11 @@ const NOON = Date.UTC(2026, 9, 11, 12);
 describe('usage store', () => {
   it('adds turns per Dot and UTC day', () => {
     const usage = new UsageStore(new DatabaseSync(':memory:'));
-    expect(usage.record('scout', { input: 100, output: 20 }, NOON)).toBe(120);
-    expect(usage.record('scout', { input: 50, output: 5 }, NOON + 1000)).toBe(
-      175,
-    );
-    expect(usage.record('scout', null, NOON + 2000)).toBe(175);
-    usage.record('scout', { input: 10, output: 0 }, NOON + DAY);
-    usage.record('builder', { input: 7, output: 3 }, NOON);
+    expect(usage.record('scout', used(100, 20), NOON)).toBe(120);
+    expect(usage.record('scout', used(50, 5), NOON + 1000)).toBe(175);
+    expect(usage.record('scout', [], NOON + 2000)).toBe(175);
+    usage.record('scout', used(10, 0), NOON + DAY);
+    usage.record('builder', used(7, 3), NOON);
     const summary = usage.summary('scout', NOON + DAY);
     expect(summary.today).toBe(10);
     expect(summary.month).toBe(185);
@@ -48,10 +47,10 @@ describe('usage store', () => {
 
   it('warns once per Dot and day', () => {
     const usage = new UsageStore(new DatabaseSync(':memory:'));
-    usage.record('scout', { input: 1, output: 1 }, NOON);
+    usage.record('scout', used(1, 1), NOON);
     expect(usage.claimWarning('scout', NOON)).toBe(true);
     expect(usage.claimWarning('scout', NOON + 1000)).toBe(false);
-    usage.record('scout', { input: 1, output: 1 }, NOON + DAY);
+    usage.record('scout', used(1, 1), NOON + DAY);
     expect(usage.claimWarning('scout', NOON + DAY)).toBe(true);
   });
 
@@ -59,9 +58,9 @@ describe('usage store', () => {
     const usage = new UsageStore(new DatabaseSync(':memory:'));
     usage.setBudget('scout', 1000);
     usage.setBudget('builder', 1000);
-    usage.record('scout', { input: 900, output: 100 }, NOON);
-    usage.record('builder', { input: 10, output: 10 }, NOON);
-    usage.record('herald', { input: 99_999, output: 0 }, NOON);
+    usage.record('scout', used(900, 100), NOON);
+    usage.record('builder', used(10, 10), NOON);
+    usage.record('herald', used(99_999, 0), NOON);
     expect(usage.overBudgetDots(NOON)).toEqual(['scout']);
     expect(usage.overBudgetDots(NOON + DAY)).toEqual([]);
     usage.setBudget('scout', null);
@@ -96,9 +95,9 @@ describe('usage warnings', () => {
     });
     const { workspace, platform: p } = platform();
     const dot = workspace.dots()[0];
-    p.recordUsage(dot.id, { input: 600, output: 0 }, NOON);
-    p.recordUsage(dot.id, { input: 600, output: 0 }, NOON + 1);
-    p.recordUsage(dot.id, { input: 600, output: 0 }, NOON + 2);
+    p.recordUsage(dot.id, used(600, 0), NOON);
+    p.recordUsage(dot.id, used(600, 0), NOON + 1);
+    p.recordUsage(dot.id, used(600, 0), NOON + 2);
     await vi.waitFor(() => expect(notified).toHaveLength(1));
     expect(notified[0]).toBe(`${dot.name} has used 1,200 tokens today`);
   });
@@ -112,7 +111,7 @@ describe('usage warnings', () => {
     const { workspace, platform: p } = platform();
     const dot = workspace.dots()[0];
     workspace.usage.setBudget(dot.id, 500);
-    p.recordUsage(dot.id, { input: 499, output: 1 }, NOON);
+    p.recordUsage(dot.id, used(499, 1), NOON);
     await vi.waitFor(() => expect(notified).toHaveLength(1));
     expect(notified[0]).toBe(`${dot.name} reached its daily token budget`);
     expect(workspace.usage.overBudgetDots(NOON)).toEqual([dot.id]);
@@ -128,7 +127,7 @@ describe('usage from turns', () => {
     workspace.bindThread('thread', dot.id, 'Usage');
     const recorded: unknown[] = [];
     const agent = new DotAgent(store, workspace, config, dot.id, {
-      usage: (dotId, tokens) => recorded.push({ dotId, tokens }),
+      usage: (dotId, used) => recorded.push({ dotId, used }),
     });
     vi.spyOn(globalThis, 'fetch')
       .mockResolvedValueOnce(
@@ -154,8 +153,15 @@ describe('usage from turns', () => {
       agent.run({ ...input, runId: 'run-2' }).pipe(toArray()),
     );
     expect(recorded).toEqual([
-      { dotId: dot.id, tokens: { input: 120, output: 30 } },
-      { dotId: dot.id, tokens: null },
+      {
+        dotId: dot.id,
+        used: used(120, 30, {
+          providerId: 'env',
+          providerName: 'Default (from .env)',
+          model: 'custom-model',
+        }),
+      },
+      { dotId: dot.id, used: [] },
     ]);
   });
 });
@@ -164,7 +170,7 @@ describe('usage API', () => {
   it('lists usage per Dot and sets a budget', async () => {
     const { store, workspace, platform: p } = platform();
     const dot = workspace.dots()[0];
-    workspace.usage.record(dot.id, { input: 40, output: 2 });
+    workspace.usage.record(dot.id, used(40, 2));
     const app = createApp({
       store,
       runner: new Runner(store, { mode: 'sample', baseUrl: '' }),

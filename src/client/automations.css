@@ -212,6 +212,10 @@
     grid-column: 1 / -1;
     grid-row: 2;
   }
+  .usage-numbers {
+    grid-column: 1 / -1;
+    white-space: normal;
+  }
 }
 .usage-row:first-child {
   border-top: 0;

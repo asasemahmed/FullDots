@@ -2,6 +2,7 @@ import type { TriggerRule } from './trigger-rules.js';
 import type { ComposioConnectField } from './composio.js';
 import type { RuleCategory } from './rules.js';
 import type { ClockSchedule } from './clock-schedule.js';
+import type { Cost } from './costs.js';
 export type Status =
   | 'queued'
   | 'running'
@@ -107,6 +108,10 @@ export interface DotUsage {
   budget: number | null;
   /** The last 30 days with any use, newest first. */
   days: UsageDay[];
+}
+/** Usage with what it cost, as far as the owner entered prices. */
+export interface DotSpend extends DotUsage {
+  cost: { today: Cost; month: Cost };
 }
 /** once: a single run; repeat: on an interval or at a time of day; goal: repeats until the Dot marks it done; event: started by a trigger. */
 export type TaskKind = 'once' | 'repeat' | 'goal' | 'event' | 'delegation';

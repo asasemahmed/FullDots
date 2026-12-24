@@ -46,7 +46,7 @@ beforeEach(() => {
     await refresh();
     return path === '/triggers'
       ? { triggers: [trigger] }
-      : { warnAt: 1000, dots: [] };
+      : { warnAt: 1000, dots: [], models: [] };
   });
 });
 afterEach(async () => {

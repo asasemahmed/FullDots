@@ -6,6 +6,7 @@ import { Store } from '../src/server/store.js';
 import { TurnRegistry } from '../src/server/turn-registry.js';
 import { WorkspaceStore } from '../src/server/workspace.js';
 import type { MissionResponse } from '../src/shared/inbox.js';
+import { used } from './fixtures/usage.js';
 
 const cleanups: (() => void)[] = [];
 afterEach(() => {
@@ -69,7 +70,7 @@ it('shows who works where, what is queued, what waits and the tokens against the
     title: 'Scout has a question',
     text: 'Which?',
   });
-  r.workspace.usage.record(r.scout.id, { input: 1200, output: 300 });
+  r.workspace.usage.record(r.scout.id, used(1200, 300));
   r.workspace.usage.setBudget(r.scout.id, 10_000);
   // Writer is paused.
   r.workspace.setDotPaused(r.writer.id, true);

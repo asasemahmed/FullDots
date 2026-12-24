@@ -121,9 +121,20 @@ For example, only failed payments above 100: `type` **is** `invoice.payment_fail
 - **Skipped events** are counted in **Scheduled and activity**, where the funnel button changes the rules of an existing trigger. A caller gets the answer 200 with `skipped: true`. FullDots keeps nothing else of a skipped event.
 - **For a poll trigger,** the rules look at the new answer of the tool, after it has changed.
 
-## Token use and budgets
+## Token use, costs and budgets
 
-FullDots records the tokens each Dot uses per UTC day, from the usage the model provider reports at the end of every turn. Turns from a provider that reports no usage are counted as turns but not as tokens, and the activity view says so.
+FullDots records the tokens each Dot uses per UTC day, from the usage the model provider reports for every model call. A turn that you stopped or that failed counts what it had used until then. Turns from a provider that reports no usage are counted as turns but not as tokens, and the activity view says so.
+
+### What it costs
+
+Open **Model prices** in **Scheduled and activity** and enter what your provider charges for the models your Dots used: US dollars per million tokens, for input and output. If the provider has a lower price for cached input, enter that too, because long chats and repeating tasks use a lot of it; without it, cached input counts at the full price. Each Dot then shows an estimate for today and this month, such as "about $0.31 today · about $4.20 month".
+
+- **Your prices only.** FullDots does not look prices up and has no list of its own. Your provider's bill decides.
+- **Earlier days count too.** A price that you enter or correct applies to all recorded days, also those before a provider changed it.
+- **Unknown is not zero.** When a part has no price or no reported usage, the text says "at least $4.20", or "Cost unknown" when nothing is known. Tokens from before this feature have no model and stay without a cost.
+- **Models on your computer** (Ollama, LM Studio) cost nothing, unless you enter a price for them.
+
+### Warnings and budgets
 
 - **Warning:** once a Dot passes `DOT_DAILY_TOKEN_WARN` tokens in a day (default 2,000,000), you are warned once that day through `NOTIFY_WEBHOOK_URL`.
 - **Daily budget (optional):** set it per Dot in the activity view. When a Dot reaches it, its scheduled tasks, goals and trigger events wait until the next UTC day. Chat with that Dot still works, because you started it.

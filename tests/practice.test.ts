@@ -13,6 +13,7 @@ import {
   PRACTICE_TRIES_PER_DAY,
   type PracticeJob,
 } from '../src/shared/practice.js';
+import { used } from './fixtures/usage.js';
 
 let ws: WorkspaceStore;
 let requests: WriteRequest[];
@@ -154,7 +155,7 @@ describe('a try', () => {
     const other = ws.createDot(space, 'Quill', 'Write.', true, true);
     const second = practice.create({ ...job, dotId: other.id });
     ws.usage.setBudget(other.id, 10);
-    ws.usage.record(other.id, { input: 20, output: 0 });
+    ws.usage.record(other.id, used(20, 0));
     expect(() =>
       practice.start(second.id, { pageId: page.id, noteIds: [notes] }),
     ).toThrow(/token budget/);

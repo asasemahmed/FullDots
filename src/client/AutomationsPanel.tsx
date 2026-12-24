@@ -12,29 +12,24 @@ import { api } from './api';
 import { relative } from './TaskPresentation';
 import { TriggerRules } from './TriggerRules';
 import { ruleText, type TriggerRule } from '../shared/trigger-rules';
-import type { Conversation, Dot, DotUsage, Trigger } from '../shared/types';
+import { costText, tokenText, type ModelSpend } from '../shared/costs';
+import type { Conversation, Dot, DotSpend, Trigger } from '../shared/types';
+import { ModelPrices } from './costs/ModelPrices';
 import './automations.css';
 
 type ListedTrigger = Trigger & { url: string | null };
-
-const tokens = (value: number) =>
-  value >= 1_000_000
-    ? `${Number((value / 1_000_000).toFixed(value >= 10_000_000 ? 0 : 1))}M`
-    : value >= 1000
-      ? `${Math.round(value / 1000)}k`
-      : String(value);
 
 function BudgetEditor({
   usage,
   onSaved,
 }: {
-  usage: DotUsage;
-  onSaved: (next: DotUsage) => void;
+  usage: DotSpend;
+  onSaved: (next: DotSpend) => void;
 }) {
   const [value, setValue] = useState(usage.budget ? String(usage.budget) : '');
   const [error, setError] = useState('');
   const save = (dailyTokens: number | null) =>
-    api<DotUsage>(`/usage/${usage.dotId}/budget`, 'PUT', { dailyTokens })
+    api<DotSpend>(`/usage/${usage.dotId}/budget`, 'PUT', { dailyTokens })
       .then((next) => {
         setError('');
         onSaved(next);
@@ -70,6 +65,23 @@ function BudgetEditor({
         </span>
       )}
     </form>
+  );
+}
+
+/** What the tokens cost, from the prices the owner entered. */
+function CostLine({ usage }: { usage: DotSpend }) {
+  const { today, month } = usage.cost;
+  const text = costText(month);
+  if (!usage.month && !month.unreportedTurns) return null;
+  return (
+    <span
+      className="usage-cost"
+      title="An estimate from the prices you entered. Your provider's bill decides."
+    >
+      {text === 'cost unknown'
+        ? 'Cost unknown'
+        : `${costText(today)} today · ${text} month`}
+    </span>
   );
 }
 
@@ -134,7 +146,8 @@ export function AutomationsPanel({
   onOpenThread: (threadId: string) => void;
 }) {
   const [triggers, setTriggers] = useState<ListedTrigger[]>([]);
-  const [usage, setUsage] = useState<DotUsage[]>([]);
+  const [usage, setUsage] = useState<DotSpend[]>([]);
+  const [models, setModels] = useState<ModelSpend[]>([]);
   const [warnAt, setWarnAt] = useState(2_000_000);
   const [secret, setSecret] = useState<{ id: string; text: string }>();
   const [editing, setEditing] = useState<string>();
@@ -145,11 +158,12 @@ export function AutomationsPanel({
   const load = useCallback(() => {
     void Promise.all([
       api<{ triggers: ListedTrigger[] }>('/triggers'),
-      api<{ warnAt: number; dots: DotUsage[] }>('/usage'),
+      api<{ warnAt: number; dots: DotSpend[]; models: ModelSpend[] }>('/usage'),
     ])
       .then(([listed, used]) => {
         setTriggers(listed.triggers);
         setUsage(used.dots);
+        setModels(used.models);
         setWarnAt(used.warnAt);
         setLoadError('');
       })
@@ -352,7 +366,9 @@ export function AutomationsPanel({
                     <span style={{ width: `${share * 100}%` }} />
                   </div>
                   <span className="usage-numbers">
-                    {tokens(item.today)} today · {tokens(item.month)} month
+                    {tokenText(item.today)} today · {tokenText(item.month)}{' '}
+                    month
+                    <CostLine usage={item} />
                   </span>
                   {unreported && (
                     <span className="usage-note">
@@ -376,10 +392,11 @@ export function AutomationsPanel({
           </ul>
         )}
         <p className="automations-hint">
-          The owner is warned once a day when a Dot passes {tokens(warnAt)}{' '}
+          The owner is warned once a day when a Dot passes {tokenText(warnAt)}{' '}
           tokens. Over its budget, a Dot&apos;s background work waits until
           tomorrow; chat still works.
         </p>
+        <ModelPrices models={models} onSaved={load} />
       </section>
     </div>
   );

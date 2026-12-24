@@ -1,4 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
+import type { ModelTokens } from '../shared/costs.js';
 import type { DotUsage, UsageDay } from '../shared/types.js';
 
 /** The UTC day a moment belongs to, as `YYYY-MM-DD`. */
@@ -16,7 +17,8 @@ const toDay = (row: Record<string, unknown>): UsageDay => ({
 /**
  * Tokens each Dot used per UTC day, from the usage providers report at the end of every turn, and the
  * optional daily budget that pauses a Dot's background work. A turn whose provider reports nothing
- * counts as an unreported turn instead of an estimate.
+ * counts as an unreported turn instead of an estimate. The same tokens are also kept per model, which is
+ * what their cost is worked out from; days from before that have only the total.
  */
 export class UsageStore {
   constructor(private db: DatabaseSync) {
@@ -24,17 +26,25 @@ export class UsageStore {
       inputTokens INTEGER NOT NULL DEFAULT 0, outputTokens INTEGER NOT NULL DEFAULT 0,
       turns INTEGER NOT NULL DEFAULT 0, unreportedTurns INTEGER NOT NULL DEFAULT 0,
       warnedAt INTEGER, PRIMARY KEY(dotId, day));
-      CREATE TABLE IF NOT EXISTS dot_budgets(dotId TEXT PRIMARY KEY, dailyTokens INTEGER NOT NULL);`);
+      CREATE TABLE IF NOT EXISTS dot_budgets(dotId TEXT PRIMARY KEY, dailyTokens INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS model_usage(dotId TEXT NOT NULL, day TEXT NOT NULL,
+      providerId TEXT NOT NULL, model TEXT NOT NULL, providerName TEXT NOT NULL, local INTEGER NOT NULL,
+      inputTokens INTEGER NOT NULL, cachedTokens INTEGER NOT NULL, outputTokens INTEGER NOT NULL,
+      PRIMARY KEY(dotId, day, providerId, model));`);
   }
 
-  /** Adds one turn. Returns the Dot's total tokens for that day afterwards. */
+  /**
+   * Adds one turn, with what each model used in it; none means that the provider did not say. Returns the
+   * Dot's total tokens for that day afterwards.
+   */
   record(
     dotId: string,
-    tokens: { input: number; output: number } | null,
+    used: readonly ModelTokens[],
     now = Date.now(),
   ): number {
-    const input = Math.max(0, Math.round(tokens?.input ?? 0));
-    const output = Math.max(0, Math.round(tokens?.output ?? 0));
+    const day = usageDay(now);
+    const input = used.reduce((sum, one) => sum + one.input, 0);
+    const output = used.reduce((sum, one) => sum + one.output, 0);
     this.db
       .prepare(
         `INSERT INTO dot_usage(dotId, day, inputTokens, outputTokens, turns, unreportedTurns)
@@ -43,8 +53,66 @@ export class UsageStore {
            outputTokens=outputTokens+excluded.outputTokens, turns=turns+1,
            unreportedTurns=unreportedTurns+excluded.unreportedTurns`,
       )
-      .run(dotId, usageDay(now), input, output, tokens ? 0 : 1);
-    return this.tokensOn(dotId, usageDay(now));
+      .run(dotId, day, input, output, used.length ? 0 : 1);
+    for (const one of used)
+      this.db
+        .prepare(
+          `INSERT INTO model_usage(dotId, day, providerId, model, providerName, local, inputTokens, cachedTokens, outputTokens)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT(dotId, day, providerId, model) DO UPDATE SET providerName=excluded.providerName,
+             local=excluded.local, inputTokens=inputTokens+excluded.inputTokens,
+             cachedTokens=cachedTokens+excluded.cachedTokens, outputTokens=outputTokens+excluded.outputTokens`,
+        )
+        .run(
+          dotId,
+          day,
+          one.providerId,
+          one.model,
+          one.providerName,
+          one.local ? 1 : 0,
+          one.input,
+          one.cachedInput,
+          one.output,
+        );
+    return this.tokensOn(dotId, day);
+  }
+
+  /** What each model used from a day on, by one Dot or by all of them. */
+  byModel(since: string, dotId: string | null = null): ModelTokens[] {
+    return this.db
+      .prepare(
+        // The newest row gives the name, which the owner may have changed since.
+        `SELECT providerId, model, providerName, local, MAX(day), SUM(inputTokens) AS input,
+           SUM(cachedTokens) AS cachedInput, SUM(outputTokens) AS output
+         FROM model_usage WHERE day>=? AND (? IS NULL OR dotId=?) GROUP BY providerId, model`,
+      )
+      .all(since, dotId, dotId)
+      .map((row) => ({
+        providerId: String(row.providerId),
+        providerName: String(row.providerName),
+        model: String(row.model),
+        local: !!row.local,
+        input: Number(row.input),
+        cachedInput: Number(row.cachedInput),
+        output: Number(row.output),
+      }));
+  }
+
+  /** Everything a Dot used from a day on, also from before the model was kept. */
+  total(
+    dotId: string,
+    since: string,
+  ): { tokens: number; unreportedTurns: number } {
+    const row = this.db
+      .prepare(
+        `SELECT SUM(inputTokens + outputTokens) AS tokens, SUM(unreportedTurns) AS unreportedTurns
+         FROM dot_usage WHERE dotId=? AND day>=?`,
+      )
+      .get(dotId, since);
+    return {
+      tokens: Number(row?.tokens ?? 0),
+      unreportedTurns: Number(row?.unreportedTurns ?? 0),
+    };
   }
 
   tokensOn(dotId: string, day: string): number {
@@ -129,6 +197,7 @@ export class UsageStore {
   /** Forgets a deleted Dot. */
   forget(dotId: string) {
     this.db.prepare('DELETE FROM dot_usage WHERE dotId=?').run(dotId);
+    this.db.prepare('DELETE FROM model_usage WHERE dotId=?').run(dotId);
     this.db.prepare('DELETE FROM dot_budgets WHERE dotId=?').run(dotId);
   }
 }

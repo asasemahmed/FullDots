@@ -11,7 +11,7 @@ import {
 import { toolStepLabel } from '../shared/step-label.js';
 import { readableAttachments } from '../shared/attachments.js';
 import type { Delegation } from '../shared/types.js';
-import { runUsage } from './dot-agent.js';
+import { runUsage } from './costs/turn-usage.js';
 import type { SqliteAgentRunner } from './sqlite-runner.js';
 import type { Store } from './store.js';
 import type { TeamService } from './team-service.js';

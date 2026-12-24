@@ -4,8 +4,9 @@ import { EventType, type BaseEvent } from '@ag-ui/core';
 import { BuiltInAgent, convertInputToTanStackAI } from '@copilotkit/runtime/v2';
 import { chat, maxIterations } from '@tanstack/ai';
 import { randomUUID } from 'node:crypto';
-import { runUsage } from './dot-agent.js';
+import { identityOf, runUsage } from './costs/turn-usage.js';
 import type { ModelProviderRegistry } from './model-providers.js';
+import type { ModelTokens } from '../shared/costs.js';
 import type { Dot } from '../shared/types.js';
 
 export interface WriteRequest {
@@ -19,10 +20,7 @@ export type Writer = (request: WriteRequest) => Promise<string>;
 export function textWriter(deps: {
   models: ModelProviderRegistry;
   maxTokens: number;
-  usage?: (
-    dotId: string,
-    tokens: { input: number; output: number } | null,
-  ) => void;
+  usage?: (dotId: string, used: ModelTokens[]) => void;
 }): Writer {
   return ({ dot, system, prompt, signal }) => {
     signal.throwIfAborted();
@@ -87,8 +85,13 @@ export function textWriter(deps: {
                     'The model call failed.',
                 ),
               );
-            else if (event.type === EventType.RUN_FINISHED)
-              deps.usage?.(dot.id, runUsage(event));
+            else if (event.type === EventType.RUN_FINISHED) {
+              const tokens = runUsage(event);
+              deps.usage?.(
+                dot.id,
+                tokens ? [{ ...identityOf(resolved), ...tokens }] : [],
+              );
+            }
           },
           error: finish,
           complete: () => finish(),

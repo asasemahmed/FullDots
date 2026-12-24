@@ -10,6 +10,7 @@ import { SigningService } from './signing/service.js';
 import { ChatSummaries } from './chat-summary.js';
 import { withAttachments } from './attachments.js';
 import { textWriter } from './practice-writer.js';
+import type { ModelTokens } from '../shared/costs.js';
 import { randomUUID } from 'node:crypto';
 import {
   CopilotRuntime,
@@ -221,7 +222,7 @@ export class Platform {
         models: this.models,
         // A whole document, not a chat reply.
         maxTokens: Math.max(limits.agentMaxTokens, 4000),
-        usage: (dotId, tokens) => this.recordUsage(dotId, tokens),
+        usage: (dotId, used) => this.recordUsage(dotId, used),
       }),
       allPaused: () => store.settings().paused,
       timeoutMs: Math.max(limits.agentTurnMs, 180_000),
@@ -232,7 +233,7 @@ export class Platform {
       write: textWriter({
         models: this.models,
         maxTokens: limits.agentMaxTokens,
-        usage: (dotId, tokens) => this.recordUsage(dotId, tokens),
+        usage: (dotId, used) => this.recordUsage(dotId, used),
       }),
       messages: (threadId) => this.runner.getThreadMessages(threadId),
       allPaused: () => store.settings().paused,
@@ -250,7 +251,7 @@ export class Platform {
       write: textWriter({
         models: this.models,
         maxTokens: limits.agentMaxTokens,
-        usage: (dotId, tokens) => this.recordUsage(dotId, tokens),
+        usage: (dotId, used) => this.recordUsage(dotId, used),
       }),
       limitTokens: limits.chatHistoryTokens,
       expand: (threadId, messages) =>
@@ -419,7 +420,7 @@ export class Platform {
       summaries: this.summaries,
       byHeart: this.byHeart,
       signing: this.signing,
-      usage: (dotId, tokens) => this.recordUsage(dotId, tokens),
+      usage: (dotId, used) => this.recordUsage(dotId, used),
       team: this.team,
       teamRuns: this.teamRuns,
       group: this.group,
@@ -491,13 +492,9 @@ export class Platform {
     }
   }
   /** Adds a finished turn's tokens and warns the owner once a day when a Dot uses a lot. */
-  recordUsage(
-    dotId: string,
-    tokens: { input: number; output: number } | null,
-    now = Date.now(),
-  ) {
+  recordUsage(dotId: string, used: readonly ModelTokens[], now = Date.now()) {
     const usage = this.workspace.usage;
-    const total = usage.record(dotId, tokens, now);
+    const total = usage.record(dotId, used, now);
     const budget = usage.budget(dotId);
     const warnAt = Math.min(
       this.config.dailyTokenWarn ?? 2_000_000,

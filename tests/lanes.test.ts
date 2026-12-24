@@ -11,6 +11,7 @@ import type { PlatformConfig } from '../src/server/platform-config.js';
 import type { LaneProgressResponse } from '../src/shared/lanes.js';
 import { previewLines } from '../src/shared/lanes.js';
 import type { ConversationSummary, Delegation } from '../src/shared/types.js';
+import { used } from './fixtures/usage.js';
 
 const TOKEN = 'lanes-test-owner-token-0123456789';
 const config: PlatformConfig = {
@@ -196,7 +197,7 @@ describe('lane progress', () => {
       () => {},
     );
     workspace.usage.setBudget(writer.id, 10);
-    workspace.usage.record(writer.id, { input: 50, output: 0 });
+    workspace.usage.record(writer.id, used(50, 0));
     let lanes = (await progress(request)).lanes;
     expect(lanes[0]).toMatchObject({
       status: 'waiting',
