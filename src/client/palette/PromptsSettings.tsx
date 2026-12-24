@@ -5,9 +5,11 @@ import {
   PROMPT_TITLE_MAX,
   type Prompt,
 } from '../../shared/prompts';
+import { deriveTitle } from '../../shared/conversation-title';
 import type { Dot } from '../../shared/types';
 import { api } from '../api';
 import { isComposingKey } from '../composing';
+import { RepeatedRequests } from '../handover/RepeatedRequests';
 import './palette.css';
 
 interface Draft {
@@ -24,8 +26,11 @@ const blank: Draft = { title: '', body: '', dotId: '' };
 export function PromptsSettings({
   dots,
   initial,
+  onTask,
 }: {
   dots: Dot[];
+  /** Opens the form for a task with this text, in this chat. */
+  onTask?: (text: string, threadId: string) => void;
   /** Prompts for the first render (tests, or a parent that already fetched them). */
   initial?: Prompt[];
 }) {
@@ -113,6 +118,8 @@ export function PromptsSettings({
             Title
             <input
               value={draft.title}
+              // The form opens above the list, out of sight when the owner has scrolled down.
+              autoFocus
               maxLength={PROMPT_TITLE_MAX}
               placeholder="Weekly review"
               autoComplete="off"
@@ -242,6 +249,17 @@ export function PromptsSettings({
           Save the messages you keep retyping, and find them in a keystroke.
         </div>
       )}
+      <RepeatedRequests
+        prompts={prompts?.length}
+        onPrompt={(text) =>
+          edit({
+            title: deriveTitle(text, ''),
+            body: text.slice(0, PROMPT_BODY_MAX),
+            dotId: '',
+          })
+        }
+        onTask={onTask}
+      />
     </div>
   );
 }

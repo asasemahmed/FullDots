@@ -1017,7 +1017,9 @@ export function App() {
       </div>
       {dialog && (
         <WorkspaceDialog
+          key={dialog.type}
           dialog={dialog}
+          onDialog={setDialog}
           state={state}
           workspace={workspace}
           onClose={() => setDialog(undefined)}

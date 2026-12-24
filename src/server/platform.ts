@@ -13,6 +13,7 @@ import { textWriter } from './practice-writer.js';
 import type { ModelTokens } from '../shared/costs.js';
 import { RunCosts } from './costs/run-costs.js';
 import { identityOf } from './costs/turn-usage.js';
+import { Handover } from './handover/service.js';
 import { randomUUID } from 'node:crypto';
 import {
   CopilotRuntime,
@@ -81,6 +82,8 @@ export class Platform {
   /** What the runs of a task cost, and the most one may use. */
   readonly runCosts: RunCosts;
   readonly signing: SigningService;
+  /** Finds what the owner asks for again and again. */
+  readonly handover: Handover;
   /** Keeps long chats within what a model can take. */
   readonly summaries: ChatSummaries;
   /** The live event feed (GET /api/events): ids and small enums only. */
@@ -255,6 +258,28 @@ export class Platform {
       usage: workspace.runUsage,
       costs: workspace.costs,
       modelOf: (taskId) => this.modelOfTask(taskId),
+    });
+    this.handover = new Handover({
+      dismissed: workspace.dismissedRequests,
+      // A branch begins with the same message as the chat it was copied from.
+      conversations: () =>
+        workspace.conversations().filter((chat) => !chat.branchedFrom),
+      threads: () =>
+        this.runner.listThreads().map(({ id, createdAt }) => ({
+          id,
+          createdAt: Date.parse(createdAt),
+        })),
+      messages: (threadId) => this.runner.getThreadMessages(threadId),
+      known: () => [
+        ...workspace.prompts.list().map(({ body }) => body),
+        ...store
+          .tasks()
+          .filter(
+            ({ kind, status }) =>
+              ['repeat', 'goal'].includes(kind) && status !== 'cancelled',
+          )
+          .map(({ prompt }) => prompt),
+      ],
     });
     this.summaries = new ChatSummaries({
       store: workspace.summaries,

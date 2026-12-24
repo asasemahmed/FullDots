@@ -9,6 +9,7 @@ import { HandoffStore } from './handoff-store.js';
 import { ResumeStore } from './resume-store.js';
 import { UsageStore } from './usage-store.js';
 import { Costs } from './costs/costs.js';
+import { DismissedStore } from './handover/service.js';
 import { PriceStore } from './costs/price-store.js';
 import { RunUsageStore } from './costs/run-usage-store.js';
 import { TriggerStore } from './trigger-store.js';
@@ -115,6 +116,7 @@ export class WorkspaceStore {
   readonly summaries: ChatSummaryStore;
   /** The first steps of repeating tasks, learned from their runs. */
   readonly byHeart: ByHeartStore;
+  readonly dismissedRequests: DismissedStore;
   /** Which chats came from another assistant. */
   readonly imports: ImportStore;
   /** Questions from `ask_owner` and results of finished background turns. */
@@ -232,6 +234,7 @@ export class WorkspaceStore {
     this.bookmarks = new BookmarkStore(this.db);
     this.summaries = new ChatSummaryStore(this.db);
     this.byHeart = new ByHeartStore(this.db);
+    this.dismissedRequests = new DismissedStore(this.db);
     this.imports = new ImportStore(this.db);
     this.inbox = new InboxStore(this.db);
     this.assumptions = new AssumptionStore(this.db);

@@ -48,6 +48,16 @@ PDF, Word and other formats are not read. For a larger text file, put it in a [S
 - **The footer** has Search everywhere (Ctrl+K), Inbox, Mission control, Spaces, Teams, Scheduled and activity, and Memories as icons, then **Settings** and **Apps**. Apps shows the logos of a few apps you can connect (Gmail, Google Calendar, GitHub, Notion) and opens Settings → Connectors. Spaces and Teams open a panel above the footer with their pages, files and teams; Escape closes it.
 - **The computer panel** is on the right. It stays closed until you open it with the computer icon in the strip along the top, or until a Dot starts using its computer or you open a file from the chat. Close it with ✕; FullDots remembers your choice. It shows the computer of the Dot you are chatting with. On narrower windows it slides over the chat, and on a phone the sidebar is a drawer behind the menu button.
 
+## What you ask again and again
+
+**Settings → Prompts** can find the requests that keep coming back in your chats, such as "Rewrite this email", so that you can hand them over for good. Choose **Look through my chats**. For up to five requests you see how often you asked, when you last did, and the messages themselves.
+
+- **Save as a prompt** opens the prompt form with the text filled in. **Make it a task** opens the schedule form in the newest of those chats. You read and change both before you save.
+- **Not this one** leaves a request out from then on. What is a saved prompt or a repeating task already is not offered either.
+- **On this computer, without a model.** FullDots compares words in the first message of your newest 2,000 chats, also those you [imported](SETUP.md#importing-chats-from-chatgpt-or-claude). It looks only when you ask.
+- **What counts.** At least three chats, on more than one day, that share the words that matter. Text pasted below the request is left out. Chats that a task began and copies of a chat do not count.
+- **Languages.** It knows the filler words of English, German, French, Spanish, Portuguese, Italian, Dutch, Arabic, Chinese and Japanese, and works without spaces between words. In other languages, a common word can put requests together that have little to do with each other.
+
 ## Themes
 
 FullDots is dark by default. **Settings → General → Appearance** switches it to Light, or to System to follow the operating system. The choice is saved per browser (`fulldots-theme` in `localStorage`) and is applied before the first paint, so a dark screen never flashes light.

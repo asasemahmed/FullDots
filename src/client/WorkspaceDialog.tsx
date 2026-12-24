@@ -81,7 +81,7 @@ export type Dialog =
   | { type: 'dot'; dot?: Dot; spaceId: string }
   | { type: 'settings'; tab?: SettingsTab }
   | { type: 'memory'; memory?: Memory }
-  | { type: 'schedule'; threadId: string };
+  | { type: 'schedule'; threadId: string; prompt?: string };
 export type SettingsTab =
   | 'general'
   | 'models'
@@ -367,12 +367,15 @@ export function WorkspaceDialog({
   state,
   workspace,
   onClose,
+  onDialog,
   mutate,
 }: {
   dialog: Dialog;
   state: State;
   workspace: WorkspaceState;
   onClose: () => void;
+  /** Opens another dialog in place of this one. */
+  onDialog?: (dialog: Dialog) => void;
   mutate: (path: string, method: string, body?: unknown) => Promise<boolean>;
 }) {
   const [name, setName] = useState(
@@ -383,7 +386,9 @@ export function WorkspaceDialog({
       ? (dialog.dot?.instructions ?? '')
       : dialog.type === 'memory'
         ? (dialog.memory?.text ?? '')
-        : '',
+        : dialog.type === 'schedule'
+          ? (dialog.prompt ?? '')
+          : '',
   );
   const [research, setResearch] = useState(
     dialog.type === 'dot'
@@ -1309,8 +1314,12 @@ export function WorkspaceDialog({
                   ? 'Each check is a turn in this conversation. The Dot closes the goal itself when it is achieved, or it stops at the run limit. '
                   : ''}
                 Runs on the server in this same conversation, even with the tab
-                closed. Failed or interrupted runs wait for manual retry. Review
-                completed work before retrying an interrupted run.
+                closed.{' '}
+                {scheduleKind === 'once'
+                  ? 'A run that fails waits until you start it again.'
+                  : 'After a failed run the schedule goes on; ten failures in a row switch it off.'}{' '}
+                If FullDots stops in the middle of a run, look at what was done
+                before you start it again.
               </p>
             )}
             {dialog.type === 'settings' && (
@@ -1461,7 +1470,16 @@ export function WorkspaceDialog({
                     aria-labelledby="settings-tab-prompts"
                     hidden={tab !== 'prompts'}
                   >
-                    {promptsSeen && <PromptsSettings dots={workspace.dots} />}
+                    {promptsSeen && (
+                      <PromptsSettings
+                        dots={workspace.dots}
+                        onTask={
+                          onDialog &&
+                          ((prompt, threadId) =>
+                            onDialog({ type: 'schedule', threadId, prompt }))
+                        }
+                      />
+                    )}
                   </div>
                   <div
                     className="ss-panel"
