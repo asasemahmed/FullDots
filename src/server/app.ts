@@ -36,6 +36,7 @@ import { dotNotesRoutes } from './dot-notes-routes.js';
 import { assumptionRoutes } from './assumption-routes.js';
 import { bookmarkRoutes } from './bookmark-routes.js';
 import { byHeartRoutes } from './by-heart/routes.js';
+import { checkProblem } from './checks/checks.js';
 import { runCostRoutes } from './costs/run-cost-routes.js';
 import { handoverRoutes } from './handover/routes.js';
 import { receiptRoutes } from './receipt/routes.js';
@@ -423,7 +424,7 @@ export function createApp({
         intervalSeconds: interval.optional(),
         clock: clock.nullable().optional(),
         threadId: z.string().optional(),
-        kind: z.enum(['once', 'repeat', 'goal']).optional(),
+        kind: z.enum(['once', 'repeat', 'goal', 'check']).optional(),
         maxRuns: z.number().int().min(1).max(1000).nullable().optional(),
         holdOutgoing: z.boolean().optional(),
       })
@@ -448,6 +449,8 @@ export function createApp({
         { error: 'Choose how often the Dot checks on the goal.' },
         400,
       );
+    if (parsed.data.kind === 'check' && !repeats)
+      return c.json({ error: 'Choose how often the Dot looks.' }, 400);
     if (!store.settings().researchAllowed)
       return c.json({ error: 'Research is disabled in Settings.' }, 403);
     if (platform) {
@@ -461,14 +464,19 @@ export function createApp({
           { error: 'Select a conversation for this scheduled task.' },
           400,
         );
+      let dotId: string;
       try {
-        platform.workspace.requireThread(parsed.data.threadId);
+        ({ dotId } = platform.workspace.requireThread(parsed.data.threadId));
       } catch {
         return c.json(
           { error: 'Conversation is not owned by this workspace.' },
           403,
         );
       }
+      const problem =
+        parsed.data.kind === 'check' &&
+        checkProblem(platform.workspace.dot(dotId));
+      if (problem) return c.json({ error: problem }, 400);
     }
     const task = store.createTask(parsed.data.prompt, {
       kind: parsed.data.kind ?? (repeats ? 'repeat' : 'once'),

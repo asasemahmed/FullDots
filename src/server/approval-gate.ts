@@ -221,6 +221,8 @@ export interface GateDeps {
   hold?: Pick<HoldTurn, 'holds' | 'hold'>;
   /** The actions the owner has signed, on the turn that does them. */
   signed?: Pick<SignedTurn, 'take'>;
+  /** A check: it never waits for the owner, whose answer would start a turn that can do more than look. */
+  looksOnly?: boolean;
 }
 
 export interface TurnGate {
@@ -292,6 +294,8 @@ const UNKNOWN_REF =
 const FOCUS_FIRST =
   'No key was pressed: it is not known which field has focus. Take a fresh snapshot, click the field you were approved to press the key in, then press the key again.';
 const DENIED = 'The owner denied this tool for this Dot.';
+const NOT_IN_A_CHECK =
+  'This needs the owner, and a check does not wait for them. Go on without it and tell the owner what you could not look at.';
 /** A rule set to Never: the same refusal as a `deny` override, naming the rule. */
 const ruleDenied = (classification: Classification) =>
   `The owner does not allow this Dot to do this (rule: ${
@@ -573,7 +577,7 @@ export function approvalGate(deps: GateDeps): {
   /** A verification challenge in a computer result: the page needs the owner, whatever the model does next. */
   async function challengeHandoff(result: unknown) {
     const detection = detectChallenge(result);
-    if (!detection || handoffStarted) return;
+    if (!detection || handoffStarted || deps.looksOnly) return;
     // Synchronous up to here, then the same pause-before-await rule as for typing into a secret field.
     handoffStarted = true;
     const placeholder = 'pending';
@@ -730,6 +734,8 @@ export function approvalGate(deps: GateDeps): {
     // Never: refused before anything runs, and no approval can unlock it.
     if (classification.denied)
       return skip({ error: ruleDenied(classification) });
+    if (deps.looksOnly && classification.gated)
+      return skip({ error: NOT_IN_A_CHECK });
     // The owner signed exactly this action, and FullDots itself asks for it now.
     if (deps.signed?.take(toolCallId, toolName, parsed)) return undefined;
     const outside = outsideOf(action);

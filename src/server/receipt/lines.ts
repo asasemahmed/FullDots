@@ -3,6 +3,7 @@
 import { ASK_SPACE_FILE } from '../../shared/file-reader.js';
 import type { ReceiptLine } from '../../shared/receipt.js';
 import { mcpToolName } from '../../shared/step-label.js';
+import { NOTHING_TO_TELL } from '../checks/tools.js';
 import { TAKE_BACK_TOOLS } from '../../shared/take-back.js';
 import { SENSITIVE_ACTION, type McpToolMeta } from '../approvals.js';
 import {
@@ -45,6 +46,7 @@ const SILENT = new Set([
   'remember_preference',
   'list_reminders',
   'check_delegation',
+  NOTHING_TO_TELL,
   'request_approval',
   'request_handoff',
   'ask_owner',

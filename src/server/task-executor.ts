@@ -2,6 +2,7 @@
 // skipping busy, waiting, paused and over-budget Dots. Kept out of index.ts so tests and the team
 // bench (scripts/team-bench.ts) run exactly what the server runs.
 import type { TaskKind } from '../shared/types.js';
+import { checkProblem } from './checks/checks.js';
 import { goalRunPrompt } from './goal-tools.js';
 import {
   defaultLimits,
@@ -9,6 +10,7 @@ import {
   NO_TIME_LIMIT_MS,
   type Limits,
 } from './limits.js';
+import type { FinishedWork } from './inbox-service.js';
 import type { Platform } from './platform.js';
 import type { Config } from './research.js';
 import { Runner } from './runner.js';
@@ -32,6 +34,13 @@ export function runTimeouts(
       : limits.taskTimeoutMs;
 }
 
+/** How the inbox names the result of a task; other kinds are plain scheduled tasks. */
+const FINISHED_AS: Partial<Record<TaskKind, FinishedWork>> = {
+  goal: 'goal',
+  check: 'check',
+  event: 'trigger',
+};
+
 export function createBackgroundRunner(platform: Platform, research: Config) {
   const { store, workspace, turns, config } = platform;
   const limits = config.limits ?? defaultLimits;
@@ -44,10 +53,18 @@ export function createBackgroundRunner(platform: Platform, research: Config) {
         throw new Error(
           'This legacy task has no conversation. Create a new scheduled task from a conversation.',
         );
+      if (claim.kind === 'check') {
+        const problem = checkProblem(
+          workspace.dot(workspace.requireThread(threadId).dotId),
+        );
+        if (problem) throw new Error(problem);
+      }
       progress(
         claim.kind === 'goal'
           ? `Working on the goal (run ${claim.runCount + 1}).`
-          : 'Running this task in its conversation.',
+          : claim.kind === 'check'
+            ? 'Looking, without changing anything.'
+            : 'Running this task in its conversation.',
       );
       const delegation =
         claim.kind === 'delegation'
@@ -87,15 +104,13 @@ export function createBackgroundRunner(platform: Platform, research: Config) {
         if (!platform.waitsForOwner(threadId))
           platform.team.completed(claim.id, text);
       }
+      // A check that found nothing says so in the history of its task, and nowhere else.
+      else if (platform.checks.wasQuiet(claim.id)) progress(text);
       // The owner's inbox gets the result of their own background work; a teammate's goes to its lead.
       else
         platform.finishedWork(
           threadId,
-          claim.kind === 'goal'
-            ? 'goal'
-            : claim.kind === 'event'
-              ? 'trigger'
-              : 'task',
+          FINISHED_AS[claim.kind] ?? 'task',
           text,
         );
       return { text, sources: [], sample: false };

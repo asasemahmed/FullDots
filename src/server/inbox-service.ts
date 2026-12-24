@@ -30,11 +30,12 @@ export interface InboxServiceDeps {
 
 /** What kind of background work finished; picks the result's title. */
 export type FinishedWork =
-  'task' | 'goal' | 'trigger' | 'delegation' | 'question' | 'signing';
+  'task' | 'goal' | 'check' | 'trigger' | 'delegation' | 'question' | 'signing';
 
 const RESULT_TITLES: Record<FinishedWork, string> = {
   task: 'finished a scheduled task',
   goal: 'worked on a standing goal',
+  check: 'has something to tell you',
   trigger: 'handled a trigger',
   delegation: 'finished with its teammates’ results',
   question: 'continued after your answer',
@@ -170,6 +171,9 @@ export class InboxService {
       });
       this.deps.attach?.(input.threadId, item.id);
       this.changed();
+      // The point of a check is to be told. Other results wait until the owner looks.
+      if (input.work === 'check')
+        this.tell({ title: item.title, text, url: '/#/inbox' });
       return item;
     } catch (error) {
       this.log(
@@ -195,7 +199,11 @@ export class InboxService {
     const { task } = input;
     const redact = this.deps.redact ?? ((text: string) => text);
     const what =
-      task.kind === 'goal' ? 'its standing goal' : 'a scheduled task';
+      task.kind === 'goal'
+        ? 'its standing goal'
+        : task.kind === 'check'
+          ? 'a check'
+          : 'a scheduled task';
     const item = this.deps.inbox.create({
       kind: 'result',
       dotId: input.dotId,

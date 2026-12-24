@@ -122,8 +122,9 @@ export interface DotUsage {
 export interface DotSpend extends DotUsage {
   cost: { today: Cost; month: Cost };
 }
-/** once: a single run; repeat: on an interval or at a time of day; goal: repeats until the Dot marks it done; event: started by a trigger. */
-export type TaskKind = 'once' | 'repeat' | 'goal' | 'event' | 'delegation';
+/** once: a single run; repeat: on an interval or at a time of day; goal: repeats until the Dot marks it done; check: repeats, only looks, and tells the owner only when there is something; event: started by a trigger. */
+export type TaskKind =
+  'once' | 'repeat' | 'goal' | 'check' | 'event' | 'delegation';
 export interface Task {
   id: string;
   prompt: string;

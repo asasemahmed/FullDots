@@ -24,13 +24,16 @@ describe('task kinds', () => {
     store.close();
   });
 
-  it('refuses a goal without a check interval', () => {
-    const store = new Store(':memory:');
-    expect(() => store.createTask('Ship it', { kind: 'goal' })).toThrow(
-      'A goal needs a check interval or a time of day.',
-    );
-    store.close();
-  });
+  it.each(['goal', 'check'] as const)(
+    'refuses a %s without an interval or a time of day',
+    (kind) => {
+      const store = new Store(':memory:');
+      expect(() => store.createTask('Ship it', { kind })).toThrow(
+        `A ${kind} needs an interval or a time of day.`,
+      );
+      store.close();
+    },
+  );
 
   it('counts runs and schedules the next one for a repeat', () => {
     const store = new Store(':memory:');

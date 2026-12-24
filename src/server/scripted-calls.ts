@@ -1,6 +1,6 @@
-// Tool calls that FullDots asks for itself, in place of the model: steps known by heart and actions the
-// owner has signed. To the chat loop they look like any other reply of the model, so the approval gate,
-// the rules, the activity log and the stored chat treat them the same way.
+// Replies that FullDots gives itself, in place of the model: calls for steps known by heart and for actions
+// the owner has signed, and the closing line of a check. To the chat loop they look like any other reply of
+// the model, so the approval gate, the rules, the activity log and the stored chat treat them the same way.
 import type { AdapterYieldChunk, AnyTextAdapter } from '@tanstack/ai';
 import { EventType } from '@ag-ui/core';
 import { randomUUID } from 'node:crypto';
@@ -65,4 +65,38 @@ export function* askFor(
     finishReason: 'tool_calls',
     ...about(),
   };
+}
+
+/** What a model sends when it answers with this text. */
+export function* say(
+  text: string,
+  { model, runId = randomUUID(), threadId = randomUUID() }: ChatOptions,
+): Generator<AdapterYieldChunk> {
+  const about = () => ({ model, timestamp: Date.now() });
+  const messageId = randomUUID();
+  yield { type: EventType.RUN_STARTED, runId, threadId, ...about() };
+  yield {
+    type: EventType.TEXT_MESSAGE_START,
+    messageId,
+    role: 'assistant',
+    ...about(),
+  };
+  yield {
+    type: EventType.TEXT_MESSAGE_CONTENT,
+    messageId,
+    delta: text,
+    ...about(),
+  };
+  yield { type: EventType.TEXT_MESSAGE_END, messageId, ...about() };
+  yield {
+    type: EventType.RUN_FINISHED,
+    runId,
+    threadId,
+    finishReason: 'stop',
+    ...about(),
+  };
+}
+
+export async function* streamOf<T>(items: Iterable<T>): AsyncGenerator<T> {
+  yield* items;
 }

@@ -56,6 +56,7 @@ import { TaskRow, taskWaits, type ListedTask } from './TaskPresentation';
 import { TaskActions } from './TaskActions';
 import { ByHeartCard } from './by-heart/ByHeartCard';
 import { RunCostCard } from './costs/RunCostCard';
+import { isScheduleKind } from './schedule/kinds';
 import { ScheduleEditor } from './schedule/ScheduleEditor';
 import { HoldOutgoing } from './signing/HoldOutgoing';
 import { WorkspaceDialog, type Dialog } from './WorkspaceDialog';
@@ -953,34 +954,31 @@ export function App() {
                         onClose={() => setScheduleFor(undefined)}
                       />
                     )}
-                    {['once', 'repeat', 'goal'].includes(
-                      taskDetail.task.kind,
-                    ) && (
-                      <HoldOutgoing
-                        checked={taskDetail.task.holdOutgoing}
-                        disabled={busy}
-                        onChange={(hold) =>
-                          void mutate(
-                            `/tasks/${taskDetail.task.id}/hold-outgoing`,
-                            'PUT',
-                            { hold },
-                          )
-                        }
-                      />
-                    )}
+                    {isScheduleKind(taskDetail.task.kind) &&
+                      taskDetail.task.kind !== 'check' && (
+                        <HoldOutgoing
+                          checked={taskDetail.task.holdOutgoing}
+                          disabled={busy}
+                          onChange={(hold) =>
+                            void mutate(
+                              `/tasks/${taskDetail.task.id}/hold-outgoing`,
+                              'PUT',
+                              { hold },
+                            )
+                          }
+                        />
+                      )}
                     {taskDetail.task.error && (
                       <p className="chat-error">{taskDetail.task.error}</p>
                     )}
-                    {['once', 'repeat', 'goal'].includes(
-                      taskDetail.task.kind,
-                    ) && (
+                    {isScheduleKind(taskDetail.task.kind) && (
                       <RunCostCard
                         key={`cost-${taskDetail.task.id}`}
                         taskId={taskDetail.task.id}
                         runCount={taskDetail.task.runCount}
                       />
                     )}
-                    {taskDetail.task.kind === 'repeat' && (
+                    {['repeat', 'check'].includes(taskDetail.task.kind) && (
                       <ByHeartCard
                         key={taskDetail.task.id}
                         taskId={taskDetail.task.id}

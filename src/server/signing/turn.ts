@@ -3,7 +3,12 @@
 // the model only reads the results.
 import { defineChatMiddleware, type AnyTextAdapter } from '@tanstack/ai';
 import { intentHash, type ClassifyInput } from '../approvals.js';
-import { answeringWith, askFor, newCallId } from '../scripted-calls.js';
+import {
+  answeringWith,
+  askFor,
+  newCallId,
+  streamOf,
+} from '../scripted-calls.js';
 import { isHardToUndo, isHeld, summaryOf } from './held-call.js';
 import type { HeldRow, NewHeldRow, SigningStore } from './store.js';
 
@@ -99,10 +104,6 @@ export class SignedTurn {
       if (row) this.store.finish(row.id, info.ok && !isFailure(info.result));
     },
   });
-}
-
-async function* streamOf<T>(items: Iterable<T>): AsyncGenerator<T> {
-  yield* items;
 }
 
 /** Tools report some failures as an answer with an `error`. */

@@ -6,17 +6,18 @@ Open **Scheduled and activity** (the clock in the sidebar footer) to see everyth
 
 ## Scheduled tasks and goals
 
-Use the clock button in a conversation. You can choose one of three kinds of work:
+Use the clock button in a conversation. You can choose one of four kinds of work:
 
 | Kind   | What it does                                                                                                            |
 | ------ | ----------------------------------------------------------------------------------------------------------------------- |
 | Once   | Runs one time.                                                                                                          |
 | Repeat | Runs again after each run, at the interval you pick, or at a time of day on the days you pick.                          |
+| Check  | Runs on a schedule, only looks, and tells you only when there is something. See [Checks](#checks).                      |
 | Goal   | Runs on a schedule until the Dot decides the goal is achieved, then stops. Each run is a turn in the same conversation. |
 
 A goal's run starts with "Standing goal, run N" and the objective. The Dot reads what earlier runs did in the conversation, takes the next step, and calls `mark_goal_done` with a short summary once the goal is achieved. Only the goal's own scheduled turn can close it; a chat message cannot. The summary appears in the task list, and the goal is marked **Achieved**.
 
-Repeats and goals take an optional run limit ("Stop after"). When it is reached, nothing more is scheduled.
+Repeats, checks and goals take an optional run limit ("Stop after"). When it is reached, nothing more is scheduled.
 
 ### At a time of day
 
@@ -43,13 +44,25 @@ Failed runs do not count towards **Stop after**.
 
 A run that is cut off by a restart, a settings change or an expired lease is marked **Interrupted** and waits for you to retry it, because some of its actions may already have happened.
 
+### Checks
+
+"Look at our host's status page every ten minutes. Tell me when something is down." A check does the looking and leaves you alone until there is an answer worth your time.
+
+- **It only looks.** The Dot gets the tools that read: web search and pages, its Spaces, past chats and reminders, connector tools that are marked read-only, reading actions of connected apps, and looking around in its browser and files. All the others are not offered to it in that turn, whatever its approval mode and rules say. A connector tool that you set to **Ask** or put under a rule is left out too.
+- **News comes to you.** The Dot's reply goes to your [Inbox](APPROVALS.md#the-inbox) as "Scout has something to tell you", and through the [notification webhook](APPROVALS.md#notifications). It compares with the earlier checks in the conversation, so the same news does not come twice.
+- **No news stays quiet.** The Dot ends the check with one line, such as "Nothing new. 3 open orders, all paid." You find it in the conversation and in the history of the task, so you can see that it ran.
+- **In doubt, you hear about it.** A run stays quiet only when the Dot says that there is nothing to tell. A failed run, a page it could not open or a limit it ran into is reported.
+- **It never waits for you.** A check asks no questions and no approval, and it does not ask you to take over the browser. It tells you what it could not look at. Ask the Dot in the conversation if you want it to do something about the news.
+
+A Dot that works through [your own agent](AGENTS.md) cannot do checks, because FullDots does not control the tools of that agent.
+
 ### Hold what goes out
 
 Turn on **Hold what goes out** when a task should prepare messages or changes, but not send them without you. The run does not stop at the first one. It works to the end, and everything that would go out waits in your Inbox under **To sign**, where you can read, change, sign or throw away each action. FullDots then does exactly what you signed. A run on the next day knows what still waits and what you threw away. [The signing folder](APPROVALS.md#the-signing-folder) has the details.
 
 ### Steps a Dot knows by heart
 
-A repeating task often begins the same way: read these three pages, search for this. Normally each of those steps waits for the model, which has to work out again what it worked out yesterday. FullDots watches the runs of a **Repeat** task instead. When three of them began with the same reading steps, it does those steps itself, several at the same time where it can, and the model starts with the results in front of it. The run is faster and uses fewer tokens.
+A repeating task often begins the same way: read these three pages, search for this. Normally each of those steps waits for the model, which has to work out again what it worked out yesterday. FullDots watches the runs of a **Repeat** or **Check** task instead. When three of them began with the same reading steps, it does those steps itself, several at the same time where it can, and the model starts with the results in front of it. The run is faster and uses fewer tokens.
 
 Open the task in **Scheduled and activity** to see **Knows this by heart**: the steps, and the model calls and time of a run before and now.
 
@@ -80,7 +93,7 @@ When the time comes, FullDots says it without asking a model, so a reminder cost
 
 ## Results and questions in the Inbox
 
-When a background turn finishes (a scheduled task, a goal run, a trigger, the turn in which a Dot receives its teammates' results, the turn after you answered a question, or the one that did what you signed), FullDots writes one **Finished work** item in the [Inbox](APPROVALS.md#the-inbox): a short title such as "Scout finished a scheduled task" and the first 600 characters of the Dot's final reply. If the Dot had to guess something, [its guesses](UI.md#in-a-chat) are listed there too. Nothing else from the turn is copied. Your own chat turns write nothing, and neither does a teammate's turn on handed-over work (its result goes to the Dot that asked). A turn that ended waiting for you (an approval, a handoff or a question) writes no result: its own Inbox item stands for it.
+When a background turn finishes (a scheduled task, a [check](#checks) with news, a goal run, a trigger, the turn in which a Dot receives its teammates' results, the turn after you answered a question, or the one that did what you signed), FullDots writes one **Finished work** item in the [Inbox](APPROVALS.md#the-inbox): a short title such as "Scout finished a scheduled task" and the first 600 characters of the Dot's final reply. If the Dot had to guess something, [its guesses](UI.md#in-a-chat) are listed there too. Nothing else from the turn is copied. Your own chat turns write nothing, and neither does a teammate's turn on handed-over work (its result goes to the Dot that asked). A turn that ended waiting for you (an approval, a handoff or a question) writes no result: its own Inbox item stands for it.
 
 A Dot working in the background can ask you something with `ask_owner({ question })`. The question lands in the Inbox under **Questions**, the turn ends with a short note, and scheduled work in that conversation waits. Your answer starts one new turn in the same conversation; skipping the question starts one too, telling the Dot there is no answer. A Dot cannot use `ask_owner` in a chat with you: there it simply asks in its reply.
 

@@ -63,6 +63,8 @@ export function taskSchedule(task: Task): string {
     return task.summary
       ? `Goal achieved${runs}`
       : `Goal · checks ${when || 'on request'}${runs}${limit}${next}`;
+  if (task.kind === 'check')
+    return `Check · looks ${when || 'on request'}${runs}${limit}${next}`;
   if (task.kind === 'event') return 'From a trigger';
   if (task.kind === 'delegation')
     return `Handed over by ${task.prompt.split(' handed you this work.')[0]}`;

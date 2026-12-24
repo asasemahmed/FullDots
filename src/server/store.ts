@@ -206,8 +206,8 @@ export class Store {
     const intervalSeconds = clock ? null : (input.intervalSeconds ?? null);
     const kind: TaskKind =
       input.kind ?? (intervalSeconds || clock ? 'repeat' : 'once');
-    if (kind === 'goal' && !intervalSeconds && !clock)
-      throw new Error('A goal needs a check interval or a time of day.');
+    if ((kind === 'goal' || kind === 'check') && !intervalSeconds && !clock)
+      throw new Error(`A ${kind} needs an interval or a time of day.`);
     const now = Date.now();
     // An interval counts from the first run, which starts now. A time of day is waited for, in the
     // state a repeat has between two runs.

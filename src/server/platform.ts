@@ -6,6 +6,7 @@ import { PageService } from './page-service.js';
 import { PracticeService } from './practice-service.js';
 import { BookmarkService } from './bookmark-service.js';
 import { ByHeart } from './by-heart/service.js';
+import { Checks } from './checks/checks.js';
 import { SigningService } from './signing/service.js';
 import { ChatSummaries } from './chat-summary.js';
 import { withAttachments } from './attachments.js';
@@ -86,6 +87,7 @@ export class Platform {
   readonly bookmarks: BookmarkService;
   /** The steps of repeating tasks that no longer need the model. */
   readonly byHeart: ByHeart;
+  readonly checks: Checks;
   /** What the runs of a task cost, and the most one may use. */
   readonly runCosts: RunCosts;
   readonly signing: SigningService;
@@ -274,10 +276,12 @@ export class Platform {
     });
     this.byHeart = new ByHeart({
       store: workspace.byHeart,
-      repeats: (taskId) => store.task(taskId)?.kind === 'repeat',
+      repeats: (taskId) =>
+        ['repeat', 'check'].includes(store.task(taskId)?.kind ?? ''),
       event: (taskId, text) => store.event(taskId, null, text),
       nameOf: (id) => workspace.nameOf(id),
     });
+    this.checks = new Checks((taskId) => store.task(taskId)?.kind === 'check');
     this.runCosts = new RunCosts({
       tasks: store,
       usage: workspace.runUsage,
@@ -301,7 +305,8 @@ export class Platform {
           .tasks()
           .filter(
             ({ kind, status }) =>
-              ['repeat', 'goal'].includes(kind) && status !== 'cancelled',
+              ['repeat', 'goal', 'check'].includes(kind) &&
+              status !== 'cancelled',
           )
           .map(({ prompt }) => prompt),
       ],
@@ -469,6 +474,7 @@ export class Platform {
       models: this.models,
       summaries: this.summaries,
       byHeart: this.byHeart,
+      checks: this.checks,
       signing: this.signing,
       usage: (dotId, used, taskId) => {
         this.recordUsage(dotId, used);

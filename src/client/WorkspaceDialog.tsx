@@ -59,6 +59,7 @@ import {
 } from './schedule/ScheduleFields';
 import { useThemePreference, type ThemePreference } from './theme';
 import { DotDelegatesField } from './teams/DotDelegatesField';
+import { SCHEDULE_KINDS, type ScheduleKind } from './schedule/kinds';
 import { HoldOutgoing } from './signing/HoldOutgoing';
 import { OutsideTextField } from './outside-text/OutsideTextField';
 import {
@@ -427,9 +428,8 @@ export function WorkspaceDialog({
     dialog.type === 'dot' ? (dialog.dot?.spaceId ?? dialog.spaceId) : '',
   );
   const [schedule, setSchedule] = useState<ScheduleDraft>(newSchedule);
-  const [scheduleKind, setScheduleKind] = useState<'once' | 'repeat' | 'goal'>(
-    'repeat',
-  );
+  const [scheduleKind, setScheduleKind] = useState<ScheduleKind>('repeat');
+  const kind = SCHEDULE_KINDS[scheduleKind];
   const [maxRuns, setMaxRuns] = useState('');
   const [holdOutgoing, setHoldOutgoing] = useState(false);
   // A model id plus the provider that serves it; a null provider means the default one.
@@ -772,7 +772,7 @@ export function WorkspaceDialog({
                 prompt: text,
                 threadId: dialog.threadId,
                 kind: scheduleKind,
-                holdOutgoing,
+                holdOutgoing: holdOutgoing && scheduleKind !== 'check',
                 ...(scheduleKind === 'once'
                   ? {}
                   : {
@@ -1240,16 +1240,11 @@ export function WorkspaceDialog({
               <fieldset className="dlg-segments">
                 <legend className="field-label">What kind of work</legend>
                 {(
-                  [
-                    ['once', 'Once', 'Runs one time.'],
-                    ['repeat', 'Repeat', 'Runs again on a schedule.'],
-                    [
-                      'goal',
-                      'Goal',
-                      'Keeps working until the Dot says it is done.',
-                    ],
-                  ] as const
-                ).map(([value, label, hint]) => (
+                  Object.entries(SCHEDULE_KINDS) as [
+                    ScheduleKind,
+                    (typeof SCHEDULE_KINDS)[ScheduleKind],
+                  ][]
+                ).map(([value, { label, hint }]) => (
                   <label
                     key={value}
                     className="dlg-segment"
@@ -1277,9 +1272,7 @@ export function WorkspaceDialog({
                     ? 'What belongs here?'
                     : dialog.type === 'memory'
                       ? 'Preference or context'
-                      : scheduleKind === 'goal'
-                        ? 'Goal'
-                        : 'Task to revisit'}
+                      : kind.ask}
                 </label>
                 <textarea
                   id="entity-text"
@@ -1290,9 +1283,7 @@ export function WorkspaceDialog({
                   value={text}
                   onChange={(e) => setText(e.target.value)}
                   placeholder={
-                    dialog.type === 'schedule' && scheduleKind === 'goal'
-                      ? 'Keep the release notes in the Launch space up to date with every merged change.'
-                      : undefined
+                    dialog.type === 'schedule' ? kind.example : undefined
                   }
                 />
               </>
@@ -1302,11 +1293,7 @@ export function WorkspaceDialog({
                 <ScheduleFields
                   value={schedule}
                   onChange={setSchedule}
-                  label={
-                    scheduleKind === 'goal'
-                      ? 'Check on the goal'
-                      : 'Repeat after each run'
-                  }
+                  label={kind.repeat}
                 />
                 <label className="field-label" htmlFor="schedule-max-runs">
                   Stop after (runs, optional)
@@ -1324,21 +1311,19 @@ export function WorkspaceDialog({
                 />
               </>
             )}
-            {dialog.type === 'schedule' && (
+            {dialog.type === 'schedule' && scheduleKind !== 'check' && (
               <HoldOutgoing checked={holdOutgoing} onChange={setHoldOutgoing} />
             )}
             {dialog.type === 'schedule' && (
               <p className="dlg-hint">
-                {scheduleKind === 'goal'
-                  ? 'Each check is a turn in this conversation. The Dot closes the goal itself when it is achieved, or it stops at the run limit. '
-                  : ''}
+                {kind.about && `${kind.about} `}
                 Runs on the server in this same conversation, even with the tab
                 closed.{' '}
                 {scheduleKind === 'once'
                   ? 'A run that fails waits until you start it again.'
                   : 'After a failed run the schedule goes on; ten failures in a row switch it off.'}{' '}
-                If FullDots stops in the middle of a run, look at what was done
-                before you start it again.
+                {scheduleKind !== 'check' &&
+                  'If FullDots stops in the middle of a run, look at what was done before you start it again.'}
               </p>
             )}
             {dialog.type === 'settings' && (

@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import type { Task } from '../../shared/types';
+import { SCHEDULE_KINDS } from './kinds';
 import {
   ScheduleFields,
   scheduleOf,
@@ -41,8 +42,12 @@ export function ScheduleEditor({
       <ScheduleFields
         value={draft}
         onChange={setDraft}
-        label={task.kind === 'goal' ? 'Check on the goal' : 'Repeat'}
-        allowNone={task.kind !== 'goal'}
+        label={
+          task.kind === 'goal' || task.kind === 'check'
+            ? SCHEDULE_KINDS[task.kind].repeat
+            : 'Repeat'
+        }
+        allowNone={task.kind !== 'goal' && task.kind !== 'check'}
       />
       {error && (
         <p className="chat-error" role="alert">

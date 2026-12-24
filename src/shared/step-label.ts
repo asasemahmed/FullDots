@@ -49,6 +49,7 @@ const OTHER_STEP_LABELS: Record<string, string> = {
   search_past_chats: 'Looking through past chats',
   past_job_times: 'Looking at past job times',
   mark_goal_done: 'Wrapping up the goal',
+  nothing_to_tell: 'Nothing to tell',
 };
 
 /** The connector and tool of an `mcp__<connector>__<tool>` name. */

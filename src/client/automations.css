@@ -278,9 +278,6 @@
 }
 
 /* Trigger dialog extras */
-.modal.dlg .trg-kinds {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
 .modal.dlg .trg-kinds strong {
   display: inline-flex;
   align-items: center;
@@ -320,9 +317,4 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-}
-@media (max-width: 560px) {
-  .modal.dlg .trg-kinds {
-    grid-template-columns: 1fr;
-  }
 }
