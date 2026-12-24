@@ -26,6 +26,7 @@ import {
 import type { PlatformConfig } from './platform-config.js';
 import { withFallback, type TurnModel } from './fallback-model.js';
 import { httpErrorText } from './provider-error.js';
+import { withResponsesApi } from './responses-api/fetch.js';
 import type { DotModels } from '../shared/types.js';
 
 type Fetch = typeof fetch;
@@ -471,6 +472,8 @@ export class ModelProviderRegistry {
   private readonly now: () => number;
   private readonly cache = new Map<string, CacheEntry>();
   private readonly inflight = new Map<string, Promise<ModelListResult>>();
+  /** Models that take tools only through the Responses API, found out as they are used. */
+  private readonly needResponses = new Set<string>();
   private envStatus: { lastTestedAt: number | null; lastError: string | null } =
     {
       lastTestedAt: null,
@@ -886,15 +889,20 @@ export class ModelProviderRegistry {
         'no-model',
       );
     const defaultHeaders = this.headersOf(entry);
+    const baseURL = record.baseUrl.replace(/\/+$/, '');
     return {
       providerId: record.id,
       providerName: record.name,
       model,
-      baseURL: record.baseUrl.replace(/\/+$/, ''),
+      baseURL,
       apiKey: key ?? PLACEHOLDER_KEY,
       maxTokensKey: preset.maxTokensKey,
       preset,
-      fetch: this.fetchFor(entry, 'stream', defaultHeaders, retryDelaysMs),
+      fetch: withResponsesApi(
+        this.fetchFor(entry, 'stream', defaultHeaders, retryDelaysMs),
+        this.needResponses,
+        `${baseURL} ${model}`,
+      ),
       defaultHeaders,
     };
   }

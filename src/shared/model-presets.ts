@@ -1,5 +1,6 @@
 // Model providers FullDots can talk to. Every preset is reached through its OpenAI-compatible
-// chat-completions endpoint; the fields below describe each provider's differences.
+// chat-completions endpoint; the fields below describe each provider's differences. Models that need
+// OpenAI's Responses API are served by src/server/responses-api.
 // Facts verified against official docs on 2026-10-09 (see MODEL-PROVIDERS-PLAN.md section 1).
 
 export type ModelPresetId =

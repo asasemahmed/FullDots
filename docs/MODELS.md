@@ -1,6 +1,6 @@
 # Model providers
 
-A model provider is a service that runs the language models your Dots use. FullDots talks to every provider through the same OpenAI-compatible chat API. You can add several providers, and each Dot can use a different one.
+A model provider is a service that runs the language models your Dots use. FullDots talks to every provider through the same OpenAI-compatible chat API, and through [OpenAI's Responses API](#openais-responses-api) for models that need it. You can add several providers, and each Dot can use a different one.
 
 Providers are managed in **Settings → Models**. You can also keep using the variables in `.env`; see [Default (from .env)](#the-built-in-provider-default-from-env).
 
@@ -104,8 +104,16 @@ Presets list the base URL and the key for each provider. The base URL is the add
 Some details apply to all providers:
 
 - **Output limit.** FullDots sends the output limit under the name each provider accepts. OpenAI, OpenRouter, Groq, and Cerebras get `max_completion_tokens`. The others get `max_tokens`. You do not set this.
+- **A second API for some models.** See [OpenAI's Responses API](#openais-responses-api). You do not set this either.
 - **Key prefixes.** Each preset shows the usual key prefix, such as `sk-` for OpenAI or `gsk_` for Groq. This is only a hint. A key that does not match still saves.
 - **Perplexity** is not listed. Its Sonar chat completions API ended support on September 27, 2026. To use Perplexity models, add OpenRouter and pick a `perplexity/` model.
+
+### OpenAI's Responses API
+
+OpenAI's newer models, such as GPT-6 Astra, take tools only through the Responses API, and a Dot always has tools. When a model refuses the chat API and names the Responses API as the way, FullDots asks it there with the same key at the same base URL, in the same turn. It remembers this until the server restarts, so the refused request happens once for each model. There is no list of model names, so this also works for later models and for a custom provider that passes requests on to OpenAI.
+
+- **Nothing is stored for later use.** The Responses API keeps every response by default. FullDots sends `store: false` with each request.
+- **What the model thought** before it called a tool comes back encrypted. FullDots returns it with the result of the tool, so that the model does not have to think again, and forgets it when the turn ends. It cannot read it and never saves it.
 
 ## Local providers
 
