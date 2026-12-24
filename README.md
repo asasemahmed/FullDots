@@ -13,7 +13,7 @@
 
 Self-hosted and local-first. Bring any model, connect your tools, and approve every risky action.
 
-[![Version 2.3.0](https://img.shields.io/badge/version-2.3.0-4f46e5.svg)](CHANGELOG.md)
+[![Version 2.4.0](https://img.shields.io/badge/version-2.4.0-4f46e5.svg)](CHANGELOG.md)
 [![CI](https://github.com/asasemahmed/FullDots/actions/workflows/ci.yml/badge.svg)](https://github.com/asasemahmed/FullDots/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 ![Node.js 24+](https://img.shields.io/badge/node-%3E%3D24-339933.svg)
@@ -41,6 +41,19 @@ Everything lives in one SQLite file. There are no accounts, no telemetry and no 
 
 > [!NOTE]
 > FullDots is built for a single owner: there are no user accounts or shared workspaces. It started as a fork of [CopilotKit OpenDots](https://github.com/CopilotKit/OpenDots); see [FullDots and OpenDots](#fulldots-and-opendots).
+
+## What's new in 2.4
+
+Version 2.4.0 shows what a Dot had to guess, and helps you pick work up again.
+
+- **What I assumed.** When you leave something open, a Dot lists what it guessed under its finished work. Press **Right**, or change one guess without starting over.
+- **Park this.** Press the bookmark in a chat and the Dot writes down where you stopped, the next small step and what is still open.
+- **Bring your chats.** Import the export file of ChatGPT or Claude and go on with those chats here. The import itself sends nothing to a model.
+- **Job times.** Write down how long a job took. The next time you quote the same kind of job, you see how long the last ones really took.
+- **Write while it works.** Your message waits until the turn ends, or goes out at once with **Send now**.
+- **Safer sending.** An approval marks email addresses and links that your Dot did not read anywhere.
+
+Triggers can also have "Only if" rules, a Dot that goes in circles stops early, and a schedule goes on after a failed run. The full list is in the [changelog](CHANGELOG.md).
 
 ## What's new in 2.3
 
@@ -173,7 +186,7 @@ FullDots has one look, shared by the app and its website, and it opens in the da
 | **Budgets**       | Tokens per Dot per day from the provider's own counts, a daily warning and an optional hard budget                                                                           |
 | **Limits**        | Steps, time, shell command time and file size, all set in `.env`                                                                                                             |
 | **Notifications** | Optional webhook for new approvals, hand-offs and usage warnings (title, text and link only)                                                                                 |
-| **Tests**         | 3,147 tests, including a planted-secret leak test that fails if a key reaches a response, log or webhook                                                                     |
+| **Tests**         | 3,298 tests, including a planted-secret leak test that fails if a key reaches a response, log or webhook                                                                     |
 
 ## Quick start
 

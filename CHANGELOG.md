@@ -2,18 +2,34 @@
 
 All notable changes to FullDots are listed here. The project follows [Semantic Versioning](https://semver.org), and releases before 1.0 may have changed without notice.
 
-## Unreleased
+## 2.4.0 (2026-12-24)
+
+A Dot shows what it had to guess, a chat can be parked and picked up later, and you can bring your chats from ChatGPT or Claude. A Space can also remember how long your jobs really take. This release keeps schedules going after a failed run, stops a Dot that goes in circles, and updates packages with security advisories.
+
+### Upgrading from 2.3
+
+1. **On Windows,** the app updates itself.
+2. **On macOS,** download the new `.dmg` and replace FullDots in Applications. Open it once and close the notice, then choose **Open Anyway** in **System Settings → Privacy & Security**. If macOS then asks to use "FullDots Safe Storage" in your keychain, enter your Mac password and choose **Always Allow**: the window stays on the start screen until you answer.
+3. **On Linux,** install the new `.deb`.
+4. **On a server,** back up, pull `v2.4.0`, then run `npm ci` (from source), or rebuild or pull the images. The database updates itself on start.
+5. **If your Dots have computers,** rebuild the computer images too, as [Computers](https://github.com/asasemahmed/FullDots/blob/v2.4.0/docs/COMPUTERS.md) describes. Each computer is replaced on its next start, which ends its active work, and keeps its files and sign-ins. Without this step the computers keep working with the older packages.
+
+What works differently from the start:
+
+- **What I assumed** is on for every Dot. Turn it off in a Dot's settings with **Show what it assumed**.
+- A Dot that makes the same call with the same answer five times ends its turn.
+- A schedule goes on after a failed run, and stops only after ten failures in a row.
 
 ### Added
 
 - **A Dot that goes in circles stops early.** After the same call with the same answer three times it is told, and at the fifth the turn ends with a summary of what it found and where it got stuck ([#188](https://github.com/asasemahmed/FullDots/issues/188)).
-- Triggers can have "Only if" rules, such as "type is invoice.payment_failed". Events that do not match are skipped before the Dot starts, and Activity shows how many were skipped (#191).
-- An approval marks email addresses and links that your Dot did not read anywhere, with the closest one it did read, so a made-up address is easy to spot (#190).
-- Write to a Dot while it works: your message waits as **Queued** and goes out when the turn ends, or at once with **Send now** (#189).
-- **What I assumed:** when you leave something open, a Dot lists what it guessed under its finished work. Press **Right**, or **Change** to correct one guess without starting over. Guesses from scheduled work show in the Inbox (#193).
-- **Park this:** press the bookmark in a chat and the Dot writes down where you stopped, the next small step and what is still open. The lines wait at the top of the chat, and mission control lists what you parked (#194).
-- **Import from ChatGPT or Claude:** **Settings → Import** opens the export file you got from them, lets you choose chats, and saves them as chats of one of your Dots. The same file twice makes no copies, and nothing is sent to a model (#192).
-- **Job times:** write down in a Space how long you expect a job to take and how long it took. The next time you plan or quote the same kind of job, you see how long the last ones really took, and a Dot with access to the Space reminds you in chat (#195).
+- **"Only if" rules for triggers,** such as "type is invoice.payment_failed". Events that do not match are skipped before the Dot starts, and Activity shows how many were skipped ([#191](https://github.com/asasemahmed/FullDots/issues/191)).
+- **An approval marks what your Dot did not read:** email addresses and links that it saw nowhere, with the closest one it did read, so a made-up address is easy to spot ([#190](https://github.com/asasemahmed/FullDots/issues/190)).
+- **Write to a Dot while it works.** Your message waits as **Queued** and goes out when the turn ends, or at once with **Send now** ([#189](https://github.com/asasemahmed/FullDots/issues/189)).
+- **What I assumed:** when you leave something open, a Dot lists what it guessed under its finished work. Press **Right**, or **Change** to correct one guess without starting over. Guesses from scheduled work show in the Inbox ([#193](https://github.com/asasemahmed/FullDots/issues/193)).
+- **Park this:** press the bookmark in a chat and the Dot writes down where you stopped, the next small step and what is still open. The lines wait at the top of the chat, and mission control lists what you parked ([#194](https://github.com/asasemahmed/FullDots/issues/194)).
+- **Import from ChatGPT or Claude:** **Settings → Import** opens the export file you got from them, lets you choose chats, and saves them as chats of one of your Dots. The same file twice makes no copies, and nothing is sent to a model ([#192](https://github.com/asasemahmed/FullDots/issues/192)).
+- **Job times:** write down in a Space how long you expect a job to take and how long it took. The next time you plan or quote the same kind of job, you see how long the last ones really took, and a Dot with access to the Space reminds you in chat ([#195](https://github.com/asasemahmed/FullDots/issues/195)).
 
 ### Fixed
 
