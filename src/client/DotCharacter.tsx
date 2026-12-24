@@ -95,7 +95,7 @@ export function dotStateLabel(state: DotState | undefined) {
   return PENGUIN_STATES[penguinState(state)].label;
 }
 
-/** The FullDots mark: the Dot, simplified to read at 16 px (public/logo.svg, also the favicon). */
+/** The FullDots mark: the Dot, simplified to read at 16 px (src/client/public/logo.svg, also the favicon). */
 export function BrandMark({ size = 22 }: { size?: number }) {
   return (
     <img

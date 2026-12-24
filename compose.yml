@@ -5,6 +5,7 @@ services:
     image: ${FULLDOTS_IMAGE:-fulldots:local}
     build:
       context: .
+      dockerfile: deployment/Dockerfile
       target: app
     ports:
       - '127.0.0.1:4310:4310'
@@ -99,6 +100,7 @@ services:
     image: ${FULLDOTS_BROWSER_IMAGE:-fulldots-browser:local}
     build:
       context: .
+      dockerfile: deployment/Dockerfile
       target: browser
     environment:
       BROWSER_SECRET: ${BROWSER_SECRET:-}

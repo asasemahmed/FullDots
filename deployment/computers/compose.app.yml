@@ -1,5 +1,5 @@
 # Overlay for an app running in Compose instead of on the host.
-# Use with compose.yml and compose.computers.yml, in that order.
+# Use after the compose.yml of the repository root and the compose.yml next to this file, in that order.
 services:
   app:
     environment:

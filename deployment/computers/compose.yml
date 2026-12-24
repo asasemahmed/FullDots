@@ -1,6 +1,9 @@
 # OpenBot services pinned to the source revision reviewed for this template.
 # Build both images; only the supervisor is started directly. It creates one
 # computer per Dot, with separate named volumes for files and browser profiles.
+#
+# Run it from the repository root. The paths and .env below belong to that folder:
+#   docker compose --project-directory . -f deployment/computers/compose.yml up -d computer-supervisor
 services:
   computer-image:
     profiles: [build-computers]

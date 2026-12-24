@@ -1387,9 +1387,9 @@ describe('server setup', () => {
 });
 
 describe('pinned images', () => {
-  it('builds the same tags and OpenBot revision as compose.computers.yml', async () => {
+  it('builds the same tags and OpenBot revision as deployment/computers/compose.yml', async () => {
     const { readFileSync } = await import('node:fs');
-    const compose = readFileSync('compose.computers.yml', 'utf8');
+    const compose = readFileSync('deployment/computers/compose.yml', 'utf8');
     for (const tag of Object.values(REMOTE_IMAGES))
       expect(compose).toContain(tag);
     const { OPENBOT_CONTEXT } =

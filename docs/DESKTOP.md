@@ -109,7 +109,7 @@ beside `workspace`. Read a log before you share it, and remove anything private.
 **Dot computers fail while a checkout is also running.** The app itself moves to a free port, but
 the computer service always uses port 4312, so only one can run at a time. If the other one was
 started from a checkout, stop it there with
-`docker compose -f compose.computers.yml stop computer-supervisor`, then start the service again
+`docker compose --project-directory . -f deployment/computers/compose.yml stop computer-supervisor`, then start the service again
 from the computer panel in the app.
 
 **Check your data.** Open the data folder (**File → Open Data Folder** on macOS, **Open Data

@@ -122,7 +122,7 @@ There is one version number: `version` in the **root** `package.json`. The `vers
 
 To release a new version of FullDots, web and desktop together:
 
-1. Set `version` in the root `package.json` and update `CHANGELOG.md`.
+1. Set `version` in the root `package.json` and update `docs/CHANGELOG.md`.
 2. Publish a GitHub release with the tag `v<version>`.
 
 Publishing the release starts two workflows:

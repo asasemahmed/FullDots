@@ -15,7 +15,7 @@
   --shell-bar: 48px;
   --shell-gap: 8px;
   --shell-radius: 14px;
-  /* Kept in step with THEME_COLORS in theme.ts and public/theme-init.js. */
+  /* Kept in step with THEME_COLORS in theme.ts and src/client/public/theme-init.js. */
   --shell-frame: #efefef;
   --shell-panel: var(--surface-0);
   --shell-line: #e0e0e0;

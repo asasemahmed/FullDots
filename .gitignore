@@ -26,6 +26,10 @@ coverage/
 .vite/
 *.tsbuildinfo
 
+# Desktop app: installers, and the server and web client staged for packaging
+desktop/out/
+desktop/.stage/
+
 # Local tools and private notes
 .claude
 .copilotkit/

@@ -20,7 +20,7 @@ export interface AppPaths {
   clientDir: string;
   /** The page reader's build; missing from a build that left it out. */
   pageReaderEntry: string;
-  /** Where compose.computers.yml and deployment/computers are shipped. */
+  /** Where deployment/computers is shipped, with its compose file. */
   computerKit: string;
 }
 

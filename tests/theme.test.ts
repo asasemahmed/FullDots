@@ -16,9 +16,9 @@ const css = readFileSync(
   join(__dirname, '..', 'src', 'client', 'tokens.css'),
   'utf8',
 );
-const html = readFileSync(join(__dirname, '..', 'index.html'), 'utf8');
+const html = readFileSync(join(__dirname, '../src/client/index.html'), 'utf8');
 const themeInit = readFileSync(
-  join(__dirname, '..', 'public', 'theme-init.js'),
+  join(__dirname, '../src/client/public/theme-init.js'),
   'utf8',
 );
 

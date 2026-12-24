@@ -9,6 +9,8 @@ export default tseslint.config(
       'desktop/.vite/**',
       'desktop/out/**',
       'desktop/.stage/**',
+      // Served as it is, not built.
+      'src/client/public/**',
     ],
   },
   js.configs.recommended,

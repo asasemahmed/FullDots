@@ -1,4 +1,4 @@
-# Source comes from the exact OpenBot revision in compose.computers.yml.
+# Source comes from the exact OpenBot revision in compose.yml, next to this file.
 FROM oven/bun:1.3.14-alpine
 WORKDIR /app
 COPY --from=openbot supervisor/package.json supervisor/bun.lock ./

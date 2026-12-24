@@ -13,7 +13,7 @@
 
 Self-hosted and local-first. Bring any model, connect your tools, and approve every risky action.
 
-[![Version 2.4.0](https://img.shields.io/badge/version-2.4.0-4f46e5.svg)](CHANGELOG.md)
+[![Version 2.4.0](https://img.shields.io/badge/version-2.4.0-4f46e5.svg)](docs/CHANGELOG.md)
 [![CI](https://github.com/asasemahmed/FullDots/actions/workflows/ci.yml/badge.svg)](https://github.com/asasemahmed/FullDots/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 ![Node.js 24+](https://img.shields.io/badge/node-%3E%3D24-339933.svg)
@@ -53,7 +53,7 @@ Version 2.4.0 shows what a Dot had to guess, and helps you pick work up again.
 - **Write while it works.** Your message waits until the turn ends, or goes out at once with **Send now**.
 - **Safer sending.** An approval marks email addresses and links that your Dot did not read anywhere.
 
-Triggers can also have "Only if" rules, a Dot that goes in circles stops early, and a schedule goes on after a failed run. The full list is in the [changelog](CHANGELOG.md).
+Triggers can also have "Only if" rules, a Dot that goes in circles stops early, and a schedule goes on after a failed run. The full list is in the [changelog](docs/CHANGELOG.md).
 
 ## What's new in 2.3
 
@@ -63,7 +63,7 @@ Version 2.3.0 lets a Dot look up what you told it before.
 - **Download a whole Space.** All its pages as Markdown files in one ZIP, with subpages in folders.
 - **Test an SSH server before you save it.** One click says whether the login works, and what is wrong if it does not.
 
-It also fixes three errors in what the app shows. The full list is in the [changelog](CHANGELOG.md).
+It also fixes three errors in what the app shows. The full list is in the [changelog](docs/CHANGELOG.md).
 
 ## What's new in 2.2
 
@@ -75,7 +75,7 @@ Version 2.2.0 lets a Dot learn a job by practising it.
 - **Schedules at a time of day,** for example on weekdays at 08:00 in your time zone.
 - **Take a conversation with you.** Export it as JSON or copy it as Markdown.
 
-It also fixes fifteen reported bugs. Version 2.2.1 is a security update on top of it, with five more fixes for reported bugs. The full list is in the [changelog](CHANGELOG.md).
+It also fixes fifteen reported bugs. Version 2.2.1 is a security update on top of it, with five more fixes for reported bugs. The full list is in the [changelog](docs/CHANGELOG.md).
 
 ## What's new in 2.1
 
@@ -86,7 +86,7 @@ Version 2.1.0 puts FullDots on your desktop.
 - **One shelf for a Space.** Pages and files together, with tabs by kind, pictures shown as pictures, and who made each item: you or one of your Dots.
 - **More for Dot computers.** A full Linux desktop, Codex beside Claude Code, and a page reader that uses the browser you already have.
 
-The full list is in the [changelog](CHANGELOG.md).
+The full list is in the [changelog](docs/CHANGELOG.md).
 
 ## What's new in 2.0
 
@@ -102,7 +102,7 @@ Version 2.0.0 is the first release that feels like a workplace rather than a pro
 | Searching depended on a service that blocks servers | **Search with the Dot's own browser**, a private SearXNG as a fallback, and a headed browser that captchas far less.       |
 | Setting up Docker by hand                           | **Guided setup** for Dot computers. Every command is shown, and nothing runs until you allow it.                           |
 
-The full list, including every ported upstream fix, is in the [changelog](CHANGELOG.md).
+The full list, including every ported upstream fix, is in the [changelog](docs/CHANGELOG.md).
 
 ## Meet the flock
 
@@ -273,7 +273,7 @@ All settings live in `.env`. [`.env.example`](.env.example) lists every variable
 - **Stored files cannot run.** HTML a Dot saves previews in a frame with every sandbox restriction on, and scripts are only ever downloads. See [Spaces](docs/SPACES.md#security).
 - **Leaks are tested.** [`tests/security.test.ts`](tests/security.test.ts) plants secrets where the server keeps them and checks that none reach a response, webhook, model request, stored conversation, audit record or log line.
 
-FullDots has not been independently audited. Read [`SECURITY.md`](SECURITY.md) for the design, its limits and how to report a vulnerability privately.
+FullDots has not been independently audited. Read [`SECURITY.md`](.github/SECURITY.md) for the design, its limits and how to report a vulnerability privately.
 
 ## Development
 
@@ -346,7 +346,7 @@ docs/        Guides, brand assets and screenshots
 | [Interface](docs/UI.md)                     | The chat, sidebar, themes and accessibility   |
 | [Brand](docs/brand/README.md)               | Logo, penguin Dots, their states and colours  |
 | [Roadmap](docs/ROADMAP.md)                  | What is done and what is next                 |
-| [Changelog](CHANGELOG.md)                   | What changed in each release                  |
+| [Changelog](docs/CHANGELOG.md)              | What changed in each release                  |
 
 ## FullDots and OpenDots
 
@@ -363,13 +363,13 @@ FullDots was forked from [CopilotKit OpenDots](https://github.com/CopilotKit/Ope
 | Teams, Spaces with files  | None                            | Hand-offs, files and result cards             |
 | Slack, Automatic Learning | Included                        | Removed (both depend on Intelligence)         |
 
-OpenDots has kept moving since the fork. FullDots does not merge upstream wholesale; useful changes are ported one at a time, adapted and tested, and listed in the [changelog](CHANGELOG.md). Not ported: dark mode ([#81](https://github.com/CopilotKit/OpenDots/pull/81); FullDots has its own dark and light themes), OpenDots's per-Dot MCP connections ([#52](https://github.com/CopilotKit/OpenDots/pull/52), FullDots has its own connectors), and anything tied to telemetry or the hosted Intelligence service.
+OpenDots has kept moving since the fork. FullDots does not merge upstream wholesale; useful changes are ported one at a time, adapted and tested, and listed in the [changelog](docs/CHANGELOG.md). Not ported: dark mode ([#81](https://github.com/CopilotKit/OpenDots/pull/81); FullDots has its own dark and light themes), OpenDots's per-Dot MCP connections ([#52](https://github.com/CopilotKit/OpenDots/pull/52), FullDots has its own connectors), and anything tied to telemetry or the hosted Intelligence service.
 
-FullDots is an independent project, not affiliated with or endorsed by CopilotKit. Thanks to Atai Barkai and the CopilotKit team for OpenDots, and for [CopilotKit](https://github.com/CopilotKit/CopilotKit), [AG-UI](https://docs.ag-ui.com) and [OpenBot](https://github.com/CopilotKit/OpenBot), which FullDots builds on. See [`NOTICE.md`](NOTICE.md).
+FullDots is an independent project, not affiliated with or endorsed by CopilotKit. Thanks to Atai Barkai and the CopilotKit team for OpenDots, and for [CopilotKit](https://github.com/CopilotKit/CopilotKit), [AG-UI](https://docs.ag-ui.com) and [OpenBot](https://github.com/CopilotKit/OpenBot), which FullDots builds on. See [`NOTICE.md`](docs/NOTICE.md).
 
 ## Contributing
 
-Bug reports, fixes and tests are welcome. Please read [`CONTRIBUTING.md`](CONTRIBUTING.md) first, and report security problems privately as described in [`SECURITY.md`](SECURITY.md). The [open issues](https://github.com/asasemahmed/FullDots/issues) list what is up for grabs.
+Bug reports, fixes and tests are welcome. Please read [`CONTRIBUTING.md`](.github/CONTRIBUTING.md) first, and report security problems privately as described in [`SECURITY.md`](.github/SECURITY.md). The [open issues](https://github.com/asasemahmed/FullDots/issues) list what is up for grabs.
 
 ## License
 

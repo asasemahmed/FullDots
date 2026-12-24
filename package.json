@@ -9,7 +9,7 @@
   },
   "scripts": {
     "dev": "concurrently -k \"node --env-file-if-exists=.env --import tsx --watch src/server/dev.ts\" \"vite\"",
-    "build": "vite build && tsc -p tsconfig.server.json",
+    "build": "vite build && tsc -p src/tsconfig.server.json",
     "start": "node --env-file-if-exists=.env dist/server/server/index.js",
     "smoke": "node scripts/smoke.mjs",
     "audit:ci": "node scripts/audit.mjs",
@@ -25,8 +25,8 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "lint": "eslint src tests scripts/team-bench.ts scripts/brand-art.ts vite.config.ts desktop/src desktop/forge.config.mts",
-    "format": "prettier --write src tests scripts desktop *.json *.ts *.js index.html public .github Dockerfile \"compose*.yml\" deployment README.md docs .env.example --ignore-unknown",
-    "check-format": "prettier --check src tests scripts desktop *.json *.ts *.js index.html public .github Dockerfile \"compose*.yml\" deployment README.md docs .env.example --ignore-unknown"
+    "format": "prettier --write src tests scripts desktop package.json tsconfig.json *.ts *.js .github \"compose*.yml\" deployment README.md docs .env.example \"!**/package-lock.json\" --ignore-unknown",
+    "check-format": "prettier --check src tests scripts desktop package.json tsconfig.json *.ts *.js .github \"compose*.yml\" deployment README.md docs .env.example \"!**/package-lock.json\" --ignore-unknown"
   },
   "keywords": [
     "ai-agents",
@@ -44,6 +44,10 @@
   "author": "asemabdallah",
   "license": "MIT",
   "type": "module",
+  "prettier": {
+    "singleQuote": true,
+    "trailingComma": "all"
+  },
   "dependencies": {
     "@ag-ui/client": "1.0.3",
     "@ag-ui/core": "1.0.3",

@@ -180,7 +180,9 @@ check(
 );
 check(
   'the computer setup files are in the data folder, with the rule that keeps data out of builds',
-  existsSync(path.join(home, 'workspace', 'compose.computers.yml')) &&
+  existsSync(
+    path.join(home, 'workspace', 'deployment', 'computers', 'compose.yml'),
+  ) &&
     readFileSync(
       path.join(home, 'workspace', '.dockerignore'),
       'utf8',

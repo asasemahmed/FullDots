@@ -204,7 +204,7 @@ Inside a container, `localhost` is the container itself. To use Ollama or LM Stu
 docker compose down
 ```
 
-For remote hosting, configure an HTTPS reverse proxy and the matching `APP_ORIGIN`. On a plain VPS with Docker, follow [Deploy on a VPS](DEPLOY-VPS.md); with Dokploy, follow [Deploy on Dokploy](DEPLOY-DOKPLOY.md). See [Security](../SECURITY.md) for the template's deployment boundary.
+For remote hosting, configure an HTTPS reverse proxy and the matching `APP_ORIGIN`. On a plain VPS with Docker, follow [Deploy on a VPS](DEPLOY-VPS.md); with Dokploy, follow [Deploy on Dokploy](DEPLOY-DOKPLOY.md). See [Security](../.github/SECURITY.md) for the template's deployment boundary.
 
 ### Use the published images
 

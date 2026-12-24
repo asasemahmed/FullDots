@@ -45,7 +45,7 @@ import {
 type Mark =
   | { kind: 'brand'; icon: SimpleIcon }
   | { kind: 'glyph'; icon: LucideIcon; hex: string }
-  /** The service's own full-colour logo, served from public/connectors; `hex` tints the tile. */
+  /** The service's own full-colour logo, served from src/client/public/connectors; `hex` tints the tile. */
   | { kind: 'image'; src: string; hex: string };
 
 const brand = (icon: SimpleIcon): Mark => ({ kind: 'brand', icon });

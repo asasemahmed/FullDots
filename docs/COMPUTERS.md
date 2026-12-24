@@ -31,11 +31,11 @@ COMPUTER_NAMESPACE=opendots
 
 Do not use the placeholder values. The supervisor token authorizes lifecycle requests. The computer token is a master used to derive a different credential for each Dot; the master stays in the application and supervisor.
 
-Build both images before starting the supervisor:
+Build both images before starting the supervisor. Run the commands on this page in the repository root:
 
 ```sh
-docker compose -f compose.computers.yml build computer-image computer-supervisor
-docker compose -f compose.computers.yml up -d computer-supervisor
+docker compose --project-directory . -f deployment/computers/compose.yml build computer-image computer-supervisor
+docker compose --project-directory . -f deployment/computers/compose.yml up -d computer-supervisor
 npm run dev
 ```
 
@@ -48,8 +48,8 @@ Open a Dot's **Computer** panel, enable computer access and the capabilities you
 Configure the existing `OWNER_TOKEN` and `BROWSER_SECRET` as well as the computer secrets. Use the overlay that connects the app to the supervisor and computer network:
 
 ```sh
-docker compose -f compose.yml -f compose.computers.yml -f compose.computers-app.yml build computer-image computer-supervisor app browser
-docker compose -f compose.yml -f compose.computers.yml -f compose.computers-app.yml up -d app browser computer-supervisor
+docker compose -f compose.yml -f deployment/computers/compose.yml -f deployment/computers/compose.app.yml build computer-image computer-supervisor app browser
+docker compose -f compose.yml -f deployment/computers/compose.yml -f deployment/computers/compose.app.yml up -d app browser computer-supervisor
 ```
 
 Here, the app addresses computers by their container names. Computers have no published host ports. The supervisor lives on a separate control network, and only the supervisor mounts the Docker socket. Neither the web app nor a Dot's computer receives that socket. Changing the namespace changes which containers and volumes are selected; keep it stable and unique for each deployment.
@@ -61,8 +61,8 @@ Each Dot can use **Browser** (the default) or **Full desktop**. Full desktop add
 Build the desktop image before selecting it. The in-app Docker setup builds the browser computer; build the extra desktop image locally with:
 
 ```sh
-docker compose -f compose.computers.yml --profile build-computers build computer-image computer-desktop-image computer-supervisor
-docker compose -f compose.computers.yml up -d computer-supervisor
+docker compose --project-directory . -f deployment/computers/compose.yml --profile build-computers build computer-image computer-desktop-image computer-supervisor
+docker compose --project-directory . -f deployment/computers/compose.yml up -d computer-supervisor
 ```
 
 For an app in Compose, use the same three Compose files as above. For Dokploy, build `computer-desktop-image` in the `computers` profile. Builds use reviewed OpenBot commit `b6932d31a8d6e7896c15139dfc27a6c6911deb27`. `COMPUTER_DESKTOP_IMAGE` defaults to the locally built tag `opendots-computer-desktop:b6932d3-desk1`; no registry account is needed.
