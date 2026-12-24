@@ -24,6 +24,7 @@ export function inboxSnapshot(workspace: WorkspaceStore): InboxResponse {
     due: workspace.reminders.due(),
     coming: workspace.reminders.coming(),
   };
+  const voiceNotes = workspace.voiceNotes.list();
   const approvals = workspace.approvals.list({ status: 'pending' });
   const folders = signingFolders(workspace.signing);
   const toSign = folders.reduce((sum, { actions }) => sum + actions.length, 0);
@@ -46,6 +47,7 @@ export function inboxSnapshot(workspace: WorkspaceStore): InboxResponse {
   return {
     counts: {
       reminders: reminders.due.length,
+      voice: voiceNotes.length,
       approvals: approvals.length,
       toSign,
       handoffs: handoffs.length,
@@ -54,12 +56,14 @@ export function inboxSnapshot(workspace: WorkspaceStore): InboxResponse {
       unread: counts.unread,
       needsYou:
         reminders.due.length +
+        voiceNotes.length +
         approvals.length +
         toSign +
         handoffs.length +
         counts.questions,
     },
     reminders,
+    voiceNotes,
     approvals,
     folders,
     handoffs,

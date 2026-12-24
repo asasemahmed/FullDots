@@ -16,6 +16,7 @@ import { identityOf } from './costs/turn-usage.js';
 import { Handover } from './handover/service.js';
 import { ownerTimeZone } from './owner-time.js';
 import { ReminderService } from './reminders/service.js';
+import { VoiceNotes } from './voice-notes/service.js';
 import { randomUUID } from 'node:crypto';
 import {
   CopilotRuntime,
@@ -40,7 +41,7 @@ import { createNotify, type Notify } from './notify.js';
 import { TriggerService } from './trigger-service.js';
 import { TeamService } from './team-service.js';
 import { TeamRunService } from './teams/team-runs.js';
-import { StaticReply } from './teams/static-reply.js';
+import { StaticReply, type StaticToolCall } from './teams/static-reply.js';
 import { GroupChat } from './group-chat.js';
 import { runConflict } from './group-routes.js';
 import { included } from './mcp-tools.js';
@@ -76,6 +77,7 @@ export class Platform {
   /** The owner's inbox: questions and the results of finished background work. */
   readonly inbox: InboxService;
   readonly reminders: ReminderService;
+  readonly voiceNotes: VoiceNotes;
   /** What a Dot may propose for its note; the owner saves or discards in the inbox. */
   readonly dotNotes: DotNotesService;
   readonly practice: PracticeService;
@@ -257,6 +259,19 @@ export class Platform {
       timeoutMs: 90_000,
       changed: () => this.events.emit('workspace.changed', {}),
     });
+    this.voiceNotes = new VoiceNotes({
+      notes: workspace.voiceNotes,
+      dot: (id) => workspace.dot(id),
+      write: textWriter({
+        models: this.models,
+        maxTokens: limits.agentMaxTokens,
+        usage: (dotId, used) => this.recordUsage(dotId, used),
+      }),
+      reminders: this.reminders,
+      pages: workspace.pages,
+      timeZone: () => ownerTimeZone(store),
+      changed: () => this.events.emit('inbox.changed', {}),
+    });
     this.byHeart = new ByHeart({
       store: workspace.byHeart,
       repeats: (taskId) => store.task(taskId)?.kind === 'repeat',
@@ -386,16 +401,7 @@ export class Platform {
       resume: (marker) => void this.resumes.enqueue(marker),
       cancelTask: (taskId) => void store.action(taskId, 'cancel'),
       // Direct team chats write the owner's message and the results without a model call.
-      post: async ({ threadId, dotId, text, reply, metadata, toolCall }) => {
-        await runThreadTurn(
-          this.runner,
-          new StaticReply(reply, dotId, toolCall),
-          threadId,
-          text,
-          AbortSignal.timeout(30_000),
-          metadata,
-        );
-      },
+      post: (message) => this.writeReply(message),
       onTurnFinished: (listener) =>
         this.events.subscribe('turn.finished', listener),
       turns,
@@ -663,6 +669,24 @@ export class Platform {
   ): Promise<string> {
     const thread = this.workspace.requireThread(threadId);
     return this.turnAs(threadId, thread.dotId, prompt, signal, metadata);
+  }
+  /** Writes a message of the owner and a ready answer into a conversation, without a model. */
+  async writeReply(message: {
+    threadId: string;
+    dotId: string;
+    text: string;
+    reply: string;
+    metadata?: TurnMetadata | Record<string, unknown>;
+    toolCall?: StaticToolCall;
+  }) {
+    await runThreadTurn(
+      this.runner,
+      new StaticReply(message.reply, message.dotId, message.toolCall),
+      message.threadId,
+      message.text,
+      AbortSignal.timeout(30_000),
+      message.metadata,
+    );
   }
   /**
    * A server-side turn of one Dot in a conversation: its host, or a participant of a group chat.

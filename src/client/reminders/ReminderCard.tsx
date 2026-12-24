@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { AlarmClock, Check, MessageSquare } from 'lucide-react';
 import { tomorrowMorning, type Reminder } from '../../shared/reminders';
-import { ActionButton } from '../inbox/parts';
+import { ActionButton, useAttempt } from '../inbox/parts';
 import { browserTimeZone } from '../time-zone';
 import { ReminderForm, whenText, type ReminderActions } from './ReminderForm';
 import './reminders.css';
@@ -22,17 +22,9 @@ export function ReminderCard({
   onOpenThread: (threadId: string) => void;
 }) {
   const [choosing, setChoosing] = useState(false);
-  const [error, setError] = useState('');
-  const run = (action: () => Promise<void>) => async () => {
-    setError('');
-    try {
-      await action();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not do that.');
-    }
-  };
+  const { error, attempt } = useAttempt();
   const later = (time: () => number) =>
-    run(() => actions.change(id, { at: time() }));
+    attempt(() => actions.change(id, { at: time() }));
 
   return (
     <li className="approval-card inbox-card is-reminder">
@@ -88,7 +80,7 @@ export function ReminderCard({
                 label="Done"
                 busyLabel="Saving…"
                 icon={<Check size={14} aria-hidden="true" />}
-                onAction={run(() => actions.remove(id))}
+                onAction={attempt(() => actions.remove(id))}
               />
             </div>
           </div>

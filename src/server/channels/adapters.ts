@@ -1,11 +1,23 @@
 import type { IngressSink, PlatformAdapter } from '@copilotkit/channels-core';
 import type { ChannelSettings } from '../../shared/channels.js';
+import type { Recording } from '../voice-notes/transcribe.js';
 import { safeFailure } from './messages.js';
+import {
+  asTextMessage,
+  loadRecording,
+  type RecordingRef,
+} from './recordings.js';
 
 export type ChannelAdapter = Pick<
   PlatformAdapter,
   'platform' | 'start' | 'stop' | 'post'
->;
+> & {
+  /** Loads a voice message, where the channel has them. */
+  loadRecording?: (
+    recording: RecordingRef,
+    signal: AbortSignal,
+  ) => Promise<Recording>;
+};
 export type AdapterFactory = (
   settings: ChannelSettings,
   credentials: { botToken: string; appToken?: string },
@@ -100,6 +112,8 @@ export const makeAdapter: AdapterFactory = async (
       if (ctx.callbackQuery) await ctx.answerCallbackQuery().catch(() => {});
       return;
     }
+    if (ctx.update.message)
+      ctx.update.message = asTextMessage(ctx.update.message);
     await next();
   });
   // The SDK's default polling handlers log raw errors. Replace the public grammY hooks.
@@ -114,5 +128,15 @@ export const makeAdapter: AdapterFactory = async (
       failed(safeFailure(error));
     }
   };
-  return adapter;
+  return Object.assign(adapter, {
+    loadRecording: (recording: RecordingRef, signal: AbortSignal) =>
+      loadRecording(
+        recording,
+        async () => {
+          const file = await adapter.bot.api.getFile(recording.file_id);
+          return `https://api.telegram.org/file/bot${credentials.botToken}/${file.file_path}`;
+        },
+        signal,
+      ),
+  });
 };

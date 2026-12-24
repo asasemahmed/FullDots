@@ -1,4 +1,4 @@
-// The needs-you inbox: reminders, approvals, "your turn on the computer", questions from Dots working
+// The needs-you inbox: reminders, voice messages, approvals, "your turn on the computer", questions from Dots working
 // in the background, what they want to send once it is signed, and their finished work. Replaces the
 // Approvals page; `#/approvals` opens it on the Approvals section.
 import {
@@ -39,6 +39,10 @@ import { ComingReminders } from '../reminders/ComingReminders';
 import { ReminderCard } from '../reminders/ReminderCard';
 import type { ReminderActions } from '../reminders/ReminderForm';
 import { SigningFolderCard } from '../signing/SigningFolderCard';
+import {
+  VoiceNoteCard,
+  type VoiceNoteActions,
+} from '../voice-notes/VoiceNoteCard';
 import { notificationPermission, type NotifyPermission } from './notifications';
 import { ActionButton, Who } from './parts';
 import '../approvals.css';
@@ -48,6 +52,7 @@ const ANSWER_LIMIT = 4000;
 
 const SECTION_LABELS: Record<InboxSection, string> = {
   reminders: 'Reminders',
+  voice: 'Voice messages',
   approvals: 'Approvals',
   signing: 'To sign',
   handoffs: 'Your turn on the computer',
@@ -77,6 +82,7 @@ export interface InboxViewProps {
   onSaveNote: (id: string) => Promise<void>;
   onRead: (id: string) => Promise<void>;
   reminders: ReminderActions;
+  voiceNotes: VoiceNoteActions;
   /** After something in a signing folder was changed, signed or thrown away. */
   onSigned: () => Promise<void> | void;
   /** The notification switch, injectable for tests. */
@@ -420,6 +426,7 @@ export function InboxView(props: InboxViewProps) {
     ? (
         [
           ['reminders', inbox.reminders.due.length],
+          ['voice', inbox.voiceNotes.length],
           ['approvals', inbox.approvals.length],
           ['signing', inbox.counts.toSign],
           ['handoffs', inbox.handoffs.length],
@@ -491,8 +498,8 @@ export function InboxView(props: InboxViewProps) {
                   ? counts?.unread || inbox!.results.length
                   : section === 'signing'
                     ? counts?.toSign
-                    : section === 'reminders'
-                      ? counts?.reminders
+                    : section === 'reminders' || section === 'voice'
+                      ? counts?.[section]
                       : inbox![section].length}
               </span>
             </button>
@@ -531,6 +538,23 @@ export function InboxView(props: InboxViewProps) {
                     : undefined
                 }
                 actions={props.reminders}
+                onOpenThread={props.onOpenThread}
+              />
+            ))}
+          </ul>
+        </Section>
+      )}
+
+      {inbox && inbox.voiceNotes.length > 0 && (
+        <Section section="voice" count={inbox.voiceNotes.length}>
+          <ul className="approvals-list">
+            {inbox.voiceNotes.map((note) => (
+              <VoiceNoteCard
+                key={note.id}
+                note={note}
+                dot={dotOf(note.dotId)}
+                where={where(note.threadId)}
+                actions={props.voiceNotes}
                 onOpenThread={props.onOpenThread}
               />
             ))}
@@ -720,6 +744,7 @@ export function InboxPage(
     | 'onSaveNote'
     | 'onSigned'
     | 'reminders'
+    | 'voiceNotes'
   > & { onRefresh: () => Promise<void> | void },
 ) {
   const { onRefresh, ...view } = props;
@@ -732,6 +757,8 @@ export function InboxPage(
   };
   const post = (path: string, body?: unknown) => send('POST', path, body);
   const reminderPath = (id: string) => `/reminders/${encodeURIComponent(id)}`;
+  const voicePath = (id: string, item?: string) =>
+    `/voice-notes/${encodeURIComponent(id)}${item ? `/items/${encodeURIComponent(item)}` : ''}`;
   const then =
     <A extends unknown[]>(run: (...args: A) => Promise<void>) =>
     async (...args: A) => {
@@ -757,6 +784,12 @@ export function InboxPage(
         add: (reminder) => post('/reminders', reminder),
         change: (id, patch) => send('PATCH', reminderPath(id), patch),
         remove: (id) => send('DELETE', reminderPath(id)),
+      }}
+      voiceNotes={{
+        correct: (id, text) => send('PATCH', voicePath(id), { text }),
+        remove: (id) => send('DELETE', voicePath(id)),
+        keep: (id, item, edit) => post(voicePath(id, item), edit),
+        discard: (id, item) => send('DELETE', voicePath(id, item)),
       }}
       onTakeOver={(handoff) =>
         takeOverHere({

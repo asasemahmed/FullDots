@@ -35,6 +35,7 @@ import { ConnectorsSettings } from './ConnectorsSettings';
 import { ComputersSettings } from './ComputersSettings';
 import { ImportSettings } from './import/ImportSettings';
 import { ChannelsSettings } from './ChannelsSettings';
+import { SpeechSettings } from './voice-notes/SpeechSettings';
 import {
   ApprovalModeField,
   DotConnectorGrants,
@@ -1468,10 +1469,18 @@ export function WorkspaceDialog({
                     hidden={tab !== 'channels'}
                   >
                     {channelsSeen && (
-                      <ChannelsSettings
-                        dots={workspace.dots}
-                        active={tab === 'channels'}
-                      />
+                      <>
+                        <ChannelsSettings
+                          dots={workspace.dots}
+                          active={tab === 'channels'}
+                        />
+                        <SpeechSettings
+                          value={state.settings.speechModel}
+                          onSave={(speechModel) =>
+                            mutate('/settings', 'PATCH', { speechModel })
+                          }
+                        />
+                      </>
                     )}
                   </div>
                   <div

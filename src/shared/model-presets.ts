@@ -46,6 +46,8 @@ export interface ModelPreset {
    * (OpenRouter), so a working list does not prove the key works.
    */
   keyCheckPath?: string;
+  /** Its model for speech to text, where the provider has the endpoint for it. */
+  speechModel?: string;
   /** Top-level request fields the provider rejects (removed before sending). */
   dropFields?: string[];
   /** Top-level request fields the provider needs, unless the request has its own. */
@@ -116,6 +118,7 @@ export const modelPresets: ModelPreset[] = [
     },
     maxTokensKey: 'max_completion_tokens',
     effortField: 'reasoning_effort',
+    speechModel: 'gpt-transcribe',
     models: openaiList,
   },
   {
@@ -186,6 +189,7 @@ export const modelPresets: ModelPreset[] = [
     keyHint: { prefix: ['gsk_'], label: 'Groq keys usually start with gsk_' },
     maxTokensKey: 'max_completion_tokens',
     effortField: 'reasoning_effort',
+    speechModel: 'whisper-large-v3-turbo',
     models: openaiList,
   },
   {
@@ -197,6 +201,7 @@ export const modelPresets: ModelPreset[] = [
     baseUrl: 'https://api.mistral.ai/v1',
     maxTokensKey: 'max_tokens',
     effortField: 'reasoning_effort',
+    speechModel: 'voxtral-mini-latest',
     models: openaiList,
     contentParts: true,
   },

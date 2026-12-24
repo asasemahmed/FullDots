@@ -4,6 +4,7 @@ import type { RuleCategory } from './rules.js';
 import type { ClockSchedule } from './clock-schedule.js';
 import type { Cost, RunLimit } from './costs.js';
 import type { ReasoningEffort } from './reasoning-effort.js';
+import type { SpeechModel } from './voice-notes.js';
 export type Status =
   | 'queued'
   | 'running'
@@ -19,6 +20,8 @@ export interface Settings {
   memoryAllowed: boolean;
   /** Workspace switch for Composio. Absent means off, so older saved settings stay off. */
   composioAllowed?: boolean;
+  /** Turns voice messages into text. Absent or null: voice messages are off. */
+  speechModel?: SpeechModel | null;
   /** Where the owner is, as their browser last said (`Europe/Berlin`). Absent until one has. */
   timeZone?: string;
 }

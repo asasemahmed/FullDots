@@ -377,16 +377,17 @@ describe('each dialog keeps focus inside and gives it back', () => {
         mutate={async () => true}
       />,
     );
-    // Channels is still loading, so its own tab is the last control showing; the About panel
-    // after it is hidden but its links are still in the page. Tab must not fall into them.
-    const tab = roots[0]!.root.find(
-      (node) => node.props.id === 'settings-tab-channels',
+    // The About panel after Channels is hidden but its links are still in the page. Tab must not
+    // fall into them from the last control showing.
+    const last = 'Save voice messages';
+    const button = roots[0]!.root.find(
+      (node) => node.type === 'button' && node.children.join('') === last,
     );
-    dom.el(tab).focus();
+    dom.el(button).focus();
     await press('Tab');
     expect(focusedName()).toBe('Close dialog');
     await press('Tab', true);
-    expect(doc.activeElement.id).toBe('settings-tab-channels');
+    expect(focusedName()).toBe(last);
     await press('Escape');
     expect(onClose).toHaveBeenCalledTimes(1);
   });

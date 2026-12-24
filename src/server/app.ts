@@ -40,6 +40,7 @@ import { handoverRoutes } from './handover/routes.js';
 import { receiptRoutes } from './receipt/routes.js';
 import { reminderRoutes } from './reminders/routes.js';
 import { signingRoutes } from './signing/routes.js';
+import { voiceNoteRoutes } from './voice-notes/routes.js';
 import { exportRoutes } from './export-routes.js';
 import {
   IMPORT_BODY_BYTES,
@@ -314,6 +315,7 @@ export function createApp({
     app.route('/api', receiptRoutes(platform.workspace));
     app.route('/api', reminderRoutes(platform.reminders));
     app.route('/api', signingRoutes(platform.signing));
+    app.route('/api', voiceNoteRoutes(platform.voiceNotes));
     app.route(
       '/api',
       assumptionRoutes({
@@ -537,6 +539,14 @@ export function createApp({
         memoryAllowed: z.boolean().optional(),
         composioAllowed: z.boolean().optional(),
         timeZone: z.string().max(100).refine(isTimeZone).optional(),
+        speechModel: z
+          .object({
+            providerId: z.string().min(1).max(100),
+            model: z.string().trim().min(1).max(200),
+          })
+          .strict()
+          .nullable()
+          .optional(),
       })
       .strict()
       .safeParse(await c.req.json().catch(() => null));

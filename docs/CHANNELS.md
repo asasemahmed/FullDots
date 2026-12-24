@@ -49,6 +49,42 @@ FullDots uses long polling. Run only one instance for each bot token and remove
 an old webhook before switching an existing bot to FullDots. No webhook server
 is started. See the [Telegram Bot API](https://core.telegram.org/bots/api).
 
+## Voice messages
+
+Send your Telegram bot a voice message while you walk, and FullDots sorts it. Your [Inbox](APPROVALS.md#the-inbox) then shows a card for each reminder, note and draft in it, with the sentence it came from. **Nothing is saved or sent until you keep it.** Keep a card as it is, change it first, or discard it. Under the bot's answer, **Keep all** keeps every card that is complete.
+
+- **A reminder** becomes one of your [reminders](AUTOMATIONS.md#reminders). When you named no day, the card asks for it.
+- **A note or a draft** becomes a page in the Space of the Dot. A draft is a text for you to copy; FullDots does not send it.
+- **A question or a request** with nothing to keep goes to the Dot like any other message, and it answers.
+- **Misheard?** Open **Everything you said** on the card, correct the text and press **Sort again**. This works until you keep the first card.
+
+### Set it up
+
+Voice messages are off until you choose what turns speech into text, under **Settings → Channels → Voice messages**. The list shows the providers from **Settings → Models** that can do it.
+
+| Provider          | Model FullDots fills in  | Where the recording goes |
+| ----------------- | ------------------------ | ------------------------ |
+| OpenAI            | `gpt-transcribe`         | OpenAI                   |
+| Groq              | `whisper-large-v3-turbo` | Groq                     |
+| Mistral           | `voxtral-mini-latest`    | Mistral                  |
+| A custom provider | none, type its name      | your own server          |
+
+To keep recordings on your own computer, run a Whisper server that has OpenAI's `/v1/audio/transcriptions`, and add it under **Settings → Models** as a custom provider:
+
+- [Speaches](https://speaches.ai): base URL `http://localhost:8000/v1`, and as the model one you have downloaded there.
+- [whisper.cpp](https://github.com/ggml-org/whisper.cpp): start its server with `--inference-path /v1/audio/transcriptions --convert`, which needs ffmpeg. Base URL `http://localhost:8080/v1`; the model can have any name.
+
+When FullDots runs in Docker, or the Whisper server on another machine at home, `localhost` does not reach it, and a custom provider may use no other private address. Set `MODEL_PROVIDERS_ALLOW_LAN=true` in `.env`, and add the server as **LM Studio** instead, with a base URL such as `http://host.docker.internal:8000/v1`. It only has to speak the same API. See [Local providers](MODELS.md#local-providers).
+
+### Where your voice goes
+
+- **The recording** goes from Telegram to FullDots and from there to the provider you chose. FullDots keeps it in memory for that time only and never writes it to disk. Telegram keeps its own copy in your chat, and a provider follows its own rules.
+- **The text** goes to the model of the Dot, in one call without tools, to be sorted. It stays in the conversation, like a message you typed, and on the card until you decided about everything on it.
+- **When that provider is gone** or turned off, the bot says so. FullDots never sends a recording to another one instead.
+- **Limits.** Up to 15 minutes and 15 MB for each message. The list of [what a Dot spent](AUTOMATIONS.md#what-a-run-costs-before-it-starts) has the sorting, but not what a provider charges for speech.
+
+Slack has no voice messages for bots here; write there instead.
+
 ## Approvals, pause and restart
 
 An action that needs approval sends its summary, tool and redacted arguments,
@@ -94,8 +130,9 @@ them even though only your listed owners can issue requests or press buttons.
 Use a private conversation for private work. Unauthorized senders are ignored
 silently. The log records only an ignored-event count, never their message text.
 Provider failures expose only a safe error name and HTTP status when available.
-File uploads, voice messages and edits are not channel task inputs in this release;
-send a text request and use FullDots links for saved artifacts.
+File uploads and edits are not channel task inputs in this release; send a text
+request and use FullDots links for saved artifacts. What happens to a recording is
+under [Where your voice goes](#where-your-voice-goes).
 
 ## Implementation
 

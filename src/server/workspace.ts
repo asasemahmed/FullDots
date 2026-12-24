@@ -29,6 +29,7 @@ import { BookmarkStore } from './bookmark-store.js';
 import { ByHeartStore } from './by-heart/service.js';
 import { ReceiptStore } from './receipt/store.js';
 import { ReminderStore } from './reminders/store.js';
+import { VoiceNoteStore } from './voice-notes/store.js';
 import { SigningStore } from './signing/store.js';
 import { ChatSummaryStore } from './chat-summary.js';
 import { DotNotesStore } from './dot-notes-store.js';
@@ -124,6 +125,8 @@ export class WorkspaceStore {
   /** Questions from `ask_owner` and results of finished background turns. */
   readonly inbox: InboxStore;
   readonly reminders: ReminderStore;
+  /** Voice messages the owner has not decided about yet. */
+  readonly voiceNotes: VoiceNoteStore;
   /** What Dots had to guess, with the owner's answers. */
   readonly assumptions: AssumptionStore;
   /** What each turn really did. */
@@ -242,6 +245,7 @@ export class WorkspaceStore {
     this.imports = new ImportStore(this.db);
     this.inbox = new InboxStore(this.db);
     this.reminders = new ReminderStore(this.db);
+    this.voiceNotes = new VoiceNoteStore(this.db);
     this.assumptions = new AssumptionStore(this.db);
     this.receipts = new ReceiptStore(this.db);
     this.signing = new SigningStore(this.db);
@@ -754,6 +758,7 @@ export class WorkspaceStore {
         'DELETE FROM imported_chats WHERE threadId=?',
         'DELETE FROM inbox_items WHERE threadId=?',
         'UPDATE reminders SET threadId=NULL WHERE threadId=?',
+        'DELETE FROM voice_notes WHERE threadId=?',
         'DELETE FROM assumptions WHERE threadId=?',
         'DELETE FROM receipts WHERE threadId=?',
         'DELETE FROM held_actions WHERE threadId=?',

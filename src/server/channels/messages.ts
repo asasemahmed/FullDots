@@ -26,6 +26,14 @@ export function splitReply(text: string): string[] {
   if (part) chunks.push(part);
   return chunks;
 }
+const button = (
+  label: string,
+  id: string,
+  style: 'primary' | 'danger',
+): ChannelNode => ({
+  type: 'button',
+  props: { onClick: { id }, style, children: [textNode(label)] },
+});
 export function buttons(approve: string, deny: string): ChannelNode[] {
   return [
     section('Review the action details above, then choose Approve or Deny.'),
@@ -33,24 +41,20 @@ export function buttons(approve: string, deny: string): ChannelNode[] {
       type: 'actions',
       props: {
         children: [
-          {
-            type: 'button',
-            props: {
-              onClick: { id: approve },
-              style: 'primary',
-              children: [textNode('Approve')],
-            },
-          },
-          {
-            type: 'button',
-            props: {
-              onClick: { id: deny },
-              style: 'danger',
-              children: [textNode('Deny')],
-            },
-          },
+          button('Approve', approve, 'primary'),
+          button('Deny', deny, 'danger'),
         ],
       },
+    },
+  ];
+}
+/** Under what a voice message was sorted into. */
+export function keepButton(id: string): ChannelNode[] {
+  return [
+    section('Keep it as it is, or open the Inbox to change it first.'),
+    {
+      type: 'actions',
+      props: { children: [button('Keep all', id, 'primary')] },
     },
   ];
 }

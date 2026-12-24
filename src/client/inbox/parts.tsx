@@ -56,6 +56,20 @@ export function Who({
   );
 }
 
+/** Runs what a card does, and keeps the reason when it fails. */
+export function useAttempt() {
+  const [error, setError] = useState('');
+  const attempt = (action: () => Promise<void>) => async () => {
+    setError('');
+    try {
+      await action();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not do that.');
+    }
+  };
+  return { error, attempt };
+}
+
 /** A button that shows a spinner while its action runs and reports a failure next to it. */
 export function ActionButton({
   label,

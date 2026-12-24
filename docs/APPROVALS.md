@@ -217,9 +217,10 @@ Chat messages still reach a Dot that is waiting for a handoff. A browser action 
 
 ## The Inbox
 
-The Inbox (the tray icon in the sidebar footer, or `#/inbox`) collects everything that waits for you, with a badge counting it in the sidebar and in the tab title, for example "(3) FullDots". It has six sections:
+The Inbox (the tray icon in the sidebar footer, or `#/inbox`) collects everything that waits for you, with a badge counting it in the sidebar and in the tab title, for example "(3) FullDots". It has seven sections:
 
 - **Reminders:** those whose time has come, with **Done** and ways to hear them later. The line above the sections opens the ones still to come. See [Reminders](AUTOMATIONS.md#reminders).
+- **Voice messages:** what you said to your Telegram bot, sorted into reminders, notes and drafts to keep, change or discard. See [Voice messages](CHANNELS.md#voice-messages).
 - **Approvals:** the same card as in the conversation, with **Open conversation**.
 - **To sign:** what scheduled work wants to send or change, one [signing folder](#the-signing-folder) per run.
 - **Your turn on the computer:** waiting handoffs. **Take over here** opens the Dot's conversation and computer and takes control in one click; **Decline** dismisses the handoff.

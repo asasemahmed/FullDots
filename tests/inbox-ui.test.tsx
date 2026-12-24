@@ -103,6 +103,7 @@ const item = (patch: Partial<InboxItem>): InboxItem => ({
 const inbox: InboxResponse = {
   counts: {
     reminders: 0,
+    voice: 0,
     approvals: 1,
     toSign: 0,
     handoffs: 1,
@@ -112,6 +113,7 @@ const inbox: InboxResponse = {
     needsYou: 3,
   },
   reminders: { due: [], coming: [] },
+  voiceNotes: [],
   approvals: [approval],
   folders: [],
   handoffs: [handoff],
@@ -230,6 +232,7 @@ const renderInbox = (data?: InboxResponse) =>
       onRead={noop}
       onSigned={noop}
       reminders={{ add: noop, change: noop, remove: noop }}
+      voiceNotes={{ correct: noop, remove: noop, keep: noop, discard: noop }}
       notifications={<span>switch</span>}
     />,
   );
@@ -273,6 +276,7 @@ describe('Inbox view', () => {
     const empty: InboxResponse = {
       counts: {
         reminders: 0,
+        voice: 0,
         approvals: 0,
         toSign: 0,
         handoffs: 0,
@@ -282,6 +286,7 @@ describe('Inbox view', () => {
         needsYou: 0,
       },
       reminders: { due: [], coming: [] },
+      voiceNotes: [],
       approvals: [],
       folders: [],
       handoffs: [],

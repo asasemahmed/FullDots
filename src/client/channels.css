@@ -9,6 +9,12 @@
   min-width: 0;
 }
 
+.ch-root a {
+  color: var(--text);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
 .ch-head {
   display: flex;
   flex-direction: column;

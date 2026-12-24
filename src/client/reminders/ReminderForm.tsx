@@ -28,12 +28,15 @@ export function whenText(at: number, now = Date.now()): string {
 export function ReminderForm({
   text: startText = '',
   at: startAt,
+  label = 'Remind me',
   onSave,
   onClose,
 }: {
   text?: string;
   /** Tomorrow morning when it is not given. */
   at?: number;
+  /** What the button says. */
+  label?: string;
   onSave: (reminder: { text: string; at: number }) => Promise<void>;
   onClose: () => void;
 }) {
@@ -113,7 +116,7 @@ export function ReminderForm({
           ) : (
             <AlarmClockPlus size={14} aria-hidden="true" />
           )}
-          {busy ? 'Saving…' : 'Remind me'}
+          {busy ? 'Saving…' : label}
         </button>
       </div>
       {error && (
