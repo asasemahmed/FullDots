@@ -54,6 +54,7 @@ import { ResultPane } from './ResultPane';
 import { TaskRow, taskWaits, type ListedTask } from './TaskPresentation';
 import { TaskActions } from './TaskActions';
 import { ByHeartCard } from './by-heart/ByHeartCard';
+import { RunCostCard } from './costs/RunCostCard';
 import { ScheduleEditor } from './schedule/ScheduleEditor';
 import { HoldOutgoing } from './signing/HoldOutgoing';
 import { WorkspaceDialog, type Dialog } from './WorkspaceDialog';
@@ -967,6 +968,15 @@ export function App() {
                     )}
                     {taskDetail.task.error && (
                       <p className="chat-error">{taskDetail.task.error}</p>
+                    )}
+                    {['once', 'repeat', 'goal'].includes(
+                      taskDetail.task.kind,
+                    ) && (
+                      <RunCostCard
+                        key={`cost-${taskDetail.task.id}`}
+                        taskId={taskDetail.task.id}
+                        runCount={taskDetail.task.runCount}
+                      />
                     )}
                     {taskDetail.task.kind === 'repeat' && (
                       <ByHeartCard

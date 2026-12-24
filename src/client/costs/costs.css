@@ -70,6 +70,66 @@
 .price-row .usage-error {
   grid-column: 1 / -1;
 }
+/* The card of a task: what a run costs, and its limit. */
+.run-cost {
+  margin: var(--space-3) 0;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface-raised);
+  font-size: 13.5px;
+}
+.run-cost h3 {
+  margin: 0;
+  font-size: 14px;
+}
+.run-cost p {
+  margin: 4px 0 0;
+  color: var(--muted);
+}
+.run-cost form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+}
+.run-cost input,
+.run-cost select,
+.run-cost button {
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: transparent;
+  color: var(--text);
+  font-size: 12.5px;
+}
+.run-cost input {
+  width: 100px;
+}
+.run-cost select {
+  width: auto;
+  padding-right: 26px;
+}
+.run-cost button {
+  font-weight: 600;
+}
+.run-cost button:disabled {
+  opacity: 0.5;
+}
+.run-cost small,
+.run-cost form p {
+  flex-basis: 100%;
+  margin: 0;
+}
+.run-cost small {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.run-cost form p {
+  color: var(--danger);
+}
 @media (max-width: 640px) {
   .price-row {
     grid-template-columns: repeat(3, minmax(0, 1fr)) auto;

@@ -11,6 +11,8 @@ import { ChatSummaries } from './chat-summary.js';
 import { withAttachments } from './attachments.js';
 import { textWriter } from './practice-writer.js';
 import type { ModelTokens } from '../shared/costs.js';
+import { RunCosts } from './costs/run-costs.js';
+import { identityOf } from './costs/turn-usage.js';
 import { randomUUID } from 'node:crypto';
 import {
   CopilotRuntime,
@@ -76,6 +78,8 @@ export class Platform {
   readonly bookmarks: BookmarkService;
   /** The steps of repeating tasks that no longer need the model. */
   readonly byHeart: ByHeart;
+  /** What the runs of a task cost, and the most one may use. */
+  readonly runCosts: RunCosts;
   readonly signing: SigningService;
   /** Keeps long chats within what a model can take. */
   readonly summaries: ChatSummaries;
@@ -245,6 +249,12 @@ export class Platform {
       repeats: (taskId) => store.task(taskId)?.kind === 'repeat',
       event: (taskId, text) => store.event(taskId, null, text),
       nameOf: (id) => workspace.nameOf(id),
+    });
+    this.runCosts = new RunCosts({
+      tasks: store,
+      usage: workspace.runUsage,
+      costs: workspace.costs,
+      modelOf: (taskId) => this.modelOfTask(taskId),
     });
     this.summaries = new ChatSummaries({
       store: workspace.summaries,
@@ -420,7 +430,10 @@ export class Platform {
       summaries: this.summaries,
       byHeart: this.byHeart,
       signing: this.signing,
-      usage: (dotId, used) => this.recordUsage(dotId, used),
+      usage: (dotId, used, taskId) => {
+        this.recordUsage(dotId, used);
+        if (taskId) this.runCosts.record(taskId, used);
+      },
       team: this.team,
       teamRuns: this.teamRuns,
       group: this.group,
@@ -489,6 +502,16 @@ export class Platform {
         'Inbox notice about a failed run skipped:',
         error instanceof Error ? error.message : 'unknown error',
       );
+    }
+  }
+  /** The model the Dot of a task works with now; undefined when it cannot be used. */
+  private modelOfTask(taskId: string) {
+    const dotId = this.workspace.taskDot(taskId);
+    const dot = dotId && this.workspace.dot(dotId);
+    try {
+      return dot ? identityOf(this.models.forDot(dot).resolved) : undefined;
+    } catch {
+      return undefined;
     }
   }
   /** Adds a finished turn's tokens and warns the owner once a day when a Dot uses a lot. */

@@ -14,6 +14,17 @@ const toDay = (row: Record<string, unknown>): UsageDay => ({
   unreportedTurns: Number(row.unreportedTurns),
 });
 
+/** What one model used, from a row with the columns of `model_usage`. */
+export const toModelTokens = (row: Record<string, unknown>): ModelTokens => ({
+  providerId: String(row.providerId),
+  providerName: String(row.providerName),
+  model: String(row.model),
+  local: !!row.local,
+  input: Number(row.inputTokens),
+  cachedInput: Number(row.cachedTokens),
+  output: Number(row.outputTokens),
+});
+
 /**
  * Tokens each Dot used per UTC day, from the usage providers report at the end of every turn, and the
  * optional daily budget that pauses a Dot's background work. A turn whose provider reports nothing
@@ -82,20 +93,12 @@ export class UsageStore {
     return this.db
       .prepare(
         // The newest row gives the name, which the owner may have changed since.
-        `SELECT providerId, model, providerName, local, MAX(day), SUM(inputTokens) AS input,
-           SUM(cachedTokens) AS cachedInput, SUM(outputTokens) AS output
+        `SELECT providerId, model, providerName, local, MAX(day), SUM(inputTokens) AS inputTokens,
+           SUM(cachedTokens) AS cachedTokens, SUM(outputTokens) AS outputTokens
          FROM model_usage WHERE day>=? AND (? IS NULL OR dotId=?) GROUP BY providerId, model`,
       )
       .all(since, dotId, dotId)
-      .map((row) => ({
-        providerId: String(row.providerId),
-        providerName: String(row.providerName),
-        model: String(row.model),
-        local: !!row.local,
-        input: Number(row.input),
-        cachedInput: Number(row.cachedInput),
-        output: Number(row.output),
-      }));
+      .map(toModelTokens);
   }
 
   /** Everything a Dot used from a day on, also from before the model was kept. */

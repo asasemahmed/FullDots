@@ -7,6 +7,7 @@ import {
   type ModelIdentity,
   type ModelPrice,
   type ModelSpend,
+  type ModelTokens,
 } from '../../shared/costs.js';
 import { usageDay, type UsageStore } from '../usage-store.js';
 import type { PriceStore } from './price-store.js';
@@ -48,6 +49,25 @@ export class Costs {
       );
   }
 
+  /** US dollars for the part with a price, and what has none. */
+  priced(used: readonly ModelTokens[]): {
+    amount: number;
+    tokens: number;
+    unpriced: string[];
+  } {
+    const result = { amount: 0, tokens: 0, unpriced: [] as string[] };
+    for (const one of used) {
+      const price = this.priceOf(one);
+      if (!price) {
+        result.unpriced.push(one.model);
+        continue;
+      }
+      result.amount += costOf(one, price);
+      result.tokens += one.input + one.output;
+    }
+    return result;
+  }
+
   private priceOf(model: ModelIdentity): ModelPrice | null {
     return (
       this.prices.get(model.providerId, model.model) ??
@@ -57,19 +77,11 @@ export class Costs {
 
   private since(dotId: string, day: string): Cost {
     const total = this.usage.total(dotId, day);
-    let amount = 0;
-    let pricedTokens = 0;
-    for (const used of this.usage.byModel(day, dotId)) {
-      const price = this.priceOf(used);
-      if (!price) continue;
-      amount += costOf(used, price);
-      pricedTokens += used.input + used.output;
-    }
-    const unpricedTokens = Math.max(0, total.tokens - pricedTokens);
+    const { amount, tokens } = this.priced(this.usage.byModel(day, dotId));
+    const unpricedTokens = Math.max(0, total.tokens - tokens);
     const { unreportedTurns } = total;
     return {
-      amount:
-        pricedTokens || (!unpricedTokens && !unreportedTurns) ? amount : null,
+      amount: tokens || (!unpricedTokens && !unreportedTurns) ? amount : null,
       unpricedTokens,
       unreportedTurns,
     };

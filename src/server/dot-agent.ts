@@ -63,6 +63,7 @@ import { mcpPrompt, mcpToolInfo, mcpToolsForDot } from './mcp-tools.js';
 import type { TurnRegistry } from './turn-registry.js';
 import { TURN_SOURCES, type TurnSource } from '../shared/types.js';
 import { TurnMessages } from './turn-messages.js';
+import { runLimit } from './costs/run-limit.js';
 import { identityOf, TurnUsage } from './costs/turn-usage.js';
 import type { ModelTokens } from '../shared/costs.js';
 import { withAttachments } from './attachments.js';
@@ -121,7 +122,7 @@ export interface DotAgentServices {
   /** Long chats: a summary in place of the older messages. */
   summaries?: Pick<ChatSummaries, 'shorten'>;
   /** Records what each model used in a turn; an empty list when the provider reported nothing. */
-  usage?: (dotId: string, used: ModelTokens[]) => void;
+  usage?: (dotId: string, used: ModelTokens[], taskId?: string) => void;
 }
 /**
  * The registry for a DotAgent built without services: only the provider described by the config
@@ -285,16 +286,37 @@ export class DotAgent extends AbstractAgent {
           : '';
         // A ModelProviderError (disabled provider, missing key or model) reaches the chat as RUN_ERROR.
         const models = this.services.models ?? standaloneRegistry(this.config);
+        const taskId = source === 'task' ? ref : undefined;
+        const noteInTask = (text: string) => {
+          if (taskId) this.store.event(taskId, null, text);
+        };
         const { resolved, answering } = models.forDot(dot, (text) => {
           receipt?.note(text);
-          if (source === 'task' && ref) this.store.event(ref, null, text);
+          noteInTask(text);
         });
         if (resolved.warning) warnOnce(dot.id, dot.name, resolved.warning);
         const usageOfTurn = new TurnUsage(
           () => identityOf(answering()),
-          (tokens) => usage?.(dot.id, tokens),
+          (tokens) => usage?.(dot.id, tokens, taskId),
         );
         used = usageOfTurn;
+        const limit = taskId && this.store.task(taskId)?.runLimit;
+        /** What can end the turn early, with a summary. The last one acts on it. */
+        const limiters = [
+          loopGuard(budget),
+          ...(limit
+            ? [
+                runLimit({
+                  limit,
+                  used: () => usageOfTurn.soFar(),
+                  costs: this.workspace.costs,
+                  budget,
+                  note: noteInTask,
+                }),
+              ]
+            : []),
+          turnBudget(limits.agentMaxSteps, budget),
+        ];
         const initialSettings = this.store.settings();
         const check = () => {
           const settings = this.store.settings();
@@ -830,16 +852,10 @@ export class DotAgent extends AbstractAgent {
                     noteCalls,
                     ...(signed ? [signed.middleware] : []),
                     ...(heart ? [heart.middleware] : []),
-                    loopGuard(budget),
-                    turnBudget(limits.agentMaxSteps, budget),
+                    ...limiters,
                     ...(desktopVision ? [desktopVision.middleware()] : []),
                   ]
-                : [
-                    usageOfTurn.middleware,
-                    noteCalls,
-                    loopGuard(budget),
-                    turnBudget(limits.agentMaxSteps, budget),
-                  ],
+                : [usageOfTurn.middleware, noteCalls, ...limiters],
               tools: [
                 ...tanstackTools([...serverTools, ...connected]),
                 ...converted.tools,
@@ -862,11 +878,13 @@ export class DotAgent extends AbstractAgent {
                 event.type === EventType.RUN_ERROR;
               if (over) ended = true;
               if (over) used?.end(event.type === EventType.RUN_FINISHED);
-              // A turn that was stopped, ran out of steps or time, or went in circles is no example.
+              // A turn that was stopped, ran into a limit or went in circles is no example.
               if (
                 over &&
                 !controller.signal.aborted &&
-                !['steps', 'time', 'circles'].includes(budget.wrapUp ?? '')
+                !['steps', 'time', 'cost', 'circles'].includes(
+                  budget.wrapUp ?? '',
+                )
               )
                 try {
                   heart?.end(event.type === EventType.RUN_FINISHED);

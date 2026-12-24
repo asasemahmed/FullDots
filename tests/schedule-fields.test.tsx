@@ -42,6 +42,7 @@ const task: Task = {
   summary: null,
   failures: 0,
   holdOutgoing: false,
+  runLimit: null,
 };
 const clock = {
   time: '08:00',

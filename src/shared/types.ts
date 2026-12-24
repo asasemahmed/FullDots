@@ -2,7 +2,7 @@ import type { TriggerRule } from './trigger-rules.js';
 import type { ComposioConnectField } from './composio.js';
 import type { RuleCategory } from './rules.js';
 import type { ClockSchedule } from './clock-schedule.js';
-import type { Cost } from './costs.js';
+import type { Cost, RunLimit } from './costs.js';
 export type Status =
   | 'queued'
   | 'running'
@@ -143,6 +143,8 @@ export interface Task {
   failures: number;
   /** What would go out waits in the signing folder, and the run works on without it. */
   holdOutgoing: boolean;
+  /** Ends a run with a summary before it uses more; null means no limit. */
+  runLimit: RunLimit | null;
 }
 /** What a repeating task's Dot does without asking the model. */
 export interface ByHeartStatus {

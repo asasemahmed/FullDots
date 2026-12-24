@@ -9,6 +9,7 @@ import {
   nextClockRun,
   type ClockSchedule,
 } from '../shared/clock-schedule.js';
+import { limitText, type RunLimit } from '../shared/costs.js';
 import type {
   Action,
   Detail,
@@ -61,14 +62,16 @@ const nextTry = (
         Math.max(task.intervalSeconds * 1000, 2 ** (failures - 1) * 60_000)
       : null;
 const toTask = (row: unknown): Task => {
-  const task = row as Omit<Task, 'clock' | 'holdOutgoing'> & {
+  const task = row as Omit<Task, 'clock' | 'holdOutgoing' | 'runLimit'> & {
     clock: string | null;
     holdOutgoing: number;
+    runLimit: string | null;
   };
   return {
     ...task,
     clock: task.clock ? (JSON.parse(task.clock) as ClockSchedule) : null,
     holdOutgoing: !!task.holdOutgoing,
+    runLimit: task.runLimit ? (JSON.parse(task.runLimit) as RunLimit) : null,
   };
 };
 /** A goal its Dot marked done has no next run. */
@@ -89,6 +92,7 @@ const TASK_COLUMNS: [string, string][] = [
   ['clock', 'TEXT'],
   ['failures', 'INTEGER NOT NULL DEFAULT 0'],
   ['holdOutgoing', 'INTEGER NOT NULL DEFAULT 0'],
+  ['runLimit', 'TEXT'],
 ];
 const defaults: Settings = {
   name: 'Dot',
@@ -105,7 +109,7 @@ export class Store {
     this.db.exec(`PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;
       CREATE TABLE IF NOT EXISTS settings (id INTEGER PRIMARY KEY CHECK(id=1), value TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS tasks (id TEXT PRIMARY KEY, prompt TEXT NOT NULL, status TEXT NOT NULL, intervalSeconds INTEGER, nextRunAt INTEGER, createdAt INTEGER NOT NULL, updatedAt INTEGER NOT NULL, error TEXT, lease TEXT, leaseUntil INTEGER,
-        kind TEXT NOT NULL DEFAULT 'once', runCount INTEGER NOT NULL DEFAULT 0, maxRuns INTEGER, lastRunAt INTEGER, triggerId TEXT, summary TEXT, clock TEXT, failures INTEGER NOT NULL DEFAULT 0, holdOutgoing INTEGER NOT NULL DEFAULT 0);
+        kind TEXT NOT NULL DEFAULT 'once', runCount INTEGER NOT NULL DEFAULT 0, maxRuns INTEGER, lastRunAt INTEGER, triggerId TEXT, summary TEXT, clock TEXT, failures INTEGER NOT NULL DEFAULT 0, holdOutgoing INTEGER NOT NULL DEFAULT 0, runLimit TEXT);
       CREATE TABLE IF NOT EXISTS runs (id TEXT PRIMARY KEY, taskId TEXT NOT NULL, status TEXT NOT NULL, startedAt INTEGER NOT NULL, finishedAt INTEGER, result TEXT, error TEXT);
       CREATE TABLE IF NOT EXISTS events (id INTEGER PRIMARY KEY AUTOINCREMENT, taskId TEXT NOT NULL, runId TEXT, text TEXT NOT NULL, createdAt INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS memories (id TEXT PRIMARY KEY, text TEXT NOT NULL, createdAt INTEGER NOT NULL);
@@ -358,6 +362,30 @@ export class Store {
           : `${what}.`,
     );
     return this.task(id);
+  }
+  /** The most a run may use; null removes the limit. A run that is under way ends as it began. */
+  setRunLimit(id: string, limit: RunLimit | null) {
+    const { changes } = this.db
+      .prepare('UPDATE tasks SET runLimit=?, updatedAt=? WHERE id=?')
+      .run(limit && JSON.stringify(limit), Date.now(), id);
+    if (changes)
+      this.event(
+        id,
+        null,
+        limit
+          ? `A run may now use up to ${limitText(limit)}.`
+          : 'A run no longer has a limit.',
+      );
+  }
+  /** The latest runs that came to an end by themselves, the newest first, with how long they took. */
+  finishedRuns(taskId: string, limit: number): { id: string; ms: number }[] {
+    return this.db
+      .prepare(
+        `SELECT id, finishedAt - startedAt AS ms FROM runs WHERE taskId=? AND status='completed'
+         ORDER BY startedAt DESC, rowid DESC LIMIT ?`,
+      )
+      .all(taskId, limit)
+      .map((row) => ({ id: String(row.id), ms: Number(row.ms) }));
   }
   /** Whether what goes out waits for the owner's signature. A run that is under way ends as it began. */
   setHoldOutgoing(id: string, hold: boolean): Task | undefined {

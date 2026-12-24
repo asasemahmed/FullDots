@@ -27,6 +27,7 @@ const task: ListedTask = {
   summary: null,
   failures: 0,
   holdOutgoing: false,
+  runLimit: null,
   threadId: 'thread-1',
 };
 const approval = (extra: Partial<Approval> = {}): Approval => ({

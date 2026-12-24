@@ -45,6 +45,38 @@ export interface ModelSpend extends ModelIdentity {
   cost: number | null;
 }
 
+/** The most one run of a task may use. */
+export interface RunLimit {
+  unit: 'dollars' | 'tokens';
+  amount: number;
+}
+
+/** What one run used, or runs like it; null where it is not known. */
+export interface RunCost {
+  ms: number;
+  tokens: number | null;
+  /** US dollars; null when a model has no price. */
+  dollars: number | null;
+}
+
+/** What the earlier runs of a task say about its next one. */
+export interface RunForecast {
+  /** How many runs it is worked out from. */
+  runs: number;
+  usual: RunCost;
+  /** Nine of ten runs stayed below this. */
+  high: RunCost;
+  /** Models that need a price before there can be dollars. */
+  unpriced: string[];
+}
+
+export interface TaskCosts {
+  /** Null before the first run. */
+  forecast: RunForecast | null;
+  last: RunCost | null;
+  limit: RunLimit | null;
+}
+
 export const FREE: ModelPrice = { input: 0, cachedInput: 0, output: 0 };
 
 export const costOf = (tokens: TokenCount, price: ModelPrice): number =>
@@ -65,6 +97,47 @@ const dollars = new Intl.NumberFormat('en-US', {
   style: 'currency',
   currency: 'USD',
 });
+
+const minutesText = (ms: number) => {
+  const minutes = Math.round(ms / 60_000);
+  if (minutes < 60) return minutes ? `${minutes} min` : 'under a minute';
+  const rest = minutes % 60;
+  return `${(minutes - rest) / 60} hr${rest ? ` ${rest} min` : ''}`;
+};
+
+/** "about $0.35 and 5 min", or tokens where there is no price. */
+export function runCostText({ ms, tokens, dollars: amount }: RunCost): string {
+  const used =
+    amount !== null
+      ? costText({ amount, unpricedTokens: 0, unreportedTurns: 0 })
+      : tokens !== null
+        ? `${tokenText(tokens)} tokens`
+        : undefined;
+  return [used, minutesText(ms)].filter(Boolean).join(' and ');
+}
+
+export function forecastText(forecast: RunForecast | null): string {
+  if (!forecast)
+    return 'No history yet. After the first run, this says what a run costs and how long it takes.';
+  const { runs, usual, high, unpriced } = forecast;
+  const [normal, long] = [runCostText(usual), runCostText(high)];
+  return [
+    `Usually ${normal}${long === normal ? '' : `, at the high end ${long}`}.`,
+    runs === 1 ? 'From its only run so far.' : `From its last ${runs} runs.`,
+    usual.tokens === null
+      ? 'What it uses is not known, because the provider did not say.'
+      : unpriced.length
+        ? `To see dollars, enter a price for ${unpriced.join(' and ')} under Model prices.`
+        : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+}
+
+export const limitText = ({ unit, amount }: RunLimit): string =>
+  unit === 'dollars'
+    ? dollars.format(amount)
+    : `${amount.toLocaleString('en-US')} tokens`;
 
 /** An estimate in words: "about $1.20", "at least $1.20" when a part is not known, or "cost unknown". */
 export function costText({

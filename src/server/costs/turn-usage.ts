@@ -49,12 +49,17 @@ export class TurnUsage {
     },
   });
 
+  /** What the turn has used until now, for each model. */
+  soFar(): ModelTokens[] {
+    return [...this.used.values()];
+  }
+
   /** The turn is over. One that did not finish and used nothing we know of is not counted. */
   end(finished: boolean) {
     if (this.over || !(this.used.size || finished)) return;
     this.over = true;
     try {
-      this.record([...this.used.values()]);
+      this.record(this.soFar());
     } catch (error) {
       console.error(
         'Usage could not be recorded:',

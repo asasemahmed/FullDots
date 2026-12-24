@@ -134,6 +134,18 @@ Open **Model prices** in **Scheduled and activity** and enter what your provider
 - **Unknown is not zero.** When a part has no price or no reported usage, the text says "at least $4.20", or "Cost unknown" when nothing is known. Tokens from before this feature have no model and stay without a cost.
 - **Models on your computer** (Ollama, LM Studio) cost nothing, unless you enter a price for them.
 
+### What a run costs, before it starts
+
+Click a task in **Scheduled and activity** to see what a run of it usually costs and how long it takes, for example "Usually about $0.35 and 5 min, at the high end about $0.60 and 9 min. From its last 14 runs."
+
+- **From its own runs.** The estimate is the middle of the last 20 finished runs of this task, and the high end is what nine of ten stayed within. A task that has not run yet says "No history yet" instead of a guess.
+- **Tokens when there is no price.** Enter the price of the model, and the earlier runs get their dollars too.
+- **Only the run itself.** What a teammate did for it, and what follows after you approve something, are turns of their own and count for the Dot, not for the run.
+
+Under **End a run at**, set the most a run may use, in dollars or tokens. Before each call of the model, FullDots checks that there is room for it and for a summary. If not, the Dot stops working and tells you what is done and what is left. The history of the task says so, and the schedule goes on. Calls cannot be known exactly in advance, so a run can end a little above the limit, and the first call always happens.
+
+A limit in dollars needs a price for the model. If one is missing later, for example because a [second model](MODELS.md#a-second-model-for-outages) without a price took over, the run goes on and the history says that the limit was not checked.
+
 ### Warnings and budgets
 
 - **Warning:** once a Dot passes `DOT_DAILY_TOKEN_WARN` tokens in a day (default 2,000,000), you are warned once that day through `NOTIFY_WEBHOOK_URL`.
