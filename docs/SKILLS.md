@@ -17,6 +17,24 @@ You can change, turn off or delete a skill at any time. It counts from the next 
 
 A skill does not replace the role of a Dot. The role says who the Dot is and goes along with every message. A skill is for one kind of job, and several Dots can share it.
 
+### Ready-made
+
+**Settings → Skills** lists a few skills that come with FullDots. **Open** one, change what you do differently, choose the Dots and save it. From then on it is yours, and an update of FullDots does not change it.
+
+- **Client promises:** one page for each client with who promised what, by when, and the sentence it comes from. Says whether a new wish is part of what was agreed.
+- **Late invoice:** a payment reminder that gets firmer step by step.
+- **Meeting notes:** what was decided, who does what, and what is still open.
+- **Weekly review:** what is finished, what is stuck, and at most three things for next week.
+
+They write texts for you to check. Whether anything is sent is decided by your [approvals](APPROVALS.md), as always.
+
+**Add one.** Is there a job you have explained well to a Dot? Put it in `src/client/skills/ready-made/` as one Markdown file and open a pull request. It needs no code, and `npm test` checks the file:
+
+- The file is named after the skill: `late-invoice.md` for "Late invoice".
+- The description starts with "When" and ends with a full stop.
+- The instructions have 200 to 4,000 characters, so that people read all of them before they save.
+- It is useful in many jobs and countries, and names no product that a reader would have to buy.
+
 ### From a file
 
 Other agents keep skills as `SKILL.md` files. Press **Open a SKILL.md file**, or paste the whole file into **Instructions** of a new skill. FullDots fills in the form and shows you all of the text. Nothing is stored until you press **Save skill**.

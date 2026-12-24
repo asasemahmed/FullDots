@@ -28,6 +28,36 @@
   font-weight: 400;
 }
 
+.skill-ready {
+  display: grid;
+  gap: 8px;
+  margin-top: 10px;
+}
+.skill-ready h4,
+.skill-ready > p {
+  margin: 0;
+}
+.skill-ready h4 {
+  font-size: 13px;
+}
+.skill-ready > p {
+  color: var(--pal-muted);
+  font-size: 13px;
+}
+.skill-open {
+  flex: none;
+  padding: 7px 14px;
+  border: 1px solid var(--pal-line);
+  border-radius: 9px;
+  background: transparent;
+  color: inherit;
+  font-size: 13px;
+  font-weight: 560;
+}
+.skill-open:hover {
+  background: var(--pal-soft);
+}
+
 .skill-start {
   display: flex;
   flex-wrap: wrap;

@@ -8,6 +8,8 @@ Before you start:
 - Changes that belong in OpenDots itself are welcome there too: <https://github.com/CopilotKit/OpenDots>. FullDots does not track upstream, so a fix may need to go to both.
 - Report security problems privately. See [SECURITY.md](SECURITY.md).
 
+No code needed: a [ready-made skill](../docs/SKILLS.md#ready-made) is one Markdown file that explains a job to a Dot.
+
 ## Set up
 
 You need Node.js 24 or newer and npm.

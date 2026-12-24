@@ -17,6 +17,7 @@ import {
 } from '../../shared/skills';
 import type { Dot } from '../../shared/types';
 import { api } from '../api';
+import { ReadyMadeSkills } from './ReadyMadeSkills';
 import '../palette/palette.css';
 import './skills.css';
 
@@ -322,6 +323,12 @@ export function SkillsSettings({ dots }: { dots: Dot[] }) {
           How you write an offer, answer a complaint or check an invoice:
           explain it once, and your Dots do it your way.
         </div>
+      )}
+      {!editing && skills && (
+        <ReadyMadeSkills
+          taken={skills.map(({ name }) => name)}
+          onOpen={(skill) => open(skill)}
+        />
       )}
     </div>
   );
