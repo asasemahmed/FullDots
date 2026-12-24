@@ -1,5 +1,5 @@
 // What a turn really did, under its reply and on finished work in the inbox.
-import { ArrowUpRight, Check, TriangleAlert, X } from 'lucide-react';
+import { ArrowUpRight, Check, PenLine, TriangleAlert, X } from 'lucide-react';
 import type { ReceiptLine, ReceiptState } from '../../shared/receipt';
 import './receipt.css';
 
@@ -7,6 +7,7 @@ const STATES: Record<ReceiptState, { icon: typeof Check; label: string }> = {
   done: { icon: Check, label: 'Done' },
   called: { icon: ArrowUpRight, label: 'Called' },
   failed: { icon: X, label: 'Failed' },
+  waiting: { icon: PenLine, label: 'Not done yet' },
   unproven: { icon: TriangleAlert, label: 'Please check' },
 };
 

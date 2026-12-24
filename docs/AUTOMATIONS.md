@@ -43,6 +43,10 @@ Failed runs do not count towards **Stop after**.
 
 A run that is cut off by a restart, a settings change or an expired lease is marked **Interrupted** and waits for you to retry it, because some of its actions may already have happened.
 
+### Hold what goes out
+
+Turn on **Hold what goes out** when a task should prepare messages or changes, but not send them without you. The run does not stop at the first one. It works to the end, and everything that would go out waits in your Inbox under **To sign**, where you can read, change, sign or throw away each action. FullDots then does exactly what you signed. A run on the next day knows what still waits and what you threw away. [The signing folder](APPROVALS.md#the-signing-folder) has the details.
+
 ### Steps a Dot knows by heart
 
 A repeating task often begins the same way: read these three pages, search for this. Normally each of those steps waits for the model, which has to work out again what it worked out yesterday. FullDots watches the runs of a **Repeat** task instead. When three of them began with the same reading steps, it does those steps itself, several at the same time where it can, and the model starts with the results in front of it. The run is faster and uses fewer tokens.
@@ -62,7 +66,7 @@ Several Dots can work in the background at the same time. `BACKGROUND_CONCURRENC
 
 ## Results and questions in the Inbox
 
-When a background turn finishes (a scheduled task, a goal run, a trigger, the turn in which a Dot receives its teammates' results, or the turn after you answered a question), FullDots writes one **Finished work** item in the [Inbox](APPROVALS.md#the-inbox): a short title such as "Scout finished a scheduled task" and the first 600 characters of the Dot's final reply. If the Dot had to guess something, [its guesses](UI.md#in-a-chat) are listed there too. Nothing else from the turn is copied. Your own chat turns write nothing, and neither does a teammate's turn on handed-over work (its result goes to the Dot that asked). A turn that ended waiting for you (an approval, a handoff or a question) writes no result: its own Inbox item stands for it.
+When a background turn finishes (a scheduled task, a goal run, a trigger, the turn in which a Dot receives its teammates' results, the turn after you answered a question, or the one that did what you signed), FullDots writes one **Finished work** item in the [Inbox](APPROVALS.md#the-inbox): a short title such as "Scout finished a scheduled task" and the first 600 characters of the Dot's final reply. If the Dot had to guess something, [its guesses](UI.md#in-a-chat) are listed there too. Nothing else from the turn is copied. Your own chat turns write nothing, and neither does a teammate's turn on handed-over work (its result goes to the Dot that asked). A turn that ended waiting for you (an approval, a handoff or a question) writes no result: its own Inbox item stands for it.
 
 A Dot working in the background can ask you something with `ask_owner({ question })`. The question lands in the Inbox under **Questions**, the turn ends with a short note, and scheduled work in that conversation waits. Your answer starts one new turn in the same conversation; skipping the question starts one too, telling the Dot there is no answer. A Dot cannot use `ask_owner` in a chat with you: there it simply asks in its reply.
 

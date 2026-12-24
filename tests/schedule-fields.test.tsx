@@ -41,6 +41,7 @@ const task: Task = {
   triggerId: null,
   summary: null,
   failures: 0,
+  holdOutgoing: false,
 };
 const clock = {
   time: '08:00',

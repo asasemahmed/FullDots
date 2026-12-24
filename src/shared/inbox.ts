@@ -13,6 +13,7 @@ import type {
 import type { Assumption } from './assumptions.js';
 import type { ParkedChat } from './bookmarks.js';
 import type { ReceiptLine } from './receipt.js';
+import type { SigningFolder } from './signing.js';
 
 export type InboxKind = 'question' | 'result' | 'memory';
 
@@ -41,9 +42,10 @@ export interface InboxItem {
 
 /** The inbox sections; `#/approvals` opens the first one. */
 export type InboxSection =
-  'approvals' | 'handoffs' | 'questions' | 'memory' | 'results';
+  'approvals' | 'signing' | 'handoffs' | 'questions' | 'memory' | 'results';
 export const INBOX_SECTIONS: readonly InboxSection[] = [
   'approvals',
+  'signing',
   'handoffs',
   'questions',
   'memory',
@@ -52,19 +54,23 @@ export const INBOX_SECTIONS: readonly InboxSection[] = [
 
 export interface InboxCounts {
   approvals: number;
+  /** Actions in the signing folders. */
+  toSign: number;
   handoffs: number;
   questions: number;
   /** Finished work not archived yet. */
   results: number;
   /** Finished work not read yet. */
   unread: number;
-  /** What waits for the owner: approvals, handoffs and open questions. */
+  /** What waits for the owner: approvals, actions to sign, handoffs and open questions. */
   needsYou: number;
 }
 
 export interface InboxResponse {
   counts: InboxCounts;
   approvals: Approval[];
+  /** What background work kept back for the owner to sign, by run. */
+  folders: SigningFolder[];
   handoffs: Handoff[];
   questions: InboxItem[];
   /** Lines Dots propose for their notes; nothing is saved until the owner says so. */

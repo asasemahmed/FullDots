@@ -30,7 +30,7 @@ export interface InboxServiceDeps {
 
 /** What kind of background work finished; picks the result's title. */
 export type FinishedWork =
-  'task' | 'goal' | 'trigger' | 'delegation' | 'question';
+  'task' | 'goal' | 'trigger' | 'delegation' | 'question' | 'signing';
 
 const RESULT_TITLES: Record<FinishedWork, string> = {
   task: 'finished a scheduled task',
@@ -38,6 +38,7 @@ const RESULT_TITLES: Record<FinishedWork, string> = {
   trigger: 'handled a trigger',
   delegation: 'finished with its teammates’ results',
   question: 'continued after your answer',
+  signing: 'did what you signed',
 };
 
 /** How much of the final reply a result keeps. */

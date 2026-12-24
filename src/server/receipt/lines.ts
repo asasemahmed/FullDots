@@ -201,6 +201,17 @@ export function lineOf(call: FinishedCall): ReceiptLine | undefined {
 const attempt = ({ tool, args }: FinishedCall) =>
   `${tool}:${String(args.id ?? args.path ?? args.name ?? args.title ?? JSON.stringify(args))}`;
 
+/** The lines for actions that wait for the owner's signature. */
+export function waitingLines(summaries: readonly string[]): ReceiptLine[] {
+  return [...new Set(summaries)].map((summary) => {
+    const times = summaries.filter((other) => other === summary).length;
+    return {
+      state: 'waiting',
+      text: `Waits for your signature: ${summary}${times > 1 ? ` (${times} times)` : ''}`,
+    };
+  });
+}
+
 /** The lines of a turn: the same thing once, and no failure that a later try made good. */
 export function linesOf(calls: readonly FinishedCall[]): ReceiptLine[] {
   const counted = new Map<string, { line: ReceiptLine; times: number }>();

@@ -42,6 +42,7 @@ const SOURCE_LABELS: Record<TurnSource | 'chat', string> = {
   delegation: 'Team work',
   relay: 'Handed the turn in a group chat',
   question: 'After your answer',
+  signing: 'Doing what you signed',
 };
 
 const STATE_LABELS: Record<MissionDot['state'], string> = {

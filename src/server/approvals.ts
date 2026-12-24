@@ -843,13 +843,14 @@ const SECRET_KEY = /authorization|key|token|secret|password|cookie/i;
 const SHOWN_MAX = 100_000;
 const SHOWN_END = 20_000;
 
-function mask(value: unknown, depth = 0): unknown {
+/** The same value with everything under a secret's name replaced. */
+export function maskSecrets(value: unknown, depth = 0): unknown {
   if (depth > 20) return '[truncated]';
-  if (Array.isArray(value)) return value.map((v) => mask(v, depth + 1));
+  if (Array.isArray(value)) return value.map((v) => maskSecrets(v, depth + 1));
   if (value && typeof value === 'object') {
     const out: Record<string, unknown> = {};
     for (const [key, v] of Object.entries(value))
-      out[key] = SECRET_KEY.test(key) ? '[hidden]' : mask(v, depth + 1);
+      out[key] = SECRET_KEY.test(key) ? '[hidden]' : maskSecrets(v, depth + 1);
     return out;
   }
   return value;
@@ -944,7 +945,7 @@ export function redactArgs(
     }
     default: {
       const exact = composioExact(tool, args);
-      text = exact ?? `${tool} ${JSON.stringify(mask(args))}`;
+      text = exact ?? `${tool} ${JSON.stringify(maskSecrets(args))}`;
       break;
     }
   }

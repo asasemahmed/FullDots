@@ -136,6 +136,8 @@ export interface Task {
   summary: string | null;
   /** Failed runs in a row of a repeating task; a run that works sets it back to 0. */
   failures: number;
+  /** What would go out waits in the signing folder, and the run works on without it. */
+  holdOutgoing: boolean;
 }
 /** What a repeating task's Dot does without asking the model. */
 export interface ByHeartStatus {
@@ -335,7 +337,9 @@ export type TurnSource =
   | 'delegation'
   /** A Dot passed the baton to another Dot in a group chat (hand_to_dot). */
   | 'relay'
-  | 'question';
+  | 'question'
+  /** The owner signed held actions, and this turn does them. */
+  | 'signing';
 export const TURN_SOURCES: readonly TurnSource[] = [
   'task',
   'approval',
@@ -345,6 +349,7 @@ export const TURN_SOURCES: readonly TurnSource[] = [
   'delegation',
   'relay',
   'question',
+  'signing',
 ];
 /** What a Dot gets in place of the older messages of a long chat. The chat itself keeps them all. */
 export interface ChatSummary {

@@ -6,6 +6,7 @@ import { PageService } from './page-service.js';
 import { PracticeService } from './practice-service.js';
 import { BookmarkService } from './bookmark-service.js';
 import { ByHeart } from './by-heart/service.js';
+import { SigningService } from './signing/service.js';
 import { ChatSummaries } from './chat-summary.js';
 import { withAttachments } from './attachments.js';
 import { textWriter } from './practice-writer.js';
@@ -74,6 +75,7 @@ export class Platform {
   readonly bookmarks: BookmarkService;
   /** The steps of repeating tasks that no longer need the model. */
   readonly byHeart: ByHeart;
+  readonly signing: SigningService;
   /** Keeps long chats within what a model can take. */
   readonly summaries: ChatSummaries;
   /** The live event feed (GET /api/events): ids and small enums only. */
@@ -147,17 +149,25 @@ export class Platform {
       isOverBudget: (dotId) => workspace.usage.overBudgetDots().includes(dotId),
       turn: (threadId, prompt, signal, metadata, dotId) =>
         this.turnAs(threadId, dotId, prompt, signal, metadata),
-      onGiveUp: (marker) =>
+      onGiveUp: (marker) => {
+        if (marker.kind === 'signing') this.signing.settle(marker.refId);
         workspace.computers.record({
           dotId: marker.dotId,
           threadId: marker.threadId,
           tool: `resume_${marker.kind}`,
           actor: 'agent',
           outcome: 'failed',
-        }),
+        });
+      },
       onDelivered: (marker, text) => {
-        // Team results and answered questions finish background work: the owner gets the result.
-        if (marker.kind === 'delegation' || marker.kind === 'question')
+        if (marker.kind === 'signing') this.signing.settle(marker.refId);
+        // Team results, answered questions and signed actions finish background work: the owner gets
+        // the result.
+        if (
+          marker.kind === 'delegation' ||
+          marker.kind === 'question' ||
+          marker.kind === 'signing'
+        )
           this.inbox.finished({
             dotId: marker.dotId,
             threadId: marker.threadId,
@@ -272,6 +282,19 @@ export class Platform {
       ttlMs: config.approvalTtlMs ?? DEFAULT_APPROVAL_TTL_MS,
       taskOf: (threadId) => workspace.threadTask(threadId),
       recordTaskEvent: (taskId, text) => store.event(taskId, null, text),
+    });
+    this.signing = new SigningService({
+      store: workspace.signing,
+      holds: (threadId) =>
+        workspace
+          .threadTasks(threadId)
+          .some((taskId) => !!store.task(taskId)?.holdOutgoing),
+      resumes: this.resumes,
+      audit: workspace.computers,
+      notify,
+      dotName: (dotId) => workspace.dot(dotId)?.name,
+      ttlMs: config.approvalTtlMs ?? DEFAULT_APPROVAL_TTL_MS,
+      changed: () => this.events.emit('inbox.changed', {}),
     });
     this.handoffs = new HandoffService({
       handoffs: workspace.handoffs,
@@ -395,6 +418,7 @@ export class Platform {
       models: this.models,
       summaries: this.summaries,
       byHeart: this.byHeart,
+      signing: this.signing,
       usage: (dotId, tokens) => this.recordUsage(dotId, tokens),
       team: this.team,
       teamRuns: this.teamRuns,

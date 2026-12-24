@@ -103,6 +103,7 @@ const item = (patch: Partial<InboxItem>): InboxItem => ({
 const inbox: InboxResponse = {
   counts: {
     approvals: 1,
+    toSign: 0,
     handoffs: 1,
     questions: 1,
     results: 1,
@@ -110,6 +111,7 @@ const inbox: InboxResponse = {
     needsYou: 3,
   },
   approvals: [approval],
+  folders: [],
   handoffs: [handoff],
   questions: [item({})],
   memory: [],
@@ -224,6 +226,7 @@ const renderInbox = (data?: InboxResponse) =>
       onArchive={noop}
       onSaveNote={noop}
       onRead={noop}
+      onSigned={noop}
       notifications={<span>switch</span>}
     />,
   );
@@ -267,6 +270,7 @@ describe('Inbox view', () => {
     const empty: InboxResponse = {
       counts: {
         approvals: 0,
+        toSign: 0,
         handoffs: 0,
         questions: 0,
         results: 0,
@@ -274,6 +278,7 @@ describe('Inbox view', () => {
         needsYou: 0,
       },
       approvals: [],
+      folders: [],
       handoffs: [],
       questions: [],
       memory: [],
@@ -290,6 +295,7 @@ describe('Inbox view', () => {
     const html = renderInbox({
       ...inbox,
       approvals: [],
+      folders: [],
       handoffs: [],
       questions: [],
       results: [item({ id: 'r2', kind: 'result', text: 'Done.', readAt: 5 })],

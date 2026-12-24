@@ -36,6 +36,7 @@ import { assumptionRoutes } from './assumption-routes.js';
 import { bookmarkRoutes } from './bookmark-routes.js';
 import { byHeartRoutes } from './by-heart/routes.js';
 import { receiptRoutes } from './receipt/routes.js';
+import { signingRoutes } from './signing/routes.js';
 import { exportRoutes } from './export-routes.js';
 import {
   IMPORT_BODY_BYTES,
@@ -302,6 +303,7 @@ export function createApp({
     app.route('/api', bookmarkRoutes(platform.bookmarks));
     app.route('/api', byHeartRoutes(platform.byHeart));
     app.route('/api', receiptRoutes(platform.workspace));
+    app.route('/api', signingRoutes(platform.signing));
     app.route(
       '/api',
       assumptionRoutes({
@@ -409,6 +411,7 @@ export function createApp({
         threadId: z.string().optional(),
         kind: z.enum(['once', 'repeat', 'goal']).optional(),
         maxRuns: z.number().int().min(1).max(1000).nullable().optional(),
+        holdOutgoing: z.boolean().optional(),
       })
       .strict()
       .safeParse(await c.req.json().catch(() => null));
@@ -462,6 +465,7 @@ export function createApp({
             clock: parsed.data.clock ?? null,
           }),
       maxRuns: parsed.data.maxRuns ?? null,
+      holdOutgoing: parsed.data.holdOutgoing,
     });
     if (platform && parsed.data.threadId)
       platform.workspace.bindTask(task.id, parsed.data.threadId);
@@ -502,6 +506,16 @@ export function createApp({
       c.req.param('id'),
       'clock' in parsed.data ? parsed.data.clock : parsed.data.intervalSeconds,
     );
+    return task ? c.json(task) : c.json({ error: 'Task not found.' }, 404);
+  });
+  app.put('/api/tasks/:id/hold-outgoing', async (c) => {
+    const parsed = z
+      .object({ hold: z.boolean() })
+      .strict()
+      .safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success)
+      return c.json({ error: 'Choose on or off for this task.' }, 400);
+    const task = store.setHoldOutgoing(c.req.param('id'), parsed.data.hold);
     return task ? c.json(task) : c.json({ error: 'Task not found.' }, 404);
   });
   app.patch('/api/settings', async (c) => {

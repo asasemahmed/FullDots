@@ -55,6 +55,7 @@ import { TaskRow, taskWaits, type ListedTask } from './TaskPresentation';
 import { TaskActions } from './TaskActions';
 import { ByHeartCard } from './by-heart/ByHeartCard';
 import { ScheduleEditor } from './schedule/ScheduleEditor';
+import { HoldOutgoing } from './signing/HoldOutgoing';
 import { WorkspaceDialog, type Dialog } from './WorkspaceDialog';
 import { TriggerDialog } from './TriggerDialog';
 import { AutomationsPanel } from './AutomationsPanel';
@@ -947,6 +948,21 @@ export function App() {
                           )
                         }
                         onClose={() => setScheduleFor(undefined)}
+                      />
+                    )}
+                    {['once', 'repeat', 'goal'].includes(
+                      taskDetail.task.kind,
+                    ) && (
+                      <HoldOutgoing
+                        checked={taskDetail.task.holdOutgoing}
+                        disabled={busy}
+                        onChange={(hold) =>
+                          void mutate(
+                            `/tasks/${taskDetail.task.id}/hold-outgoing`,
+                            'PUT',
+                            { hold },
+                          )
+                        }
                       />
                     )}
                     {taskDetail.task.error && (

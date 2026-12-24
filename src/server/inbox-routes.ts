@@ -8,6 +8,7 @@ import {
   InboxError,
   type InboxService,
 } from './inbox-service.js';
+import { signingFolders } from './signing/folders.js';
 import type { WorkspaceStore } from './workspace.js';
 
 /** How many decided items of a kind the inbox shows at most. */
@@ -20,6 +21,8 @@ const answerBody = z
 /** Everything the inbox shows, with its counts. */
 export function inboxSnapshot(workspace: WorkspaceStore): InboxResponse {
   const approvals = workspace.approvals.list({ status: 'pending' });
+  const folders = signingFolders(workspace.signing);
+  const toSign = folders.reduce((sum, { actions }) => sum + actions.length, 0);
   const handoffs = workspace.handoffs.list({
     status: 'waiting',
     limit: LIST_LIMIT,
@@ -39,13 +42,15 @@ export function inboxSnapshot(workspace: WorkspaceStore): InboxResponse {
   return {
     counts: {
       approvals: approvals.length,
+      toSign,
       handoffs: handoffs.length,
       questions: counts.questions,
       results: counts.results,
       unread: counts.unread,
-      needsYou: approvals.length + handoffs.length + counts.questions,
+      needsYou: approvals.length + toSign + handoffs.length + counts.questions,
     },
     approvals,
+    folders,
     handoffs,
     questions,
     memory,

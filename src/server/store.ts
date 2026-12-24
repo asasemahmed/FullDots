@@ -29,6 +29,7 @@ export interface NewTask {
   clock?: ClockSchedule | null;
   maxRuns?: number | null;
   triggerId?: string | null;
+  holdOutgoing?: boolean;
 }
 /** How a task repeats: seconds after each run, a time of day, or not at all. */
 export type Repeat = number | ClockSchedule | null;
@@ -60,10 +61,14 @@ const nextTry = (
         Math.max(task.intervalSeconds * 1000, 2 ** (failures - 1) * 60_000)
       : null;
 const toTask = (row: unknown): Task => {
-  const task = row as Omit<Task, 'clock'> & { clock: string | null };
+  const task = row as Omit<Task, 'clock' | 'holdOutgoing'> & {
+    clock: string | null;
+    holdOutgoing: number;
+  };
   return {
     ...task,
     clock: task.clock ? (JSON.parse(task.clock) as ClockSchedule) : null,
+    holdOutgoing: !!task.holdOutgoing,
   };
 };
 /** A goal its Dot marked done has no next run. */
@@ -83,6 +88,7 @@ const TASK_COLUMNS: [string, string][] = [
   ['summary', 'TEXT'],
   ['clock', 'TEXT'],
   ['failures', 'INTEGER NOT NULL DEFAULT 0'],
+  ['holdOutgoing', 'INTEGER NOT NULL DEFAULT 0'],
 ];
 const defaults: Settings = {
   name: 'Dot',
@@ -99,7 +105,7 @@ export class Store {
     this.db.exec(`PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;
       CREATE TABLE IF NOT EXISTS settings (id INTEGER PRIMARY KEY CHECK(id=1), value TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS tasks (id TEXT PRIMARY KEY, prompt TEXT NOT NULL, status TEXT NOT NULL, intervalSeconds INTEGER, nextRunAt INTEGER, createdAt INTEGER NOT NULL, updatedAt INTEGER NOT NULL, error TEXT, lease TEXT, leaseUntil INTEGER,
-        kind TEXT NOT NULL DEFAULT 'once', runCount INTEGER NOT NULL DEFAULT 0, maxRuns INTEGER, lastRunAt INTEGER, triggerId TEXT, summary TEXT, clock TEXT, failures INTEGER NOT NULL DEFAULT 0);
+        kind TEXT NOT NULL DEFAULT 'once', runCount INTEGER NOT NULL DEFAULT 0, maxRuns INTEGER, lastRunAt INTEGER, triggerId TEXT, summary TEXT, clock TEXT, failures INTEGER NOT NULL DEFAULT 0, holdOutgoing INTEGER NOT NULL DEFAULT 0);
       CREATE TABLE IF NOT EXISTS runs (id TEXT PRIMARY KEY, taskId TEXT NOT NULL, status TEXT NOT NULL, startedAt INTEGER NOT NULL, finishedAt INTEGER, result TEXT, error TEXT);
       CREATE TABLE IF NOT EXISTS events (id INTEGER PRIMARY KEY AUTOINCREMENT, taskId TEXT NOT NULL, runId TEXT, text TEXT NOT NULL, createdAt INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS memories (id TEXT PRIMARY KEY, text TEXT NOT NULL, createdAt INTEGER NOT NULL);
@@ -205,8 +211,8 @@ export class Store {
     const id = randomUUID();
     this.db
       .prepare(
-        `INSERT INTO tasks (id, prompt, status, intervalSeconds, clock, nextRunAt, createdAt, updatedAt, kind, maxRuns, triggerId)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO tasks (id, prompt, status, intervalSeconds, clock, nextRunAt, createdAt, updatedAt, kind, maxRuns, triggerId, holdOutgoing)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         id,
@@ -220,6 +226,7 @@ export class Store {
         kind,
         input.maxRuns ?? null,
         input.triggerId ?? null,
+        input.holdOutgoing ? 1 : 0,
       );
     this.event(
       id,
@@ -349,6 +356,21 @@ export class Store {
         : over
           ? `${clock ? `Set to ${clockText(clock)}` : `Interval set to ${intervalSeconds! / 60} minutes`}. No run is planned: ${achieved(task) ? 'the goal is achieved' : 'the run limit is reached'}.`
           : `${what}.`,
+    );
+    return this.task(id);
+  }
+  /** Whether what goes out waits for the owner's signature. A run that is under way ends as it began. */
+  setHoldOutgoing(id: string, hold: boolean): Task | undefined {
+    const { changes } = this.db
+      .prepare('UPDATE tasks SET holdOutgoing=?, updatedAt=? WHERE id=?')
+      .run(hold ? 1 : 0, Date.now(), id);
+    if (!changes) return undefined;
+    this.event(
+      id,
+      null,
+      hold
+        ? 'What goes out now waits for your signature.'
+        : 'What goes out no longer waits in the signing folder.',
     );
     return this.task(id);
   }

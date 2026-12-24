@@ -165,6 +165,30 @@ Approve or deny, with an optional note of up to 1,000 characters. Pending approv
 
 Scheduled tasks wait. A scheduled task in a conversation with a pending approval does not start until the approval is decided or expires. A scheduled task for a Dot that is waiting for a handoff does not start until the handoff is done or dismissed.
 
+## The signing folder
+
+An approval stops a run at its first risky step. For work that runs while you are away, you can choose the other order: the Dot works to the end, and what it wants to send waits for you in one place.
+
+Turn on **Hold what goes out** for a task, when you schedule it or later in the task under **Scheduled and activity**. From then on its runs keep every connector or connected-app call that may change something outside FullDots. The Dot is told that the call was not done, goes on with the rest, and finishes with a summary. The Inbox shows one folder per run under **To sign**.
+
+- **Read.** Each action is one line, those that are hard to undo first. Open it to see every value that would be sent. Values with a secret-looking name are not shown, but the line says that they are there. The mark **Not in anything your Dot read** works as on an approval card.
+- **Change.** Correct a text or a number before it goes out. Other values, such as a yes or no, can only be thrown away with the action.
+- **Sign.** FullDots does exactly what you read, once, with the values you left there. The model is not asked to repeat the call, so it cannot word it differently. It only writes a short closing message, which appears under **Finished work** with [what was done](UI.md#in-a-chat). **Sign all** becomes available once you have opened every action.
+- **Throw away.** Nothing is done. The Dot is reminded on its next run, so that it does not prepare the same action again.
+
+What else to know:
+
+- **What is held.** Every connector and connected-app tool that is not marked as read-only, in every approval mode, also in `off`. A connector tool that you set to `allow` runs without waiting. Changes to pages and files in your Spaces run as usual, and are held only where they would have needed an approval.
+- **What still asks.** Clicks, typing and commands on a computer only make sense at that moment. They follow the approval mode and rules, and the run stops for them as described above.
+- **Rules stay in force.** A Never rule or a `deny` refuses an action before it reaches the folder. If you set one later, it also refuses an action you have already signed.
+- **In a chat** nothing is held, because you are there to answer. The same goes for messages from Slack and Telegram.
+- **All runs in the conversation.** The setting belongs to the task, but it holds for all background work in the same conversation, such as the turn after you answered a question.
+- **Too old.** An action can be signed for as long as an approval can be decided (`APPROVAL_TTL`, 7 days by default). After that, **Let your Dot check it again** starts a turn in which the Dot looks at it with what is true by then.
+- **When a tool is missing.** If the connector is off or not connected when you sign, nothing is sent and the action goes back to the folder.
+- **After a restart.** An action that had not started goes back to the folder. One that was cut off in the middle is never repeated: the Dot tells you to check whether it went out.
+
+FullDots deletes the content of an action once it is done or thrown away, and all held actions with their conversation.
+
 ## Handoffs: when you take over the computer
 
 A handoff pauses the Dot where a person has to act. The Dot does not type the secret, and it does not try to solve a challenge.
@@ -193,9 +217,10 @@ Chat messages still reach a Dot that is waiting for a handoff. A browser action 
 
 ## The Inbox
 
-The Inbox (the tray icon in the sidebar footer, or `#/inbox`) collects everything that waits for you, with a badge counting it in the sidebar and in the tab title, for example "(3) FullDots". It has four sections:
+The Inbox (the tray icon in the sidebar footer, or `#/inbox`) collects everything that waits for you, with a badge counting it in the sidebar and in the tab title, for example "(3) FullDots". It has five sections:
 
 - **Approvals:** the same card as in the conversation, with **Open conversation**.
+- **To sign:** what scheduled work wants to send or change, one [signing folder](#the-signing-folder) per run.
 - **Your turn on the computer:** waiting handoffs. **Take over here** opens the Dot's conversation and computer and takes control in one click; **Decline** dismisses the handoff.
 - **Questions:** what a Dot asked with `ask_owner` while it worked in the background. Write an answer and press **Send answer** (or Ctrl+Enter). **Skip** archives the question without an answer. Either way the Dot gets one new turn in the same conversation, shown as **Your answer**; after Skip it is told there is no answer. A question unlocks nothing: approvals still apply to whatever the Dot does next. While a question is open, scheduled work in its conversation waits, like it does for a pending approval.
 - **Finished work:** results of background work; see [Always-on work](AUTOMATIONS.md#results-and-questions-in-the-inbox). **Open chat** marks one read; **Mark read** and **Archive** do what they say.
@@ -204,11 +229,11 @@ The Inbox (the tray icon in the sidebar footer, or `#/inbox`) collects everythin
 
 ### Desktop notifications
 
-Press **Enable desktop notifications** in the Inbox to let the browser show a notification when a new approval, handoff or question arrives while FullDots is open in a tab. The browser asks for permission only after that click. A notification names the Dot and the kind of request, for example "Scout needs your approval"; it never contains the prompt, the action's arguments, the question or a result. Clicking it opens the Inbox. Nothing is shown for the chat you are looking at, and finished work never notifies.
+Press **Enable desktop notifications** in the Inbox to let the browser show a notification when a new approval, signing folder, handoff or question arrives while FullDots is open in a tab. The browser asks for permission only after that click. A notification names the Dot and the kind of request, for example "Scout needs your approval"; it never contains the prompt, the action's arguments, the question or a result. Clicking it opens the Inbox. Nothing is shown for the chat you are looking at, and finished work never notifies.
 
 ## Notifications
 
-Set `NOTIFY_WEBHOOK_URL` to receive a POST for each new approval (title "Approval needed"), each new handoff (title "Your turn on the computer") and each new question (title "<Dot> has a question"; `text` is the question).
+Set `NOTIFY_WEBHOOK_URL` to receive a POST for each new approval (title "Approval needed"), each new handoff (title "Your turn on the computer"), each new question (title "<Dot> has a question"; `text` is the question) and each run that put something in the signing folder (title "<Dot> has 2 actions for you to sign", without their content).
 
 - The body is JSON with `title`, `text` and `url`. `text` is the short summary, cut to 500 characters. It does not include the arguments, the exact action or any secret.
 - The webhook only notifies. You cannot approve or deny from it.

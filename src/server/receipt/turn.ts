@@ -6,7 +6,13 @@ import type { TurnSource } from '../../shared/types.js';
 import type { McpToolMeta } from '../approvals.js';
 import type { GateComputer } from '../computer-agent.js';
 import { claimsIn, unprovenText } from './claims.js';
-import { linesOf, mayChange, type FinishedCall } from './lines.js';
+import type { HeldResult } from '../signing/turn.js';
+import {
+  linesOf,
+  mayChange,
+  waitingLines,
+  type FinishedCall,
+} from './lines.js';
 import type { ReceiptStore } from './store.js';
 
 export interface ReceiptTurnOptions {
@@ -41,6 +47,8 @@ export class ReceiptTurn {
   private calls: FinishedCall[] = [];
   /** Calls that are running, with what they act on. The gate answers for the others. */
   private started = new Map<string, FinishedCall['target']>();
+  /** Actions of this turn that wait in the signing folder. */
+  private held: string[] = [];
   private messageId?: string;
   private reply = '';
   private written = false;
@@ -65,7 +73,11 @@ export class ReceiptTurn {
       return undefined;
     },
     onAfterToolCall: (_ctx, info) => {
-      if (!this.started.has(info.toolCallId)) return;
+      if (!this.started.has(info.toolCallId)) {
+        const { status, summary } = (info.result ?? {}) as Partial<HeldResult>;
+        if (status === 'held' && summary) this.held.push(summary);
+        return;
+      }
       this.calls.push({
         tool: info.toolName,
         args: parsed(info.toolCall.function.arguments),
@@ -122,7 +134,7 @@ export class ReceiptTurn {
   end() {
     if (this.written || !this.messageId) return;
     this.written = true;
-    const lines = linesOf(this.calls);
+    const lines = [...linesOf(this.calls), ...waitingLines(this.held)];
     if (!this.canHaveDone())
       for (const claim of claimsIn(this.reply))
         lines.push({ state: 'unproven', text: unprovenText(claim) });

@@ -1,5 +1,5 @@
 // The needs-you inbox: approvals, "your turn on the computer", questions from Dots working in the
-// background, and their finished work. Replaces the Approvals page; `#/approvals` opens it on the
+// background, what they want to send once it is signed, and their finished work. Replaces the Approvals page; `#/approvals` opens it on the
 // Approvals section.
 import {
   useEffect,
@@ -36,6 +36,7 @@ import { api } from '../api';
 import { takeOverHere } from '../computer-panel/take-over';
 import { AssumptionList } from '../assumptions/AssumptionList';
 import { ReceiptList } from '../receipt/ReceiptList';
+import { SigningFolderCard } from '../signing/SigningFolderCard';
 import { notificationPermission, type NotifyPermission } from './notifications';
 import '../approvals.css';
 import './inbox.css';
@@ -44,6 +45,7 @@ const ANSWER_LIMIT = 4000;
 
 const SECTION_LABELS: Record<InboxSection, string> = {
   approvals: 'Approvals',
+  signing: 'To sign',
   handoffs: 'Your turn on the computer',
   questions: 'Questions',
   memory: 'Memory',
@@ -70,6 +72,8 @@ export interface InboxViewProps {
   /** Saves a Dot's proposed line into its note. */
   onSaveNote: (id: string) => Promise<void>;
   onRead: (id: string) => Promise<void>;
+  /** After something in a signing folder was changed, signed or thrown away. */
+  onSigned: () => Promise<void> | void;
   /** The notification switch, injectable for tests. */
   notifications?: ReactNode;
 }
@@ -501,6 +505,7 @@ export function InboxView(props: InboxViewProps) {
     ? (
         [
           ['approvals', inbox.approvals.length],
+          ['signing', inbox.counts.toSign],
           ['handoffs', inbox.handoffs.length],
           ['questions', inbox.questions.length],
           ['memory', inbox.memory.length],
@@ -568,13 +573,9 @@ export function InboxView(props: InboxViewProps) {
               <span className="inbox-chip-count">
                 {section === 'results'
                   ? counts?.unread || inbox!.results.length
-                  : section === 'approvals'
-                    ? inbox!.approvals.length
-                    : section === 'handoffs'
-                      ? inbox!.handoffs.length
-                      : section === 'memory'
-                        ? inbox!.memory.length
-                        : inbox!.questions.length}
+                  : section === 'signing'
+                    ? counts?.toSign
+                    : inbox![section].length}
               </span>
             </button>
           ))}
@@ -625,6 +626,39 @@ export function InboxView(props: InboxViewProps) {
                   Open conversation
                 </button>
               </li>
+            ))}
+          </ul>
+        </Section>
+      )}
+
+      {inbox && inbox.folders.length > 0 && (
+        <Section section="signing" count={inbox.counts.toSign}>
+          <ul className="approvals-list">
+            {inbox.folders.map((folder) => (
+              <SigningFolderCard
+                key={folder.runId}
+                folder={folder}
+                dotName={dotOf(folder.dotId)?.name ?? 'the Dot'}
+                who={
+                  <Who
+                    dot={dotOf(folder.dotId)}
+                    where={where(folder.threadId)}
+                    at={folder.createdAt}
+                    state="needs-input"
+                  />
+                }
+                footer={
+                  <button
+                    type="button"
+                    className="approval-link has-icon"
+                    onClick={() => props.onOpenThread(folder.threadId)}
+                  >
+                    <MessageSquare size={13} aria-hidden="true" />
+                    Open conversation
+                  </button>
+                }
+                onChanged={props.onSigned}
+              />
             ))}
           </ul>
         </Section>
@@ -734,7 +768,12 @@ export function InboxView(props: InboxViewProps) {
 export function InboxPage(
   props: Omit<
     InboxViewProps,
-    'onAnswer' | 'onArchive' | 'onRead' | 'onTakeOver' | 'onSaveNote'
+    | 'onAnswer'
+    | 'onArchive'
+    | 'onRead'
+    | 'onTakeOver'
+    | 'onSaveNote'
+    | 'onSigned'
   > & { onRefresh: () => Promise<void> | void },
 ) {
   const { onRefresh, ...view } = props;
@@ -765,6 +804,7 @@ export function InboxPage(
       onArchive={(id) => post(`/inbox/${encodeURIComponent(id)}/archive`)}
       onSaveNote={(id) => post(`/inbox/${encodeURIComponent(id)}/save-note`)}
       onRead={(id) => post(`/inbox/${encodeURIComponent(id)}/read`)}
+      onSigned={onRefresh}
       onTakeOver={(handoff) =>
         takeOverHere({
           dotId: handoff.dotId,

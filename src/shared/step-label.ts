@@ -81,4 +81,5 @@ export const TURN_SOURCE_LABELS: Record<TurnSource, string> = {
   delegation: 'Delegated work',
   relay: 'Handed over',
   question: 'Your answer',
+  signing: 'Your signature',
 };

@@ -34,6 +34,7 @@
 .work-receipt li[data-state='failed'] svg {
   color: var(--danger);
 }
+.work-receipt li[data-state='waiting'] svg,
 .work-receipt li[data-state='unproven'] svg {
   color: var(--warning);
 }

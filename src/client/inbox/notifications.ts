@@ -5,7 +5,7 @@
 import { useEffect, useRef } from 'react';
 import type { InboxResponse } from '../../shared/inbox';
 
-export type NeedsYouKind = 'approval' | 'handoff' | 'question';
+export type NeedsYouKind = 'approval' | 'signing' | 'handoff' | 'question';
 
 /** A new thing that needs the owner, reduced to ids: the text never reaches this module. */
 export interface NeedsYouEvent {
@@ -43,6 +43,12 @@ export function needsYouEvents(inbox: InboxResponse): NeedsYouEvent[] {
       dotId,
       threadId,
     })),
+    ...inbox.folders.map(({ runId, dotId, threadId }) => ({
+      kind: 'signing' as const,
+      id: runId,
+      dotId,
+      threadId,
+    })),
     ...inbox.handoffs.map(({ id, dotId, threadId }) => ({
       kind: 'handoff' as const,
       id,
@@ -73,7 +79,9 @@ export function notificationFor(
       ? `${name} needs your approval`
       : event.kind === 'handoff'
         ? `Your turn on the computer: ${name}`
-        : `${name} has a question`;
+        : event.kind === 'signing'
+          ? `${name} has something for you to sign`
+          : `${name} has a question`;
   return {
     title,
     tag: `fulldots-${keyOf(event)}`,

@@ -184,6 +184,7 @@ const proposal: InboxItem = {
 const inbox = (memory: InboxItem[]): InboxResponse => ({
   counts: {
     approvals: 0,
+    toSign: 0,
     handoffs: 0,
     questions: 0,
     results: 0,
@@ -191,6 +192,7 @@ const inbox = (memory: InboxItem[]): InboxResponse => ({
     needsYou: 0,
   },
   approvals: [],
+  folders: [],
   handoffs: [],
   questions: [],
   memory,
@@ -212,6 +214,7 @@ const renderInbox = (data: InboxResponse) =>
       onArchive={asyncNoop}
       onSaveNote={asyncNoop}
       onRead={asyncNoop}
+      onSigned={asyncNoop}
       notifications={<span>switch</span>}
     />,
   );

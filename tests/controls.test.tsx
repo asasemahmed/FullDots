@@ -27,6 +27,7 @@ const task: Task = {
   triggerId: null,
   summary: null,
   failures: 0,
+  holdOutgoing: false,
 };
 it('offers pause for a completed task waiting on its next scheduled run', () => {
   const html = renderToStaticMarkup(

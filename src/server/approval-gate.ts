@@ -39,6 +39,7 @@ import {
   pickIntentArgs,
   redactArgs,
   type Classification,
+  type ClassifyInput,
   type ElementIdentity,
   type McpToolMeta,
 } from './approvals.js';
@@ -59,6 +60,7 @@ import type {
   RequestPermissionResponse,
 } from '@agentclientprotocol/sdk';
 import type { WorkspaceStore } from './workspace.js';
+import type { HoldTurn, SignedTurn } from './signing/turn.js';
 import { unsafePermissionOption } from './agents/acp-policy.js';
 
 export type { GateComputer };
@@ -203,6 +205,10 @@ export interface GateDeps {
   questions?: Pick<InboxService, 'ask'>;
   /** What the Dot has read in this conversation before the turn; built when it is first needed. */
   facts?: () => FactLog;
+  /** A run that keeps what goes out for the owner to sign, instead of stopping for it. */
+  hold?: Pick<HoldTurn, 'holds' | 'hold'>;
+  /** The actions the owner has signed, on the turn that does them. */
+  signed?: Pick<SignedTurn, 'take'>;
 }
 
 export interface TurnGate {
@@ -455,6 +461,13 @@ export function approvalGate(deps: GateDeps): {
     );
   }
 
+  /** Puts an action into the signing folder and lets the run go on, on a run that holds what goes out. */
+  function keep(action: ClassifyInput, gated: boolean) {
+    if (!deps.hold?.holds(action, gated)) return undefined;
+    const { unseen } = unseenIn(action.tool, action.args);
+    return skip(deps.hold.hold(action, unseen));
+  }
+
   function pendApproval(input: {
     toolCallId: string;
     tool: string;
@@ -587,19 +600,18 @@ export function approvalGate(deps: GateDeps): {
       intent.tool === 'computer_key'
         ? deps.computer?.presumedFocus()
         : undefined;
-    const ruled = classify(
-      {
-        tool: intent.tool,
-        args: parsed,
-        element,
-        focus,
-        latestElements: deps.computer?.latestElements(),
-        mcp: deps.mcpInfo(intent.tool),
-      },
-      deps.mode,
-      deps.rules?.(),
-    );
+    const action = {
+      tool: intent.tool,
+      args: parsed,
+      element,
+      focus,
+      latestElements: deps.computer?.latestElements(),
+      mcp: deps.mcpInfo(intent.tool),
+    };
+    const ruled = classify(action, deps.mode, deps.rules?.());
     if (ruled.denied) return skip({ error: ruleDenied(ruled) });
+    const kept = keep(action, true);
+    if (kept) return kept;
     const { hash, redacted } = fingerprint(intent.tool, parsed, element, focus);
     return pendApproval({
       toolCallId,
@@ -671,21 +683,22 @@ export function approvalGate(deps: GateDeps): {
       if (mcp?.override === 'deny') return skip({ error: DENIED });
       const focus =
         toolName === 'computer_key' ? computer?.presumedFocus() : undefined;
-      const classification = classify(
-        {
-          tool: toolName,
-          args: parsed,
-          element,
-          focus,
-          latestElements: computer?.latestElements(),
-          mcp,
-        },
-        deps.mode,
-        deps.rules?.(),
-      );
+      const action = {
+        tool: toolName,
+        args: parsed,
+        element,
+        focus,
+        latestElements: computer?.latestElements(),
+        mcp,
+      };
+      const classification = classify(action, deps.mode, deps.rules?.());
       // Never: refused before anything runs, and no approval can unlock it.
       if (classification.denied)
         return skip({ error: ruleDenied(classification) });
+      // The owner signed exactly this action, and FullDots itself asks for it now.
+      if (deps.signed?.take(toolCallId, toolName, parsed)) return undefined;
+      const kept = keep(action, classification.gated);
+      if (kept) return kept;
       if (!classification.gated) return undefined;
 
       const { hash, redacted } = fingerprint(toolName, parsed, element, focus);

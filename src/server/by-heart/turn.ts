@@ -7,7 +7,7 @@ import {
   type AnyTextAdapter,
 } from '@tanstack/ai';
 import { EventType } from '@ag-ui/core';
-import { randomUUID } from 'node:crypto';
+import { answeringWith, askFor, type ChatOptions } from '../scripted-calls.js';
 import {
   inputFor,
   seenCall,
@@ -46,8 +46,6 @@ export interface HeartTurnOptions {
   ended?: (report: TurnReport, worked: boolean) => void;
   now?: () => number;
 }
-
-type ChatOptions = Parameters<AnyTextAdapter['chatStream']>[0];
 
 const parsed = (text: string): unknown => {
   try {
@@ -91,8 +89,7 @@ export class HeartTurn {
 
   /** The Dot's model, which is asked only for what is not known. */
   adapter<Adapter extends AnyTextAdapter>(model: Adapter): Adapter {
-    const chatStream = (options: ChatOptions) => this.answer(model, options);
-    return Object.assign(Object.create(model) as Adapter, { chatStream });
+    return answeringWith(model, (options) => this.answer(model, options));
   }
 
   private async *answer(
@@ -195,47 +192,4 @@ function worked({ done }: Call): boolean {
   const result =
     typeof done.result === 'string' ? parsed(done.result) : done.result;
   return !(result && typeof result === 'object' && 'error' in result);
-}
-
-/** What a model sends when it asks for these calls. */
-function* askFor(
-  calls: readonly { tool: string; args: unknown }[],
-  { model, runId = randomUUID(), threadId = randomUUID() }: ChatOptions,
-): Generator<AdapterYieldChunk> {
-  const about = () => ({ model, timestamp: Date.now() });
-  const parentMessageId = randomUUID();
-  yield { type: EventType.RUN_STARTED, runId, threadId, ...about() };
-  for (const [index, { tool, args }] of calls.entries()) {
-    const toolCallId = `call_${randomUUID().replaceAll('-', '')}`;
-    const text = JSON.stringify(args);
-    yield {
-      type: EventType.TOOL_CALL_START,
-      toolCallId,
-      toolCallName: tool,
-      parentMessageId,
-      index,
-      ...about(),
-    };
-    yield {
-      type: EventType.TOOL_CALL_ARGS,
-      toolCallId,
-      delta: text,
-      ...about(),
-    };
-    yield {
-      type: EventType.TOOL_CALL_END,
-      toolCallId,
-      toolCallName: tool,
-      args: text,
-      input: args,
-      ...about(),
-    };
-  }
-  yield {
-    type: EventType.RUN_FINISHED,
-    runId,
-    threadId,
-    finishReason: 'tool_calls',
-    ...about(),
-  };
 }

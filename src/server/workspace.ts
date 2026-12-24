@@ -24,6 +24,7 @@ import { AssumptionStore } from './assumption-store.js';
 import { BookmarkStore } from './bookmark-store.js';
 import { ByHeartStore } from './by-heart/service.js';
 import { ReceiptStore } from './receipt/store.js';
+import { SigningStore } from './signing/store.js';
 import { ChatSummaryStore } from './chat-summary.js';
 import { DotNotesStore } from './dot-notes-store.js';
 import { ComposioStore, composioFields } from './composio-store.js';
@@ -116,6 +117,8 @@ export class WorkspaceStore {
   readonly assumptions: AssumptionStore;
   /** What each turn really did. */
   readonly receipts: ReceiptStore;
+  /** Actions of background work that wait for the owner's signature. */
+  readonly signing: SigningStore;
   /** What each Dot remembers about the owner, with every earlier text kept. */
   readonly notes: DotNotesStore;
   readonly practice: PracticeStore;
@@ -222,6 +225,7 @@ export class WorkspaceStore {
     this.inbox = new InboxStore(this.db);
     this.assumptions = new AssumptionStore(this.db);
     this.receipts = new ReceiptStore(this.db);
+    this.signing = new SigningStore(this.db);
     this.notes = new DotNotesStore(this.db);
     this.practice = new PracticeStore(this.db);
     this.workTimes = new WorkTimeStore(this.db);
@@ -715,6 +719,7 @@ export class WorkspaceStore {
         'DELETE FROM inbox_items WHERE threadId=?',
         'DELETE FROM assumptions WHERE threadId=?',
         'DELETE FROM receipts WHERE threadId=?',
+        'DELETE FROM held_actions WHERE threadId=?',
         'DELETE FROM team_run_steps WHERE runId IN (SELECT id FROM team_runs WHERE threadId=?)',
         'DELETE FROM team_runs WHERE threadId=?',
       ])
@@ -750,10 +755,14 @@ export class WorkspaceStore {
   }
   /** The scheduled task bound to a conversation, if any. */
   threadTask(threadId: string): string | undefined {
-    const row = this.db
-      .prepare('SELECT taskId FROM task_threads WHERE threadId=? LIMIT 1')
-      .get(threadId);
-    return typeof row?.taskId === 'string' ? row.taskId : undefined;
+    return this.threadTasks(threadId)[0];
+  }
+  /** Every scheduled task bound to a conversation. */
+  threadTasks(threadId: string): string[] {
+    return this.db
+      .prepare('SELECT taskId FROM task_threads WHERE threadId=?')
+      .all(threadId)
+      .map((row) => String(row.taskId));
   }
   /** The Dot whose conversation a task runs in. */
   taskDot(taskId: string): string | undefined {

@@ -57,6 +57,7 @@ import {
 } from './schedule/ScheduleFields';
 import { useThemePreference, type ThemePreference } from './theme';
 import { DotDelegatesField } from './teams/DotDelegatesField';
+import { HoldOutgoing } from './signing/HoldOutgoing';
 import {
   CodingAgentsField,
   type CodingProviderChoice,
@@ -421,6 +422,7 @@ export function WorkspaceDialog({
     'repeat',
   );
   const [maxRuns, setMaxRuns] = useState('');
+  const [holdOutgoing, setHoldOutgoing] = useState(false);
   // A model id plus the provider that serves it; a null provider means the default one.
   const [modelChoice, setModelChoice] = useState<ModelChoice>({
     providerId:
@@ -749,6 +751,7 @@ export function WorkspaceDialog({
                 prompt: text,
                 threadId: dialog.threadId,
                 kind: scheduleKind,
+                holdOutgoing,
                 ...(scheduleKind === 'once'
                   ? {}
                   : {
@@ -1270,6 +1273,9 @@ export function WorkspaceDialog({
                   onChange={(e) => setMaxRuns(e.target.value)}
                 />
               </>
+            )}
+            {dialog.type === 'schedule' && (
+              <HoldOutgoing checked={holdOutgoing} onChange={setHoldOutgoing} />
             )}
             {dialog.type === 'schedule' && (
               <p className="dlg-hint">

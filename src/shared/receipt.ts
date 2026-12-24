@@ -6,6 +6,8 @@ export type ReceiptState =
   /** It was called and did not fail; only the other side knows what it changed. */
   | 'called'
   | 'failed'
+  /** It is in the signing folder and has not been done. */
+  | 'waiting'
   /** The reply says so, and nothing in the turn can have done it. */
   | 'unproven';
 
