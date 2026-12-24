@@ -179,6 +179,19 @@ A Dot that goes in circles is stopped before it uses up its steps. When it has m
 
 Shell commands and file writes are capped by the OpenBot computer itself (10 minutes and 1 MB). The computer request timeout is raised automatically so it always outlives the longest shell command. Restart the server after changing these values.
 
+## Long chats
+
+A Dot gets the earlier messages of a chat with every new one. Once they come to more than about 60,000 tokens, the Dot's own model writes a summary of the older ones, and from then on the Dot gets that summary and the newest messages word for word. **Nothing is deleted:** the chat, search and export keep every message. A line at the top of the chat says that a summary is used and shows its text.
+
+Set the size with `CHAT_HISTORY_MAX_TOKENS` in `.env` and restart the server. FullDots does not know how much your model can take, so lower it for a model with a small context, which many local models have by default. Instructions, tools and the current turn come on top, so half of the model's context is a good start. `0` turns summaries off. The count is an estimate (four bytes of text to a token).
+
+- **Cost.** Writing a summary is one model call without tools, or several for a chat that is already very long, such as an imported one. The tokens count towards the Dot's usage and daily budget. A summary is stored and grows with the chat, so it is not written again for each message.
+- **What a summary loses.** It keeps decisions, names, numbers and open points, but long files and tool results only in part. The Dot is told to say so when a detail is missing. Repeat what matters, or keep it on a page in a Space.
+- **Approvals.** When you answer an approval, the Dot gets the turn that asked for it in full, so it can do exactly what you approved.
+- **If it cannot be written,** the turn goes on with the messages as they are, and the reason is in the server log.
+
+A Dot that runs on [another agent server](AGENTS.md) gets every message. How long chats are handled there is up to that server.
+
 ## Calls
 
 The included speech adapter uses the Realtime API at `api.openai.com`. Set `VOICE_API_KEY` to a key with access to that API and `VOICE_MODEL` to a supported Realtime model (the local UI test used `gpt-realtime-2.1`); `VOICE_NAME` selects the voice. `OPENAI_BASE_URL` changes the compute model endpoint only, not speech. Calls use browser microphone access and WebRTC. Hosted deployments need HTTPS. The server mediates provider setup and delegates compute to the selected Dot's conversation.

@@ -332,6 +332,13 @@ export const TURN_SOURCES: readonly TurnSource[] = [
   'relay',
   'question',
 ];
+/** What a Dot gets in place of the older messages of a long chat. The chat itself keeps them all. */
+export interface ChatSummary {
+  text: string;
+  /** How many messages of the owner and the Dots it stands for. */
+  messages: number;
+  createdAt: number;
+}
 export interface TurnMetadata {
   source: TurnSource;
   /** Task id, approval id, handoff id, ... */

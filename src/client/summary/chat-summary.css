@@ -1,0 +1,30 @@
+.chat-summary {
+  width: min(800px, calc(100% - 32px));
+  margin: 0 auto var(--space-3);
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.chat-summary summary {
+  cursor: pointer;
+}
+.chat-summary summary span {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.chat-summary[open] summary span {
+  display: none;
+}
+.chat-summary p {
+  max-height: 40vh;
+  margin: 8px 0 0;
+  padding: 12px 16px;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface-raised);
+  color: var(--text);
+  font-size: 13.5px;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}

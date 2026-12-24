@@ -4,6 +4,10 @@ All notable changes to FullDots are listed here. The project follows [Semantic V
 
 ## Unreleased
 
+### Added
+
+- **Long chats keep working.** When a chat grows past about 60,000 tokens, its Dot gets a summary of the older messages and the newest ones word for word, so long chats and standing goals stay affordable and within what the model can take. The chat itself keeps every message, and a line at its top shows the summary. Set the size with `CHAT_HISTORY_MAX_TOKENS`; `0` turns it off. See [Long chats](SETUP.md#long-chats). (#114)
+
 ### Changed
 
 - **The repository has a tidier root.** Nothing in the app changes, but two Compose files have moved. If you start Dot computers by hand, use `deployment/computers/compose.yml` instead of `compose.computers.yml`, and `deployment/computers/compose.app.yml` instead of `compose.computers-app.yml`. On its own, the first one also needs `--project-directory .`, as [Computers](COMPUTERS.md) shows. `docker compose up` and Dokploy work as before. If you build the app image without Compose, its Dockerfile is now `deployment/Dockerfile`.

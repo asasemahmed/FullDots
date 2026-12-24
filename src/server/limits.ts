@@ -24,6 +24,8 @@ export interface Limits extends ComputerInputLimits {
   agentGraceMs: number;
   agentMaxSteps: number;
   agentMaxTokens: number;
+  /** Older messages are summarised above this many tokens; 0 sends every message. See chat-summary.ts. */
+  chatHistoryTokens: number;
   taskTimeoutMs: number;
   /** A teammate's turn on handed-over work, wrap-up and stop included; replaces agentTurnMs there. */
   delegationTimeoutMs: number;
@@ -41,6 +43,7 @@ export const defaultLimits: Limits = {
   agentGraceMs: 20_000,
   agentMaxSteps: 8,
   agentMaxTokens: 2200,
+  chatHistoryTokens: 60_000,
   taskTimeoutMs: 90_000,
   delegationTimeoutMs: 300_000,
   computerRequestMs: 70_000,
@@ -63,6 +66,21 @@ function number(
   const value = Number(raw);
   if (!Number.isInteger(value) || value < min || value > max)
     throw new Error(`${name} must be a whole number from ${min} to ${max}.`);
+  return value;
+}
+
+/** Zero turns summaries off. Below 2,000 a summary would leave no room for the chat itself. */
+function chatHistoryTokens(env: Env): number {
+  const name = 'CHAT_HISTORY_MAX_TOKENS';
+  const value = number(
+    env,
+    name,
+    defaultLimits.chatHistoryTokens,
+    0,
+    2_000_000,
+  );
+  if (value > 0 && value < 2000)
+    throw new Error(`${name} must be 0 or a whole number from 2000.`);
   return value;
 }
 
@@ -100,6 +118,7 @@ export function readLimits(env: Env = process.env): Limits {
       256,
       128_000,
     ),
+    chatHistoryTokens: chatHistoryTokens(env),
     taskTimeoutMs: unlimitedSeconds(
       'TASK_TIMEOUT',
       defaultLimits.taskTimeoutMs,

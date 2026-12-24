@@ -28,7 +28,8 @@ import type { TeamRunService } from './teams/team-runs.js';
 import { groupPrompt, groupTools, type GroupChat } from './group-chat.js';
 import { defaultLimits } from './limits.js';
 import { turnTimers } from './turn-limit.js';
-import { AgentComputer, withoutBinary } from './computer-agent.js';
+import { modelSafeToolContent, type ChatSummaries } from './chat-summary.js';
+import { AgentComputer } from './computer-agent.js';
 import { DesktopVision } from './computer-desktop-vision.js';
 import {
   approvalGate,
@@ -107,6 +108,8 @@ export interface DotAgentServices {
   remoteComputers?: RemoteComputers;
   /** Guided Docker setup: lets a Dot offer to set up its own computer. Present only for a local owner. */
   dockerSetup?: DockerSetup;
+  /** Long chats: a summary in place of the older messages. */
+  summaries?: Pick<ChatSummaries, 'shorten'>;
   /** Records the tokens of each finished turn (null when the provider reported none). */
   usage?: (
     dotId: string,
@@ -172,15 +175,6 @@ export function turnOrigin(messages: RunAgentInput['messages']): {
       }
     : { source: 'chat' };
 }
-/** A stored tool result without any binary payload, which only costs tokens. */
-function modelSafeToolContent(content: string): string {
-  if (content.length < 2000) return content;
-  try {
-    return JSON.stringify(withoutBinary(JSON.parse(content)));
-  } catch {
-    return String(withoutBinary(content));
-  }
-}
 export class DotAgent extends AbstractAgent {
   private inner?: BuiltInAgent;
   private remote?: { abortRun(): void };
@@ -245,16 +239,20 @@ export class DotAgent extends AbstractAgent {
       const timers: ReturnType<typeof setTimeout>[] = [];
       // A delegation turn carries its own limit (DELEGATION_TIMEOUT); see turn-limit.ts.
       const turnLimit = turnTimers(limits, input.messages);
-      if (turnLimit)
-        timers.push(
-          setTimeout(() => {
-            budget.wrapUp ??= 'time';
-          }, turnLimit.wrapUpMs),
-          setTimeout(() => {
-            timedOut = true;
-            this.abortRun();
-          }, turnLimit.stopMs),
-        );
+      const stopTimers = () => timers.splice(0).forEach(clearTimeout);
+      const startTimers = () => {
+        if (turnLimit)
+          timers.push(
+            setTimeout(() => {
+              budget.wrapUp ??= 'time';
+            }, turnLimit.wrapUpMs),
+            setTimeout(() => {
+              timedOut = true;
+              this.abortRun();
+            }, turnLimit.stopMs),
+          );
+      };
+      startTimers();
       try {
         const dot = this.workspace.dot(this.dotId);
         if (!dot) throw new Error('Specialist Dot not found.');
@@ -716,13 +714,29 @@ export class DotAgent extends AbstractAgent {
                   check,
                   signal: controller.signal,
                 });
+            // Match BuiltInAgent's default trust boundary for client messages.
+            const history = ctx.input.messages.filter(
+              (message) =>
+                message.role !== 'system' && message.role !== 'developer',
+            );
+            const { summaries } = this.services;
+            let sent: RunAgentInput['messages'] = history;
+            if (summaries) {
+              // Writing a summary has its own time limit; the turn's limit starts after it.
+              stopTimers();
+              sent = await summaries.shorten({
+                dot,
+                threadId: input.threadId,
+                messages: history,
+                ...(ref ? { ref } : {}),
+                signal: controller.signal,
+              });
+              check();
+              startTimers();
+            }
             const converted = convertInputToTanStackAI({
               ...ctx.input,
-              // Match BuiltInAgent's default trust boundary for client messages.
-              messages: ctx.input.messages.filter(
-                (message) =>
-                  message.role !== 'system' && message.role !== 'developer',
-              ),
+              messages: sent,
             });
             return chat({
               adapter,
@@ -843,7 +857,7 @@ export class DotAgent extends AbstractAgent {
       return () => {
         lapse();
         release();
-        timers.forEach(clearTimeout);
+        stopTimers();
         clearInterval(watcher);
         controller.abort();
         this.inner?.abortRun();

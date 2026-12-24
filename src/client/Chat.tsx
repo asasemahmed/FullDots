@@ -67,6 +67,7 @@ import { attachToMessage } from '../shared/attachments';
 import { useAttachments } from './attachments/useAttachments';
 import { useQueue } from './queue/useQueue';
 import { useBookmark } from './bookmark/useBookmark';
+import { ChatSummaryNote } from './summary/ChatSummaryNote';
 import { IMPORT_SOURCE_NAMES, importedFrom } from '../shared/chat-import';
 import { mentionPlan } from './room/mentions';
 import { LanesContext, useLanes } from './lanes/useLanes';
@@ -776,6 +777,7 @@ export function Chat({
       )}
       {actions.pinnedBar}
       {bookmark.bar}
+      <ChatSummaryNote threadId={thread.id} dotName={dot.name} />
       <div
         className="chat-transcript"
         onScroll={(event) => {

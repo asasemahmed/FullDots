@@ -259,6 +259,7 @@ All settings live in `.env`. [`.env.example`](.env.example) lists every variable
 | `SPACE_FILE_MAX_MB`                                 | Largest file a Space accepts. Default 10, at most 50.                                       |
 | `CONNECTORS_ALLOW_STDIO`                            | Lets connectors start local programs. Off by default.                                       |
 | `AGENT_TURN_TIMEOUT`, `AGENT_MAX_STEPS`             | How long and how many steps a Dot may take in one turn. Defaults: 90 seconds and 8 steps.   |
+| `CHAT_HISTORY_MAX_TOKENS`                           | When older messages of a long chat are summarised for the model. Default 60,000 tokens.     |
 | `NOTIFY_WEBHOOK_URL`                                | Optional. Receives a title, text and link for new approvals, hand-offs and usage warnings.  |
 | `BACKGROUND_CONCURRENCY`                            | Background tasks running at once (different Dots). Default 4, at most 8.                    |
 | `DOT_DAILY_TOKEN_WARN`                              | Tokens per Dot per day before you are warned. Default 2,000,000.                            |

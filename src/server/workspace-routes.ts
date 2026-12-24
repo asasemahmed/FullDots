@@ -424,6 +424,12 @@ export function workspaceRoutes(platform: Platform, voice: VoiceService) {
     platform.workspace.deleteThread(id);
     return c.json({ deleted: id });
   });
+  app.get('/conversations/:id/summary', (c) => {
+    const id = c.req.param('id');
+    if (!ownedConversation(platform, id))
+      return c.json({ error: 'Conversation not found.' }, 404);
+    return c.json({ summary: platform.summaries.get(id) });
+  });
   app.get('/conversations/:id/capture', (c) =>
     c.json(platform.workspace.capture(c.req.param('id'))),
   );

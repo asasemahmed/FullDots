@@ -5,6 +5,8 @@ import { defaultLimits } from './limits.js';
 import { PageService } from './page-service.js';
 import { PracticeService } from './practice-service.js';
 import { BookmarkService } from './bookmark-service.js';
+import { ChatSummaries } from './chat-summary.js';
+import { withAttachments } from './attachments.js';
 import { textWriter } from './practice-writer.js';
 import { randomUUID } from 'node:crypto';
 import {
@@ -69,6 +71,8 @@ export class Platform {
   readonly dotNotes: DotNotesService;
   readonly practice: PracticeService;
   readonly bookmarks: BookmarkService;
+  /** Keeps long chats within what a model can take. */
+  readonly summaries: ChatSummaries;
   /** The live event feed (GET /api/events): ids and small enums only. */
   readonly events = new EventBus();
   constructor(
@@ -220,6 +224,29 @@ export class Platform {
       timeoutMs: 90_000,
       changed: () => this.events.emit('workspace.changed', {}),
     });
+    this.summaries = new ChatSummaries({
+      store: workspace.summaries,
+      write: textWriter({
+        models: this.models,
+        maxTokens: limits.agentMaxTokens,
+        usage: (dotId, tokens) => this.recordUsage(dotId, tokens),
+      }),
+      limitTokens: limits.chatHistoryTokens,
+      expand: (threadId, messages) =>
+        withAttachments(
+          messages,
+          (id) => workspace.attachments.find(threadId, id),
+          { images: false },
+        ) as typeof messages,
+      authorName: (threadId) => {
+        const authors = this.runner.authors(threadId);
+        return (messageId) => workspace.dot(authors[messageId] ?? '')?.name;
+      },
+      timeoutMs: 90_000,
+      totalMs: 300_000,
+      changed: () => this.events.emit('workspace.changed', {}),
+      log: (line) => console.error(line),
+    });
     this.dotNotes = new DotNotesService({
       notes: workspace.notes,
       inbox: workspace.inbox,
@@ -355,6 +382,7 @@ export class Platform {
       approvals: this.approvals,
       handoffs: this.handoffs,
       models: this.models,
+      summaries: this.summaries,
       usage: (dotId, tokens) => this.recordUsage(dotId, tokens),
       team: this.team,
       teamRuns: this.teamRuns,

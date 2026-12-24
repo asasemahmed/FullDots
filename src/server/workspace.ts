@@ -22,6 +22,7 @@ import { copyThreadRows } from './thread-branch.js';
 import { InboxStore } from './inbox-store.js';
 import { AssumptionStore } from './assumption-store.js';
 import { BookmarkStore } from './bookmark-store.js';
+import { ChatSummaryStore } from './chat-summary.js';
 import { DotNotesStore } from './dot-notes-store.js';
 import { ComposioStore, composioFields } from './composio-store.js';
 import { Pages } from './pages.js';
@@ -101,6 +102,8 @@ export class WorkspaceStore {
   readonly pins: PinStore;
   /** Chats the owner parked, with where they stopped. */
   readonly bookmarks: BookmarkStore;
+  /** What a Dot gets in place of the older messages of a long chat. */
+  readonly summaries: ChatSummaryStore;
   /** Which chats came from another assistant. */
   readonly imports: ImportStore;
   /** Questions from `ask_owner` and results of finished background turns. */
@@ -207,6 +210,7 @@ export class WorkspaceStore {
     this.search = new SearchStore(this.db, ownerId);
     this.pins = new PinStore(this.db);
     this.bookmarks = new BookmarkStore(this.db);
+    this.summaries = new ChatSummaryStore(this.db);
     this.imports = new ImportStore(this.db);
     this.inbox = new InboxStore(this.db);
     this.assumptions = new AssumptionStore(this.db);
@@ -686,6 +690,7 @@ export class WorkspaceStore {
         'DELETE FROM thread_participants WHERE threadId=?',
         'DELETE FROM pinned_messages WHERE threadId=?',
         'DELETE FROM bookmarks WHERE threadId=?',
+        'DELETE FROM chat_summaries WHERE threadId=?',
         'DELETE FROM imported_chats WHERE threadId=?',
         'DELETE FROM inbox_items WHERE threadId=?',
         'DELETE FROM assumptions WHERE threadId=?',
