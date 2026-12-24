@@ -1,0 +1,74 @@
+.first-try {
+  display: grid;
+  gap: 8px;
+  margin: 4px 0 18px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+  text-align: left;
+}
+.first-try label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+.first-try svg {
+  flex: none;
+}
+.first-try textarea {
+  min-height: 76px;
+  padding: 9px 11px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  resize: vertical;
+}
+.first-try > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.first-try button {
+  padding: 7px 13px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: transparent;
+  color: var(--text);
+  font-size: 13px;
+}
+.first-try button[type='submit'] {
+  border-color: var(--accent-solid);
+  background: var(--accent-solid);
+  color: var(--on-accent);
+}
+.first-try button:disabled {
+  opacity: 0.55;
+}
+
+.try-first-field {
+  display: grid;
+  gap: 6px;
+  margin: 22px 0;
+}
+.try-first-field label {
+  font-size: 11px;
+  font-weight: 550;
+}
+.try-first-field input {
+  padding: 9px 10px;
+  border: 1px solid var(--line-1);
+  border-radius: 9px;
+  background: var(--surface-0);
+}
+.try-first-field small {
+  color: var(--text-faint);
+  font-size: 10px;
+  line-height: 1.7;
+}

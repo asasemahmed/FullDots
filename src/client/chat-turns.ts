@@ -24,6 +24,7 @@ import {
 } from '../shared/composio';
 import type { FileKind } from '../shared/space-files';
 import type { Receipt } from '../shared/receipt';
+import { ASK_FOR_TRY } from '../shared/first-try';
 
 export function isComputerTool(name: string): boolean {
   return name.startsWith('computer_');
@@ -48,7 +49,8 @@ export function hasResultCard(name: string): boolean {
   return (
     FILE_TOOLS.includes(name) ||
     PAGE_TOOLS.includes(name) ||
-    name === 'list_assumptions'
+    name === 'list_assumptions' ||
+    name === ASK_FOR_TRY
   );
 }
 
@@ -74,6 +76,20 @@ export function parseAssumptions(
         reason: reason as string,
       }));
     return items.length ? items : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** What a Dot asks the owner to try first, or undefined (including for an error). */
+export function parseFirstTry(
+  toolName: string,
+  raw: string | undefined,
+): string | undefined {
+  if (toolName !== ASK_FOR_TRY || !raw) return undefined;
+  try {
+    const { status, topic } = JSON.parse(raw) as Record<string, unknown>;
+    return status === 'asked' && typeof topic === 'string' ? topic : undefined;
   } catch {
     return undefined;
   }
@@ -283,7 +299,9 @@ export type TranscriptItem =
       kind: 'assumptions';
       key: string;
       assumptions: { id: string; guess: string; reason: string }[];
-    };
+    }
+  /** Room for the owner's own try, under the question of the Dot. */
+  | { kind: 'try'; key: string; topic: string };
 
 /** Indexes of the last assistant message of every turn (a turn ends at the next user message). */
 function finalAssistantIndexes(messages: Message[]): Set<number> {
@@ -353,6 +371,8 @@ function assistantItems(
         key: `assumptions:${call.id}`,
         assumptions,
       });
+    const topic = parseFirstTry(call.function.name, results.get(call.id));
+    if (topic) actions.push({ kind: 'try', key: `try:${call.id}`, topic });
   }
   const content = typeof message.content === 'string' ? message.content : '';
   if (!content.trim()) return actions;
@@ -438,8 +458,13 @@ export function buildTranscriptItems(
   const final = finalAssistantIndexes(messages);
   // What a Dot had to guess stands under everything its turn made, the final reply included.
   const guesses: TranscriptItem[] = [];
+  let openTry: TranscriptItem | undefined;
   messages.forEach((message, index) => {
-    if (message.role === 'user') items.push(...guesses.splice(0));
+    if (message.role === 'user') {
+      items.push(...guesses.splice(0));
+      // Whatever the owner wrote is the answer.
+      openTry = undefined;
+    }
     const incoming: TranscriptItem[] =
       message.role === 'assistant'
         ? assistantItems(message, final.has(index), results)
@@ -449,6 +474,10 @@ export function buildTranscriptItems(
     for (const item of incoming) {
       if (item.kind === 'assumptions') {
         guesses.push(item);
+        continue;
+      }
+      if (item.kind === 'try') {
+        openTry = item;
         continue;
       }
       const last = items.at(-1);
@@ -480,7 +509,7 @@ export function buildTranscriptItems(
       if (call.anchorMessageId === message.id)
         items.push({ kind: 'receipt', key: `receipt:${call.id}`, call });
   });
-  return [...items, ...guesses];
+  return [...items, ...guesses, ...(openTry ? [openTry] : [])];
 }
 
 /** Tool results by tool call id, from `role: "tool"` messages. */

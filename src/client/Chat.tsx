@@ -65,6 +65,7 @@ import {
 } from './chat-drafts';
 import { attachToMessage } from '../shared/attachments';
 import { useAttachments } from './attachments/useAttachments';
+import { queueMessage } from './queue/queued-messages';
 import { useQueue } from './queue/useQueue';
 import { useBookmark } from './bookmark/useBookmark';
 import { ChatSummaryNote } from './summary/ChatSummaryNote';
@@ -831,6 +832,7 @@ export function Chat({
               }
               approvals={approvals}
               onDecide={decide}
+              onTry={(text) => queueMessage(thread.id, text)}
               group={room.group}
               bubbleActions={actions.bubbleActions}
               renderTools={(message) => (

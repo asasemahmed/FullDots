@@ -11,6 +11,7 @@ import { ComputerActivity } from './ComputerActivity';
 import { ApprovalCard, type DecideApproval } from './ApprovalCard';
 import { FileCard, PageCard } from './FileCard';
 import { AssumptionCard } from './assumptions/useAssumptions';
+import { FirstTryCard } from './first-try/FirstTryCard';
 import { ReceiptList } from './receipt/ReceiptList';
 import type { ChatReceipts } from './receipt/useReceipts';
 import { describeComputerSteps } from './ComputerToolCard';
@@ -120,6 +121,7 @@ export function ChatTranscript({
   onTakeOver,
   approvals,
   onDecide,
+  onTry,
   group,
   bubbleActions,
 }: {
@@ -144,6 +146,8 @@ export function ChatTranscript({
   approvals?: ReadonlyMap<string, Approval>;
   /** Answers a pending approval card. */
   onDecide?: DecideApproval;
+  /** Sends the owner's own try to the Dot that asked for it. */
+  onTry?: (text: string) => boolean;
   /** Group chat attribution: who wrote a reply, and the Dots owner messages were addressed to. */
   group?: {
     authorOf(messageId: string): Dot | undefined;
@@ -275,6 +279,14 @@ export function ChatTranscript({
                 dotName={dotName}
               />
             );
+          case 'try':
+            return onTry && !running ? (
+              <FirstTryCard
+                key={item.key}
+                topic={item.topic}
+                onAnswer={onTry}
+              />
+            ) : null;
           case 'approval':
             return (
               <ApprovalCard

@@ -25,6 +25,8 @@ export interface Settings {
   composioAllowed?: boolean;
   /** Turns voice messages into text. Absent or null: voice messages are off. */
   speechModel?: SpeechModel | null;
+  /** What the owner wants to stay good at: a Dot asks for their own try first. Absent or empty: off. */
+  tryFirst?: string[];
   /** Where the owner is, as their browser last said (`Europe/Berlin`). Absent until one has. */
   timeZone?: string;
 }

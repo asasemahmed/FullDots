@@ -9,6 +9,7 @@ import { composioRoutes } from './composio-routes.js';
 import { connectorAuthRoutes } from './connector-auth-routes.js';
 import { modelProviderRoutes } from './model-provider-routes.js';
 import { isTimeZone } from '../shared/clock-schedule.js';
+import { TOPIC_MAX, TOPICS_MAX } from '../shared/first-try.js';
 import { connectorPresets } from '../shared/connector-presets.js';
 import { approvalRoutes } from './approval-routes.js';
 import { usageRoutes } from './usage-routes.js';
@@ -539,6 +540,10 @@ export function createApp({
         memoryAllowed: z.boolean().optional(),
         composioAllowed: z.boolean().optional(),
         timeZone: z.string().max(100).refine(isTimeZone).optional(),
+        tryFirst: z
+          .array(z.string().trim().min(1).max(TOPIC_MAX))
+          .max(TOPICS_MAX)
+          .optional(),
         speechModel: z
           .object({
             providerId: z.string().min(1).max(100),

@@ -55,6 +55,8 @@ import { ReasoningEffortField } from './ReasoningEffortField';
 import { PromptsSettings } from './palette/PromptsSettings';
 import { PrivateNamesSettings } from './private-names/PrivateNamesSettings';
 import { SkillsSettings } from './skills/SkillsSettings';
+import { TryFirstField } from './first-try/TryFirstField';
+import { readTopics } from '../shared/first-try';
 import {
   ScheduleFields,
   newSchedule,
@@ -424,6 +426,9 @@ export function WorkspaceDialog({
       ? !!dialog.dot?.composioAllowed
       : !!state.settings.composioAllowed,
   );
+  const [tryFirst, setTryFirst] = useState(
+    (state.settings.tryFirst ?? []).join(', '),
+  );
   const [toolkits, setToolkits] = useState(
     dialog.type === 'dot'
       ? (dialog.dot?.composioToolkits ?? []).join(', ')
@@ -762,6 +767,7 @@ export function WorkspaceDialog({
               body = {
                 researchAllowed: research,
                 memoryAllowed: memory,
+                tryFirst: readTopics(tryFirst),
                 ...(workspace.setup.composio ? { composioAllowed: apps } : {}),
               };
             }
@@ -1399,6 +1405,7 @@ export function WorkspaceDialog({
                     )}
                     {workspace.setup.composio &&
                       state.settings.composioAllowed && <ComposioAccounts />}
+                    <TryFirstField value={tryFirst} onChange={setTryFirst} />
                     <div className="config-note">
                       <strong>Service setup</strong>
                       <p>
