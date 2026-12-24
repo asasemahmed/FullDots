@@ -38,6 +38,7 @@ import { byHeartRoutes } from './by-heart/routes.js';
 import { runCostRoutes } from './costs/run-cost-routes.js';
 import { handoverRoutes } from './handover/routes.js';
 import { receiptRoutes } from './receipt/routes.js';
+import { reminderRoutes } from './reminders/routes.js';
 import { signingRoutes } from './signing/routes.js';
 import { exportRoutes } from './export-routes.js';
 import {
@@ -311,6 +312,7 @@ export function createApp({
     app.route('/api', runCostRoutes(platform.runCosts));
     app.route('/api', handoverRoutes(platform.handover));
     app.route('/api', receiptRoutes(platform.workspace));
+    app.route('/api', reminderRoutes(platform.reminders));
     app.route('/api', signingRoutes(platform.signing));
     app.route(
       '/api',
@@ -534,6 +536,7 @@ export function createApp({
         researchAllowed: z.boolean().optional(),
         memoryAllowed: z.boolean().optional(),
         composioAllowed: z.boolean().optional(),
+        timeZone: z.string().max(100).refine(isTimeZone).optional(),
       })
       .strict()
       .safeParse(await c.req.json().catch(() => null));

@@ -91,6 +91,34 @@ function instantOf(wall: number, timeZone: string): number {
   return matches.length ? Math.min(...matches) : wall - before;
 }
 
+/** The date and time on the wall as `YYYY-MM-DDTHH:MM`, the way a date field holds it. */
+export const wallTime = (instant: number, timeZone: string): string =>
+  new Date(wallClock(instant, timeZone)).toISOString().slice(0, 16);
+
+const WALL_TIME = /^(\d{4}-\d{2}-\d{2})[T ]([01]\d|2[0-3]):([0-5]\d)$/;
+/**
+ * The instant a wall clock shows `text` (`YYYY-MM-DDTHH:MM`), or undefined when there is no such day
+ * or time. A text with a time zone in it is not taken: it would mean another instant.
+ */
+export function instantOfWallTime(
+  text: string,
+  timeZone: string,
+): number | undefined {
+  const [, date, hours, minutes] = WALL_TIME.exec(text.trim()) ?? [];
+  if (!date) return undefined;
+  const midnight = Date.parse(`${date}T00:00:00Z`);
+  // 31 February would become a day in March.
+  if (
+    Number.isNaN(midnight) ||
+    new Date(midnight).toISOString().slice(0, 10) !== date
+  )
+    return undefined;
+  return instantOf(
+    midnight + Number(hours) * 3_600_000 + Number(minutes) * 60_000,
+    timeZone,
+  );
+}
+
 /** The first run after `after` (exclusive), in ms. */
 export function nextClockRun(clock: ClockSchedule, after: number): number {
   const [, hours, minutes] = TIME.exec(clock.time) ?? [];
@@ -132,24 +160,25 @@ export function clockText(clock: ClockSchedule, localZone?: string): string {
   return `${daysText(clock.days)} at ${clock.time}${zone}`;
 }
 
+/** "Friday 8 January at 09:00 (Europe/Berlin)", with the year when that is not clear without it. */
+export function dayAndTime(at: number, timeZone: string, now = at): string {
+  const day = new Intl.DateTimeFormat('en-GB', {
+    timeZone,
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    ...(Math.abs(at - now) > 300 * DAY_MS ? { year: 'numeric' as const } : {}),
+  }).format(at);
+  return `${day} at ${wallTime(at, timeZone).slice(11)} (${timeZone})`;
+}
+
 /** When a repeat runs next, in words: a date in the schedule's own zone, or how long an interval waits. */
 export function runTimeText(
   at: number,
   clock: ClockSchedule | null,
   now: number,
 ): string {
-  if (clock)
-    return `${new Intl.DateTimeFormat('en-GB', {
-      timeZone: clock.timeZone,
-      weekday: 'long',
-      day: 'numeric',
-      month: 'long',
-    }).format(at)} at ${new Intl.DateTimeFormat('en-GB', {
-      timeZone: clock.timeZone,
-      hour: '2-digit',
-      minute: '2-digit',
-      hourCycle: 'h23',
-    }).format(at)} (${clock.timeZone})`;
+  if (clock) return dayAndTime(at, clock.timeZone);
   const minutes = Math.max(1, Math.round((at - now) / 60_000));
   return minutes < 60
     ? `in ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}`

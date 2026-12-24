@@ -43,6 +43,7 @@ import { Chat } from './Chat';
 import { InboxPage } from './inbox/InboxView';
 import { useInbox, useNeedsYouTitle } from './inbox/useInbox';
 import { useDesktopNotifications } from './inbox/notifications';
+import { useTimeZone } from './time-zone';
 import { MissionPage } from './mission/MissionView';
 import type { InboxSection } from '../shared/inbox';
 import { Sidebar } from './sidebar/Sidebar';
@@ -277,6 +278,7 @@ export function App() {
   const needsYou =
     inbox?.counts.needsYou ?? pendingApprovals.length + waitingHandoffs.length;
   useNeedsYouTitle(needsYou);
+  useTimeZone(state?.settings);
   useDesktopNotifications(inbox, {
     openThreadId: view === 'chat' ? selectedThread : undefined,
     dotName: (id) => workspace?.dots.find((item) => item.id === id)?.name,

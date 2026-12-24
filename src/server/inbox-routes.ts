@@ -1,5 +1,5 @@
 // GET /api/inbox and the item actions. The inbox lists what waits for the owner (pending approvals,
-// waiting handoffs, open questions) and the finished work of background turns.
+// waiting handoffs, open questions, reminders) and the finished work of background turns.
 import { Hono } from 'hono';
 import { z } from 'zod';
 import type { InboxResponse } from '../shared/inbox.js';
@@ -20,6 +20,10 @@ const answerBody = z
 
 /** Everything the inbox shows, with its counts. */
 export function inboxSnapshot(workspace: WorkspaceStore): InboxResponse {
+  const reminders = {
+    due: workspace.reminders.due(),
+    coming: workspace.reminders.coming(),
+  };
   const approvals = workspace.approvals.list({ status: 'pending' });
   const folders = signingFolders(workspace.signing);
   const toSign = folders.reduce((sum, { actions }) => sum + actions.length, 0);
@@ -41,14 +45,21 @@ export function inboxSnapshot(workspace: WorkspaceStore): InboxResponse {
   const counts = workspace.inbox.counts();
   return {
     counts: {
+      reminders: reminders.due.length,
       approvals: approvals.length,
       toSign,
       handoffs: handoffs.length,
       questions: counts.questions,
       results: counts.results,
       unread: counts.unread,
-      needsYou: approvals.length + toSign + handoffs.length + counts.questions,
+      needsYou:
+        reminders.due.length +
+        approvals.length +
+        toSign +
+        handoffs.length +
+        counts.questions,
     },
+    reminders,
     approvals,
     folders,
     handoffs,

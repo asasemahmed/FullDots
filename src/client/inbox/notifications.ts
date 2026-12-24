@@ -1,18 +1,20 @@
-// Desktop notifications for what needs the owner: a new approval, a handoff or a question. Off until
-// the owner clicks "Enable desktop notifications". A notification carries a title made of the Dot's
-// name and the kind of request only: never the prompt, the action's arguments, the question or a
-// result. Nothing is shown while the owner is looking at that very chat.
+// Desktop notifications for what needs the owner: a new approval, a handoff, a question or a reminder.
+// Off until the owner clicks "Enable desktop notifications". A notification carries a title made of the
+// Dot's name and the kind of request only: never the prompt, the action's arguments, the question, a
+// result or what a reminder says. Nothing is shown while the owner is looking at that very chat.
 import { useEffect, useRef } from 'react';
 import type { InboxResponse } from '../../shared/inbox';
 
-export type NeedsYouKind = 'approval' | 'signing' | 'handoff' | 'question';
+export type NeedsYouKind =
+  'reminder' | 'approval' | 'signing' | 'handoff' | 'question';
 
 /** A new thing that needs the owner, reduced to ids: the text never reaches this module. */
 export interface NeedsYouEvent {
   kind: NeedsYouKind;
   id: string;
-  dotId: string;
-  threadId: string;
+  /** Not on a reminder: the owner may have set it, and no chat waits for it. */
+  dotId?: string;
+  threadId?: string;
 }
 
 export type NotifyPermission = NotificationPermission | 'unsupported';
@@ -37,6 +39,7 @@ export interface DesktopNotification {
 /** The needs-you items of an inbox snapshot, ids only. */
 export function needsYouEvents(inbox: InboxResponse): NeedsYouEvent[] {
   return [
+    ...inbox.reminders.due.map(({ id }) => ({ kind: 'reminder' as const, id })),
     ...inbox.approvals.map(({ id, dotId, threadId }) => ({
       kind: 'approval' as const,
       id,
@@ -72,18 +75,18 @@ export function notificationFor(
   state: NotificationState,
 ): DesktopNotification | null {
   if (state.permission !== 'granted') return null;
-  if (state.focused && state.openThreadId === event.threadId) return null;
-  const name = state.dotName(event.dotId)?.trim() || 'A Dot';
-  const title =
-    event.kind === 'approval'
-      ? `${name} needs your approval`
-      : event.kind === 'handoff'
-        ? `Your turn on the computer: ${name}`
-        : event.kind === 'signing'
-          ? `${name} has something for you to sign`
-          : `${name} has a question`;
+  if (event.threadId && state.focused && state.openThreadId === event.threadId)
+    return null;
+  const name = (event.dotId && state.dotName(event.dotId)?.trim()) || 'A Dot';
+  const titles: Record<NeedsYouKind, string> = {
+    reminder: 'You have a reminder',
+    approval: `${name} needs your approval`,
+    signing: `${name} has something for you to sign`,
+    handoff: `Your turn on the computer: ${name}`,
+    question: `${name} has a question`,
+  };
   return {
-    title,
+    title: titles[event.kind],
     tag: `fulldots-${keyOf(event)}`,
     hash: event.kind === 'approval' ? '#/approvals' : '#/inbox',
   };

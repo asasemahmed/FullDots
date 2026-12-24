@@ -1,6 +1,6 @@
-// The needs-you inbox: approvals, "your turn on the computer", questions from Dots working in the
-// background, what they want to send once it is signed, and their finished work. Replaces the Approvals page; `#/approvals` opens it on the
-// Approvals section.
+// The needs-you inbox: reminders, approvals, "your turn on the computer", questions from Dots working
+// in the background, what they want to send once it is signed, and their finished work. Replaces the
+// Approvals page; `#/approvals` opens it on the Approvals section.
 import {
   useEffect,
   useId,
@@ -30,20 +30,24 @@ import type {
   InboxSection,
 } from '../../shared/inbox';
 import { ApprovalCard, type DecideApproval } from '../ApprovalCard';
-import { relativeTime } from '../ApprovalsView';
-import { Mascot, dotLook } from '../Mascot';
+import { Mascot } from '../Mascot';
 import { api } from '../api';
 import { takeOverHere } from '../computer-panel/take-over';
 import { AssumptionList } from '../assumptions/AssumptionList';
 import { ReceiptList } from '../receipt/ReceiptList';
+import { ComingReminders } from '../reminders/ComingReminders';
+import { ReminderCard } from '../reminders/ReminderCard';
+import type { ReminderActions } from '../reminders/ReminderForm';
 import { SigningFolderCard } from '../signing/SigningFolderCard';
 import { notificationPermission, type NotifyPermission } from './notifications';
+import { ActionButton, Who } from './parts';
 import '../approvals.css';
 import './inbox.css';
 
 const ANSWER_LIMIT = 4000;
 
 const SECTION_LABELS: Record<InboxSection, string> = {
+  reminders: 'Reminders',
   approvals: 'Approvals',
   signing: 'To sign',
   handoffs: 'Your turn on the computer',
@@ -72,100 +76,11 @@ export interface InboxViewProps {
   /** Saves a Dot's proposed line into its note. */
   onSaveNote: (id: string) => Promise<void>;
   onRead: (id: string) => Promise<void>;
+  reminders: ReminderActions;
   /** After something in a signing folder was changed, signed or thrown away. */
   onSigned: () => Promise<void> | void;
   /** The notification switch, injectable for tests. */
   notifications?: ReactNode;
-}
-
-function When({ at }: { at: number }) {
-  const label = relativeTime(at);
-  if (!label) return null;
-  const date = new Date(at);
-  const valid = Number.isFinite(date.getTime());
-  return (
-    <time
-      dateTime={valid ? date.toISOString() : undefined}
-      title={valid ? date.toLocaleString() : undefined}
-    >
-      {label}
-    </time>
-  );
-}
-
-/** "Scout · in Morning news · 5 min ago", with the Dot's character. */
-function Who({
-  dot,
-  where,
-  at,
-  state = 'idle',
-}: {
-  dot?: Dot;
-  where: string;
-  at: number;
-  state?: string;
-}) {
-  return (
-    <div className="inbox-who">
-      <span className="inbox-who-face">
-        <Mascot
-          small
-          identity={dot?.id}
-          {...dotLook(dot)}
-          name={dot?.name}
-          state={state}
-          decorative
-        />
-      </span>
-      <span className="inbox-who-text">
-        <strong>{dot?.name ?? 'A Dot'}</strong>
-        <span className="approval-meta">
-          <span className="approval-where">in {where}</span>
-          <span aria-hidden="true">·</span>
-          <When at={at} />
-        </span>
-      </span>
-    </div>
-  );
-}
-
-/** A button that shows a spinner while its action runs and reports a failure next to it. */
-function ActionButton({
-  label,
-  busyLabel,
-  icon,
-  tone = 'secondary',
-  onAction,
-  disabled,
-}: {
-  label: string;
-  busyLabel: string;
-  icon?: ReactNode;
-  tone?: 'primary' | 'secondary' | 'link';
-  onAction: () => Promise<void>;
-  disabled?: boolean;
-}) {
-  const [busy, setBusy] = useState(false);
-  return (
-    <button
-      type="button"
-      className={
-        tone === 'link' ? 'approval-link has-icon' : `approval-btn is-${tone}`
-      }
-      disabled={busy || disabled}
-      onClick={() => {
-        setBusy(true);
-        void onAction().finally(() => setBusy(false));
-      }}
-    >
-      {busy ? (
-        <LoaderCircle size={14} className="approval-spin" aria-hidden="true" />
-      ) : (
-        icon
-      )}
-      {busy ? busyLabel : label}
-    </button>
-  );
 }
 
 function Section({
@@ -504,6 +419,7 @@ export function InboxView(props: InboxViewProps) {
   const present: InboxSection[] = inbox
     ? (
         [
+          ['reminders', inbox.reminders.due.length],
           ['approvals', inbox.approvals.length],
           ['signing', inbox.counts.toSign],
           ['handoffs', inbox.handoffs.length],
@@ -575,11 +491,20 @@ export function InboxView(props: InboxViewProps) {
                   ? counts?.unread || inbox!.results.length
                   : section === 'signing'
                     ? counts?.toSign
-                    : inbox![section].length}
+                    : section === 'reminders'
+                      ? counts?.reminders
+                      : inbox![section].length}
               </span>
             </button>
           ))}
         </nav>
+      )}
+
+      {inbox && (
+        <ComingReminders
+          reminders={inbox.reminders.coming}
+          actions={props.reminders}
+        />
       )}
 
       {inbox && !present.length && (
@@ -591,6 +516,26 @@ export function InboxView(props: InboxViewProps) {
             background.
           </p>
         </div>
+      )}
+
+      {inbox && inbox.reminders.due.length > 0 && (
+        <Section section="reminders" count={inbox.reminders.due.length}>
+          <ul className="approvals-list">
+            {inbox.reminders.due.map((reminder) => (
+              <ReminderCard
+                key={reminder.id}
+                reminder={reminder}
+                dotName={
+                  reminder.dotId
+                    ? (dotOf(reminder.dotId)?.name ?? 'a Dot')
+                    : undefined
+                }
+                actions={props.reminders}
+                onOpenThread={props.onOpenThread}
+              />
+            ))}
+          </ul>
+        </Section>
       )}
 
       {inbox && inbox.approvals.length > 0 && (
@@ -774,16 +719,19 @@ export function InboxPage(
     | 'onTakeOver'
     | 'onSaveNote'
     | 'onSigned'
+    | 'reminders'
   > & { onRefresh: () => Promise<void> | void },
 ) {
   const { onRefresh, ...view } = props;
-  const post = async (path: string, body: unknown = {}) => {
+  const send = async (method: string, path: string, body: unknown = {}) => {
     try {
-      await api(path, 'POST', body);
+      await api(path, method, body);
     } finally {
       await onRefresh();
     }
   };
+  const post = (path: string, body?: unknown) => send('POST', path, body);
+  const reminderPath = (id: string) => `/reminders/${encodeURIComponent(id)}`;
   const then =
     <A extends unknown[]>(run: (...args: A) => Promise<void>) =>
     async (...args: A) => {
@@ -805,6 +753,11 @@ export function InboxPage(
       onSaveNote={(id) => post(`/inbox/${encodeURIComponent(id)}/save-note`)}
       onRead={(id) => post(`/inbox/${encodeURIComponent(id)}/read`)}
       onSigned={onRefresh}
+      reminders={{
+        add: (reminder) => post('/reminders', reminder),
+        change: (id, patch) => send('PATCH', reminderPath(id), patch),
+        remove: (id) => send('DELETE', reminderPath(id)),
+      }}
       onTakeOver={(handoff) =>
         takeOverHere({
           dotId: handoff.dotId,

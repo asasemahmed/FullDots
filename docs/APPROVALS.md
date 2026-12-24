@@ -217,8 +217,9 @@ Chat messages still reach a Dot that is waiting for a handoff. A browser action 
 
 ## The Inbox
 
-The Inbox (the tray icon in the sidebar footer, or `#/inbox`) collects everything that waits for you, with a badge counting it in the sidebar and in the tab title, for example "(3) FullDots". It has five sections:
+The Inbox (the tray icon in the sidebar footer, or `#/inbox`) collects everything that waits for you, with a badge counting it in the sidebar and in the tab title, for example "(3) FullDots". It has six sections:
 
+- **Reminders:** those whose time has come, with **Done** and ways to hear them later. The line above the sections opens the ones still to come. See [Reminders](AUTOMATIONS.md#reminders).
 - **Approvals:** the same card as in the conversation, with **Open conversation**.
 - **To sign:** what scheduled work wants to send or change, one [signing folder](#the-signing-folder) per run.
 - **Your turn on the computer:** waiting handoffs. **Take over here** opens the Dot's conversation and computer and takes control in one click; **Decline** dismisses the handoff.
@@ -229,11 +230,11 @@ The Inbox (the tray icon in the sidebar footer, or `#/inbox`) collects everythin
 
 ### Desktop notifications
 
-Press **Enable desktop notifications** in the Inbox to let the browser show a notification when a new approval, signing folder, handoff or question arrives while FullDots is open in a tab. The browser asks for permission only after that click. A notification names the Dot and the kind of request, for example "Scout needs your approval"; it never contains the prompt, the action's arguments, the question or a result. Clicking it opens the Inbox. Nothing is shown for the chat you are looking at, and finished work never notifies.
+Press **Enable desktop notifications** in the Inbox to let the browser show a notification when a new approval, signing folder, handoff, question or reminder arrives while FullDots is open in a tab. The browser asks for permission only after that click. A notification names the Dot and the kind of request, for example "Scout needs your approval"; it never contains the prompt, the action's arguments, the question, a result or what a reminder says. Clicking it opens the Inbox. Nothing is shown for the chat you are looking at, and finished work never notifies.
 
 ## Notifications
 
-Set `NOTIFY_WEBHOOK_URL` to receive a POST for each new approval (title "Approval needed"), each new handoff (title "Your turn on the computer"), each new question (title "<Dot> has a question"; `text` is the question) and each run that put something in the signing folder (title "<Dot> has 2 actions for you to sign", without their content).
+Set `NOTIFY_WEBHOOK_URL` to receive a POST for each new approval (title "Approval needed"), each new handoff (title "Your turn on the computer"), each new question (title "<Dot> has a question"; `text` is the question), each reminder whose time has come (title "Reminder"; `text` is what it says) and each run that put something in the signing folder (title "<Dot> has 2 actions for you to sign", without their content).
 
 - The body is JSON with `title`, `text` and `url`. `text` is the short summary, cut to 500 characters. It does not include the arguments, the exact action or any secret.
 - The webhook only notifies. You cannot approve or deny from it.

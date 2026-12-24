@@ -50,6 +50,9 @@ import type { ConnectorRegistry } from './connectors.js';
 import { askOwnerPrompt, askOwnerTool } from './inbox-tools.js';
 import type { InboxService } from './inbox-service.js';
 import type { DotNotesService } from './dot-notes-service.js';
+import { ownerTimeZone } from './owner-time.js';
+import type { ReminderService } from './reminders/service.js';
+import { reminderTools } from './reminders/tools.js';
 import {
   notePrompt,
   rememberPreferencePrompt,
@@ -107,6 +110,8 @@ export interface DotAgentServices {
   group?: GroupChat;
   /** The owner's inbox: `ask_owner` questions from background turns. */
   questions?: Pick<InboxService, 'ask'>;
+  /** What the owner wants to hear at a time. */
+  reminders?: ReminderService;
   /** The Dot's note: lets a Dot whose owner allows it propose lines for the inbox. */
   notes?: Pick<DotNotesService, 'propose' | 'proposalsOn'>;
   /** Stored chats: lets a Dot whose owner allows it search its own earlier ones. */
@@ -608,6 +613,15 @@ export class DotAgent extends AbstractAgent {
           ...(gated ? [requestApprovalTool(), requestHandoffTool()] : []),
           ...(dockerSetup ? dockerTools(dockerSetup, check) : []),
           ...(questions ? [askOwnerTool()] : []),
+          ...(this.services.reminders
+            ? reminderTools({
+                reminders: this.services.reminders,
+                timeZone: () => ownerTimeZone(this.store),
+                dotId: dot.id,
+                threadId: input.threadId,
+                check,
+              })
+            : []),
           ...(proposeNotes
             ? [
                 rememberPreferenceTool({
@@ -833,7 +847,11 @@ export class DotAgent extends AbstractAgent {
                     ),
                   },
                 ),
-                { now: new Date(), page: pageContext },
+                {
+                  now: new Date(),
+                  timeZone: ownerTimeZone(this.store),
+                  page: pageContext,
+                },
               ),
               systemPrompts: [
                 connected.length ? `${prompt}\n${composioPrompt}` : prompt,

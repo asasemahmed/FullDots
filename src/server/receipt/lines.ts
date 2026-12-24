@@ -39,6 +39,7 @@ const SILENT = new Set([
   'search_past_chats',
   'list_assumptions',
   'remember_preference',
+  'list_reminders',
   'check_delegation',
   'request_approval',
   'request_handoff',
@@ -114,6 +115,14 @@ function ownAction(
       return ['Saved', 'save', `${named(args.path, 'a file')} on its computer`];
     case 'mark_goal_done':
       return ['Marked', 'mark', 'the goal as reached'];
+    case 'set_reminder':
+      return [
+        'Set',
+        'set',
+        `the reminder ${named(args.text, '')}${typeof result.when === 'string' ? ` for ${result.when}` : ''}`,
+      ];
+    case 'cancel_reminder':
+      return ['Cancelled', 'cancel', `the reminder ${named(result.text, '')}`];
     case 'delegate_to_dot':
       return ['Handed', 'hand', `work to ${named(args.dot, 'a teammate')}`];
     case 'hand_to_dot':

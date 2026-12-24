@@ -232,6 +232,14 @@ export class ChannelService {
       ),
     );
   }
+  /** Says a line of FullDots' own in the chat a conversation belongs to. `id` is sent only once. */
+  tell(threadId: string, text: string, id: string) {
+    if (this.closed) return;
+    const thread = this.store.byThread(threadId);
+    if (!thread || !this.current(thread)) return;
+    this.enqueueText(thread, text, id);
+    void this.tick();
+  }
   private ignored(provider: ChannelProvider) {
     if (!this.closed)
       console.info(

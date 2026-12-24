@@ -14,6 +14,8 @@ import type { ModelTokens } from '../shared/costs.js';
 import { RunCosts } from './costs/run-costs.js';
 import { identityOf } from './costs/turn-usage.js';
 import { Handover } from './handover/service.js';
+import { ownerTimeZone } from './owner-time.js';
+import { ReminderService } from './reminders/service.js';
 import { randomUUID } from 'node:crypto';
 import {
   CopilotRuntime,
@@ -73,6 +75,7 @@ export class Platform {
   readonly group: GroupChat;
   /** The owner's inbox: questions and the results of finished background work. */
   readonly inbox: InboxService;
+  readonly reminders: ReminderService;
   /** What a Dot may propose for its note; the owner saves or discards in the inbox. */
   readonly dotNotes: DotNotesService;
   readonly practice: PracticeService;
@@ -221,6 +224,13 @@ export class Platform {
         workspace.receipts.attach(threadId, itemId);
       },
       redact: (text) => this.models.redact(text),
+    });
+    this.reminders = new ReminderService({
+      reminders: workspace.reminders,
+      timeZone: () => ownerTimeZone(store),
+      notify,
+      tellChannel: (...said) => this.channels.tell(...said),
+      changed: () => this.events.emit('inbox.changed', {}),
     });
     const limits = config.limits ?? defaultLimits;
     this.practice = new PracticeService({
@@ -463,6 +473,7 @@ export class Platform {
       teamRuns: this.teamRuns,
       group: this.group,
       questions: this.inbox,
+      reminders: this.reminders,
       notes: this.dotNotes,
       history: {
         threads: () =>
@@ -569,6 +580,7 @@ export class Platform {
     this.team.recover();
     this.teamRuns.recover();
     this.triggers.start();
+    this.reminders.start();
   }
   /** Why a connector tool cannot be polled for this Dot; undefined when it can. */
   pollProblem(dotId: string, connectorId: string, toolName: string) {
@@ -588,6 +600,7 @@ export class Platform {
   async stop() {
     // Ends the ssh tunnels to the owner's servers that FullDots started.
     this.computers.remoteComputers?.stop();
+    this.reminders.stop();
     await this.channels.stop();
     // Open event streams first: they would otherwise hold the HTTP server's close.
     this.events.close();

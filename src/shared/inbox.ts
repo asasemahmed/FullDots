@@ -13,6 +13,7 @@ import type {
 import type { Assumption } from './assumptions.js';
 import type { ParkedChat } from './bookmarks.js';
 import type { ReceiptLine } from './receipt.js';
+import type { Reminders } from './reminders.js';
 import type { SigningFolder } from './signing.js';
 
 export type InboxKind = 'question' | 'result' | 'memory';
@@ -42,8 +43,15 @@ export interface InboxItem {
 
 /** The inbox sections; `#/approvals` opens the first one. */
 export type InboxSection =
-  'approvals' | 'signing' | 'handoffs' | 'questions' | 'memory' | 'results';
+  | 'reminders'
+  | 'approvals'
+  | 'signing'
+  | 'handoffs'
+  | 'questions'
+  | 'memory'
+  | 'results';
 export const INBOX_SECTIONS: readonly InboxSection[] = [
+  'reminders',
   'approvals',
   'signing',
   'handoffs',
@@ -53,6 +61,8 @@ export const INBOX_SECTIONS: readonly InboxSection[] = [
 ];
 
 export interface InboxCounts {
+  /** Reminders whose time has come. */
+  reminders: number;
   approvals: number;
   /** Actions in the signing folders. */
   toSign: number;
@@ -62,12 +72,13 @@ export interface InboxCounts {
   results: number;
   /** Finished work not read yet. */
   unread: number;
-  /** What waits for the owner: approvals, actions to sign, handoffs and open questions. */
+  /** What waits for the owner: reminders, approvals, actions to sign, handoffs and open questions. */
   needsYou: number;
 }
 
 export interface InboxResponse {
   counts: InboxCounts;
+  reminders: Reminders;
   approvals: Approval[];
   /** What background work kept back for the owner to sign, by run. */
   folders: SigningFolder[];

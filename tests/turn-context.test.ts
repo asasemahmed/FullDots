@@ -93,7 +93,10 @@ it('marks the end of the newest message only, also with files in it', () => {
     { role: 'user', content: [{ type: 'text', content: 'Three' }] },
     { role: 'tool', content: 'Four' },
   ];
-  const sent = withTurnContext(messages, { now: new Date(0) });
+  const sent = withTurnContext(messages, {
+    now: new Date(0),
+    timeZone: 'America/New_York',
+  });
   expect(sent.filter((_message, index) => index !== 2)).toEqual(
     messages.filter((_message, index) => index !== 2),
   );
@@ -102,7 +105,7 @@ it('marks the end of the newest message only, also with files in it', () => {
     {
       type: 'text',
       content:
-        '<turn_context>\n{"time":"1970-01-01T00:00:00.000Z","page":null}\n</turn_context>',
+        '<turn_context>\n{"time":"1970-01-01T00:00:00.000Z","ownerTime":"Wednesday 1969-12-31 19:00 (America/New_York)","page":null}\n</turn_context>',
     },
   ]);
 });
@@ -114,6 +117,7 @@ it('does not let a page end the block', () => {
   };
   const [message] = withTurnContext([{ role: 'user', content: 'Hi' }], {
     now: new Date(0),
+    timeZone: 'UTC',
     page: page as never,
   });
   const text = message!.content;

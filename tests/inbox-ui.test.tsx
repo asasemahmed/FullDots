@@ -102,6 +102,7 @@ const item = (patch: Partial<InboxItem>): InboxItem => ({
 });
 const inbox: InboxResponse = {
   counts: {
+    reminders: 0,
     approvals: 1,
     toSign: 0,
     handoffs: 1,
@@ -110,6 +111,7 @@ const inbox: InboxResponse = {
     unread: 1,
     needsYou: 3,
   },
+  reminders: { due: [], coming: [] },
   approvals: [approval],
   folders: [],
   handoffs: [handoff],
@@ -227,6 +229,7 @@ const renderInbox = (data?: InboxResponse) =>
       onSaveNote={noop}
       onRead={noop}
       onSigned={noop}
+      reminders={{ add: noop, change: noop, remove: noop }}
       notifications={<span>switch</span>}
     />,
   );
@@ -269,6 +272,7 @@ describe('Inbox view', () => {
   it('shows an all-clear state when nothing is there, and a loading line before the first load', () => {
     const empty: InboxResponse = {
       counts: {
+        reminders: 0,
         approvals: 0,
         toSign: 0,
         handoffs: 0,
@@ -277,6 +281,7 @@ describe('Inbox view', () => {
         unread: 0,
         needsYou: 0,
       },
+      reminders: { due: [], coming: [] },
       approvals: [],
       folders: [],
       handoffs: [],

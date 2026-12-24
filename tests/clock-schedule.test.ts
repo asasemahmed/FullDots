@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
   clockText,
+  dayAndTime,
+  instantOfWallTime,
   isClockTime,
   isTimeZone,
   nextClockRun,
+  wallTime,
   type ClockSchedule,
   type Weekday,
 } from '../src/shared/clock-schedule.js';
@@ -135,6 +138,45 @@ it('puts a schedule into words', () => {
   );
   expect(clockText(berlin('09:15', [1, 3, 5]), 'Europe/Berlin')).toBe(
     'Mon, Wed and Fri at 09:15',
+  );
+});
+
+it('finds the instant of a day and time, and back', () => {
+  const at = (text: string, zone = 'Europe/Berlin') => {
+    const instant = instantOfWallTime(text, zone);
+    return instant === undefined ? undefined : new Date(instant).toISOString();
+  };
+  expect(at('2027-01-08T09:00')).toBe('2027-01-08T08:00:00.000Z');
+  expect(at('2027-07-08 09:00')).toBe('2027-07-08T07:00:00.000Z');
+  expect(at('2027-01-08T23:30', 'America/New_York')).toBe(
+    '2027-01-09T04:30:00.000Z',
+  );
+  // 28 March 2027: 02:30 is skipped. 31 October 2027: 02:30 comes twice.
+  expect(at('2027-03-28T02:30')).toBe('2027-03-28T01:30:00.000Z');
+  expect(at('2027-10-31T02:30')).toBe('2027-10-31T00:30:00.000Z');
+  for (const text of [
+    '2027-02-30T09:00',
+    '2027-01-08T24:00',
+    '2027-01-08',
+    'tomorrow at nine',
+    // These name another instant than the clock on the owner's wall does.
+    '2027-01-08T09:00Z',
+    '2027-01-08T09:00:00+05:00',
+  ])
+    expect(at(text), text).toBeUndefined();
+  expect(wallTime(Date.parse('2027-01-08T08:00:00Z'), 'Europe/Berlin')).toBe(
+    '2027-01-08T09:00',
+  );
+});
+
+it('names a day, with the year only when it is far away', () => {
+  const now = Date.parse('2026-12-24T08:00:00Z');
+  const say = (at: string) => dayAndTime(Date.parse(at), 'Europe/Berlin', now);
+  expect(say('2027-01-08T08:00:00Z')).toBe(
+    'Friday 8 January at 09:00 (Europe/Berlin)',
+  );
+  expect(say('2028-01-07T08:00:00Z')).toBe(
+    'Friday, 7 January 2028 at 09:00 (Europe/Berlin)',
   );
 });
 

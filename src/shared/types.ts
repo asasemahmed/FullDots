@@ -19,6 +19,8 @@ export interface Settings {
   memoryAllowed: boolean;
   /** Workspace switch for Composio. Absent means off, so older saved settings stay off. */
   composioAllowed?: boolean;
+  /** Where the owner is, as their browser last said (`Europe/Berlin`). Absent until one has. */
+  timeZone?: string;
 }
 /** stopped: the owner stopped it (Stop on its lane, or Stop everything). */
 export type DelegationStatus = 'running' | 'done' | 'failed' | 'stopped';

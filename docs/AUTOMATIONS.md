@@ -64,6 +64,20 @@ FullDots stores the inputs of these steps, not their results, and removes them w
 
 Several Dots can work in the background at the same time. `BACKGROUND_CONCURRENCY` sets how many (default 4, at most 8). A Dot never runs two turns at once, so two tasks of the same Dot still wait for each other. Tasks of a conversation that waits for your approval, handoff or answer are skipped until you decide.
 
+## Reminders
+
+Ask a Dot to remind you, in FullDots, Slack or Telegram: "remind me on Friday at nine to send the quote", or "in twenty minutes". It answers with the exact day and time. You can also write one yourself: open the Inbox and press **New reminder**.
+
+When the time comes, FullDots says it without asking a model, so a reminder costs nothing and comes even when your provider is down. It is in the [Inbox](APPROVALS.md#the-inbox), as a desktop notification if you turned those on, through the [notification webhook](APPROVALS.md#notifications), and in the Slack or Telegram chat you set it in. Press **Done**, or choose **In an hour**, **Tomorrow at 9** or **Another time**. The line at the top of the Inbox opens the reminders still to come, to change or delete them.
+
+- **A Dot can use them in its work.** For example: "Read my contracts and remind me two weeks before one ends."
+- **Your own clock.** Dots know your local time and weekday. The time zone comes from the browser you last opened FullDots in; until then it is the one of the machine FullDots runs on. A reminder keeps its moment when you travel.
+- **FullDots was off?** You hear a missed reminder when it starts again, with the time it was for.
+- **Pausing Dots** does not stop reminders.
+- **Once.** For something that repeats, schedule a task.
+- **What a Dot sees.** Only the reminders it set itself. Of the others it learns how many there are.
+- **Deleting a conversation** keeps its reminders. FullDots keeps up to 200 that you have not marked as done.
+
 ## Results and questions in the Inbox
 
 When a background turn finishes (a scheduled task, a goal run, a trigger, the turn in which a Dot receives its teammates' results, the turn after you answered a question, or the one that did what you signed), FullDots writes one **Finished work** item in the [Inbox](APPROVALS.md#the-inbox): a short title such as "Scout finished a scheduled task" and the first 600 characters of the Dot's final reply. If the Dot had to guess something, [its guesses](UI.md#in-a-chat) are listed there too. Nothing else from the turn is copied. Your own chat turns write nothing, and neither does a teammate's turn on handed-over work (its result goes to the Dot that asked). A turn that ended waiting for you (an approval, a handoff or a question) writes no result: its own Inbox item stands for it.
