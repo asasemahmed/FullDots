@@ -5,6 +5,7 @@ import { defaultLimits } from './limits.js';
 import { PageService } from './page-service.js';
 import { PracticeService } from './practice-service.js';
 import { BookmarkService } from './bookmark-service.js';
+import { ByHeart } from './by-heart/service.js';
 import { ChatSummaries } from './chat-summary.js';
 import { withAttachments } from './attachments.js';
 import { textWriter } from './practice-writer.js';
@@ -71,6 +72,8 @@ export class Platform {
   readonly dotNotes: DotNotesService;
   readonly practice: PracticeService;
   readonly bookmarks: BookmarkService;
+  /** The steps of repeating tasks that no longer need the model. */
+  readonly byHeart: ByHeart;
   /** Keeps long chats within what a model can take. */
   readonly summaries: ChatSummaries;
   /** The live event feed (GET /api/events): ids and small enums only. */
@@ -223,6 +226,12 @@ export class Platform {
       allPaused: () => store.settings().paused,
       timeoutMs: 90_000,
       changed: () => this.events.emit('workspace.changed', {}),
+    });
+    this.byHeart = new ByHeart({
+      store: workspace.byHeart,
+      repeats: (taskId) => store.task(taskId)?.kind === 'repeat',
+      event: (taskId, text) => store.event(taskId, null, text),
+      nameOf: (id) => workspace.nameOf(id),
     });
     this.summaries = new ChatSummaries({
       store: workspace.summaries,
@@ -383,6 +392,7 @@ export class Platform {
       handoffs: this.handoffs,
       models: this.models,
       summaries: this.summaries,
+      byHeart: this.byHeart,
       usage: (dotId, tokens) => this.recordUsage(dotId, tokens),
       team: this.team,
       teamRuns: this.teamRuns,

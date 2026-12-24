@@ -6,6 +6,7 @@ All notable changes to FullDots are listed here. The project follows [Semantic V
 
 ### Added
 
+- **By heart: repeating tasks get faster and cheaper by themselves.** When three runs of a task began with the same reading steps, FullDots does those steps without the model, side by side where it can, and the model goes on from the results. It learns only steps that read; everything that changes something is still decided by the model and goes through your approvals. The task shows what is known, what it saves, and has buttons to forget it or switch it off. See [Steps a Dot knows by heart](AUTOMATIONS.md#steps-a-dot-knows-by-heart). (#214)
 - **Long chats keep working.** When a chat grows past about 60,000 tokens, its Dot gets a summary of the older messages and the newest ones word for word, so long chats and standing goals stay affordable and within what the model can take. The chat itself keeps every message, and a line at its top shows the summary. Set the size with `CHAT_HISTORY_MAX_TOKENS`; `0` turns it off. See [Long chats](SETUP.md#long-chats). (#114)
 
 ### Changed

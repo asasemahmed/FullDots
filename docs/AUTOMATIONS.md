@@ -43,6 +43,19 @@ Failed runs do not count towards **Stop after**.
 
 A run that is cut off by a restart, a settings change or an expired lease is marked **Interrupted** and waits for you to retry it, because some of its actions may already have happened.
 
+### Steps a Dot knows by heart
+
+A repeating task often begins the same way: read these three pages, search for this. Normally each of those steps waits for the model, which has to work out again what it worked out yesterday. FullDots watches the runs of a **Repeat** task instead. When three of them began with the same reading steps, it does those steps itself, several at the same time where it can, and the model starts with the results in front of it. The run is faster and uses fewer tokens.
+
+Open the task in **Scheduled and activity** to see **Knows this by heart**: the steps, and the model calls and time of a run before and now.
+
+- **Only reading.** It learns web searches, public pages, pages and files in Spaces, and connector tools that are marked read-only and that you have not set to **Ask**, **Never** or a rule. It stops at the first step that is anything else. Whatever writes, sends, clicks or buys is decided by the model in every run, and your approvals and rules apply to every step as before.
+- **No guessing.** A value may stay the same, move with the date, or come from an earlier result, such as the id of the newest page. When more than one of these fits the runs so far and they no longer give the same value, the model takes over. It also takes over when a step fails, and FullDots then learns the job again.
+- **It keeps looking.** After nine runs by heart the model does a whole run on its own, and so does the first run in a new month or year if the runs before did not cover one. Changing the text of the task, or the Dot's instructions, approval mode or rules, starts the learning over.
+- **You decide.** **Forget and learn again** clears what was learned for a task, and **Switch off** makes the model do every step of it. After three runs in a row that ended in an error it switches itself off and says so in the activity of the task.
+
+FullDots stores the inputs of these steps, not their results, and removes them with the conversation. A step with something in it that looks like a password or key is never learned. Goals, triggers and one-time tasks do not learn steps yet.
+
 ## Parallel background work
 
 Several Dots can work in the background at the same time. `BACKGROUND_CONCURRENCY` sets how many (default 4, at most 8). A Dot never runs two turns at once, so two tasks of the same Dot still wait for each other. Tasks of a conversation that waits for your approval, handoff or answer are skipped until you decide.

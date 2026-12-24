@@ -53,6 +53,7 @@ import { latestChat } from './sidebar/chat-groups';
 import { ResultPane } from './ResultPane';
 import { TaskRow, taskWaits, type ListedTask } from './TaskPresentation';
 import { TaskActions } from './TaskActions';
+import { ByHeartCard } from './by-heart/ByHeartCard';
 import { ScheduleEditor } from './schedule/ScheduleEditor';
 import { WorkspaceDialog, type Dialog } from './WorkspaceDialog';
 import { TriggerDialog } from './TriggerDialog';
@@ -950,6 +951,13 @@ export function App() {
                     )}
                     {taskDetail.task.error && (
                       <p className="chat-error">{taskDetail.task.error}</p>
+                    )}
+                    {taskDetail.task.kind === 'repeat' && (
+                      <ByHeartCard
+                        key={taskDetail.task.id}
+                        taskId={taskDetail.task.id}
+                        runCount={taskDetail.task.runCount}
+                      />
                     )}
                     {taskDetail.events.slice(-6).map((event) => (
                       <p className="muted" key={event.id}>

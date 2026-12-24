@@ -22,6 +22,7 @@ import { copyThreadRows } from './thread-branch.js';
 import { InboxStore } from './inbox-store.js';
 import { AssumptionStore } from './assumption-store.js';
 import { BookmarkStore } from './bookmark-store.js';
+import { ByHeartStore } from './by-heart/service.js';
 import { ChatSummaryStore } from './chat-summary.js';
 import { DotNotesStore } from './dot-notes-store.js';
 import { ComposioStore, composioFields } from './composio-store.js';
@@ -104,6 +105,8 @@ export class WorkspaceStore {
   readonly bookmarks: BookmarkStore;
   /** What a Dot gets in place of the older messages of a long chat. */
   readonly summaries: ChatSummaryStore;
+  /** The first steps of repeating tasks, learned from their runs. */
+  readonly byHeart: ByHeartStore;
   /** Which chats came from another assistant. */
   readonly imports: ImportStore;
   /** Questions from `ask_owner` and results of finished background turns. */
@@ -211,6 +214,7 @@ export class WorkspaceStore {
     this.pins = new PinStore(this.db);
     this.bookmarks = new BookmarkStore(this.db);
     this.summaries = new ChatSummaryStore(this.db);
+    this.byHeart = new ByHeartStore(this.db);
     this.imports = new ImportStore(this.db);
     this.inbox = new InboxStore(this.db);
     this.assumptions = new AssumptionStore(this.db);
@@ -241,6 +245,17 @@ export class WorkspaceStore {
   }
   close() {
     this.db.close();
+  }
+  /** What the owner calls a page, a file or a Space. */
+  nameOf(id: string): string | undefined {
+    const row = this.db
+      .prepare(
+        `SELECT title AS name FROM pages WHERE id=:id
+         UNION ALL SELECT name FROM space_files WHERE id=:id
+         UNION ALL SELECT name FROM spaces WHERE id=:id`,
+      )
+      .get({ id });
+    return row && String(row.name);
   }
   spaces(): Space[] {
     return this.db
@@ -676,6 +691,7 @@ export class WorkspaceStore {
       for (const sql of [
         'DELETE FROM calls WHERE threadId=?',
         'DELETE FROM captures WHERE threadId=?',
+        'DELETE FROM by_heart WHERE taskId IN (SELECT taskId FROM task_threads WHERE threadId=?)',
         'DELETE FROM task_threads WHERE threadId=?',
         'DELETE FROM page_threads WHERE threadId=?',
         'DELETE FROM page_reviews WHERE threadId=?',

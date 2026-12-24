@@ -137,6 +137,20 @@ export interface Task {
   /** Failed runs in a row of a repeating task; a run that works sets it back to 0. */
   failures: number;
 }
+/** What a repeating task's Dot does without asking the model. */
+export interface ByHeartStatus {
+  on: boolean;
+  /** The known steps, which all only read; empty while it is learning. */
+  steps: { tool: string; input: string }[];
+  /** Runs of the model it has to compare, and how many it needs. */
+  watched: number;
+  needed: number;
+  /** Averages of its latest runs, once there are runs of both kinds. */
+  saving: {
+    modelCalls: { before: number; now: number };
+    ms: { before: number; now: number };
+  } | null;
+}
 export interface Source {
   title: string;
   url: string;

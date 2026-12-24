@@ -79,8 +79,13 @@ export function Status({ task }: { task: Task }) {
   );
 }
 
-/** A task as the server lists it: `threadId` is the conversation it runs in, when it has one. */
-export type ListedTask = Task & { threadId?: string | null };
+/** A task as the server lists it. */
+export type ListedTask = Task & {
+  /** The conversation it runs in, when it has one. */
+  threadId?: string | null;
+  /** Its first steps are done without the model. */
+  byHeart?: boolean;
+};
 
 /** What the owner has to do before this task's conversation can go on. */
 export function taskWaits(
@@ -106,7 +111,7 @@ export function TaskRow({
   waits = [],
   onWaitingClick,
 }: {
-  task: Task;
+  task: ListedTask;
   onClick: () => void;
   waits?: string[];
   onWaitingClick?: () => void;
@@ -129,6 +134,7 @@ export function TaskRow({
         <span>
           {taskSchedule(task) ? `${taskSchedule(task)} · ` : ''}
           {relative(task.updatedAt)}
+          {task.byHeart ? ' · Knows this by heart' : ''}
         </span>
         {task.kind === 'goal' && task.summary && (
           <span className="task-summary">{task.summary}</span>

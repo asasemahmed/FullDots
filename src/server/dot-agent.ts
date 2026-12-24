@@ -18,7 +18,7 @@ import {
   convertInputToTanStackAI,
 } from '@copilotkit/runtime/v2';
 import { chat, maxIterations } from '@tanstack/ai';
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { tanstackTools, type ServerTool } from './tanstack-tools.js';
 import { composioPrompt, composioToolsForTurn } from './composio-tools.js';
@@ -29,6 +29,7 @@ import { groupPrompt, groupTools, type GroupChat } from './group-chat.js';
 import { defaultLimits } from './limits.js';
 import { turnTimers } from './turn-limit.js';
 import { modelSafeToolContent, type ChatSummaries } from './chat-summary.js';
+import { onlyReads, type ByHeart } from './by-heart/service.js';
 import { AgentComputer } from './computer-agent.js';
 import { DesktopVision } from './computer-desktop-vision.js';
 import {
@@ -108,6 +109,8 @@ export interface DotAgentServices {
   remoteComputers?: RemoteComputers;
   /** Guided Docker setup: lets a Dot offer to set up its own computer. Present only for a local owner. */
   dockerSetup?: DockerSetup;
+  /** Repeating tasks: does the steps it knows without the model. */
+  byHeart?: Pick<ByHeart, 'forTurn'>;
   /** Long chats: a summary in place of the older messages. */
   summaries?: Pick<ChatSummaries, 'shorten'>;
   /** Records the tokens of each finished turn (null when the provider reported none). */
@@ -633,6 +636,31 @@ export class DotAgent extends AbstractAgent {
               })
             : []),
         ];
+        const mcpInfo = (name: string) =>
+          connectors
+            ? mcpToolInfo(connectors, this.workspace.connectors, dot.id, name)
+            : undefined;
+        // Behind the gate only, like everything else that acts without the model being asked.
+        const heart =
+          gated && source === 'task' && ref
+            ? this.services.byHeart?.forTurn({
+                taskId: ref,
+                job: createHash('sha256')
+                  .update(
+                    JSON.stringify([
+                      input.messages.findLast((item) => item.role === 'user')
+                        ?.content,
+                      dot.id,
+                      dot.instructions,
+                      mode,
+                      this.workspace.rules.get(dot.id),
+                    ]),
+                  )
+                  .digest('hex'),
+                reads: (name) => onlyReads(name, mcpInfo(name)),
+                maxSteps: limits.agentMaxSteps,
+              })
+            : undefined;
         const gate = gated
           ? approvalGate({
               dotId: dot.id,
@@ -645,15 +673,7 @@ export class DotAgent extends AbstractAgent {
               approvals,
               handoffs,
               computer: agentComputer,
-              mcpInfo: (name) =>
-                connectors
-                  ? mcpToolInfo(
-                      connectors,
-                      this.workspace.connectors,
-                      dot.id,
-                      name,
-                    )
-                  : undefined,
+              mcpInfo,
               parse: (name, args) => gateParse(name, args, computer.inputs),
               ...(dockerSetup
                 ? { dockerCommands: (step) => dockerSetup.commandsFor(step) }
@@ -739,7 +759,7 @@ export class DotAgent extends AbstractAgent {
               messages: sent,
             });
             return chat({
-              adapter,
+              adapter: heart?.adapter(adapter) ?? adapter,
               // Keep the earlier request and validation behavior across the 1.0 upgrade.
               promptCache: 'none',
               repairToolInput: false,
@@ -775,6 +795,7 @@ export class DotAgent extends AbstractAgent {
               middleware: gate
                 ? [
                     gate,
+                    ...(heart ? [heart.middleware] : []),
                     loopGuard(budget),
                     turnBudget(limits.agentMaxSteps, budget),
                     ...(desktopVision ? [desktopVision.middleware()] : []),
@@ -797,17 +818,30 @@ export class DotAgent extends AbstractAgent {
           })
           .subscribe({
             next: (event) => {
-              if (
+              const over =
                 event.type === EventType.RUN_FINISHED ||
-                event.type === EventType.RUN_ERROR
-              )
-                ended = true;
+                event.type === EventType.RUN_ERROR;
+              if (over) ended = true;
               if (event.type === EventType.RUN_FINISHED && usage)
                 try {
                   usage(dot.id, runUsage(event));
                 } catch (error) {
                   console.error(
                     'Usage could not be recorded:',
+                    error instanceof Error ? error.message : 'unknown error',
+                  );
+                }
+              // A turn that was stopped, ran out of steps or time, or went in circles is no example.
+              if (
+                over &&
+                !controller.signal.aborted &&
+                !['steps', 'time', 'circles'].includes(budget.wrapUp ?? '')
+              )
+                try {
+                  heart?.end(event.type === EventType.RUN_FINISHED);
+                } catch (error) {
+                  console.error(
+                    'What this run did could not be noted:',
                     error instanceof Error ? error.message : 'unknown error',
                   );
                 }

@@ -34,6 +34,7 @@ import { inboxRoutes } from './inbox-routes.js';
 import { dotNotesRoutes } from './dot-notes-routes.js';
 import { assumptionRoutes } from './assumption-routes.js';
 import { bookmarkRoutes } from './bookmark-routes.js';
+import { byHeartRoutes } from './by-heart/routes.js';
 import { exportRoutes } from './export-routes.js';
 import {
   IMPORT_BODY_BYTES,
@@ -298,6 +299,7 @@ export function createApp({
       }),
     );
     app.route('/api', bookmarkRoutes(platform.bookmarks));
+    app.route('/api', byHeartRoutes(platform.byHeart));
     app.route(
       '/api',
       assumptionRoutes({
@@ -381,19 +383,21 @@ export function createApp({
   const voice = platform ? new VoiceService(platform) : undefined;
   if (platform && voice) app.route('/api', workspaceRoutes(platform, voice));
   if (platform) app.route('/api', composioRoutes(platform));
-  app.get('/api/state', (c) =>
-    c.json({
+  app.get('/api/state', (c) => {
+    const byHeart = platform?.byHeart.known();
+    return c.json({
       settings: store.settings(),
       // The conversation a task runs in, so the task list can show what it waits for.
       tasks: store.tasks().map((task) => ({
         ...task,
         threadId: platform?.workspace.taskThread(task.id) ?? null,
+        byHeart: !!byHeart?.has(task.id),
       })),
       memories: store.memories(),
       mode: config.mode,
       configured: configured(config),
-    }),
-  );
+    });
+  });
   app.post('/api/tasks', async (c) => {
     const parsed = z
       .object({
