@@ -54,6 +54,15 @@ Open a Dot's settings and use the model field. It offers these choices:
 
 A Dot that names a provider must also have a model. If the Dot names a provider that no longer exists, the Dot uses the default provider and model instead, and the server log records a warning.
 
+### Thinking effort
+
+Many models think before they answer. **Thinking effort** in a Dot's settings says how much: **Low** answers sooner and costs less, **High** takes longer and suits hard problems. **Model default**, which every Dot starts with, sends nothing.
+
+- **Where it works.** OpenAI, Google Gemini, OpenRouter, Groq, Mistral, xAI, Together AI, Fireworks AI, Cerebras, Ollama and custom providers get the level in the form they expect. For Anthropic, DeepSeek and LM Studio the field is off: the first ignores the setting in its compatibility layer, FullDots turns the thinking of the second off, and the third does not describe such a setting.
+- **When a model does not take it.** Not every model of a provider thinks, and some know fewer levels. The Dot then shows an error that names the model and what the provider said. Choose another level or **Model default**.
+- **Room for the answer.** Thinking counts as output, in its price and in the limit `AGENT_MAX_TOKENS`. If answers end too early with **High**, raise that limit.
+- **The second model** below always decides itself, because the level was chosen for the first one.
+
 ### A second model for outages
 
 Under **When it does not answer, use**, choose another model for the Dot, best from another provider. It is off until you do, and FullDots never picks one by itself, because the second provider then gets the conversation, including the instructions of the Dot and what its tools returned.

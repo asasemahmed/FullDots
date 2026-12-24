@@ -50,6 +50,8 @@ export interface ModelPreset {
   dropFields?: string[];
   /** Top-level request fields the provider needs, unless the request has its own. */
   addFields?: Record<string, unknown>;
+  /** Where a request says how long the model may think. Left out: the provider does not take it. */
+  effortField?: 'reasoning_effort' | 'reasoning';
   /** A model that thinks sends its content as a list of parts (see src/server/content-parts.ts). */
   contentParts?: boolean;
   defaultHeaders?: Record<string, string>;
@@ -113,6 +115,7 @@ export const modelPresets: ModelPreset[] = [
       label: 'OpenAI keys usually start with sk-',
     },
     maxTokensKey: 'max_completion_tokens',
+    effortField: 'reasoning_effort',
     models: openaiList,
   },
   {
@@ -151,6 +154,7 @@ export const modelPresets: ModelPreset[] = [
     baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai',
     keyHint: { prefix: ['AIza'], label: 'Gemini keys usually start with AIza' },
     maxTokensKey: 'max_tokens',
+    effortField: 'reasoning_effort',
     models: { path: '/models', shape: 'gemini', auth: 'bearer' },
   },
   {
@@ -165,6 +169,7 @@ export const modelPresets: ModelPreset[] = [
       label: 'OpenRouter keys usually start with sk-or-v1-',
     },
     maxTokensKey: 'max_completion_tokens',
+    effortField: 'reasoning',
     // OpenRouter's optional attribution headers (HTTP-Referer, X-Title) are not sent: FullDots
     // identifies itself to no one.
     models: openaiList,
@@ -180,6 +185,7 @@ export const modelPresets: ModelPreset[] = [
     baseUrl: 'https://api.groq.com/openai/v1',
     keyHint: { prefix: ['gsk_'], label: 'Groq keys usually start with gsk_' },
     maxTokensKey: 'max_completion_tokens',
+    effortField: 'reasoning_effort',
     models: openaiList,
   },
   {
@@ -190,6 +196,7 @@ export const modelPresets: ModelPreset[] = [
     keysUrl: 'https://console.mistral.ai/api-keys',
     baseUrl: 'https://api.mistral.ai/v1',
     maxTokensKey: 'max_tokens',
+    effortField: 'reasoning_effort',
     models: openaiList,
     contentParts: true,
   },
@@ -216,6 +223,7 @@ export const modelPresets: ModelPreset[] = [
     baseUrl: 'https://api.x.ai/v1',
     keyHint: { prefix: ['xai-'], label: 'xAI keys usually start with xai-' },
     maxTokensKey: 'max_tokens',
+    effortField: 'reasoning_effort',
     models: openaiList,
   },
   {
@@ -226,6 +234,7 @@ export const modelPresets: ModelPreset[] = [
     keysUrl: 'https://api.together.ai/settings/api-keys',
     baseUrl: 'https://api.together.ai/v1',
     maxTokensKey: 'max_tokens',
+    effortField: 'reasoning_effort',
     // Returns a bare array that also holds image and embedding models.
     models: { path: '/models', shape: 'array', auth: 'bearer' },
   },
@@ -241,6 +250,7 @@ export const modelPresets: ModelPreset[] = [
       label: 'Fireworks keys usually start with fw_',
     },
     maxTokensKey: 'max_tokens',
+    effortField: 'reasoning_effort',
     // The model list under /inference/v1 is undocumented; if it fails, type the model id by hand.
     models: openaiList,
   },
@@ -256,6 +266,7 @@ export const modelPresets: ModelPreset[] = [
       label: 'Cerebras keys usually start with csk-',
     },
     maxTokensKey: 'max_completion_tokens',
+    effortField: 'reasoning_effort',
     models: openaiList,
   },
   {
@@ -267,6 +278,7 @@ export const modelPresets: ModelPreset[] = [
     local: true,
     keyOptional: true,
     maxTokensKey: 'max_tokens',
+    effortField: 'reasoning_effort',
     models: openaiList,
     // Ollama rejects tool_choice on its OpenAI-compatible endpoint.
     dropFields: ['tool_choice'],
@@ -289,6 +301,7 @@ export const modelPresets: ModelPreset[] = [
     docsUrl: 'https://platform.openai.com/docs/api-reference/chat',
     keyOptional: true,
     maxTokensKey: 'max_tokens',
+    effortField: 'reasoning_effort',
     models: openaiList,
   },
 ];

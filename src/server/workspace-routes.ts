@@ -19,6 +19,7 @@ import {
   type ConversationSummary,
   type DotModels,
 } from '../shared/types.js';
+import { reasoningEfforts } from '../shared/reasoning-effort.js';
 import { MAX_COMPOSIO_TOOLKITS } from '../shared/composio.js';
 import { prepareAgentEndpoint } from './agent-endpoint.js';
 import { applyComposioFields } from './composio-store.js';
@@ -52,6 +53,8 @@ const dotSchema = z
     // The model that answers when the first one is down. Both or none.
     fallbackModel: modelId,
     fallbackProviderId: providerId,
+    // null leaves it to the model.
+    reasoningEffort: z.enum(reasoningEfforts).nullable().optional(),
     approvalMode: z.enum(['sensitive', 'writes', 'off']).optional(),
     // null clears the colour: the palette then follows the Dot's id again.
     color: z.enum(DOT_COLORS).nullable().optional(),
@@ -340,6 +343,11 @@ export function workspaceRoutes(platform: Platform, voice: VoiceService) {
     );
     applyComposioFields(platform.workspace.composio, created.id, data.data);
     saveFallback(platform, created.id, data.data);
+    if (data.data.reasoningEffort)
+      platform.workspace.setReasoningEffort(
+        created.id,
+        data.data.reasoningEffort,
+      );
     if (data.data.historySearch)
       platform.workspace.setHistorySearch(created.id, true);
     if (data.data.showGuesses === false)
@@ -372,6 +380,7 @@ export function workspaceRoutes(platform: Platform, voice: VoiceService) {
       showGuesses,
       fallbackModel,
       fallbackProviderId,
+      reasoningEffort,
       ...patch
     } = data.data;
     // Accepted from older clients and ignored. Stripped so updateDot stays exact.
@@ -386,6 +395,8 @@ export function workspaceRoutes(platform: Platform, voice: VoiceService) {
     const updated = platform.workspace.updateDot(c.req.param('id'), patch);
     saveFallback(platform, updated.id, { fallbackModel, fallbackProviderId });
     // Left out: the current choice stays.
+    if (reasoningEffort !== undefined)
+      platform.workspace.setReasoningEffort(updated.id, reasoningEffort);
     if (historySearch !== undefined)
       platform.workspace.setHistorySearch(updated.id, historySearch);
     if (showGuesses !== undefined)

@@ -54,6 +54,7 @@ import {
   type DotSpecies,
   type Space,
 } from '../shared/types.js';
+import type { ReasoningEffort } from '../shared/reasoning-effort.js';
 /** A call still marked active after this long is treated as abandoned. */
 const LIVE_CALL_MS = 60 * 60 * 1000;
 /**
@@ -158,6 +159,7 @@ export class WorkspaceStore {
       ['dots', 'modelProviderId', 'TEXT'],
       ['dots', 'fallbackModel', 'TEXT'],
       ['dots', 'fallbackProviderId', 'TEXT'],
+      ['dots', 'reasoningEffort', 'TEXT'],
       ['dots', 'color', 'TEXT'],
       ['dots', 'species', 'TEXT'],
       ['dots', 'gear', 'TEXT'],
@@ -422,6 +424,12 @@ export class WorkspaceStore {
         'UPDATE dots SET fallbackModel=?, fallbackProviderId=? WHERE id=?',
       )
       .run(fallback?.model ?? null, fallback?.providerId ?? null, dotId);
+  }
+  /** How long the Dot's model may think; null leaves it to the model. */
+  setReasoningEffort(dotId: string, effort: ReasoningEffort | null) {
+    this.db
+      .prepare('UPDATE dots SET reasoningEffort=? WHERE id=?')
+      .run(effort, dotId);
   }
   setHistorySearch(dotId: string, allowed: boolean) {
     this.db

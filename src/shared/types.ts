@@ -3,6 +3,7 @@ import type { ComposioConnectField } from './composio.js';
 import type { RuleCategory } from './rules.js';
 import type { ClockSchedule } from './clock-schedule.js';
 import type { Cost, RunLimit } from './costs.js';
+import type { ReasoningEffort } from './reasoning-effort.js';
 export type Status =
   | 'queued'
   | 'running'
@@ -262,6 +263,8 @@ export interface Dot {
   /** Answers when `model` is down. Set together with its provider; null means that there is none. */
   fallbackModel?: string | null;
   fallbackProviderId?: string | null;
+  /** How long `model` may think; null leaves it to the model. */
+  reasoningEffort?: ReasoningEffort | null;
   /** When to ask the owner before acting; null/undefined means 'sensitive'. */
   approvalMode?: ApprovalMode | null;
   /** Chosen palette; unset means the palette derived from the id. */
@@ -288,7 +291,11 @@ export interface Dot {
 /** Which models answer for a Dot. */
 export type DotModels = Pick<
   Dot,
-  'model' | 'modelProviderId' | 'fallbackModel' | 'fallbackProviderId'
+  | 'model'
+  | 'modelProviderId'
+  | 'fallbackModel'
+  | 'fallbackProviderId'
+  | 'reasoningEffort'
 >;
 export interface Conversation {
   id: string;

@@ -48,6 +48,7 @@ import { DotRulesEditor } from './DotRulesEditor';
 import { Mascot } from './Mascot';
 import { ModelPicker, modelFields, type ModelChoice } from './ModelPicker';
 import { ModelProvidersSettings } from './ModelProvidersSettings';
+import { ReasoningEffortField } from './ReasoningEffortField';
 import { PromptsSettings } from './palette/PromptsSettings';
 import {
   ScheduleFields,
@@ -74,6 +75,7 @@ import type {
   State,
   WorkspaceState,
 } from '../shared/types';
+import type { ReasoningEffort } from '../shared/reasoning-effort';
 import { emptyRules, type DotRules } from '../shared/rules';
 import './dialog.css';
 export type Dialog =
@@ -440,6 +442,9 @@ export function WorkspaceDialog({
       dialog.type === 'dot' ? (dialog.dot?.fallbackProviderId ?? null) : null,
     model: dialog.type === 'dot' ? (dialog.dot?.fallbackModel ?? '') : '',
   });
+  const [effort, setEffort] = useState<ReasoningEffort | null>(
+    dialog.type === 'dot' ? (dialog.dot?.reasoningEffort ?? null) : null,
+  );
   const [approvalMode, setApprovalMode] = useState<ApprovalMode>(
     dialog.type === 'dot'
       ? (dialog.dot?.approvalMode ?? 'sensitive')
@@ -723,6 +728,7 @@ export function WorkspaceDialog({
                 ...modelFields(modelChoice),
                 fallbackModel: fallbackChoice.model.trim() || null,
                 fallbackProviderId: fallbackChoice.providerId,
+                reasoningEffort: effort,
                 approvalMode,
                 agentEndpoint: agentEndpoint.trim() || null,
                 ...(agentAuth
@@ -930,6 +936,11 @@ export function WorkspaceDialog({
                     added in Settings → Models. A stronger one suits research; a
                     faster one suits quick tasks.
                   </p>
+                  <ReasoningEffortField
+                    value={effort}
+                    onChange={setEffort}
+                    providerId={modelChoice.providerId}
+                  />
                   <label className="dlg-label" htmlFor="dot-fallback-model">
                     When it does not answer, use
                   </label>

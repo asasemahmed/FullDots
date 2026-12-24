@@ -27,6 +27,7 @@ import type { PlatformConfig } from './platform-config.js';
 import { withFallback, type TurnModel } from './fallback-model.js';
 import { withTextContent } from './content-parts.js';
 import { httpErrorText } from './provider-error.js';
+import { withReasoningEffort } from './reasoning-effort.js';
 import { withResponsesApi } from './responses-api/fetch.js';
 import type { DotModels } from '../shared/types.js';
 
@@ -584,7 +585,10 @@ export class ModelProviderRegistry {
   forDot(dot: DotModels, onSwitch?: (text: string) => void): TurnModel {
     const own = { providerId: dot.modelProviderId, model: dot.model };
     const alone = (warning?: string): TurnModel => {
-      const resolved = this.resolve(own);
+      const resolved = withReasoningEffort(
+        this.resolve(own),
+        dot.reasoningEffort,
+      );
       if (warning) resolved.warning ??= warning;
       return { resolved, answering: () => resolved };
     };
@@ -606,7 +610,8 @@ export class ModelProviderRegistry {
     if (first.providerId === second.providerId && first.model === second.model)
       return alone();
     return withFallback({
-      first,
+      // The second model is not the one the effort was chosen for: it gets none.
+      first: withReasoningEffort(first, dot.reasoningEffort),
       second,
       images: this.hasModelImages(second.providerId, second.model),
       onSwitch,
