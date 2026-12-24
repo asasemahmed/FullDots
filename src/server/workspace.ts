@@ -18,6 +18,7 @@ import { NamedTeamStore } from './teams/named-team-store.js';
 import { RuleStore } from './rule-store.js';
 import { BriefStore } from './brief/store.js';
 import { OutsideTextStore } from './outside-text/store.js';
+import { SkillStore } from './skills/store.js';
 import { PromptStore } from './prompt-store.js';
 import { SearchStore } from './search-store.js';
 import { ParticipantStore } from './participant-store.js';
@@ -114,6 +115,8 @@ export class WorkspaceStore {
   /** Which chats have read text from outside, and which sources a Dot's owner trusts. */
   readonly outsideText: OutsideTextStore;
   readonly prompts: PromptStore;
+  /** How certain jobs are done, for the Dots they are turned on for. */
+  readonly skills: SkillStore;
   readonly search: SearchStore;
   /** Group chats: Dots added to a conversation besides its host. */
   readonly participants: ParticipantStore;
@@ -253,6 +256,7 @@ export class WorkspaceStore {
     );
     this.attachments = new AttachmentStore(this.db);
     this.prompts = new PromptStore(this.db);
+    this.skills = new SkillStore(this.db, this.outsideText);
     this.search = new SearchStore(this.db, ownerId);
     this.pins = new PinStore(this.db);
     this.bookmarks = new BookmarkStore(this.db);

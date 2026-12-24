@@ -48,6 +48,7 @@ const OTHER_STEP_LABELS: Record<string, string> = {
   list_assumptions: 'Listing its guesses',
   search_past_chats: 'Looking through past chats',
   past_job_times: 'Looking at past job times',
+  read_skill: 'Reading a skill',
   mark_goal_done: 'Wrapping up the goal',
   nothing_to_tell: 'Nothing to tell',
 };

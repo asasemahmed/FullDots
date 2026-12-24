@@ -7,6 +7,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import type { ByHeartStatus } from '../../shared/types.js';
 import type { McpToolMeta } from '../approvals.js';
 import { redactForStorage } from '../redaction.js';
+import { READ_SKILL } from '../skills/tools.js';
 import {
   coversTime,
   describeInput,
@@ -33,6 +34,7 @@ const READING_TOOLS = new Set([
   'list_space_files',
   'read_space_file',
   'past_job_times',
+  READ_SKILL,
 ]);
 
 /** Fails closed: a tool that is not known to only read is left to the model. */

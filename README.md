@@ -341,6 +341,7 @@ docs/        Guides, brand assets and screenshots
 | [Connectors](docs/CONNECTORS.md)            | MCP connectors, browser sign-in and grants    |
 | [Approvals](docs/APPROVALS.md)              | Modes, what pauses, hand-offs and resumes     |
 | [Automations](docs/AUTOMATIONS.md)          | Goals, triggers, parallel work, token budgets |
+| [Skills](docs/SKILLS.md)                    | How a job is done, written down once          |
 | [Teams](docs/TEAMS.md)                      | Hand-offs between Dots                        |
 | [Spaces](docs/SPACES.md)                    | Pages, files and what Dots can save           |
 | [Computers](docs/COMPUTERS.md)              | A computer for each Dot                       |

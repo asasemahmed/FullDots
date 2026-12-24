@@ -1,0 +1,83 @@
+/* Settings → Skills. The list, the form and its buttons come from palette.css (.pr-). */
+
+.pr-head a {
+  color: inherit;
+  text-underline-offset: 3px;
+  text-decoration: underline;
+}
+.pr-form .skill-when {
+  min-height: 64px;
+}
+.pr-form .skill-text {
+  min-height: 260px;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+.pr-form .skill-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+.pr-form .skill-check input {
+  flex: none;
+  width: auto;
+  margin: 2px 0 0;
+}
+.skill-check small {
+  display: block;
+  margin-top: 2px;
+  color: var(--pal-muted);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.45;
+}
+.skill-dots {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.skill-dots legend {
+  margin-bottom: 6px;
+  padding: 0;
+  font-size: 12.5px;
+  font-weight: 560;
+}
+.skill-dots .skill-check {
+  font-weight: 400;
+}
+
+.skill-start {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.skill-file {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 12px;
+  border: 1px solid var(--pal-line);
+  border-radius: 9px;
+  font-size: 13px;
+  font-weight: 560;
+  cursor: pointer;
+}
+.skill-file:hover {
+  background: var(--pal-soft);
+}
+.skill-file:has(input:focus-visible) {
+  outline: 2px solid var(--blue-ink);
+  outline-offset: 2px;
+}
+.skill-file input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}

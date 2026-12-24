@@ -7,12 +7,13 @@ export const OUTSIDE_KINDS = [
   'connector',
   'trigger',
   'desktop',
+  'skill',
 ] as const;
 export type OutsideKind = (typeof OUTSIDE_KINDS)[number];
 
 export interface OutsideSource {
   kind: OutsideKind;
-  /** The website, the connector, the app or the trigger; empty for a kind that has no names. */
+  /** The website, the connector, the app, the trigger or the skill; empty for a kind that has no names. */
   name: string;
 }
 
@@ -27,7 +28,9 @@ export interface OutsideTextSettings {
 export function sourceText({ kind, name }: OutsideSource): string {
   if (kind === 'web_search') return 'a web search';
   if (kind === 'desktop') return 'the screen of its computer';
-  return kind === 'trigger' ? `the trigger “${name}”` : name;
+  return kind === 'trigger' || kind === 'skill'
+    ? `the ${kind} “${name}”`
+    : name;
 }
 
 const SHOWN = 5;

@@ -201,7 +201,7 @@ What a pack holds:
 - The rules you set for the Dot. Rules left on Inherit are not written.
 - The saved prompts that belong to this Dot. Prompts for everyone are not included.
 
-What a pack never holds: the Dot's id, its conversations, notes, memories, connector access, Connected apps settings, computer access, the model and its keys, and any token or password.
+What a pack never holds: the Dot's id, its conversations, notes, memories, [skills](SKILLS.md), connector access, Connected apps settings, computer access, the model and its keys, and any token or password.
 
 Rules to know about:
 

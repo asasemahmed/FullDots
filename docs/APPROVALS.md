@@ -127,6 +127,7 @@ An email or a web page can hold words that were written to steer an agent, such 
 - a shell command with a web address in it
 - the event of a [trigger](AUTOMATIONS.md)
 - the screen of the Dot's desktop
+- a [skill](SKILLS.md#skills-written-by-others) that somebody else wrote, as long as it is turned on for the Dot
 
 **What asks because of it**
 

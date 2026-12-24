@@ -13,6 +13,7 @@ import {
   isComposioTool,
 } from '../composio-approval.js';
 import { redactForStorage } from '../redaction.js';
+import { READ_SKILL } from '../skills/tools.js';
 
 export interface FinishedCall {
   tool: string;
@@ -42,6 +43,7 @@ const SILENT = new Set([
   ASK_SPACE_FILE,
   'past_job_times',
   'search_past_chats',
+  READ_SKILL,
   'list_assumptions',
   'remember_preference',
   'list_reminders',

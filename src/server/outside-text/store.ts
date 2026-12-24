@@ -70,6 +70,13 @@ export class OutsideTextStore {
     for (const { kind, name } of sources) insert.run(dotId, kind, name);
   }
 
+  /** Nobody trusts this source any more: what it says has changed, or it is gone. */
+  forget({ kind, name }: OutsideSource) {
+    this.db
+      .prepare('DELETE FROM trusted_sources WHERE kind=? AND name=?')
+      .run(kind, name);
+  }
+
   distrust(dotId: string, sources: readonly { kind: string; name: string }[]) {
     const remove = this.db.prepare(
       'DELETE FROM trusted_sources WHERE dotId=? AND kind=? AND name=?',

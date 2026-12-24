@@ -23,6 +23,7 @@ import { ruleRoutes } from './rule-routes.js';
 import { outsideTextRoutes } from './outside-text/routes.js';
 import { dotPackRoutes } from './dot-pack-routes.js';
 import { promptRoutes } from './prompt-routes.js';
+import { skillRoutes } from './skills/routes.js';
 import { searchRoutes } from './search-routes.js';
 import { messageActionRoutes } from './message-action-routes.js';
 import { turnRoutes } from './turn-routes.js';
@@ -352,6 +353,7 @@ export function createApp({
   if (platform) app.route('/api', groupRoutes(platform));
   if (platform) app.route('/api', ruleRoutes(platform.workspace));
   if (platform) app.route('/api', outsideTextRoutes(platform.workspace));
+  if (platform) app.route('/api', skillRoutes(platform.workspace));
   if (platform) app.route('/api', dotPackRoutes(platform.workspace));
   if (platform) {
     app.route(

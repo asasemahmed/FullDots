@@ -1057,21 +1057,23 @@ describe('Settings dialog tabs', () => {
       />,
     );
 
-  it('renders the eight tabs, General selected, with Save on General only', () => {
+  it('renders every tab, General selected, with Save on General only', () => {
     const html = render();
     expect(html).toContain('modal modal-settings');
     expect(html).toContain('role="tablist"');
-    expect(countOf(html, 'role="tab"')).toBe(8);
-    for (const label of [
+    const labels = [
       'General',
       'Models',
       'Connectors',
       'Computers',
       'Channels',
       'Prompts',
+      'Skills',
+      'Import',
       'About',
-    ])
-      expect(html).toContain(label);
+    ];
+    expect(countOf(html, 'role="tab"')).toBe(labels.length);
+    for (const label of labels) expect(html).toContain(label);
     expect(html).toMatch(/id="settings-tab-general"[^>]*aria-selected="true"/);
     expect(html).toMatch(
       /id="settings-tab-connectors"[^>]*aria-selected="false"/,
