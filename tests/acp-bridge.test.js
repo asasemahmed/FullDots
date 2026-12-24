@@ -1,7 +1,12 @@
 import { expect, it, vi } from 'vitest';
 import process from 'node:process';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import {
   authenticated,
+  completionMarker,
   providerName,
   withAcpBridge,
 } from '../deployment/computers/acp-bridge/bridge.mjs';
@@ -174,4 +179,25 @@ it('closes a session whose stored agent name is not listed', async () => {
   expect(socket.close).toHaveBeenCalledWith(1011, 'Unknown coding provider.');
   expect(socket.send).not.toHaveBeenCalled();
   expect(socket.data.child).toBeUndefined();
+});
+
+it('installs a coding agent again when only its lockfile changed', async () => {
+  const folder = await mkdtemp(join(tmpdir(), 'coding-lockfile-'));
+  const manifests = pathToFileURL(`${folder}/`);
+  try {
+    await writeFile(join(folder, 'package-lock.json'), '{"packages":1}');
+    const before = await completionMarker('claude', manifests);
+    expect(await completionMarker('claude', manifests)).toBe(before);
+    await writeFile(join(folder, 'package-lock.json'), '{"packages":2}');
+    expect(await completionMarker('claude', manifests)).not.toBe(before);
+  } finally {
+    await rm(folder, { recursive: true, force: true });
+  }
+  // Caches made before the lockfile counted say only this, so they are replaced once.
+  expect(await completionMarker('claude')).toMatch(
+    /^0\.95\.0-managed-v1-[0-9a-f]{64}$/,
+  );
+  expect(await completionMarker('codex')).toMatch(
+    /^codex-2\.2\.2-managed-v1-[0-9a-f]{64}$/,
+  );
 });
