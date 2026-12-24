@@ -675,7 +675,7 @@ export function approvalGate(deps: GateDeps): {
     const item = questions.ask({
       dotId: deps.dotId,
       threadId: deps.threadId,
-      question: input.data.question,
+      ...input.data,
     });
     gate.pause('question', item.id);
     deps.budget.wrapUp = 'question';

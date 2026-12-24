@@ -1,8 +1,5 @@
-import { openPageLink } from './page-navigation';
 import { Fragment, type ReactNode } from 'react';
 import { PhoneOff } from 'lucide-react';
-import ReactMarkdown from 'react-markdown';
-import remarkGfm from 'remark-gfm';
 import type { AssistantMessage, Message } from '@ag-ui/core';
 import type { Approval, CallReceipt, Dot } from '../shared/types';
 import { isVoiceReceiptPrompt } from '../shared/voice-receipt';
@@ -10,6 +7,7 @@ import { TURN_SOURCE_LABELS } from '../shared/step-label';
 import { ComputerActivity } from './ComputerActivity';
 import { ApprovalCard, type DecideApproval } from './ApprovalCard';
 import { FileCard, PageCard } from './FileCard';
+import { Markdown } from './Markdown';
 import { AssumptionCard } from './assumptions/useAssumptions';
 import { FirstTryCard } from './first-try/FirstTryCard';
 import { ReceiptList } from './receipt/ReceiptList';
@@ -41,33 +39,6 @@ function Receipt({ call }: { call: CallReceipt }) {
       </span>
       {call.error && <small>{call.error}</small>}
     </div>
-  );
-}
-function Markdown({ content }: { content: string }) {
-  return (
-    <ReactMarkdown
-      remarkPlugins={[remarkGfm]}
-      components={{
-        img: ({ alt }) => <span>{alt}</span>,
-        a: ({ href, children }) => (
-          <a
-            onClick={(event) => {
-              if (href?.startsWith('/#/spaces/')) {
-                event.preventDefault();
-                openPageLink(href);
-              }
-            }}
-            href={href}
-            target={href?.startsWith('/#/spaces/') ? undefined : '_blank'}
-            rel="noreferrer"
-          >
-            {children}
-          </a>
-        ),
-      }}
-    >
-      {content}
-    </ReactMarkdown>
   );
 }
 /** A message to the Dot: its text, then the files attached to it. */

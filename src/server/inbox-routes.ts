@@ -2,7 +2,7 @@
 // waiting handoffs, open questions, reminders) and the finished work of background turns.
 import { Hono } from 'hono';
 import { z } from 'zod';
-import type { InboxResponse } from '../shared/inbox.js';
+import { PREPARED_MAX, type InboxResponse } from '../shared/inbox.js';
 import {
   ANSWER_LIMIT,
   InboxError,
@@ -17,6 +17,16 @@ const LIST_LIMIT = 100;
 
 const answerBody = z
   .object({ text: z.string().trim().min(1).max(ANSWER_LIMIT) })
+  .strict();
+
+const choiceBody = z
+  .object({
+    choice: z
+      .number()
+      .int()
+      .min(0)
+      .max(PREPARED_MAX - 1),
+  })
   .strict();
 
 /** Everything the inbox shows, with its counts. */
@@ -78,7 +88,7 @@ export function inboxSnapshot(workspace: WorkspaceStore): InboxResponse {
 
 export function inboxRoutes(deps: {
   workspace: WorkspaceStore;
-  inbox: Pick<InboxService, 'answer' | 'archive' | 'read'>;
+  inbox: Pick<InboxService, 'answer' | 'archive' | 'choose' | 'read'>;
 }) {
   const app = new Hono();
   const act = (run: () => unknown) => {
@@ -118,6 +128,18 @@ export function inboxRoutes(deps: {
       );
     const done = act(() =>
       deps.inbox.answer(c.req.param('id'), body.data.text),
+    );
+    return done.ok
+      ? c.json(done.value)
+      : c.json({ error: done.error.message }, done.status);
+  });
+
+  app.post('/inbox/:id/choose', async (c) => {
+    const body = choiceBody.safeParse(await c.req.json().catch(() => null));
+    if (!body.success)
+      return c.json({ error: 'Choose one of the versions.' }, 400);
+    const done = act(() =>
+      deps.inbox.choose(c.req.param('id'), body.data.choice),
     );
     return done.ok
       ? c.json(done.value)

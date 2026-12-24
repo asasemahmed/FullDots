@@ -20,6 +20,19 @@ import type { VoiceNote } from './voice-notes.js';
 
 export type InboxKind = 'question' | 'result' | 'memory';
 
+/** The most answers a Dot may prepare for one question. */
+export const PREPARED_MAX = 3;
+
+/** A likely answer to a question, with the finished text the Dot wrote for it. */
+export interface PreparedAnswer {
+  answer: string;
+  /** What sets this version apart from the others. */
+  difference: string;
+  title: string;
+  /** Markdown. It becomes a page when the owner chooses it. */
+  text: string;
+}
+
 export interface InboxItem {
   id: string;
   kind: InboxKind;
@@ -36,6 +49,8 @@ export interface InboxItem {
   createdAt: number;
   readAt: number | null;
   archivedAt: number | null;
+  /** Versions to choose from; only on questions that have any. */
+  answers?: PreparedAnswer[];
   /** The owner's answer to a question. */
   answer: string | null;
   answeredAt: number | null;

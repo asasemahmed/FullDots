@@ -3,7 +3,7 @@
 // their own tables. Rows belong to a thread and go with it (WorkspaceStore.deleteThread).
 import type { DatabaseSync } from 'node:sqlite';
 import { randomUUID } from 'node:crypto';
-import type { InboxItem, InboxKind } from '../shared/inbox.js';
+import type { InboxItem, InboxKind, PreparedAnswer } from '../shared/inbox.js';
 
 const toItem = (row: Record<string, unknown>): InboxItem => ({
   id: String(row.id),
@@ -14,6 +14,9 @@ const toItem = (row: Record<string, unknown>): InboxItem => ({
   title: String(row.title),
   text: String(row.text),
   ...(row.news ? { news: true as const } : {}),
+  ...(row.answers
+    ? { answers: JSON.parse(String(row.answers)) as PreparedAnswer[] }
+    : {}),
   createdAt: Number(row.createdAt),
   readAt: row.readAt === null ? null : Number(row.readAt),
   archivedAt: row.archivedAt === null ? null : Number(row.archivedAt),
@@ -25,6 +28,11 @@ const toItem = (row: Record<string, unknown>): InboxItem => ({
 const OPEN = "kind='question' AND answeredAt IS NULL AND archivedAt IS NULL";
 // rowid breaks ties between items created in the same millisecond.
 const NEWEST = 'ORDER BY createdAt DESC, rowid DESC';
+/** Columns that came later, for databases from before. */
+const ADDED = {
+  news: 'INTEGER NOT NULL DEFAULT 0',
+  answers: 'TEXT',
+};
 
 export class InboxStore {
   constructor(
@@ -33,18 +41,13 @@ export class InboxStore {
   ) {
     db.exec(`CREATE TABLE IF NOT EXISTS inbox_items(id TEXT PRIMARY KEY, kind TEXT NOT NULL, dotId TEXT NOT NULL, threadId TEXT NOT NULL,
       teamRunId TEXT, title TEXT NOT NULL, text TEXT NOT NULL, createdAt INTEGER NOT NULL, readAt INTEGER, archivedAt INTEGER,
-      answer TEXT, answeredAt INTEGER, news INTEGER NOT NULL DEFAULT 0);
+      answer TEXT, answeredAt INTEGER);
       CREATE INDEX IF NOT EXISTS inbox_items_thread ON inbox_items(threadId, kind);
       CREATE INDEX IF NOT EXISTS inbox_items_open ON inbox_items(kind, archivedAt, createdAt);`);
-    if (
-      !db
-        .prepare('PRAGMA table_info(inbox_items)')
-        .all()
-        .some((column) => column.name === 'news')
-    )
-      db.exec(
-        'ALTER TABLE inbox_items ADD COLUMN news INTEGER NOT NULL DEFAULT 0',
-      );
+    const columns = db.prepare('PRAGMA table_info(inbox_items)').all();
+    for (const [name, type] of Object.entries(ADDED))
+      if (!columns.some((column) => column.name === name))
+        db.exec(`ALTER TABLE inbox_items ADD COLUMN ${name} ${type}`);
   }
 
   create(input: {
@@ -55,6 +58,7 @@ export class InboxStore {
     text: string;
     teamRunId?: string | null;
     news?: boolean;
+    answers?: PreparedAnswer[];
   }): InboxItem {
     const item: InboxItem = {
       id: randomUUID(),
@@ -65,6 +69,7 @@ export class InboxStore {
       title: input.title,
       text: input.text,
       ...(input.news ? { news: true as const } : {}),
+      ...(input.answers ? { answers: input.answers } : {}),
       createdAt: this.now(),
       readAt: null,
       archivedAt: null,
@@ -73,8 +78,8 @@ export class InboxStore {
     };
     this.db
       .prepare(
-        `INSERT INTO inbox_items(id,kind,dotId,threadId,teamRunId,title,text,createdAt,news)
-         VALUES (?,?,?,?,?,?,?,?,?)`,
+        `INSERT INTO inbox_items(id,kind,dotId,threadId,teamRunId,title,text,createdAt,news,answers)
+         VALUES (?,?,?,?,?,?,?,?,?,?)`,
       )
       .run(
         item.id,
@@ -86,6 +91,7 @@ export class InboxStore {
         item.text,
         item.createdAt,
         item.news ? 1 : 0,
+        item.answers ? JSON.stringify(item.answers) : null,
       );
     return item;
   }
@@ -188,6 +194,19 @@ export class InboxStore {
         )
         .run(text, now, now, id).changes > 0
     );
+  }
+
+  /** Stores the answer together with what `save` writes: both, or neither when one of them fails. */
+  answerWith<T>(id: string, text: string, save: () => T): T | undefined {
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      const saved = this.answer(id, text) ? save() : undefined;
+      this.db.exec('COMMIT');
+      return saved;
+    } catch (error) {
+      this.db.exec('ROLLBACK');
+      throw error;
+    }
   }
 
   /**

@@ -1,13 +1,7 @@
 // The needs-you inbox: reminders, voice messages, approvals, "your turn on the computer", questions from Dots working
 // in the background, what they want to send once it is signed, and their finished work. Replaces the
 // Approvals page; `#/approvals` opens it on the Approvals section.
-import {
-  useEffect,
-  useId,
-  useState,
-  type FormEvent,
-  type ReactNode,
-} from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import {
   Archive,
   Bell,
@@ -15,9 +9,7 @@ import {
   BookmarkPlus,
   Check,
   ChevronRight,
-  LoaderCircle,
   MessageSquare,
-  Send,
 } from 'lucide-react';
 import type {
   Approval,
@@ -33,6 +25,8 @@ import type {
 import { ApprovalCard, type DecideApproval } from '../ApprovalCard';
 import { Mascot } from '../Mascot';
 import { api } from '../api';
+import { openPageLink } from '../page-navigation';
+import type { Page } from '../../server/pages';
 import { takeOverHere } from '../computer-panel/take-over';
 import { AssumptionList } from '../assumptions/AssumptionList';
 import { ReceiptList } from '../receipt/ReceiptList';
@@ -49,10 +43,9 @@ import {
 import { groupAlike, toolText } from './alike';
 import { notificationPermission, type NotifyPermission } from './notifications';
 import { ActionButton, Who } from './parts';
+import { QuestionCard } from './QuestionCard';
 import '../approvals.css';
 import './inbox.css';
-
-const ANSWER_LIMIT = 4000;
 
 const SECTION_LABELS: Record<InboxSection, string> = {
   reminders: 'Reminders',
@@ -81,6 +74,8 @@ export interface InboxViewProps {
   onTakeOver: (handoff: Handoff) => Promise<void>;
   onDismissHandoff: (id: string) => Promise<void>;
   onAnswer: (id: string, text: string) => Promise<void>;
+  /** Takes a version that a Dot prepared for a question. */
+  onChoose: (id: string, choice: number) => Promise<void>;
   onArchive: (id: string) => Promise<void>;
   /** Saves a Dot's proposed line into its note. */
   onSaveNote: (id: string) => Promise<void>;
@@ -117,120 +112,6 @@ function Section({
       </h2>
       {children}
     </section>
-  );
-}
-
-function QuestionCard({
-  item,
-  dot,
-  where,
-  onAnswer,
-  onArchive,
-  onOpenThread,
-}: {
-  item: InboxItem;
-  dot?: Dot;
-  where: string;
-  onAnswer: (id: string, text: string) => Promise<void>;
-  onArchive: (id: string) => Promise<void>;
-  onOpenThread: (threadId: string) => void;
-}) {
-  const [text, setText] = useState('');
-  const [busy, setBusy] = useState<'answer' | 'archive'>();
-  const [error, setError] = useState('');
-  const field = `inbox-answer-${useId().replace(/:/g, '')}`;
-  const run = async (kind: 'answer' | 'archive') => {
-    setBusy(kind);
-    setError('');
-    try {
-      if (kind === 'answer') await onAnswer(item.id, text.trim());
-      else await onArchive(item.id);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not save that.');
-    } finally {
-      setBusy(undefined);
-    }
-  };
-  const submit = (event: FormEvent) => {
-    event.preventDefault();
-    if (text.trim() && !busy) void run('answer');
-  };
-  return (
-    <li className="approval-card inbox-card is-question">
-      <Who dot={dot} where={where} at={item.createdAt} state="needs-input" />
-      <p className="inbox-question">{item.text}</p>
-      <form className="inbox-answer" onSubmit={submit} aria-busy={!!busy}>
-        <label htmlFor={field} className="approval-note-label">
-          Your answer
-        </label>
-        <textarea
-          id={field}
-          rows={2}
-          maxLength={ANSWER_LIMIT}
-          value={text}
-          disabled={!!busy}
-          placeholder={`Reply to ${dot?.name ?? 'the Dot'}…`}
-          onChange={(event) => setText(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter' && (event.ctrlKey || event.metaKey))
-              submit(event);
-          }}
-        />
-        <div className="approval-footer">
-          <div className="approval-footer-start">
-            <button
-              type="button"
-              className="approval-link has-icon"
-              onClick={() => onOpenThread(item.threadId)}
-            >
-              <MessageSquare size={13} aria-hidden="true" />
-              Open conversation
-            </button>
-          </div>
-          <div className="approval-buttons">
-            <button
-              type="button"
-              className="approval-btn is-secondary"
-              disabled={!!busy}
-              title="The Dot is told there is no answer and carries on without it."
-              onClick={() => void run('archive')}
-            >
-              {busy === 'archive' ? (
-                <LoaderCircle
-                  size={14}
-                  className="approval-spin"
-                  aria-hidden="true"
-                />
-              ) : (
-                <Archive size={14} aria-hidden="true" />
-              )}
-              Skip
-            </button>
-            <button
-              type="submit"
-              className="approval-btn is-primary"
-              disabled={!!busy || !text.trim()}
-            >
-              {busy === 'answer' ? (
-                <LoaderCircle
-                  size={14}
-                  className="approval-spin"
-                  aria-hidden="true"
-                />
-              ) : (
-                <Send size={14} aria-hidden="true" />
-              )}
-              {busy === 'answer' ? 'Sending…' : 'Send answer'}
-            </button>
-          </div>
-        </div>
-      </form>
-      {error && (
-        <p className="approval-error" role="alert">
-          {error}
-        </p>
-      )}
-    </li>
   );
 }
 
@@ -737,6 +618,7 @@ export function InboxView(props: InboxViewProps) {
                 dot={dotOf(item.dotId)}
                 where={where(item.threadId)}
                 onAnswer={props.onAnswer}
+                onChoose={props.onChoose}
                 onArchive={props.onArchive}
                 onOpenThread={props.onOpenThread}
               />
@@ -789,6 +671,7 @@ export function InboxPage(
   props: Omit<
     InboxViewProps,
     | 'onAnswer'
+    | 'onChoose'
     | 'onArchive'
     | 'onRead'
     | 'onTakeOver'
@@ -828,6 +711,14 @@ export function InboxPage(
       onAnswer={(id, text) =>
         post(`/inbox/${encodeURIComponent(id)}/answer`, { text })
       }
+      onChoose={then(async (id, choice) => {
+        const page = await api<Page>(
+          `/inbox/${encodeURIComponent(id)}/choose`,
+          'POST',
+          { choice },
+        );
+        openPageLink(`/#/spaces/${page.spaceId}/pages/${page.id}`);
+      })}
       onArchive={(id) => post(`/inbox/${encodeURIComponent(id)}/archive`)}
       onSaveNote={(id) => post(`/inbox/${encodeURIComponent(id)}/save-note`)}
       onRead={(id) => post(`/inbox/${encodeURIComponent(id)}/read`)}

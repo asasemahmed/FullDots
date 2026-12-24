@@ -228,6 +228,7 @@ const renderInbox = (data?: InboxResponse) =>
       onTakeOver={noop}
       onDismissHandoff={noop}
       onAnswer={noop}
+      onChoose={noop}
       onArchive={noop}
       onSaveNote={noop}
       onRead={noop}

@@ -227,6 +227,11 @@ export class Platform {
       resumes: this.resumes,
       dotName: (dotId) => workspace.dot(dotId)?.name,
       notify,
+      savePage: ({ dotId, threadId }, page) => {
+        const dot = workspace.dot(dotId);
+        if (!dot) throw new Error('Its Dot no longer exists.');
+        return workspace.pages.create(dot.spaceId, page, threadId, dotId);
+      },
       changed: () => this.events.emit('inbox.changed', {}),
       waitsForOwner: (threadId) => this.waitsForOwner(threadId),
       attach: (threadId, itemId) => {
