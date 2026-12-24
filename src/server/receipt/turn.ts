@@ -39,7 +39,7 @@ const siteOf = (url: string | undefined) => {
 
 export class ReceiptTurn {
   private calls: FinishedCall[] = [];
-  /** Calls that really ran, with what they acted on. The gate answers for the others. */
+  /** Calls that are running, with what they act on. The gate answers for the others. */
   private started = new Map<string, FinishedCall['target']>();
   private messageId?: string;
   private reply = '';
@@ -74,6 +74,8 @@ export class ReceiptTurn {
         mcp: this.options.mcpInfo(info.toolName),
         target: this.started.get(info.toolCallId),
       });
+      // Some providers count from `call_0` again in every reply.
+      this.started.delete(info.toolCallId);
     },
   });
 

@@ -220,7 +220,8 @@ function install(...answers: Reply[]) {
         tool_calls: [
           {
             index: 0,
-            id: `call-${answers.length}`,
+            // As from a provider that counts from zero in every reply.
+            id: 'call_0',
             type: 'function',
             function: { name, arguments: JSON.stringify(args) },
           },
@@ -273,6 +274,19 @@ describe('a turn', () => {
         state: 'unproven',
         text: 'The reply says something was sent, but no step of this work did that',
       },
+    ]);
+  });
+
+  it('leaves out a call that FullDots refused, also when it has the id of one that ran', async () => {
+    const t = install(
+      ['create_space_page', { title: 'Prices', content: 'Ten' }],
+      ['edit_space_page', { id: 'any', expectedRevision: 1, title: 'Prices' }],
+      'I may not edit it.',
+    );
+    t.workspace.rules.set(t.dot.id, { edit_pages: 'never' });
+    await t.say('Save the prices.');
+    expect(t.workspace.receipts.list('chat')[0]!.lines).toEqual([
+      { state: 'done', text: 'Created the page “Prices”' },
     ]);
   });
 

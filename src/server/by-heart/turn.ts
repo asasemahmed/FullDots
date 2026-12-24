@@ -59,7 +59,9 @@ const parsed = (text: string): unknown => {
 
 export class HeartTurn {
   /** In the order they were asked for. */
-  private calls = new Map<string, Call>();
+  private calls: Call[] = [];
+  /** The latest call with an id. Some providers count from `call_0` again in every reply. */
+  private latest = new Map<string, Call>();
   private round = 0;
   private modelCalls = 0;
   /** Known steps asked for so far. They are always the first calls of the run. */
@@ -77,7 +79,7 @@ export class HeartTurn {
   readonly middleware = defineChatMiddleware({
     name: 'by-heart',
     onAfterToolCall: (_ctx, info) => {
-      const call = this.calls.get(info.toolCallId);
+      const call = this.latest.get(info.toolCallId);
       if (call)
         call.done = {
           args: parsed(info.toolCall.function.arguments),
@@ -112,11 +114,11 @@ export class HeartTurn {
     chunks: AsyncIterable<AdapterYieldChunk> | Iterable<AdapterYieldChunk>,
   ): AsyncGenerator<AdapterYieldChunk> {
     for await (const chunk of chunks) {
-      if (chunk.type === EventType.TOOL_CALL_START)
-        this.calls.set(chunk.toolCallId, {
-          tool: chunk.toolCallName,
-          round: this.round,
-        });
+      if (chunk.type === EventType.TOOL_CALL_START) {
+        const call = { tool: chunk.toolCallName, round: this.round };
+        this.calls.push(call);
+        this.latest.set(chunk.toolCallId, call);
+      }
       yield chunk;
     }
   }
@@ -128,7 +130,7 @@ export class HeartTurn {
     const { steps, maxRounds } = this.options;
     if (this.missed || this.modelCalls || this.asked === steps.length)
       return [];
-    const done = [...this.calls.values()];
+    const done = this.calls;
     // Without tools the turn is wrapping up: it ran out of time, or it waits for the owner.
     if (this.round > maxRounds || !offered.size) return [];
     if (!done.every((call) => worked(call))) return this.miss();
@@ -163,7 +165,7 @@ export class HeartTurn {
   }
 
   report(): TurnReport {
-    const all = [...this.calls.values()];
+    const all = this.calls;
     const calls: SeenCall[] = [];
     for (const call of all) {
       if (!this.options.reads(call.tool) || !worked(call)) break;

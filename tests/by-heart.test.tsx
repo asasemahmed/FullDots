@@ -218,13 +218,14 @@ interface Request {
 }
 type Ask = [tool: string, args: Record<string, unknown>];
 
-const calls = (list: Ask[]) =>
+const newId = () => `model-${Math.random().toString(36).slice(2)}`;
+const calls = (list: Ask[], id: (index: number) => string = newId) =>
   completion(
     {
       role: 'assistant',
       tool_calls: list.map(([name, args], index) => ({
         index,
-        id: `model-${Math.random().toString(36).slice(2)}`,
+        id: id(index),
         type: 'function',
         function: { name, arguments: JSON.stringify(args) },
       })),
@@ -338,6 +339,24 @@ describe('a repeating task', () => {
     ).toContain(
       'Learned by heart: the first 2 steps of this job no longer need the model.',
     );
+  });
+
+  it('tells calls apart when the provider counts from zero in every reply', async () => {
+    const pages: { id: string }[] = [];
+    const t = install((done) =>
+      done < 2
+        ? calls(
+            [['read_space_page', { id: pages[done]!.id }]],
+            (index) => `call_${index}`,
+          )
+        : says('Both read.'),
+    );
+    pages.push(t.page('Supplier A'), t.page('Supplier B'));
+    for (let runs = 0; runs < 3; runs++) await t.run();
+    expect(t.status().steps.map(({ input }) => input)).toEqual([
+      'Supplier A',
+      'Supplier B',
+    ]);
   });
 
   it('never learns a step that changes something, or one after it', async () => {
