@@ -178,6 +178,8 @@ export interface ModelPickerProps {
   defaultLabel?: string | null;
   /** Offer "Use default" (a Dot's model field); the default-model chooser turns it off. */
   allowDefault?: boolean;
+  /** For a model that may be left out: the first option then means "none", in these words. */
+  none?: { title: string; detail: string };
   /** `field` is the wide trigger in a form; `button` is a small button that opens the same list. */
   variant?: 'field' | 'button';
   buttonLabel?: string;
@@ -197,6 +199,7 @@ export function ModelPicker({
   id,
   defaultLabel,
   allowDefault = true,
+  none,
   variant = 'field',
   buttonLabel = 'Change',
   describedBy,
@@ -263,7 +266,10 @@ export function ModelPicker({
   const activeIndex = Math.min(active, options.length - 1);
   const optionId = (index: number) => `${uid}-opt-${index}`;
   const shownDefault = data?.default ?? defaultLabel;
-  const label = choiceLabel(value, providers, shownDefault);
+  const label =
+    none && value.providerId === null && !value.model
+      ? { text: none.title, stale: false }
+      : choiceLabel(value, providers, shownDefault);
 
   useEffect(() => {
     if (!open || mode !== 'list') return;
@@ -454,7 +460,10 @@ export function ModelPicker({
                   value={query}
                   onChange={(event) => {
                     setQuery(event.target.value);
-                    setActive(0);
+                    // Enter takes the first match, not the option above all models.
+                    setActive(
+                      allowDefault && event.target.value.trim() ? 1 : 0,
+                    );
                   }}
                   onKeyDown={onSearchKey}
                 />
@@ -483,12 +492,14 @@ export function ModelPicker({
                     </span>
                     <span className="mp-opt-main">
                       <strong>
-                        {shownDefault
-                          ? `Use default (${shownDefault})`
-                          : 'Use default'}
+                        {none?.title ??
+                          (shownDefault
+                            ? `Use default (${shownDefault})`
+                            : 'Use default')}
                       </strong>
                       <small>
-                        Follows the default model in Settings → Models.
+                        {none?.detail ??
+                          'Follows the default model in Settings → Models.'}
                       </small>
                     </span>
                     {value.providerId === null && value.model === '' && (

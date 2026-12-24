@@ -24,6 +24,9 @@ import {
   type ModelProviderStore,
 } from './model-provider-store.js';
 import type { PlatformConfig } from './platform-config.js';
+import { withFallback, type TurnModel } from './fallback-model.js';
+import { httpErrorText } from './provider-error.js';
+import type { DotModels } from '../shared/types.js';
 
 type Fetch = typeof fetch;
 
@@ -34,7 +37,6 @@ export const MODEL_FAILURE_TTL_MS = 60 * 1000;
 export const MODEL_LIST_TIMEOUT_MS = 15_000;
 export const MODEL_LIST_MAX_BYTES = 8 * 1024 * 1024;
 const MODEL_LIMIT = 5000;
-const BODY_EXCERPT_MAX = 2000;
 const ENV_PROVIDER_NAME = 'Default (from .env)';
 const ENV_KEY_NAME = 'OPENAI_API_KEY';
 const DEFAULT_BASE_URL = 'https://api.openai.com/v1';
@@ -161,6 +163,8 @@ export interface ProviderFetchOptions {
 /** Statuses a provider sends when it is overloaded or briefly down; the same request may work soon. */
 const RETRY_STATUSES = new Set([429, 500, 502, 503, 504]);
 export const PROVIDER_RETRY_DELAYS_MS = [1500, 4000, 9000] as const;
+/** With a second model to turn to, the first one gets a single second chance. */
+const FALLBACK_RETRY_DELAYS_MS = [1500] as const;
 /** The longest Retry-After a chat waits for; a longer one is the provider's answer, not a blip. */
 const MAX_RETRY_AFTER_MS = 20_000;
 
@@ -565,15 +569,52 @@ export class ModelProviderRegistry {
 
   /* --- resolving -------------------------------------------------- */
 
+  /**
+   * The model of a Dot for one turn, with its fallback behind it. A fallback that cannot be used is left
+   * out with a warning: the Dot still has its own model.
+   */
+  forDot(dot: DotModels, onSwitch?: (text: string) => void): TurnModel {
+    const own = { providerId: dot.modelProviderId, model: dot.model };
+    const alone = (warning?: string): TurnModel => {
+      const resolved = this.resolve(own);
+      if (warning) resolved.warning ??= warning;
+      return { resolved, answering: () => resolved };
+    };
+    if (!dot.fallbackModel || !dot.fallbackProviderId) return alone();
+    if (!this.find(dot.fallbackProviderId))
+      return alone('The provider of its fallback model no longer exists.');
+    let second: ResolvedModel;
+    try {
+      second = this.resolve({
+        providerId: dot.fallbackProviderId,
+        model: dot.fallbackModel,
+      });
+    } catch (error) {
+      return alone(
+        `Its fallback model cannot be used. ${error instanceof Error ? error.message : ''}`.trim(),
+      );
+    }
+    const first = this.resolve(own, FALLBACK_RETRY_DELAYS_MS);
+    if (first.providerId === second.providerId && first.model === second.model)
+      return alone();
+    return withFallback({
+      first,
+      second,
+      images: this.hasModelImages(second.providerId, second.model),
+      onSwitch,
+    });
+  }
+
   resolve(
     ref: { providerId?: string | null; model?: string | null } = {},
+    retryDelaysMs?: readonly number[],
   ): ResolvedModel {
     const model = ref.model?.trim() || undefined;
     const providerId = ref.providerId?.trim() || undefined;
     if (!providerId) {
       const target = this.defaultTarget();
       if (!target) throw this.noProvider();
-      return this.build(target.entry, model ?? target.model);
+      return this.build(target.entry, model ?? target.model, retryDelaysMs);
     }
     const entry = this.find(providerId);
     if (!entry) {
@@ -590,7 +631,7 @@ export class ModelProviderRegistry {
         : entry.builtIn
           ? this.options.env.model?.trim() || undefined
           : undefined;
-    return this.build(entry, model ?? fallback);
+    return this.build(entry, model ?? fallback, retryDelaysMs);
   }
 
   resolveDefault(): ResolvedModel {
@@ -806,10 +847,12 @@ export class ModelProviderRegistry {
     entry: Entry,
     mode: 'stream' | 'list',
     headers: Record<string, string>,
+    retryDelaysMs?: readonly number[],
   ): Fetch {
     return providerFetch(entry.preset, entry.record.baseUrl, {
       mode,
       headers,
+      ...(retryDelaysMs ? { retryDelaysMs } : {}),
       trusted: entry.builtIn,
       allowLan: this.allowLan(),
       redact: (text) => this.redact(text),
@@ -817,7 +860,11 @@ export class ModelProviderRegistry {
     });
   }
 
-  private build(entry: Entry, model: string | undefined): ResolvedModel {
+  private build(
+    entry: Entry,
+    model: string | undefined,
+    retryDelaysMs?: readonly number[],
+  ): ResolvedModel {
     const { record, preset } = entry;
     if (!record.enabled)
       throw new ModelProviderError(
@@ -847,7 +894,7 @@ export class ModelProviderRegistry {
       apiKey: key ?? PLACEHOLDER_KEY,
       maxTokensKey: preset.maxTokensKey,
       preset,
-      fetch: this.fetchFor(entry, 'stream', defaultHeaders),
+      fetch: this.fetchFor(entry, 'stream', defaultHeaders, retryDelaysMs),
       defaultHeaders,
     };
   }
@@ -872,13 +919,13 @@ export class ModelProviderRegistry {
         method: 'GET',
         headers,
       });
-      if (!check.ok) throw new Error(await this.httpError(check));
+      if (!check.ok) throw new Error(await httpErrorText(check));
     }
     const response = await fetchList(`${base}${preset.models.path}`, {
       method: 'GET',
       headers,
     });
-    if (!response.ok) throw new Error(await this.httpError(response));
+    if (!response.ok) throw new Error(await httpErrorText(response));
     let json: unknown;
     try {
       json = await response.json();
@@ -886,28 +933,6 @@ export class ModelProviderRegistry {
       throw new Error('The provider returned a response that is not JSON.');
     }
     return parseModelList(preset.models.shape, json);
-  }
-
-  private async httpError(response: Response): Promise<string> {
-    let detail: string | undefined;
-    try {
-      const text = (await response.text()).slice(0, BODY_EXCERPT_MAX);
-      try {
-        const body = JSON.parse(text) as unknown;
-        if (isRecord(body)) {
-          const error = body.error;
-          detail =
-            str(error) ??
-            (isRecord(error) ? str(error.message) : undefined) ??
-            str(body.message);
-        }
-      } catch {
-        detail = str(text);
-      }
-    } catch {
-      // no body
-    }
-    return `HTTP ${response.status}${detail ? `: ${detail.replace(/\s+/g, ' ')}` : ''}`;
   }
 
   /** Error text for the owner: friendly for a stopped local server, redacted and capped always. */

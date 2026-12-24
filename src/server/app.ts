@@ -245,7 +245,11 @@ export function createApp({
         usage: (providerId) => [
           ...platform.workspace
             .dots()
-            .filter((dot) => dot.modelProviderId === providerId)
+            .filter((dot) =>
+              [dot.modelProviderId, dot.fallbackProviderId].includes(
+                providerId,
+              ),
+            )
             .map((dot) => dot.name),
           ...(platform.workspace.modelProviders.getDefaultModel()
             ?.providerId === providerId

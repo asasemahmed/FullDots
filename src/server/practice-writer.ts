@@ -7,10 +7,10 @@ import { randomUUID } from 'node:crypto';
 import { identityOf, runUsage } from './costs/turn-usage.js';
 import type { ModelProviderRegistry } from './model-providers.js';
 import type { ModelTokens } from '../shared/costs.js';
-import type { Dot } from '../shared/types.js';
+import type { Dot, DotModels } from '../shared/types.js';
 
 export interface WriteRequest {
-  dot: Pick<Dot, 'id' | 'model' | 'modelProviderId'>;
+  dot: Pick<Dot, 'id'> & DotModels;
   system: string;
   prompt: string;
   signal: AbortSignal;
@@ -24,10 +24,7 @@ export function textWriter(deps: {
 }): Writer {
   return ({ dot, system, prompt, signal }) => {
     signal.throwIfAborted();
-    const resolved = deps.models.resolve({
-      providerId: dot.modelProviderId,
-      model: dot.model,
-    });
+    const { resolved, answering } = deps.models.forDot(dot);
     const agent = new BuiltInAgent({
       type: 'tanstack',
       factory: (ctx) =>
@@ -89,7 +86,7 @@ export function textWriter(deps: {
               const tokens = runUsage(event);
               deps.usage?.(
                 dot.id,
-                tokens ? [{ ...identityOf(resolved), ...tokens }] : [],
+                tokens ? [{ ...identityOf(answering()), ...tokens }] : [],
               );
             }
           },

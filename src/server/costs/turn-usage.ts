@@ -22,11 +22,12 @@ export const identityOf = (
 });
 
 export class TurnUsage {
-  private tokens?: TokenCount;
+  private readonly used = new Map<string, ModelTokens>();
   private over = false;
 
   constructor(
-    private model: ModelIdentity,
+    /** Who answered the call that has just ended. */
+    private answering: () => ModelIdentity,
     /** Gets one entry per model, and none when the provider did not say what it used. */
     private record: (used: ModelTokens[]) => void,
   ) {}
@@ -34,26 +35,26 @@ export class TurnUsage {
   readonly middleware = defineChatMiddleware({
     name: 'usage',
     onUsage: (_ctx, usage) => {
-      const { input, cachedInput, output } = this.tokens ?? {
-        input: 0,
-        cachedInput: 0,
-        output: 0,
-      };
-      this.tokens = {
-        input: input + usage.promptTokens,
+      const model = this.answering();
+      const key = JSON.stringify([model.providerId, model.model]);
+      const before = this.used.get(key);
+      this.used.set(key, {
+        ...model,
+        input: (before?.input ?? 0) + usage.promptTokens,
         cachedInput:
-          cachedInput + (usage.promptTokensDetails?.cachedTokens ?? 0),
-        output: output + usage.completionTokens,
-      };
+          (before?.cachedInput ?? 0) +
+          (usage.promptTokensDetails?.cachedTokens ?? 0),
+        output: (before?.output ?? 0) + usage.completionTokens,
+      });
     },
   });
 
   /** The turn is over. One that did not finish and used nothing we know of is not counted. */
   end(finished: boolean) {
-    if (this.over || !(this.tokens || finished)) return;
+    if (this.over || !(this.used.size || finished)) return;
     this.over = true;
     try {
-      this.record(this.tokens ? [{ ...this.model, ...this.tokens }] : []);
+      this.record([...this.used.values()]);
     } catch (error) {
       console.error(
         'Usage could not be recorded:',

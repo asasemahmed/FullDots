@@ -17,10 +17,25 @@ import {
   DOT_GEAR,
   DOT_SPECIES,
   type ConversationSummary,
+  type DotModels,
 } from '../shared/types.js';
 import { MAX_COMPOSIO_TOOLKITS } from '../shared/composio.js';
 import { prepareAgentEndpoint } from './agent-endpoint.js';
 import { applyComposioFields } from './composio-store.js';
+const modelId = z
+  .string()
+  .trim()
+  .max(200)
+  .regex(/^[\w.:/@+-]*$/, 'Use a model identifier such as vendor/model.')
+  .transform((value) => value || null)
+  .nullable()
+  .optional();
+const providerId = z
+  .string()
+  .max(100)
+  .transform((value) => value.trim() || null)
+  .nullable()
+  .optional();
 const dotSchema = z
   .object({
     name: z.string().trim().min(1).max(40),
@@ -32,20 +47,11 @@ const dotSchema = z
     skillDeliveryEnabled: z.unknown().optional(),
     spaceIds: z.array(z.string().min(1)).min(1).max(100).optional(),
     spaceId: z.string().min(1).optional(),
-    model: z
-      .string()
-      .trim()
-      .max(200)
-      .regex(/^[\w.:/@+-]*$/, 'Use a model identifier such as vendor/model.')
-      .transform((value) => value || null)
-      .nullable()
-      .optional(),
-    modelProviderId: z
-      .string()
-      .max(100)
-      .transform((value) => value.trim() || null)
-      .nullable()
-      .optional(),
+    model: modelId,
+    modelProviderId: providerId,
+    // The model that answers when the first one is down. Both or none.
+    fallbackModel: modelId,
+    fallbackProviderId: providerId,
     approvalMode: z.enum(['sensitive', 'writes', 'off']).optional(),
     // null clears the colour: the palette then follows the Dot's id again.
     color: z.enum(DOT_COLORS).nullable().optional(),
@@ -196,6 +202,35 @@ async function listWithin<T>(list: Promise<T[]>, ms: number): Promise<T[]> {
   }
 }
 const UNKNOWN_PROVIDER = 'Unknown model provider.';
+/** Why the models chosen for a Dot cannot be saved. */
+function modelProblem(
+  platform: Platform,
+  { modelProviderId, fallbackModel, fallbackProviderId }: DotModels,
+): string | undefined {
+  if (
+    [modelProviderId, fallbackProviderId].some(
+      (id) => id && !platform.models.get(id),
+    )
+  )
+    return UNKNOWN_PROVIDER;
+  return !fallbackModel === !fallbackProviderId
+    ? undefined
+    : 'Choose a provider and a model for the fallback, or neither.';
+}
+function saveFallback(
+  platform: Platform,
+  dotId: string,
+  { fallbackModel, fallbackProviderId }: DotModels,
+) {
+  // Left out: the current choice stays.
+  if (fallbackModel === undefined) return;
+  platform.workspace.setFallbackModel(
+    dotId,
+    fallbackModel && fallbackProviderId
+      ? { model: fallbackModel, providerId: fallbackProviderId }
+      : null,
+  );
+}
 export function workspaceRoutes(platform: Platform, voice: VoiceService) {
   const app = new Hono();
   app.route('/', pageRoutes(platform));
@@ -278,11 +313,8 @@ export function workspaceRoutes(platform: Platform, voice: VoiceService) {
         },
         400,
       );
-    if (
-      data.data.modelProviderId &&
-      !platform.models.get(data.data.modelProviderId)
-    )
-      return c.json({ error: UNKNOWN_PROVIDER }, 400);
+    const modelError = modelProblem(platform, data.data);
+    if (modelError) return c.json({ error: modelError }, 400);
     const endpointError = prepareAgentEndpoint(
       null,
       data.data,
@@ -307,6 +339,7 @@ export function workspaceRoutes(platform: Platform, voice: VoiceService) {
       },
     );
     applyComposioFields(platform.workspace.composio, created.id, data.data);
+    saveFallback(platform, created.id, data.data);
     if (data.data.historySearch)
       platform.workspace.setHistorySearch(created.id, true);
     if (data.data.showGuesses === false)
@@ -325,11 +358,8 @@ export function workspaceRoutes(platform: Platform, voice: VoiceService) {
       return c.json({ error: 'Invalid specialist settings.' }, 400);
     const current = platform.workspace.dot(c.req.param('id'));
     if (!current) return c.json({ error: 'Dot not found.' }, 404);
-    if (
-      data.data.modelProviderId &&
-      !platform.models.get(data.data.modelProviderId)
-    )
-      return c.json({ error: UNKNOWN_PROVIDER }, 400);
+    const modelError = modelProblem(platform, data.data);
+    if (modelError) return c.json({ error: modelError }, 400);
     const {
       learningContainerId,
       skillDeliveryEnabled,
@@ -340,6 +370,8 @@ export function workspaceRoutes(platform: Platform, voice: VoiceService) {
       agentAuthSet,
       historySearch,
       showGuesses,
+      fallbackModel,
+      fallbackProviderId,
       ...patch
     } = data.data;
     // Accepted from older clients and ignored. Stripped so updateDot stays exact.
@@ -352,6 +384,7 @@ export function workspaceRoutes(platform: Platform, voice: VoiceService) {
     });
     if (endpointError) return c.json({ error: endpointError }, 400);
     const updated = platform.workspace.updateDot(c.req.param('id'), patch);
+    saveFallback(platform, updated.id, { fallbackModel, fallbackProviderId });
     // Left out: the current choice stays.
     if (historySearch !== undefined)
       platform.workspace.setHistorySearch(updated.id, historySearch);

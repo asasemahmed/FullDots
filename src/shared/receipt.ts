@@ -9,7 +9,9 @@ export type ReceiptState =
   /** It is in the signing folder and has not been done. */
   | 'waiting'
   /** The reply says so, and nothing in the turn can have done it. */
-  | 'unproven';
+  | 'unproven'
+  /** Not an action: another model than the chosen one answered. */
+  | 'switched';
 
 export interface ReceiptLine {
   state: ReceiptState;

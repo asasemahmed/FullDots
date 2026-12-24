@@ -152,6 +152,8 @@ export class WorkspaceStore {
       ['dots', 'approvalMode', 'TEXT'],
       ['dots', 'paused', 'INTEGER NOT NULL DEFAULT 0'],
       ['dots', 'modelProviderId', 'TEXT'],
+      ['dots', 'fallbackModel', 'TEXT'],
+      ['dots', 'fallbackProviderId', 'TEXT'],
       ['dots', 'color', 'TEXT'],
       ['dots', 'species', 'TEXT'],
       ['dots', 'gear', 'TEXT'],
@@ -403,6 +405,17 @@ export class WorkspaceStore {
     this.db
       .prepare('UPDATE dots SET showGuesses=? WHERE id=?')
       .run(+show, dotId);
+  }
+  /** The model that answers when the Dot's own is down; null means none. */
+  setFallbackModel(
+    dotId: string,
+    fallback: { providerId: string; model: string } | null,
+  ) {
+    this.db
+      .prepare(
+        'UPDATE dots SET fallbackModel=?, fallbackProviderId=? WHERE id=?',
+      )
+      .run(fallback?.model ?? null, fallback?.providerId ?? null, dotId);
   }
   setHistorySearch(dotId: string, allowed: boolean) {
     this.db

@@ -54,6 +54,22 @@ Open a Dot's settings and use the model field. It offers these choices:
 
 A Dot that names a provider must also have a model. If the Dot names a provider that no longer exists, the Dot uses the default provider and model instead, and the server log records a warning.
 
+### A second model for outages
+
+Under **When it does not answer, use**, choose another model for the Dot, best from another provider. It is off until you do, and FullDots never picks one by itself, because the second provider then gets the conversation, including the instructions of the Dot and what its tools returned.
+
+The second model takes over when the first one:
+
+- answers with HTTP 408, 425, 429 or a server error (500 and higher, except 501). FullDots tries the first model once more before it switches, for 429, 500, 502, 503 and 504.
+- cannot be reached.
+- does not begin its answer within two minutes.
+
+A wrong key, an unknown model or a request the provider refuses still shows as an error, because waiting does not solve it. An answer that breaks off in the middle is not repeated either.
+
+Only the one request to the model is sent again. Steps the Dot already took, such as a page it saved or an e-mail it sent, are part of that request and do not run a second time. The second model finishes the turn, and the next turn begins with the first model again. A line under the reply and in the history of a task says which model answered and why. The tokens count for the model that used them, and if both models fail, the error names both.
+
+A second model without **Images** turned on gets a short note in place of each image.
+
 ## The built-in provider: Default (from .env)
 
 If `OPENAI_API_KEY` is set, FullDots shows a built-in provider named **Default (from .env)**. It works like this:
@@ -145,4 +161,4 @@ These are the messages you may see in Settings or in a Dot's conversation, and w
 | `That model id has unsupported characters.`                                                                               | Use letters, digits, and `. : / @ + - _` only.                                                                            |
 | `The model provider request failed. Check the server configuration and try again.`                                        | The server hit an unexpected error. Check the server output, then try again.                                              |
 
-A Dot can also show a warning in the server log: `The provider this Dot names no longer exists; it falls back to the default.` The Dot uses the default provider until you pick a provider for it again.
+A Dot can also show a warning in the server log: `The provider this Dot names no longer exists; it falls back to the default.` The Dot uses the default provider until you pick a provider for it again. `Its fallback model cannot be used.` and `The provider of its fallback model no longer exists.` mean that the Dot works without a [second model](#a-second-model-for-outages) until you choose another one.

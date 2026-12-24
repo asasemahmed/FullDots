@@ -10,7 +10,12 @@
 //   approval counts for exactly the call that was asked about.
 import type { RunAgentInput } from '@ag-ui/core';
 import type { DatabaseSync } from 'node:sqlite';
-import { TURN_SOURCES, type ChatSummary, type Dot } from '../shared/types.js';
+import {
+  TURN_SOURCES,
+  type ChatSummary,
+  type Dot,
+  type DotModels,
+} from '../shared/types.js';
 import { withoutBinary } from './computer-agent.js';
 import type { Writer } from './practice-writer.js';
 import { redactForStorage } from './redaction.js';
@@ -214,7 +219,7 @@ export interface ChatSummariesDeps {
 }
 
 export interface ShortenRequest {
-  dot: Pick<Dot, 'id' | 'name' | 'model' | 'modelProviderId'>;
+  dot: Pick<Dot, 'id' | 'name'> & DotModels;
   threadId: string;
   messages: Messages;
   /** What this turn answers: the approval, hand-off or question whose request must stay whole. */

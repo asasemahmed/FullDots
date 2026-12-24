@@ -285,13 +285,14 @@ export class DotAgent extends AbstractAgent {
           : '';
         // A ModelProviderError (disabled provider, missing key or model) reaches the chat as RUN_ERROR.
         const models = this.services.models ?? standaloneRegistry(this.config);
-        const resolved = models.resolve({
-          providerId: dot.modelProviderId,
-          model: dot.model,
+        const { resolved, answering } = models.forDot(dot, (text) => {
+          receipt?.note(text);
+          if (source === 'task' && ref) this.store.event(ref, null, text);
         });
         if (resolved.warning) warnOnce(dot.id, dot.name, resolved.warning);
-        const usageOfTurn = new TurnUsage(identityOf(resolved), (tokens) =>
-          usage?.(dot.id, tokens),
+        const usageOfTurn = new TurnUsage(
+          () => identityOf(answering()),
+          (tokens) => usage?.(dot.id, tokens),
         );
         used = usageOfTurn;
         const initialSettings = this.store.settings();

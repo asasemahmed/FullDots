@@ -257,6 +257,9 @@ export interface Dot {
   model?: string | null;
   /** Provider serving `model` (Settings → Models); null uses the default provider. */
   modelProviderId?: string | null;
+  /** Answers when `model` is down. Set together with its provider; null means that there is none. */
+  fallbackModel?: string | null;
+  fallbackProviderId?: string | null;
   /** When to ask the owner before acting; null/undefined means 'sensitive'. */
   approvalMode?: ApprovalMode | null;
   /** Chosen palette; unset means the palette derived from the id. */
@@ -280,6 +283,11 @@ export interface Dot {
   /** True when an authorization header is saved. The value is never sent to the browser. */
   agentAuthSet?: boolean;
 }
+/** Which models answer for a Dot. */
+export type DotModels = Pick<
+  Dot,
+  'model' | 'modelProviderId' | 'fallbackModel' | 'fallbackProviderId'
+>;
 export interface Conversation {
   id: string;
   dotId: string;

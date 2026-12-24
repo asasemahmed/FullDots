@@ -429,6 +429,12 @@ export function WorkspaceDialog({
       dialog.type === 'dot' ? (dialog.dot?.modelProviderId ?? null) : null,
     model: dialog.type === 'dot' ? (dialog.dot?.model ?? '') : '',
   });
+  // Answers when the first model is down; an empty choice means none.
+  const [fallbackChoice, setFallbackChoice] = useState<ModelChoice>({
+    providerId:
+      dialog.type === 'dot' ? (dialog.dot?.fallbackProviderId ?? null) : null,
+    model: dialog.type === 'dot' ? (dialog.dot?.fallbackModel ?? '') : '',
+  });
   const [approvalMode, setApprovalMode] = useState<ApprovalMode>(
     dialog.type === 'dot'
       ? (dialog.dot?.approvalMode ?? 'sensitive')
@@ -710,6 +716,8 @@ export function WorkspaceDialog({
                 historySearch: pastChats,
                 showGuesses: guesses,
                 ...modelFields(modelChoice),
+                fallbackModel: fallbackChoice.model.trim() || null,
+                fallbackProviderId: fallbackChoice.providerId,
                 approvalMode,
                 agentEndpoint: agentEndpoint.trim() || null,
                 ...(agentAuth
@@ -916,6 +924,24 @@ export function WorkspaceDialog({
                     Use the default, or pick any model from the providers you
                     added in Settings → Models. A stronger one suits research; a
                     faster one suits quick tasks.
+                  </p>
+                  <label className="dlg-label" htmlFor="dot-fallback-model">
+                    When it does not answer, use
+                  </label>
+                  <ModelPicker
+                    id="dot-fallback-model"
+                    value={fallbackChoice}
+                    onChange={setFallbackChoice}
+                    none={{
+                      title: 'No other model',
+                      detail: 'The Dot reports the error and stops.',
+                    }}
+                    describedBy="dot-fallback-help"
+                  />
+                  <p className="dlg-hint" id="dot-fallback-help">
+                    Only when its provider is down, busy or silent. The
+                    conversation then goes to the other provider too, and a line
+                    under the reply says so.
                   </p>
                 </DotSection>
                 <DotSection

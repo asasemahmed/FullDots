@@ -49,6 +49,7 @@ export class ReceiptTurn {
   private started = new Map<string, FinishedCall['target']>();
   /** Actions of this turn that wait in the signing folder. */
   private held: string[] = [];
+  private readonly notes: string[] = [];
   private messageId?: string;
   private reply = '';
   private written = false;
@@ -90,6 +91,11 @@ export class ReceiptTurn {
       this.started.delete(info.toolCallId);
     },
   });
+
+  /** Something the owner should know about how the work was done. */
+  note(text: string) {
+    this.notes.push(text);
+  }
 
   /** An event on its way to the chat: tells which message is the reply, and what it says. */
   saw(event: BaseEvent) {
@@ -138,6 +144,7 @@ export class ReceiptTurn {
     if (!this.canHaveDone())
       for (const claim of claimsIn(this.reply))
         lines.push({ state: 'unproven', text: unprovenText(claim) });
+    for (const text of this.notes) lines.push({ state: 'switched', text });
     this.options.store.finish({
       messageId: this.messageId,
       threadId: this.options.threadId,
