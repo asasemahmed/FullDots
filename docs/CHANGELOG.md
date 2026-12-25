@@ -8,6 +8,7 @@ All notable changes to FullDots are listed here. The project follows [Semantic V
 
 - **Take it back** opened under the header and the message box of the chat, so its title and close button were covered, and on a phone there was no way to close it. It opens on top of everything again. A panel left open no longer keeps the Tab key to itself while another page is on screen.
 - **The chat behind another page.** A file dropped on the Library or another page went to the message box of the chat you had left. It is not taken there now. Coming back to a chat shows the reply that was written meanwhile instead of stopping above it. A voice call goes on when you open another page, and its End and Mute buttons now stay on the screen with it.
+- **The panel about a Dot** kept your text only when it could be saved. After a failed save, or with too short a text, what you typed was gone; now it stays, with the reason. **All settings**, opened right after typing, showed the old role and could put it back over the new one; it waits for the save now. **Scheduled work** said "None" for a Dot with repeating work.
 
 ## 2.6.0 (2026-12-25)
 

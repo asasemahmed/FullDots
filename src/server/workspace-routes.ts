@@ -386,9 +386,10 @@ export function workspaceRoutes(platform: Platform, voice: VoiceService) {
     return c.json(platform.workspace.dot(created.id), 201);
   });
   app.put('/dots/:id', async (c) => {
+    const body: unknown = await c.req.json().catch(() => null);
+    // Read after the body arrived: another change may have been saved meanwhile.
     const current = platform.workspace.dot(c.req.param('id'));
     if (!current) return c.json({ error: 'Dot not found.' }, 404);
-    const body: unknown = await c.req.json().catch(() => null);
     // What a change leaves out stays as it is, so two quick changes never undo each other.
     const data = dotSchema.safeParse(
       body && typeof body === 'object'

@@ -1,6 +1,6 @@
 // Everything about the open Dot, beside its chat. What people change often is changed right here and
 // saved at once; the rest opens the full form at its section.
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   Cable,
   ChartNoAxesColumn,
@@ -40,19 +40,54 @@ const APPROVALS: { value: ApprovalMode; label: string }[] = [
   { value: 'off', label: 'Never' },
 ];
 
-/** A text field that saves when the owner leaves it, and takes over what changed elsewhere. */
-function useSavedText(saved: string, valid: (text: string) => boolean) {
+/**
+ * A text field that saves when the owner leaves it, and takes over what changed elsewhere. What was
+ * typed stays until it is saved, also when that failed; `problem` says why it is not.
+ */
+function useSavedText(
+  saved: string,
+  refuse: (text: string) => string | false,
+  save: (text: string) => Promise<boolean>,
+) {
   const [text, setText] = useState(saved);
-  useEffect(() => setText(saved), [saved]);
-  const settle = (save: (text: string) => Promise<boolean>) => {
-    const next = text.trim();
-    if (next === saved) return;
-    if (!valid(next)) return setText(saved);
-    void save(next).then((ok) => {
-      if (!ok) setText(saved);
-    });
+  const [problem, setProblem] = useState('');
+  const known = useRef(saved);
+  const saving = useRef<Promise<void>>(undefined);
+  useEffect(() => {
+    const before = known.current;
+    known.current = saved;
+    setText((now) => (now === before || now.trim() === saved ? saved : now));
+  }, [saved]);
+  return {
+    text,
+    problem,
+    /** The save that is running, or the last one. */
+    saving,
+    change: (next: string) => {
+      setText(next);
+      setProblem('');
+    },
+    settle: () => {
+      const next = text.trim();
+      if (next === saved) return setText(saved);
+      const reason = refuse(next);
+      if (reason) return setProblem(reason);
+      saving.current = save(next).then((ok) => {
+        if (!ok) setProblem('Not saved. Your text is still here.');
+      });
+    },
   };
-  return { text, setText, settle };
+}
+
+/** What a Dot has scheduled, in a word or two. */
+function scheduledText(tasks: Task[]): string {
+  const ahead = tasks.filter(
+    ({ status, nextRunAt }) =>
+      status === 'queued' || status === 'running' || nextRunAt,
+  );
+  const active = ahead.filter(({ status }) => status !== 'paused').length;
+  if (active) return `${active} active`;
+  return tasks.some(({ status }) => status === 'paused') ? 'Paused' : 'None';
 }
 
 function Row({
@@ -117,8 +152,21 @@ export function DotPanel({
   const [look, setLook] = useState(false);
   const [notes, setNotes] = useState(false);
   const [spend, setSpend] = useState<DotSpend>();
-  const name = useSavedText(dot.name, (text) => text.length > 0);
-  const role = useSavedText(dot.instructions, (text) => text.length >= 3);
+  const name = useSavedText(
+    dot.name,
+    (text) => !text && 'Not saved. A Dot needs a name.',
+    (text) => onSave({ name: text }),
+  );
+  const role = useSavedText(
+    dot.instructions,
+    (text) => text.length < 3 && 'Not saved. Write at least 3 characters.',
+    (text) => onSave({ instructions: text }),
+  );
+  /** The full form starts from what is saved, so it waits for a text that is being saved. */
+  const edit = async (section?: string) => {
+    await Promise.all([name.saving.current, role.saving.current]);
+    onEdit(section);
+  };
   const status = dotStatus(dot, live);
   useEffect(() => {
     let active = true;
@@ -132,9 +180,6 @@ export function DotPanel({
       active = false;
     };
   }, [dot.id]);
-  const running = tasks.filter((task) =>
-    ['pending', 'running'].includes(task.status),
-  ).length;
   const spaces = dot.spaceIds.length;
   return (
     <aside className="result-pane dot-panel" aria-label={`About ${dot.name}`}>
@@ -146,7 +191,7 @@ export function DotPanel({
             className="icon-button"
             aria-label="All settings of this Dot"
             title="All settings"
-            onClick={() => onEdit()}
+            onClick={() => void edit()}
           >
             <Settings2 size={16} aria-hidden />
           </button>
@@ -187,13 +232,18 @@ export function DotPanel({
             aria-label="Name"
             value={name.text}
             maxLength={40}
-            onChange={(event) => name.setText(event.target.value)}
+            onChange={(event) => name.change(event.target.value)}
             onKeyDown={(event) => {
               if (event.key === 'Enter' && !event.nativeEvent.isComposing)
                 event.currentTarget.blur();
             }}
-            onBlur={() => name.settle((text) => onSave({ name: text }))}
+            onBlur={name.settle}
           />
+          {name.problem && (
+            <p className="dot-panel-hint is-problem" role="alert">
+              {name.problem}
+            </p>
+          )}
           <span className={`dot-panel-state ${status.tone}`}>
             {status.tone === 'idle' ? 'Ready' : status.text}
           </span>
@@ -241,11 +291,17 @@ export function DotPanel({
             rows={5}
             maxLength={DOT_INSTRUCTIONS_MAX}
             value={role.text}
-            onChange={(event) => role.setText(event.target.value)}
-            onBlur={() => role.settle((text) => onSave({ instructions: text }))}
+            onChange={(event) => role.change(event.target.value)}
+            onBlur={role.settle}
           />
           <p className="dot-panel-hint">
-            <span>Saved when you leave the field.</span>
+            {role.problem ? (
+              <span className="is-problem" role="alert">
+                {role.problem}
+              </span>
+            ) : (
+              <span>Saved when you leave the field.</span>
+            )}
             <span>
               {role.text.length} / {DOT_INSTRUCTIONS_MAX}
             </span>
@@ -256,7 +312,7 @@ export function DotPanel({
             <Row
               icon={Cable}
               label="Your own agent"
-              onClick={() => onEdit('agent')}
+              onClick={() => void edit('agent')}
             />
           ) : (
             <>
@@ -265,7 +321,7 @@ export function DotPanel({
                 icon={LifeBuoy}
                 label="Backup model"
                 value={dot.fallbackModel ?? 'None'}
-                onClick={() => onEdit('model')}
+                onClick={() => void edit('model')}
               />
             </>
           )}
@@ -286,7 +342,7 @@ export function DotPanel({
             icon={FolderLock}
             label="Spaces it can open"
             value={String(spaces)}
-            onClick={() => onEdit('access')}
+            onClick={() => void edit('access')}
           />
           <DotSwitchRow
             title="Use saved memories"
@@ -311,17 +367,17 @@ export function DotPanel({
           <Row
             icon={Cable}
             label="Connectors"
-            onClick={() => onEdit('connectors')}
+            onClick={() => void edit('connectors')}
           />
           <Row
             icon={Users}
             label="Hands work to"
-            onClick={() => onEdit('team')}
+            onClick={() => void edit('team')}
           />
           <Row
             icon={Repeat2}
             label="Scheduled work"
-            value={running ? `${running} active` : 'None'}
+            value={scheduledText(tasks)}
             onClick={onFlows}
           />
           <Row
@@ -357,7 +413,7 @@ export function DotPanel({
           <Row
             icon={ListChecks}
             label="Rules"
-            onClick={() => onEdit('rules')}
+            onClick={() => void edit('rules')}
           />
         </Group>
       </div>

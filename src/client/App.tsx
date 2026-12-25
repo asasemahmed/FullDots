@@ -210,7 +210,15 @@ export function App() {
   // Settings and the Store are pages; everything that opened them as a dialog still can.
   const [settings, setSettings] = useState<Dialog>({ type: 'settings' });
   const [store, setStore] = useState<Dialog>({ type: 'settings', store: true });
+  /** The workspace the server sent last, also before it is on screen. */
+  const latest = useRef<WorkspaceState>(undefined);
   const setDialog = (next?: Dialog) => {
+    // The form keeps what it opened with: it starts from the Dot as it was saved a moment ago.
+    if (next?.type === 'dot' && next.dot) {
+      const { id } = next.dot;
+      const saved = latest.current?.dots.find((item) => item.id === id);
+      return showDialog({ ...next, dot: saved ?? next.dot });
+    }
     if (next?.type !== 'settings') return showDialog(next);
     showDialog(undefined);
     const toStore = isStore(next);
@@ -304,6 +312,7 @@ export function App() {
           handoffs: [] as Handoff[],
         })),
       ]);
+      latest.current = w;
       setState(s);
       setWorkspace(w);
       setPendingApprovals(approvals.approvals ?? []);
@@ -365,9 +374,10 @@ export function App() {
     };
   }, [selectedThread]);
   const mutate = async (path: string, method: string, body?: unknown) => {
-    setError('');
     try {
       await api(path, method, body);
+      // Not before: without its bar the page moves up, away from under a click that is on its way.
+      setError('');
       await refresh();
       return true;
     } catch (e) {
