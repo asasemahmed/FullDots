@@ -1,6 +1,6 @@
 import type { Message } from '@ag-ui/core';
 import { describe, expect, it, vi } from 'vitest';
-import { liveNote } from '../src/client/live-computer/LiveComputer';
+import { liveNote, retries } from '../src/client/live-computer/LiveComputer';
 import { laneWork, screenWork } from '../src/client/live-computer/live-work';
 import type { LaneProgress } from '../src/shared/lanes';
 import type { ComputerStatus } from '../src/shared/computer-types';
@@ -109,5 +109,17 @@ describe('what the small window says', () => {
       resumeSnapshotRequired: false,
     };
     expect(liveNote(status({ handoff, control }), true)).toBe('yours');
+  });
+});
+
+describe('a screen that is gone', () => {
+  it('comes back at the next step after a failed connection', () => {
+    expect(retries('failed', false)).toBe(true);
+    expect(retries('live', true)).toBe(false);
+  });
+
+  it('stays with the window that took it over, until the next turn', () => {
+    expect(retries('ended', false)).toBe(false);
+    expect(retries('ended', true)).toBe(true);
   });
 });

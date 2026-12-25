@@ -196,6 +196,8 @@ export function newestFirst(audit: readonly ComputerAudit[]): ComputerAudit[] {
  * but are not something anyone did, so the activity list leaves them out.
  */
 function isHousekeeping(entry: ComputerAudit): boolean {
+  // The request for help, the take-over and the way back each have a line of their own.
+  if (entry.action === 'handoff') return true;
   return (
     entry.actor === 'owner' &&
     (entry.action === 'screenshot' ||

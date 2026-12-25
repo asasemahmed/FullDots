@@ -131,12 +131,15 @@ export function TerminalTool({
                 !event.nativeEvent.isComposing
               ) {
                 event.preventDefault();
-                if (command.trim()) event.currentTarget.form?.requestSubmit();
+                if (command.trim() && !disabled)
+                  event.currentTarget.form?.requestSubmit();
               }
             }}
             maxLength={commandChars}
             rows={1}
-            disabled={disabled}
+            disabled={!!blocked}
+            // Not disabled while a command runs: that would take the cursor out of the line.
+            readOnly={busy}
             placeholder="ls"
             autoCapitalize="off"
             spellCheck={false}

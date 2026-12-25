@@ -799,6 +799,10 @@
   align-items: center;
   gap: 8px;
 }
+.cp-panel .cp-row > .cp-btn {
+  flex: none;
+  white-space: nowrap;
+}
 .cp-panel .cp-blocked {
   padding: 8px 12px;
   border-radius: 9px;

@@ -653,6 +653,14 @@ describe('tools', () => {
     );
   });
 
+  it('leaves the cursor in the terminal line while a command runs', () => {
+    const line = /<textarea[^>]*aria-label="Terminal command"[^>]*>/.exec(
+      body(view({ busy: true })),
+    )![0];
+    expect(line).toContain('readOnly=""');
+    expect(line).not.toContain('disabled');
+  });
+
   it('keeps files off without their permission, and while stopped', () => {
     const off = body(
       view({
@@ -751,6 +759,16 @@ describe('what the Dot is doing', () => {
       entry({ id: String(index), createdAt: index }),
     );
     expect(visibleAudit(many)).toHaveLength(30);
+  });
+
+  it('tells about a hand-over once, not with a line that stays in progress', () => {
+    const audit = [
+      entry({ id: '4', action: 'handoff', actor: 'owner', createdAt: 4 }),
+      entry({ id: '3', action: 'release', actor: 'owner', createdAt: 3 }),
+      entry({ id: '2', action: 'handoff', outcome: 'pending', createdAt: 2 }),
+      entry({ id: '1', action: 'request_control', createdAt: 1 }),
+    ];
+    expect(visibleAudit(audit).map(({ id }) => id)).toEqual(['3', '1']);
   });
 });
 

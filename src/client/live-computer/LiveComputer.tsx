@@ -29,6 +29,14 @@ export function liveNote(
 }
 
 /**
+ * Whether a screen that is gone is asked for again at the Dot's next step. Another window that took
+ * it over keeps it, but only for this turn: by the next one it may be closed.
+ */
+export function retries(phase: StreamPhase['phase'], newTurn: boolean) {
+  return phase === 'failed' || (phase === 'ended' && newTurn);
+}
+
+/**
  * The small window beside the chat that shows a Dot's screen while it is used. It only watches: it
  * never starts a computer, and it goes away by itself when the work is done, unless the Dot waits
  * for the owner. To click and type, its buttons open the computer's own page.
@@ -135,13 +143,15 @@ function LiveWindow({
   const [attempt, setAttempt] = useState(0);
   const broken = stream.phase === 'failed' || stream.phase === 'ended';
   const step = `${work.label}${work.detail}`;
-  const seen = useRef(step);
+  const turn = work.key;
+  const seen = useRef({ step, turn });
   useEffect(() => {
-    if (seen.current === step) return;
-    seen.current = step;
-    // Another window took the screen over: it keeps it.
-    if (stream.phase === 'failed') setAttempt((value) => value + 1);
-  }, [step, stream.phase]);
+    const before = seen.current;
+    if (before.step === step && before.turn === turn) return;
+    seen.current = { step, turn };
+    if (retries(stream.phase, before.turn !== turn))
+      setAttempt((value) => value + 1);
+  }, [step, turn, stream.phase]);
 
   const permissions = status?.permissions;
   const screen =
