@@ -383,7 +383,8 @@
   color-scheme: light;
   border: 1px solid var(--paper-200);
   border-radius: 10px;
-  background: var(--surface-0);
+  /* A browser puts white behind a page that sets no background, also in the dark theme. */
+  background: #fff;
 }
 
 /* Beside a chat the page or document gets the height that is there. */

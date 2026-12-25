@@ -7,12 +7,9 @@ import { Platform } from '../src/server/platform.js';
 import { Runner } from '../src/server/runner.js';
 import { Store } from '../src/server/store.js';
 import { WorkspaceStore } from '../src/server/workspace.js';
-import { delimiterOf, isNumber } from '../src/client/csv.js';
-import {
-  columnOf,
-  dateText,
-  isDateFormat,
-} from '../src/client/office/sheet.js';
+import { delimiterOf, isNumber, sortRows } from '../src/client/csv.js';
+import { formatNumber } from '../src/client/office/number-format.js';
+import { columnOf } from '../src/client/office/sheet.js';
 import { openZip } from '../src/client/office/zip.js';
 
 const cleanup: (() => void)[] = [];
@@ -138,17 +135,71 @@ describe('Word, Excel and CSV files', () => {
     expect(() => openZip(new Uint8Array(100))).toThrow('damaged');
   });
 
-  it('reads cell places and dates', () => {
+  it('reads cell places', () => {
     expect([columnOf('A1'), columnOf('Z9'), columnOf('AB12')]).toEqual([
       0, 25, 27,
     ]);
-    expect(dateText(45292)).toBe('2024-01-01');
-    expect(dateText(45292.5)).toBe('2024-01-01 12:00');
-    expect(dateText(0.25)).toBe('06:00');
-    expect(isDateFormat(14)).toBe(true);
-    expect(isDateFormat(164, 'dd/mm/yyyy')).toBe(true);
-    expect(isDateFormat(165, '#,##0.00 "days"')).toBe(false);
-    expect(isDateFormat(0)).toBe(false);
+  });
+
+  it.each<[string, number, number, string?]>([
+    // Dates and the time of a day.
+    ['2024-01-01', 45292, 14],
+    ['2024-01-01', 45292.5, 164, 'dd/mm/yyyy'],
+    ['2024-01-01 12:00', 45292.5, 22],
+    ['2024-01-01', 45292, 164, '[$-407]d. mmmm yyyy'],
+    ['06:00', 0.25, 20],
+    ['06:00:30', 0.25 + 30 / 86400, 21],
+    // Hours that go on past a day, as in a list of working hours.
+    ['36:30', 36.5 / 24, 46 + 118, '[h]:mm'],
+    ['36:30:00', 36.5 / 24, 46],
+    ['-1:15', -1.25 / 24, 164, '[h]:mm;-[h]:mm'],
+    ['90', 1.5 / 24, 164, '[mm]'],
+    ['4:54', 294 / 86400, 45],
+    // Shares and money.
+    ['19%', 0.19, 9],
+    ['12.50%', 0.125, 10],
+    ['1,234.50', 1234.5, 4],
+    ['1,234.50 €', 1234.5, 164, '#,##0.00\\ "€"'],
+    ['€ 1,234.50', 1234.5, 164, '_-[$€-413] * #,##0.00_-'],
+    ['-$5.00', -5, 164, '"$"#,##0.00'],
+    ['($5.00)', -5, 164, '"$"#,##0.00_);[Red]\\("$"#,##0.00\\)'],
+    ['-5.00', -5, 164, '0.00;[Red]0.00'],
+    ['-', 0, 164, '_-* #,##0.00_-;-* #,##0.00_-;_-* "-"??_-;_-@_-'],
+    ['7 days', 7, 164, '0 "days"'],
+    ['007', 7, 164, '000'],
+    ['12K', 12_300, 164, '0,"K"'],
+    ['', 5, 164, ';;;'],
+    // No format, or one that the plain number says as well.
+    ['19.99', 19.989999999999998, 0],
+    ['0.5', 0.5, 12],
+    ['301234567', 301234567, 164, '000-000-0000'],
+    ['5 kg', 5, 164, 'General" kg"'],
+  ])('shows %s as Excel does', (text, value, id, code) => {
+    expect(formatNumber(value, id, code)).toBe(text);
+  });
+
+  it('counts dates from 1904 where the workbook does, but not hours', () => {
+    expect(formatNumber(43830, 14, undefined, true)).toBe('2024-01-01');
+    expect(formatNumber(0.25, 20, undefined, true)).toBe('06:00');
+    expect(formatNumber(1.5, 46, undefined, true)).toBe('36:00:00');
+  });
+
+  it('sorts money and shares by their size', () => {
+    const sorted = (values: string[]) =>
+      sortRows(
+        values.map((value) => [value]),
+        0,
+        'asc',
+      ).flat();
+    expect(sorted(['€1,200.50', '€300.00', '-€5.00'])).toEqual([
+      '-€5.00',
+      '€300.00',
+      '€1,200.50',
+    ]);
+    expect(sorted(['12%', '9%'])).toEqual(['9%', '12%']);
+    expect(sorted(['(20.00)', '3.00'])).toEqual(['(20.00)', '3.00']);
+    // A decimal comma is not a thousand.
+    expect(sorted(['2', '1,5'])).toEqual(['1,5', '2']);
   });
 
   it('tells semicolons from commas and numbers from words', () => {

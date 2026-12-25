@@ -1,11 +1,11 @@
 // An Excel workbook as plain rows of text, one table per sheet.
 import { CSV_ROW_LIMIT, padRows, type ParsedCsv } from '../csv';
+import { formatNumber } from './number-format';
 import { attr, kid, kids, readLinks, readXml } from './xml';
 import { openZip } from './zip';
 
 /** Columns shown at most: one stray cell in column XFD would otherwise make 16,384 of them. */
 const COLUMN_LIMIT = 200;
-const DAY_MS = 86_400_000;
 
 export interface Sheet extends ParsedCsv {
   name: string;
@@ -17,20 +17,6 @@ export function columnOf(ref: string): number {
   for (const letter of /^[A-Z]*/.exec(ref)![0])
     column = column * 26 + letter.charCodeAt(0) - 64;
   return column - 1;
-}
-
-/** Excel keeps a date as days since 1900; only the cell's format says that it is one. */
-export function isDateFormat(id: number, code = ''): boolean {
-  if ((id >= 14 && id <= 22) || (id >= 45 && id <= 47)) return true;
-  return /[ymdhs]/i.test(code.replace(/"[^"]*"|\[[^\]]*\]|\\./g, ''));
-}
-
-export function dateText(serial: number): string {
-  const date = new Date(Math.round((serial - 25_569) * DAY_MS));
-  if (Number.isNaN(date.getTime())) return String(serial);
-  const [day, time] = date.toISOString().split('T') as [string, string];
-  if (serial < 1) return time.slice(0, 5);
-  return Number.isInteger(serial) ? day : `${day} ${time.slice(0, 5)}`;
 }
 
 /** The text of a shared or inline string, without the reading aids of East Asian text. */
@@ -63,10 +49,9 @@ export async function readWorkbook(
       attr(format, 'formatCode'),
     ]),
   );
-  const isDate = kids(kid(styles, 'cellXfs'), 'xf').map((style) => {
-    const id = Number(attr(style, 'numFmtId'));
-    return isDateFormat(id, formats.get(id));
-  });
+  const styleFormats = kids(kid(styles, 'cellXfs'), 'xf').map((style) =>
+    Number(attr(style, 'numFmtId') ?? 0),
+  );
   const from1904 = ['1', 'true'].includes(
     attr(kid(book, 'workbookPr'), 'date1904') ?? '',
   );
@@ -82,10 +67,12 @@ export async function readWorkbook(
       case 'str':
       case 'e':
         return value;
-      default:
-        return value && isDate[Number(attr(cell, 's') ?? 0)]
-          ? dateText(Number(value) + (from1904 ? 1462 : 0))
-          : value;
+      default: {
+        const number = Number(value);
+        if (!value || !Number.isFinite(number)) return value;
+        const format = styleFormats[Number(attr(cell, 's') ?? 0)] ?? 0;
+        return formatNumber(number, format, formats.get(format), from1904);
+      }
     }
   };
   return Promise.all(

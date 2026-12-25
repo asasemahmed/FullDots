@@ -11,6 +11,8 @@ All notable changes to FullDots are listed here. The project follows [Semantic V
 - **The panel about a Dot** kept your text only when it could be saved. After a failed save, or with too short a text, what you typed was gone; now it stays, with the reason. **All settings**, opened right after typing, showed the old role and could put it back over the new one; it waits for the save now. **Scheduled work** said "None" for a Dot with repeating work.
 - **Back** on the first page left FullDots, with whatever was typed and not sent. Back and Forward go through the pages of FullDots only now, and are grey when there is none.
 - **Alt+N and Alt+U on a Mac** opened a new chat instead of writing "ñ" or "ü". In a text field those keys write letters again.
+- **Excel files** show numbers as their cells do. A total of 36:30 hours read "1899-12-31 12:30", a share of 19% read 0.19, and an amount could read 19.989999999999998. Money and shares also sort by their size.
+- **HTML files** without a background of their own were black on dark grey in the dark theme. They are on white now, as in a browser.
 
 ## 2.6.0 (2026-12-25)
 

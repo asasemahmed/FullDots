@@ -23,10 +23,25 @@ export function delimiterOf(text: string): ',' | ';' {
   return line.split(';').length > line.split(',').length ? ';' : ',';
 }
 
+/**
+ * The number in a cell the way people write one: 1,234.50, 19%, -€5 or (5) for a loss. NaN for
+ * anything else, also for "1,5", where the comma does not separate thousands.
+ */
+export function numberOf(value: string): number {
+  const text = value.replace(/[%\s\p{Sc}]/gu, '');
+  const loss = /^\((.+)\)$/.exec(text);
+  const digits = loss ? loss[1]! : text;
+  const plain = /^[-+]?\d{1,3}(,\d{3})+(\.\d+)?$/.test(digits)
+    ? digits.replace(/,/g, '')
+    : digits;
+  return plain ? Number(plain) * (loss ? -1 : 1) : NaN;
+}
+
 /** Whether a column holds numbers, so it can line up on the right. */
 export const isNumber = (value: string) =>
-  value.trim() !== '' &&
-  Number.isFinite(Number(value.replace(/[,%$€£\s]/g, '')));
+  Number.isFinite(numberOf(value)) ||
+  (value.trim() !== '' &&
+    Number.isFinite(Number(value.replace(/[,%$€£\s]/g, ''))));
 
 /**
  * Reads comma- or tab-separated text (RFC 4180): quoted fields may hold the delimiter, line breaks
@@ -82,9 +97,7 @@ export function sortRows(
   direction: 'asc' | 'desc',
 ): string[][] {
   const values = rows.map((line) => line[column] ?? '');
-  const numeric = values.every(
-    (value) => value.trim() !== '' && Number.isFinite(Number(value)),
-  );
+  const numeric = values.every((value) => Number.isFinite(numberOf(value)));
   const factor = direction === 'asc' ? 1 : -1;
   return [...rows].sort((a, b) => {
     const left = a[column] ?? '';
@@ -92,7 +105,7 @@ export function sortRows(
     return (
       factor *
       (numeric
-        ? Number(left) - Number(right)
+        ? numberOf(left) - numberOf(right)
         : left.localeCompare(right, undefined, { numeric: true }))
     );
   });
