@@ -166,7 +166,6 @@ export function UsageView({
     (row) => row.tokens || row.turns,
   );
   if (by === 'day') rows.reverse();
-  const known = total.input > 0;
   const most = Math.max(1, ...rows.map((row) => row.tokens));
 
   return (
@@ -247,8 +246,8 @@ export function UsageView({
           <div>
             <dt>Read from cache</dt>
             <dd>
-              {known
-                ? `${Math.round((total.cached / total.input) * 100)}%`
+              {total.measured > 0
+                ? `${Math.round((total.cached / total.measured) * 100)}%`
                 : '–'}
             </dd>
           </div>
@@ -293,7 +292,7 @@ export function UsageView({
                         ? (nameOf(row.key) ?? 'Dot')
                         : by === 'day'
                           ? dayText(row.key)
-                          : row.key}
+                          : (row.name ?? 'Older use, model not kept')}
                       <span
                         className="usage-share"
                         style={{ width: `${(row.tokens / most) * 100}%` }}

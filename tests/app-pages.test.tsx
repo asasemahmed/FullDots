@@ -87,7 +87,7 @@ describe('usage', () => {
     ]);
     expect(
       sumUsage(dots, daily, days, 'model').map((row) => [
-        row.key,
+        row.name,
         row.tokens,
         row.cost.amount,
       ]),
@@ -100,8 +100,25 @@ describe('usage', () => {
 
   it('leaves out other Dots when one is chosen', () => {
     expect(
-      sumUsage([dots[0]!], daily, lastDays(7, NOW), 'model').map((r) => r.key),
+      sumUsage([dots[0]!], daily, lastDays(7, NOW), 'model').map((r) => r.name),
     ).toEqual(['Provider · big']);
+  });
+
+  it('keeps one row for a renamed provider, and says what is from before models were kept', () => {
+    const renamed = [
+      { ...used('a', '2026-12-25', 'big', 2), providerName: 'New name' },
+      used('b', '2026-12-24', 'big', 1),
+    ];
+    const days = lastDays(30, NOW);
+    const rows = sumUsage(dots, renamed, days, 'model');
+    expect(rows.map((row) => [row.name, row.tokens])).toEqual([
+      ['New name · big', 2000],
+      [undefined, 2000],
+    ]);
+    const [all] = sumUsage(dots, renamed, days, 'all');
+    expect(rows.reduce((sum, row) => sum + row.tokens, 0)).toBe(all!.tokens);
+    // Half of the input of known models was cached; the rest is not known.
+    expect(all!.cached / all!.measured).toBe(0.5);
   });
 
   it('starts with the cost once there is a price, with tokens until then', () => {
