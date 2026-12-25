@@ -10,6 +10,7 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 import type { NavView } from '../app-hash';
+import { ShownContext } from './shown';
 import './pages.css';
 
 /** The views that fill the sidebar's column with something of their own. */
@@ -43,7 +44,9 @@ export function PageView({
   return (
     <Activity mode={shown ? 'visible' : 'hidden'}>
       <div className="page-view">
-        <Slot.Provider value={slot}>{children}</Slot.Provider>
+        <ShownContext.Provider value={shown}>
+          <Slot.Provider value={slot}>{children}</Slot.Provider>
+        </ShownContext.Provider>
       </div>
     </Activity>
   );

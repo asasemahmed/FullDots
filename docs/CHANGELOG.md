@@ -2,6 +2,12 @@
 
 All notable changes to FullDots are listed here. The project follows [Semantic Versioning](https://semver.org), and releases before 1.0 may have changed without notice.
 
+## Unreleased
+
+### Fixed
+
+- **Take it back** opened under the header and the message box of the chat, so its title and close button were covered, and on a phone there was no way to close it. It opens on top of everything again. A panel left open no longer keeps the Tab key to itself while another page is on screen.
+
 ## 2.6.0 (2026-12-25)
 
 A new way around FullDots. Chats work like a messenger, everything about a Dot is one click away, and what a Dot makes opens where you are: tables, Word and Excel files, and web pages that run. Dots also leave their computer alone unless a task needs it.

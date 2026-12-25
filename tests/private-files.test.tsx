@@ -26,6 +26,9 @@ import { PrivateFiles } from '../src/client/private-files/PrivateFiles';
 import { ReceiptList } from '../src/client/receipt/ReceiptList';
 import { completion } from './fixtures/model-stream.js';
 
+// The test renderer has no page to draw the panel on.
+vi.mock('react-dom', () => ({ createPortal: (children: unknown) => children }));
+
 const cleanups: (() => void | Promise<void>)[] = [];
 afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();

@@ -6,6 +6,7 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type RefObject,
 } from 'react';
+import { useShown } from './pages/shown';
 
 /** Where focus starts: the first text field or select, the first control, the dialog, an element, or nowhere. */
 export type InitialFocus =
@@ -160,6 +161,8 @@ export function useModalDialog(
   ref: RefObject<HTMLElement | null>,
   { onClose, initialFocus = 'field', modal = true }: ModalDialogOptions,
 ): { onKeyDown: (event: ReactKeyboardEvent) => void } {
+  // A dialog behind another page must not keep Tab and Escape to itself.
+  const shown = useShown();
   const close = useRef(onClose);
   useEffect(() => {
     close.current = onClose;
@@ -186,7 +189,7 @@ export function useModalDialog(
 
   useEffect(() => {
     const doc = typeof document === 'undefined' ? undefined : document;
-    if (!doc || !modal) return;
+    if (!doc || !modal || !shown) return;
     const me = entry.current;
     const opener = doc.activeElement as HTMLElement | null;
     open.push(me);
@@ -213,7 +216,7 @@ export function useModalDialog(
       )
         opener.focus();
     };
-  }, [ref, modal]);
+  }, [ref, modal, shown]);
 
   return {
     onKeyDown: (event) => {

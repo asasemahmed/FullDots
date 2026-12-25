@@ -9,6 +9,7 @@ import { ThreadsPage } from './threads/ThreadsPage';
 import { nextUnread, waitingThreads } from './threads/thread-model';
 import { SchedulePage } from './schedule/SchedulePage';
 import { PageView, type ColumnView } from './pages/Page';
+import { ShownContext } from './pages/shown';
 import { FlowsPage } from './flows/FlowsPage';
 import { LibraryColumn, LibraryPage } from './library/LibraryPage';
 import { UsagePage } from './usage/UsagePage';
@@ -869,119 +870,122 @@ export function App() {
           className={`chat-workspace ${side ? 'split' : ''}`}
           hidden={view !== 'chat'}
         >
-          <div className="chat-column">
-            {catching && (
-              <CatchUp
-                {...(upNext ? { next: upNext } : {})}
-                left={unread.size}
-                dot={
-                  workspace.dots.find((item) => item.id === upNext?.dotId) ??
-                  dot
-                }
-                onNext={catchUp}
-                onEnd={() => setCatching(false)}
-              />
-            )}
-            {thread && configured ? (
-              <SchedulesContext.Provider value={schedulesOf(thread.id)}>
-                <Chat
-                  key={thread.id}
-                  thread={thread}
-                  dot={dot}
-                  dots={workspace.dots}
-                  initialPrompt={pendingPrompts.get(thread.id)}
-                  onConsumed={() => forgetPrompt(thread.id)}
-                  voiceReady={workspace.setup.voice}
-                  calls={workspace.calls.filter(
-                    (call) => call.threadId === thread.id,
-                  )}
-                  paused={state.settings.paused || !!dot.paused}
-                  onSaved={refresh}
-                  onComputer={openComputer}
-                  onOpenItem={(item) => {
-                    setChatItem(item);
-                    setSide('item');
-                  }}
-                  onOpenThread={(id) =>
-                    void refresh().then(() => selectThread(id))
+          <ShownContext.Provider value={view === 'chat'}>
+            <div className="chat-column">
+              {catching && (
+                <CatchUp
+                  {...(upNext ? { next: upNext } : {})}
+                  left={unread.size}
+                  dot={
+                    workspace.dots.find((item) => item.id === upNext?.dotId) ??
+                    dot
                   }
-                  onSchedule={() =>
-                    setDialog({ type: 'schedule', threadId: thread.id })
-                  }
-                  onTrigger={() =>
-                    setTriggerFor({
-                      threadId: thread.id,
-                      dotId: thread.dotId,
-                    })
-                  }
+                  onNext={catchUp}
+                  onEnd={() => setCatching(false)}
                 />
-              </SchedulesContext.Provider>
-            ) : !configured ? (
-              <div className="new-conversation">
-                {view === 'chat' && (
-                  <ConnectStart
+              )}
+              {thread && configured ? (
+                <SchedulesContext.Provider value={schedulesOf(thread.id)}>
+                  <Chat
+                    key={thread.id}
+                    thread={thread}
                     dot={dot}
-                    onReady={refresh}
-                    onSettings={() =>
-                      setDialog({ type: 'settings', tab: 'models' })
+                    dots={workspace.dots}
+                    initialPrompt={pendingPrompts.get(thread.id)}
+                    onConsumed={() => forgetPrompt(thread.id)}
+                    voiceReady={workspace.setup.voice}
+                    calls={workspace.calls.filter(
+                      (call) => call.threadId === thread.id,
+                    )}
+                    paused={state.settings.paused || !!dot.paused}
+                    onSaved={refresh}
+                    onComputer={openComputer}
+                    onOpenItem={(item) => {
+                      setChatItem(item);
+                      setSide('item');
+                    }}
+                    onOpenThread={(id) =>
+                      void refresh().then(() => selectThread(id))
+                    }
+                    onSchedule={() =>
+                      setDialog({ type: 'schedule', threadId: thread.id })
+                    }
+                    onTrigger={() =>
+                      setTriggerFor({
+                        threadId: thread.id,
+                        dotId: thread.dotId,
+                      })
                     }
                   />
-                )}
-              </div>
-            ) : (
-              <div className="new-conversation">
-                <ChatWelcome dotName={dot.name} />
-                <Composer
-                  mode="new"
-                  textareaRef={composer}
-                  label="Start a conversation"
-                  placeholder={`Message ${dot.name}…`}
-                  value={prompt}
-                  onChange={setPrompt}
-                  onSubmit={(text) => void newConversation(text)}
-                  attachments={newChatFiles}
-                  canSubmit={!busy}
-                  submitLabel="Start conversation"
-                  note="Text and calls, one continuing conversation"
-                />
-              </div>
-            )}
-          </div>
-          {side === 'item' && view === 'chat' && (
-            <ResultPane
-              item={chatItem}
-              latest={capture}
-              onClose={() => setSide(undefined)}
-            />
-          )}
-          {side === 'dot' && view === 'chat' && (
-            <DotPanel
-              key={dot.id}
-              dot={dot}
-              live={dotLive.get(dot.id)}
-              tasks={state.tasks.filter((task) =>
-                workspace.conversations.some(
-                  (chat) => chat.id === task.threadId && chat.dotId === dot.id,
-                ),
+                </SchedulesContext.Provider>
+              ) : !configured ? (
+                <div className="new-conversation">
+                  {view === 'chat' && (
+                    <ConnectStart
+                      dot={dot}
+                      onReady={refresh}
+                      onSettings={() =>
+                        setDialog({ type: 'settings', tab: 'models' })
+                      }
+                    />
+                  )}
+                </div>
+              ) : (
+                <div className="new-conversation">
+                  <ChatWelcome dotName={dot.name} />
+                  <Composer
+                    mode="new"
+                    textareaRef={composer}
+                    label="Start a conversation"
+                    placeholder={`Message ${dot.name}…`}
+                    value={prompt}
+                    onChange={setPrompt}
+                    onSubmit={(text) => void newConversation(text)}
+                    attachments={newChatFiles}
+                    canSubmit={!busy}
+                    submitLabel="Start conversation"
+                    note="Text and calls, one continuing conversation"
+                  />
+                </div>
               )}
-              defaultModel={workspace.setup.defaultModel ?? null}
-              onSave={saveDot}
-              onClose={() => setSide(undefined)}
-              onNewChat={() => startNewChat()}
-              onTogglePause={() => togglePause(dot)}
-              onComputer={() => openComputer()}
-              onEdit={(section) =>
-                setDialog({
-                  type: 'dot',
-                  dot,
-                  spaceId: dot.spaceId,
-                  ...(section ? { section } : {}),
-                })
-              }
-              onFlows={() => setView('tasks')}
-              onUsage={() => setView('usage')}
-            />
-          )}
+            </div>
+            {side === 'item' && view === 'chat' && (
+              <ResultPane
+                item={chatItem}
+                latest={capture}
+                onClose={() => setSide(undefined)}
+              />
+            )}
+            {side === 'dot' && view === 'chat' && (
+              <DotPanel
+                key={dot.id}
+                dot={dot}
+                live={dotLive.get(dot.id)}
+                tasks={state.tasks.filter((task) =>
+                  workspace.conversations.some(
+                    (chat) =>
+                      chat.id === task.threadId && chat.dotId === dot.id,
+                  ),
+                )}
+                defaultModel={workspace.setup.defaultModel ?? null}
+                onSave={saveDot}
+                onClose={() => setSide(undefined)}
+                onNewChat={() => startNewChat()}
+                onTogglePause={() => togglePause(dot)}
+                onComputer={() => openComputer()}
+                onEdit={(section) =>
+                  setDialog({
+                    type: 'dot',
+                    dot,
+                    spaceId: dot.spaceId,
+                    ...(section ? { section } : {}),
+                  })
+                }
+                onFlows={() => setView('tasks')}
+                onUsage={() => setView('usage')}
+              />
+            )}
+          </ShownContext.Provider>
         </div>
         <PageView shown={view === 'threads'}>
           <ThreadsPage

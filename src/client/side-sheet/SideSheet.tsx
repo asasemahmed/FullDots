@@ -1,6 +1,8 @@
 // A panel at the side of the window for one thing, such as the job times of a Space.
 import { useId, useRef, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
+import { useShown } from '../pages/shown';
 import { useModalDialog } from '../useModalDialog';
 import './side-sheet.css';
 
@@ -15,8 +17,12 @@ export function SideSheet({
 }) {
   const sheet = useRef<HTMLElement>(null);
   const heading = useId();
+  const shown = useShown();
   const modal = useModalDialog(sheet, { onClose });
-  return (
+  // While its page is behind another one it waits, and is there again when the owner comes back.
+  if (!shown) return null;
+  // On top of everything: the messages of a chat are a layer below its header and message box.
+  return createPortal(
     <div className="side-sheet-backdrop" onClick={onClose}>
       <aside
         ref={sheet}
@@ -41,6 +47,7 @@ export function SideSheet({
         </header>
         <div className="side-sheet-body">{children}</div>
       </aside>
-    </div>
+    </div>,
+    document.body,
   );
 }
