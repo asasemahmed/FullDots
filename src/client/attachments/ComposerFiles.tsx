@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { FileText, Paperclip, X } from 'lucide-react';
 import { LoaderRing } from '../loader/Loader';
 import { formatBytes } from '../../shared/space-files';
+import { useShown } from '../pages/shown';
 import type { ComposerAttachments, ComposerFile } from './useAttachments';
 import { useImageUrl } from './useImageUrl';
 import './attachments.css';
@@ -106,15 +107,17 @@ export function ComposerFileList({
 
 /**
  * Takes files dropped anywhere on the page while a message box shows: a browser would otherwise
- * leave FullDots to open the file. Returns whether files are being dragged over the page.
+ * leave FullDots to open the file. Behind another page the box takes nothing, but the browser still
+ * may not leave. Returns whether files are being dragged over the page.
  */
 export function useFileDrop(
   attachments: ComposerAttachments | undefined,
   disabled: boolean,
 ): boolean {
   const [dragging, setDragging] = useState(false);
-  const target = useRef({ attachments, disabled });
-  target.current = { attachments, disabled };
+  const off = !useShown() || disabled;
+  const target = useRef({ attachments, off });
+  target.current = { attachments, off };
   const enabled = !!attachments;
   useEffect(() => {
     if (!enabled || typeof window === 'undefined' || !window.addEventListener)
@@ -129,7 +132,9 @@ export function useFileDrop(
     const over = (event: DragEvent) => {
       if (!ours(event)) return;
       event.preventDefault();
-      setDragging(!target.current.disabled);
+      // The pointer says that nothing here takes the file.
+      if (target.current.off) event.dataTransfer!.dropEffect = 'none';
+      setDragging(!target.current.off);
     };
     const leave = (event: DragEvent) => {
       // Only when the pointer leaves the window, not on every element it crosses.
@@ -139,7 +144,7 @@ export function useFileDrop(
       setDragging(false);
       if (!ours(event)) return;
       event.preventDefault();
-      const { attachments: to, disabled: off } = target.current;
+      const { attachments: to, off } = target.current;
       const files = Array.from(event.dataTransfer?.files ?? []);
       if (to && !off && !to.uploading && files.length) void to.add(files);
     };

@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ChatTranscript } from '../src/client/ChatTranscript';
 import { Composer } from '../src/client/composer/Composer';
 import type { ComposerAttachments } from '../src/client/attachments/useAttachments';
+import { ShownContext } from '../src/client/pages/shown';
 import { attachToMessage } from '../src/shared/attachments';
 
 const listeners = new Map<string, (event: unknown) => void>();
@@ -135,6 +136,32 @@ describe('the message box', () => {
     view = undefined;
     expect(listeners.size).toBe(0);
   });
+});
+
+it('leaves a file dropped on another page alone, and the browser may not open it', async () => {
+  const value = attachments();
+  await act(async () => {
+    view = create(
+      <ShownContext.Provider value={false}>{box(value)}</ShownContext.Provider>,
+      { createNodeMock: () => ({ style: {}, focus() {}, click() {} }) },
+    );
+  });
+  const event = () => ({
+    defaultPrevented: false,
+    dataTransfer: { types: ['Files'], files: [file], dropEffect: 'copy' },
+    target: { closest: () => null },
+    preventDefault: vi.fn(),
+  });
+  const over = event();
+  await act(async () => listeners.get('dragover')!(over));
+  expect(over.dataTransfer.dropEffect).toBe('none');
+  expect(view!.root.findAllByProps({ className: 'fd-composer-drop' })).toEqual(
+    [],
+  );
+  const drop = event();
+  await act(async () => listeners.get('drop')!(drop));
+  expect(drop.preventDefault).toHaveBeenCalled();
+  expect(value.add).not.toHaveBeenCalled();
 });
 
 describe('the transcript', () => {

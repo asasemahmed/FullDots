@@ -50,6 +50,7 @@ import { useTeamChat } from './teams/useTeamChat';
 import { Composer } from './composer/Composer';
 import { DotNotesButton } from './DotNotes';
 import { useAutoAttach } from './live-attach';
+import { useShown } from './pages/shown';
 import { pollInterval } from './live-refresh';
 import { useLiveEvent, useLiveStatus } from './useLiveEvents';
 import { takeOverHere } from './computer-panel/take-over';
@@ -102,6 +103,7 @@ export function Chat({
   onOpenItem,
   dots,
   onOpenThread,
+  onShow,
 }: {
   thread: Conversation;
   dot: Dot;
@@ -122,6 +124,8 @@ export function Chat({
   onOpenItem?: (item: PaneItem) => void;
   /** Opens another conversation: a branch made from this one. */
   onOpenThread?: (id: string) => void;
+  /** Brings this chat back from behind another page. */
+  onShow?: () => void;
 }) {
   const { agent, isReady } = useAgent({
     agentId: `chat-${thread.id}`,
@@ -390,10 +394,12 @@ export function Chat({
   const growth = `${lastMessage?.id}:${
     typeof lastMessage?.content === 'string' ? lastMessage.content.length : 0
   }:${lastMessage?.role === 'assistant' ? (lastMessage.toolCalls?.length ?? 0) : 0}:${agent.messages.length}`;
+  // Behind another page nothing scrolls: what was written meanwhile is caught up with here.
+  const shown = useShown();
   useEffect(() => {
-    if (followOutput.current)
+    if (shown && followOutput.current)
       bottom.current?.scrollIntoView({ behavior: 'instant', block: 'end' });
-  }, [growth]);
+  }, [growth, shown]);
   useEffect(() => {
     if (paused && voice.status !== 'idle') void voice.end();
   }, [paused]);
@@ -918,6 +924,7 @@ export function Chat({
         key={voice.status === 'idle' ? 'idle' : 'call'}
         dot={dot}
         voice={voice}
+        onShow={onShow}
       />
       {queue.list}
       <Composer

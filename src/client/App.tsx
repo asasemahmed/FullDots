@@ -907,6 +907,7 @@ export function App() {
                     onOpenThread={(id) =>
                       void refresh().then(() => selectThread(id))
                     }
+                    onShow={() => setView('chat')}
                     onSchedule={() =>
                       setDialog({ type: 'schedule', threadId: thread.id })
                     }

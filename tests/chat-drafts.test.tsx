@@ -145,6 +145,7 @@ import {
   setBranchDraft,
 } from '../src/client/chat-drafts';
 import { Composer } from '../src/client/composer/Composer';
+import { ShownContext } from '../src/client/pages/shown';
 import {
   isHeld,
   nextQueued,
@@ -169,10 +170,16 @@ const settle = () =>
   act(async () => {
     await new Promise((resolve) => setTimeout(resolve, 5));
   });
-/** Opens a chat, or with undefined another view such as the Inbox. */
-async function open(id: string | undefined, initialPrompt?: string) {
+/** How often the chat went to its newest message. */
+let scrolls = 0;
+/** Opens a chat, or with undefined another view such as the Inbox. Not `shown`: behind a page. */
+async function open(
+  id: string | undefined,
+  initialPrompt?: string,
+  shown = true,
+) {
   const thread = { id, dotId: 'dot', title: 'Chat' } as Conversation;
-  const node = id ? (
+  const content = id ? (
     <Chat
       key={id}
       thread={thread}
@@ -188,11 +195,18 @@ async function open(id: string | undefined, initialPrompt?: string) {
   ) : (
     <p>Inbox</p>
   );
+  const node = (
+    <ShownContext.Provider value={shown}>{content}</ShownContext.Provider>
+  );
   await act(async () => {
     if (view) view.update(node);
     else
       view = create(node, {
-        createNodeMock: () => ({ scrollIntoView() {}, focus() {}, style: {} }),
+        createNodeMock: () => ({
+          scrollIntoView: () => scrolls++,
+          focus() {},
+          style: {},
+        }),
       });
   });
   await settle();
@@ -650,5 +664,38 @@ describe('the queue', () => {
     expect(store.size).toBe(0);
     restoreQueues(storage);
     expect(queued('q')).toHaveLength(2);
+  });
+});
+
+describe('behind another page', () => {
+  const scrolledTo = async (go: () => Promise<unknown>) => {
+    const before = scrolls;
+    await go();
+    return scrolls - before;
+  };
+  it('shows the end of a reply that was written meanwhile, on the way back', async () => {
+    server.slow = true;
+    await type('Take your time');
+    await send();
+    await open('first', undefined, false);
+    await act(async () => server.finish());
+    await settle();
+    expect(transcript()).toBe('Take your time | Ok');
+    expect(
+      await scrolledTo(() => open('first', undefined, true)),
+    ).toBeGreaterThan(0);
+  });
+
+  it('stays where the owner was reading', async () => {
+    await type('Hello');
+    await send();
+    const messages = view.root.findByProps({ className: 'chat-transcript' });
+    await act(async () =>
+      messages.props.onScroll({
+        currentTarget: { scrollHeight: 2000, scrollTop: 0, clientHeight: 500 },
+      }),
+    );
+    await open('first', undefined, false);
+    expect(await scrolledTo(() => open('first', undefined, true))).toBe(0);
   });
 });
