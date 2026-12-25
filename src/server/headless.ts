@@ -5,14 +5,17 @@ import type { TurnMetadata } from '../shared/types.js';
 import { voiceReceiptMessagePrefix } from '../shared/voice-receipt.js';
 import type { SqliteAgentRunner } from './sqlite-runner.js';
 
+/** What the Dot said last in this turn. A turn that ends with a tool said it before that. */
 export function currentTurnText(messages: Message[], error?: Error): string {
   if (error) throw error;
-  const content = messages
-    .filter((message) => message.role === 'assistant')
-    .at(-1)?.content;
-  if (typeof content !== 'string' || !content.trim())
+  const said = messages.flatMap(({ role, content }) =>
+    role === 'assistant' && typeof content === 'string' && content.trim()
+      ? [content]
+      : [],
+  );
+  if (!said.length)
     throw new Error('The current compute turn returned no assistant response.');
-  return content;
+  return said.at(-1)!;
 }
 
 // Runs one server-side turn (voice compute, call receipts, scheduled tasks) in

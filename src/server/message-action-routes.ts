@@ -67,6 +67,19 @@ export function messageActionRoutes(deps: {
         { error: 'Name the message to branch from (atMessageId).' },
         400,
       );
+    // A turn is stored when it ends: during the first one there is nothing to copy yet.
+    if (
+      'whole' in body.data &&
+      !runner.getThreadMessages(id).length &&
+      (await runner.isRunning({ threadId: id }))
+    )
+      return c.json(
+        {
+          error:
+            'This chat is being answered. Copy it when the reply is finished.',
+        },
+        409,
+      );
     try {
       const at =
         'whole' in body.data

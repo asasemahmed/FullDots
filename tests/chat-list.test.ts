@@ -28,6 +28,24 @@ describe('the last line of a chat', () => {
     expect(preview('tool', 'secret output')).toBe('');
     expect(preview('assistant', 'a'.repeat(500))).toHaveLength(140);
   });
+
+  it('is not a prompt that FullDots wrote itself', () => {
+    const after = (source: string) =>
+      chatPreview([
+        { id: '1', role: 'assistant', content: 'All quiet.' },
+        {
+          id: '2',
+          role: 'user',
+          content: 'Check the mailbox.',
+          metadata: { source },
+        },
+      ] as never);
+    // Scheduled work that failed leaves its prompt as the last message.
+    expect(after('task')).toBe('All quiet.');
+    expect(after('approval')).toBe('All quiet.');
+    expect(after('channel')).toBe('You: Check the mailbox.');
+    expect(after('chat')).toBe('You: Check the mailbox.');
+  });
 });
 
 describe('unread chats', () => {

@@ -1,6 +1,8 @@
 // The last line of a chat, as the sidebar shows it under a Dot's name.
 import type { Message } from '@ag-ui/client';
 import { readableAttachments } from '../shared/attachments.js';
+import { TURN_SOURCES } from '../shared/types.js';
+import { isVoiceReceiptPrompt } from '../shared/voice-receipt.js';
 
 const PREVIEW_CHARS = 140;
 
@@ -15,11 +17,23 @@ function plainLine(text: string): string {
     .trim();
 }
 
+/** FullDots wrote this prompt, for example of scheduled work. From Slack or Telegram it is the owner's. */
+function ownPrompt(message: Message): boolean {
+  if (message.role !== 'user') return false;
+  const source = (message.metadata as { source?: unknown } | undefined)?.source;
+  return (
+    isVoiceReceiptPrompt(message) ||
+    (source !== 'channel' && TURN_SOURCES.some((known) => known === source))
+  );
+}
+
 /** What was said last, by the owner ("You: …") or a Dot; empty when nobody wrote anything yet. */
 export function chatPreview(messages: readonly Message[]): string {
   for (let index = messages.length - 1; index >= 0; index--) {
-    const { role, content } = messages[index]!;
+    const message = messages[index]!;
+    const { role, content } = message;
     if (
+      ownPrompt(message) ||
       (role !== 'user' && role !== 'assistant') ||
       typeof content !== 'string'
     )

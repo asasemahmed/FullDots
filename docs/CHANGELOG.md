@@ -33,6 +33,9 @@ Nothing to set. On a server, pull `v2.7.0`, then run `npm ci` (from source), or 
 - **Excel files** show numbers as their cells do. A total of 36:30 hours read "1899-12-31 12:30", a share of 19% read 0.19, and an amount could read 19.989999999999998. Money and shares also sort by their size.
 - **HTML files** without a background of their own were black on dark grey in the dark theme. They are on white now, as in a browser.
 - **Retry in a group chat** asks the Dot that answered, not the Dot the chat started with, and folds its earlier answer under your message.
+- **Continue in a copy of this chat** made an empty chat while the first answer was still being written. It says now to wait for the reply.
+- **The last line of a chat** in the list showed "You: Check the mailbox" for a prompt of scheduled work that had failed. Only what you or a Dot said is shown.
+- **Scheduled and handed-over work** that ended with a tool, after a thought, was marked as failed although it was done.
 
 ## 2.6.0 (2026-12-25)
 

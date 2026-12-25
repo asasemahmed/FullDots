@@ -436,6 +436,32 @@ describe('routes', () => {
     );
   });
 
+  it('copies no chat during its first answer, since nothing is stored yet', async () => {
+    const { platform, workspace, call, dot } = app();
+    workspace.bindThread('chat', dot.id, 'Chat');
+    const running = vi
+      .spyOn(platform.runner, 'isRunning')
+      .mockResolvedValue(true);
+    const early = await call('POST', '/conversations/chat/branch', {
+      whole: true,
+    });
+    expect(early.status).toBe(409);
+    expect(early.body.error).toContain('being answered');
+    // Later on, the copy holds what was said before the turn that runs.
+    await runThreadTurn(
+      platform.runner,
+      new ReplyAgent(dot.id, 'Hello'),
+      'chat',
+      'Hi',
+      new AbortController().signal,
+    );
+    expect(
+      (await call('POST', '/conversations/chat/branch', { whole: true }))
+        .status,
+    ).toBe(201);
+    running.mockRestore();
+  });
+
   it('pins: add, list, remove; only stored messages; a pinned chat is linked', async () => {
     const { platform, workspace, call, dot } = app();
     workspace.bindThread('chat', dot.id, 'Chat');
