@@ -451,19 +451,24 @@ function assistantItems(
   };
   // An intermediate message's text is what the assistant said before acting.
   if (!final) return [bubble, ...actions];
-  // The last message of a turn: actions first, the reply below them. Other
-  // tools' own UI (for example a page review waiting for the user) and the
-  // work band of its hand-offs stay last.
-  let end = actions.length;
+  // The last message of a turn: actions first, then the reply, then every file and page it saved.
+  // Other tools' own UI (for example a page review waiting for the user) and the work band of its
+  // hand-offs stay last.
+  const saved = (item: TranscriptItem) =>
+    item.kind === 'file' || item.kind === 'page';
+  const rest = actions.filter((item) => !saved(item));
+  let end = rest.length;
   while (
     end > 0 &&
-    (actions[end - 1].kind === 'tools' ||
-      actions[end - 1].kind === 'band' ||
-      actions[end - 1].kind === 'file' ||
-      actions[end - 1].kind === 'page')
+    (rest[end - 1].kind === 'tools' || rest[end - 1].kind === 'band')
   )
     end--;
-  return [...actions.slice(0, end), bubble, ...actions.slice(end)];
+  return [
+    ...rest.slice(0, end),
+    bubble,
+    ...actions.filter(saved),
+    ...rest.slice(end),
+  ];
 }
 
 /** The Dot an owner message was addressed to in a group chat (metadata `to`). */

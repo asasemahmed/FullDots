@@ -1,9 +1,15 @@
 // Text a Dot wrote. Pictures show as their description: loading one would tell its server that the text was read.
+import { memo } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { openPageLink } from './page-navigation';
 
-export function Markdown({ content }: { content: string }) {
+/** Drawn again only for another text: a long chat would redraw every answer on each key typed. */
+export const Markdown = memo(function Markdown({
+  content,
+}: {
+  content: string;
+}) {
   return (
     <ReactMarkdown
       remarkPlugins={[remarkGfm]}
@@ -29,4 +35,4 @@ export function Markdown({ content }: { content: string }) {
       {content}
     </ReactMarkdown>
   );
-}
+});

@@ -296,6 +296,8 @@ export function useGroupChat({
     mentionTrigger,
     /** A turn runs in this thread (any Dot's), as the live feed reports it. */
     threadBusy,
+    /** A turn ran here when the server was last asked, for example as this chat was opened. */
+    serverBusy: !!view?.running,
     dispatching,
     runningDotId,
     runningName: runningDotId ? byId.get(runningDotId)?.name : undefined,

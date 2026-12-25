@@ -70,6 +70,22 @@ describe('retry', () => {
     expect(accounted.sort()).toEqual(ids(messages).sort());
   });
 
+  it('marks only the newest answer as the latest', () => {
+    const html = renderToStaticMarkup(
+      <ChatTranscript
+        messages={[
+          user('q', 'Plan my trip'),
+          reply('a1', 'First try'),
+          user('r1', 'Plan my trip', { retryOf: 'q' }),
+          reply('a2', 'Second try'),
+        ]}
+        calls={[]}
+      />,
+    );
+    expect(html).toContain('First try');
+    expect(html.match(/is-latest/g)).toHaveLength(1);
+  });
+
   it('shows a retry whose original is missing, and skips an empty attempt', () => {
     expect(
       ids(foldRetries([user('r', 'x', { retryOf: 'gone' })]).messages),

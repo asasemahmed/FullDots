@@ -529,6 +529,16 @@ export function Chat({
   });
   const busy = busyKind(error);
   const busyWithOther = !!busy;
+  /** Ends the turn in this chat, also one that another page or a schedule started. */
+  const stop = async () => {
+    if (running) stopTurn();
+    else
+      try {
+        await room.stopThread();
+      } catch (e) {
+        setError(e instanceof Error ? e.message : 'Could not stop the turn.');
+      }
+  };
   // What the owner writes while a turn runs waits here and is sent when it ends.
   const queue = useQueue({
     threadId: thread.id,
@@ -551,15 +561,7 @@ export function Chat({
     mentions: (text) =>
       mentionPlan(text, dots ?? [], dot.id, []).targets.length > 0,
     deliver: (text) => send(text, 'queued'),
-    stop: async () => {
-      if (running) stopTurn();
-      else
-        try {
-          await room.stopThread();
-        } catch (e) {
-          setError(e instanceof Error ? e.message : 'Could not stop the turn.');
-        }
-    },
+    stop,
     onEdit: (text) => showDraft(returnDraft(thread.id, text)),
     focusBox: () => actions.composerRef.current?.focus(),
   });
@@ -610,12 +612,11 @@ export function Chat({
     { name: 'request_handoff', parameters: anyArguments, render: () => null },
     [],
   );
-  // This page's own turn, or one it attached to.
-  const working = running || !!attach.remoteRunId;
-  // A turn this page streams shows what it is doing; one it only attached to reads as thinking.
-  const activity = running
-    ? turnActivity(agent.messages)
-    : { kind: 'thinking' as const };
+  // This page's own turn, one it attached to, or the one that ran when the chat was opened: the first
+  // connection ends with that turn.
+  const working =
+    running || !!attach.remoteRunId || (!loaded && room.serverBusy);
+  const activity = turnActivity(agent.messages);
   // The small window of a screen: this turn's own, else a teammate's.
   const [hiddenScreen, setHiddenScreen] = useState<string>();
   const shownLane = useRef<string>(undefined);
@@ -833,7 +834,7 @@ export function Chat({
               receipts={receipts}
               times={times}
               allMessages={agent.messages}
-              running={running}
+              running={working}
               dotName={dot.name}
               onViewComputer={
                 onComputer &&
@@ -961,10 +962,10 @@ export function Chat({
         canSubmit={idle || canQueue}
         triggers={[room.mentionTrigger]}
         submitLabel={idle ? 'Send message' : 'Queue message'}
-        running={running}
+        running={working}
         onStop={() => {
           queue.hold(true);
-          stopTurn();
+          void stop();
         }}
         textareaRef={actions.composerRef}
         attachments={attachments}

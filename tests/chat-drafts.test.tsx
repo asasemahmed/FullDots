@@ -26,6 +26,9 @@ const server = vi.hoisted(() => ({
   approvals: [] as { id: string; status: string; decidedAt: number | null }[],
   /** What a group chat asked of a named Dot. */
   asked: [] as unknown[],
+  /** A turn that ran before the chat was opened: connecting ends with it. */
+  before: undefined as Promise<void> | undefined,
+  stops: 0,
 }));
 vi.mock('../src/client/api', () => ({
   authHeaders: () => ({}),
@@ -43,7 +46,12 @@ vi.mock('../src/client/api', () => ({
         ? { images: true }
         : { images: false, reason: 'Image input is off.' };
     if (path.endsWith('/page-context')) return null;
-    if (path.endsWith('/participants')) return { participants: [] };
+    if (path.endsWith('/stop')) return void server.stops++;
+    if (path.endsWith('/participants'))
+      return {
+        participants: [],
+        running: server.before ? { dotId: 'dot' } : null,
+      };
     if (path.endsWith('/authors')) return { authors: {} };
     if (path.endsWith('/pins')) return { pins: [] };
     if (path.endsWith('/times')) return { times: {} };
@@ -63,8 +71,10 @@ vi.mock('@copilotkit/react-core/v2', async () => {
     },
     // Like the real one: a failed connection reports an error and does not reject.
     connectAgent: async ({ agent }: { agent: FakeAgent }) => {
-      if (server.up) agent.messages = [...stored(agent)];
-      else
+      if (server.up) {
+        agent.messages = [...stored(agent)];
+        await server.before;
+      } else
         for (const report of server.onError)
           report({
             code: 'agent_connect_failed',
@@ -731,4 +741,21 @@ it('asks the Dot a message was for again on Retry, not the host of the chat', as
   ]);
   // Nothing was sent to the host.
   expect(transcript()).toBe('@Bob compare these | Bob compared them.');
+});
+
+it('shows a turn that was already running when the chat was opened, and can stop it', async () => {
+  let finish = () => {};
+  server.before = new Promise((resolve) => (finish = resolve));
+  server.stops = 0;
+  server.threads.set('second', [{ id: 'q', role: 'user', content: 'Plan it' }]);
+  await open('second');
+  expect(view.root.findByType(ChatTranscript).props.running).toBe(true);
+  expect(JSON.stringify(view.toJSON())).toContain('is thinking');
+  expect(composer().running).toBe(true);
+  await act(async () => composer().onStop());
+  expect(server.stops).toBe(1);
+  server.before = undefined;
+  await act(async () => finish());
+  await settle();
+  expect(composer().running).toBe(false);
 });

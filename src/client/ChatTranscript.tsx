@@ -112,6 +112,7 @@ export function ChatTranscript({
   group,
   bubbleActions,
   times,
+  past = false,
 }: {
   messages: Message[];
   calls: CallReceipt[];
@@ -145,6 +146,8 @@ export function ChatTranscript({
   bubbleActions?: (bubble: BubbleInfo) => ReactNode;
   /** When the message that began each turn was sent, by message id. */
   times?: ReadonlyMap<string, number>;
+  /** An earlier attempt: its last reply is not the newest one of the chat. */
+  past?: boolean;
 }) {
   const all = allMessages ?? messages;
   const results = toolResults(all);
@@ -195,7 +198,7 @@ export function ChatTranscript({
         if (to && item.repeat)
           return <AddressedLine key={item.key} to={to} repeat />;
         const state =
-          index !== lastReply || index < lastUser
+          past || index !== lastReply || index < lastUser
             ? ''
             : typing
               ? 'is-streaming'
@@ -229,6 +232,7 @@ export function ChatTranscript({
                 {earlier.map((attempt) => (
                   <ChatTranscript
                     key={attempt[0].id}
+                    past
                     messages={attempt}
                     calls={[]}
                     receipts={receipts}

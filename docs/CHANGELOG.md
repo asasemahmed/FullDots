@@ -41,6 +41,10 @@ Nothing to set. On a server, pull `v2.7.0`, then run `npm ci` (from source), or 
 - **Usage**: "Read from cache" counts only the tokens of known models, so older days no longer make it look lower. "Model" has a row for what was used before FullDots kept the model, and a provider you renamed stays one row.
 - **Two windows** of FullDots undid each other's read marks, tabs and hidden Dots. Each one follows the other now.
 - **The filter for unread chats** came back by itself with the next new message, after the last one was read.
+- **Typing in a long chat** was slow, because every key drew all answers again.
+- **A chat opened or reloaded while a Dot works** says so, shows its steps as running, and has the Stop button. It looked finished before.
+- **Cards of saved files and pages** stay together under the reply, and show in the chat of a teammate too.
+- **An earlier attempt** no longer shows its buttons all the time, as if it was the newest reply.
 
 ## 2.6.0 (2026-12-25)
 
