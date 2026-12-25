@@ -686,14 +686,21 @@ export function WorkspaceDialog({
     if (next === 'import') setImportSeen(true);
     if (!inStore) storeTab(next);
   };
-  // The page stays loaded: follow a link to one of its tabs, and what is saved elsewhere.
+  // The page stays loaded: follow a link to one of its tabs, and what is saved elsewhere. Effects run
+  // again each time it is shown, so each link and each saved change counts once.
   const linked = dialog.type === 'settings' ? dialog.tab : undefined;
+  const followed = useRef<Dialog>(undefined);
   useEffect(() => {
-    if (linked) selectTab(linked);
+    if (!linked || followed.current === dialog) return;
+    followed.current = dialog;
+    selectTab(linked);
   }, [dialog]);
   const { researchAllowed, memoryAllowed, composioAllowed } = state.settings;
+  const taken = useRef('');
   useEffect(() => {
-    if (!page) return;
+    const now = [researchAllowed, memoryAllowed, composioAllowed].join();
+    if (!page || taken.current === now) return;
+    taken.current = now;
     setResearch(researchAllowed);
     setMemory(memoryAllowed);
     setApps(!!composioAllowed);
@@ -747,6 +754,10 @@ export function WorkspaceDialog({
             ? 'Something to remember.'
             : 'Let your Dot keep time.';
   const isDot = dialog.type === 'dot';
+  // The Store and Settings are loaded side by side.
+  const titleId = page
+    ? `${inStore ? 'store' : 'settings'}-title`
+    : 'dialog-title';
   const showFooter = dialog.type !== 'settings' || tab === 'general';
   const submitLabel = busy
     ? 'Saving…'
@@ -769,7 +780,7 @@ export function WorkspaceDialog({
         ]
           .filter(Boolean)
           .join(' ')}
-        aria-labelledby="dialog-title"
+        aria-labelledby={titleId}
         ref={container}
         {...(page
           ? {}
@@ -783,7 +794,7 @@ export function WorkspaceDialog({
       >
         <header className="dlg-header" data-scrolled={scrolled}>
           <div className="dlg-heading">
-            <h2 id="dialog-title">
+            <h2 id={titleId}>
               {page && dialog.type === 'settings'
                 ? tabs.find((item) => item.id === tab)?.label
                 : title}
@@ -804,6 +815,7 @@ export function WorkspaceDialog({
           className={
             dialog.type === 'settings' ? 'ss-form dlg-form' : 'dlg-form'
           }
+          onChange={() => setSaved(false)}
           onSubmit={async (e) => {
             e.preventDefault();
             setBusy(true);
