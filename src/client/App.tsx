@@ -9,7 +9,9 @@ import { ThreadsPage } from './threads/ThreadsPage';
 import { nextUnread, waitingThreads } from './threads/thread-model';
 import { SchedulePage } from './schedule/SchedulePage';
 import { PageView, type ColumnView } from './pages/Page';
+import { HistoryButtons } from './pages/HistoryButtons';
 import { ShownContext } from './pages/shown';
+import { altShortcut } from './shortcuts';
 import { FlowsPage } from './flows/FlowsPage';
 import { LibraryColumn, LibraryPage } from './library/LibraryPage';
 import { UsagePage } from './usage/UsagePage';
@@ -20,8 +22,6 @@ import { SpaceWorkspace } from './SpaceWorkspace';
 import { useCallback, useEffect, useMemo, useState, useRef } from 'react';
 import { CopilotKitProvider } from '@copilotkit/react-core/v2';
 import {
-  ArrowLeft,
-  ArrowRight,
   BookOpen,
   Menu,
   Monitor,
@@ -449,9 +449,7 @@ export function App() {
   const shortcuts = useRef<Record<string, (() => void) | undefined>>({});
   useEffect(() => {
     const key = (event: KeyboardEvent) => {
-      if (!event.altKey) return;
-      if (event.ctrlKey || event.metaKey || event.shiftKey) return;
-      const run = shortcuts.current[event.code];
+      const run = shortcuts.current[altShortcut(event) ?? ''];
       if (!run) return;
       event.preventDefault();
       run();
@@ -738,24 +736,7 @@ export function App() {
       <div className="workspace" inert={mobile}>
         <header className="topbar">
           <div className="top-history">
-            <button
-              type="button"
-              className="icon-button"
-              aria-label="Back"
-              title="Back"
-              onClick={() => history.back()}
-            >
-              <ArrowLeft size={16} aria-hidden />
-            </button>
-            <button
-              type="button"
-              className="icon-button"
-              aria-label="Forward"
-              title="Forward"
-              onClick={() => history.forward()}
-            >
-              <ArrowRight size={16} aria-hidden />
-            </button>
+            <HistoryButtons />
             {navCollapsed && (
               <button
                 type="button"

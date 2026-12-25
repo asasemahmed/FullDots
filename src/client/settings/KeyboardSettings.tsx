@@ -1,20 +1,25 @@
 // Settings → Keyboard: how a message is sent, and every shortcut there is.
 import { SEND_WITH_CTRL } from '../chat-composer';
 import { shortcutLabel } from '../palette/palette-model';
+import { isMac } from '../shortcuts';
 import { useStoredFlag } from '../sidebar/hooks';
 import { Segments, SettingRow, SettingsGroup } from './parts';
 
 export function KeyboardSettings() {
   const [withCtrl, setWithCtrl] = useStoredFlag(SEND_WITH_CTRL, false);
   const search = shortcutLabel().replace(' ', '+');
-  const ctrl = search.startsWith('⌘') ? '⌘' : 'Ctrl';
+  const mac = isMac();
+  const ctrl = mac ? '⌘' : 'Ctrl';
+  const alt = mac ? '⌥' : 'Alt+';
+  // On a Mac these keys write letters in a text field.
+  const outside = mac ? ', outside a text field' : '';
   const lists: [string, [string, string][]][] = [
     [
       'Anywhere',
       [
         ['Search everywhere', search],
-        ['New chat', 'Alt+N'],
-        ['Next new reply', 'Alt+U'],
+        [`New chat${outside}`, `${alt}N`],
+        [`Next new reply${outside}`, `${alt}U`],
         ['Close what is open', 'Esc'],
       ],
     ],
