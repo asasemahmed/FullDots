@@ -23,6 +23,7 @@ import { FilePlus, Clock3, Zap, Phone, PhoneOff } from 'lucide-react';
 import { ChatTranscript, isInternalVoiceReceipt } from './ChatTranscript';
 import { CodingProgress, useCodingProgress } from './CodingProgress';
 import {
+  addressedTo,
   approvalIds,
   handoffIds,
   toolResults,
@@ -56,8 +57,7 @@ import { useLiveEvent, useLiveStatus } from './useLiveEvents';
 import { takeOverHere } from './computer-panel/take-over';
 import type { Message } from '@ag-ui/core';
 import { useMessageActions } from './message-actions/useMessageActions';
-import { retryMessage } from './message-actions/retries';
-import { ownerText } from './message-actions/retries';
+import { ownerText, retryMessage, retryOf } from './message-actions/retries';
 import {
   chatDraft,
   chatFiles,
@@ -628,6 +628,10 @@ export function Chat({
   // Retry sends the owner's message again as a new turn; the earlier answer stays (folded).
   const retry = (message: Message) => {
     if (working || !loaded || !contextReady || paused) return;
+    // In a group chat it was for one Dot, which may not be the host of the chat.
+    const to = addressedTo(message);
+    if (to && typeof message.content === 'string')
+      return room.askAgain(message.content, to, retryOf(message) ?? message.id);
     const id = crypto.randomUUID();
     stamp(id);
     agent.addMessage(retryMessage(message, id));

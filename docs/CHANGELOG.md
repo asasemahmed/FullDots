@@ -13,6 +13,7 @@ All notable changes to FullDots are listed here. The project follows [Semantic V
 - **Alt+N and Alt+U on a Mac** opened a new chat instead of writing "ñ" or "ü". In a text field those keys write letters again.
 - **Excel files** show numbers as their cells do. A total of 36:30 hours read "1899-12-31 12:30", a share of 19% read 0.19, and an amount could read 19.989999999999998. Money and shares also sort by their size.
 - **HTML files** without a background of their own were black on dark grey in the dark theme. They are on white now, as in a browser.
+- **Retry in a group chat** asks the Dot that answered, not the Dot the chat started with, and folds its earlier answer under your message.
 
 ## 2.6.0 (2026-12-25)
 

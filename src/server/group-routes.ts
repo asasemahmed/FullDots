@@ -17,6 +17,8 @@ const turnInput = z
   .object({
     text: z.string().trim().min(1).max(MAX_TURN_TEXT),
     dotId: z.string().min(1).max(100),
+    /** Retry: the owner message of this chat that is sent again. */
+    retryOf: z.string().min(1).max(100).optional(),
   })
   .strict();
 
@@ -132,7 +134,7 @@ export function groupRoutes(platform: Platform) {
     const parsed = turnInput.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success)
       return c.json({ error: 'Send a message and the Dot it is for.' }, 400);
-    const { text, dotId } = parsed.data;
+    const { text, dotId, retryOf } = parsed.data;
     const dot = workspace.dot(dotId);
     if (!dot) return c.json({ error: 'Dot not found.' }, 404);
     // Mentions never add a Dot by themselves: the owner confirms first (POST participants).
@@ -195,6 +197,7 @@ export function groupRoutes(platform: Platform) {
     const metadata: OwnerTurnMetadata & Record<string, unknown> = {
       source: 'chat',
       to: dot.id,
+      ...(retryOf ? { retryOf } : {}),
     };
     const turn = platform.turnAs(
       thread.id,

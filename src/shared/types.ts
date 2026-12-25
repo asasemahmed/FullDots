@@ -428,6 +428,8 @@ export interface OwnerTurnMetadata {
   source: 'chat';
   /** The Dot the owner addressed. */
   to: string;
+  /** The owner message this one sends again. */
+  retryOf?: string;
 }
 export type ApprovalMode = 'sensitive' | 'writes' | 'off';
 

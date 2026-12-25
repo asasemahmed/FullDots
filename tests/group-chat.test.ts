@@ -24,6 +24,7 @@ import { WorkspaceStore } from '../src/server/workspace.js';
 import type { LiveEventMap } from '../src/shared/live-events.js';
 import type { Dot } from '../src/shared/types.js';
 import { completion } from './fixtures/model-stream.js';
+import { foldRetries } from '../src/client/message-actions/retries.js';
 
 const cleanups: (() => void | Promise<void>)[] = [];
 afterEach(async () => {
@@ -457,6 +458,39 @@ describe('routes', () => {
     expect(f.platform.runner.authors('room')[reply.id]).toBe(f.writer.id);
     // The first message names an untitled chat, as it does for the host.
     expect(f.workspace.requireThread('room').title).toBe('Room');
+  });
+
+  it('asks the same Dot again on Retry, and says which message that repeats', async () => {
+    const f = rig();
+    f.workspace.participants.add('room', f.writer.id);
+    f.queue.push(() => text('Draft.'));
+    f.queue.push(() => text('Better draft.'));
+    const ask = async (extra: object = {}) => {
+      const done = f.finished(f.writer.id);
+      const response = await f.request('/conversations/room/turns', 'POST', {
+        text: '@Writer draft the post',
+        dotId: f.writer.id,
+        ...extra,
+      });
+      expect(response.status).toBe(202);
+      await done;
+    };
+    await ask();
+    const [owner] = f.messages();
+    await ask({ retryOf: owner.id });
+    expect(f.messages().at(-2)).toMatchObject({
+      metadata: { source: 'chat', to: f.writer.id, retryOf: owner.id },
+    });
+    expect(f.platform.runner.authors('room')[f.messages().at(-1)!.id]).toBe(
+      f.writer.id,
+    );
+    // The first answer is folded under the message, as in a chat with one Dot.
+    const { messages, earlier } = foldRetries(f.messages());
+    expect(messages.map(({ content }) => content)).toEqual([
+      '@Writer draft the post',
+      'Better draft.',
+    ]);
+    expect(earlier.get(owner.id)).toHaveLength(1);
   });
 
   it('refuses a second turn while one runs in the thread, naming the Dot, on both paths', async () => {

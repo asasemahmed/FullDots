@@ -20,6 +20,8 @@ import {
 interface Pending {
   text: string;
   targets: string[];
+  /** The owner message a retry sends again. */
+  retryOf?: string;
 }
 
 export function useGroupChat({
@@ -164,7 +166,7 @@ export function useGroupChat({
   };
 
   /** Each target takes its turn in this thread, one after another. */
-  const runQueue = async (text: string, targets: string[]) => {
+  const runQueue = async ({ text, targets, retryOf }: Pending) => {
     const controller = new AbortController();
     stopQueue.current = controller;
     setDispatching(true);
@@ -182,11 +184,11 @@ export function useGroupChat({
           await api(
             `/conversations/${encodeURIComponent(threadId)}/turns`,
             'POST',
-            { text, dotId },
+            { text, dotId, ...(retryOf ? { retryOf } : {}) },
           );
         } catch (e) {
           controller.abort();
-          setPending({ text, targets: targets.slice(index) });
+          setPending({ text, targets: targets.slice(index), retryOf });
           setError(
             e instanceof Error ? e.message : 'The message was not sent.',
           );
@@ -220,7 +222,7 @@ export function useGroupChat({
     if (!plan.targets.length) return 'host';
     for (const dotId of plan.toConfirm)
       if (!(await askToAdd(dotId))) return 'cancelled';
-    return runQueue(text, plan.targets);
+    return runQueue({ text, targets: plan.targets });
   };
 
   const remove = async (dotId: string) => {
@@ -247,7 +249,7 @@ export function useGroupChat({
   };
 
   const retry = () => {
-    if (pending) void runQueue(pending.text, pending.targets);
+    if (pending) void runQueue(pending);
   };
   const stopAndRetry = async () => {
     try {
@@ -301,6 +303,9 @@ export function useGroupChat({
     clearError: () => setError(''),
     hasPending: !!pending,
     send,
+    /** Asks the Dot an owner message was for once more. */
+    askAgain: (text: string, dotId: string, retryOf: string) =>
+      void runQueue({ text, targets: [dotId], retryOf }),
     retry,
     stopAndRetry,
     stopThread,

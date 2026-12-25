@@ -24,6 +24,8 @@ const server = vi.hoisted(() => ({
   slow: false,
   finish: (_stopped?: boolean) => {},
   approvals: [] as { id: string; status: string; decidedAt: number | null }[],
+  /** What a group chat asked of a named Dot. */
+  asked: [] as unknown[],
 }));
 vi.mock('../src/client/api', () => ({
   authHeaders: () => ({}),
@@ -35,6 +37,7 @@ vi.mock('../src/client/api', () => ({
       const id = `00000000-0000-4000-8000-00000000000${server.files.length}`;
       return { id, name: body!.name, kind: 'text' };
     }
+    if (path.endsWith('/turns')) return void server.asked.push(body);
     if (path.endsWith('/image-input'))
       return server.seesImages
         ? { images: true }
@@ -139,6 +142,7 @@ vi.mock('../src/client/ChatTranscript', async (original) => ({
   ),
 }));
 import { Chat } from '../src/client/Chat';
+import { ChatTranscript } from '../src/client/ChatTranscript';
 import {
   forgetChat,
   keepFiles,
@@ -698,4 +702,33 @@ describe('behind another page', () => {
     await open('first', undefined, false);
     expect(await scrolledTo(() => open('first', undefined, true))).toBe(0);
   });
+});
+
+it('asks the Dot a message was for again on Retry, not the host of the chat', async () => {
+  server.asked = [];
+  const message = (id: string, role: string, content: string, to?: string) => ({
+    id,
+    role,
+    content,
+    ...(to ? { metadata: { source: 'chat', to } } : {}),
+  });
+  server.threads.set('second', [
+    message('q', 'user', '@Bob compare these', 'bob'),
+    message('a', 'assistant', 'Bob compared them.'),
+  ]);
+  await open('second');
+  const { bubbleActions } = view.root.findByType(ChatTranscript).props;
+  const { props } = bubbleActions({
+    messageId: 'a',
+    role: 'assistant',
+    content: 'Bob compared them.',
+  });
+  expect(props.canRetry).toBe(true);
+  await act(async () => props.onRetry());
+  await settle();
+  expect(server.asked).toEqual([
+    { text: '@Bob compare these', dotId: 'bob', retryOf: 'q' },
+  ]);
+  // Nothing was sent to the host.
+  expect(transcript()).toBe('@Bob compare these | Bob compared them.');
 });
