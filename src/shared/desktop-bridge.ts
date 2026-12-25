@@ -11,7 +11,7 @@ export type DesktopUpdate =
   | { status: 'idle' }
   | { status: 'checking' }
   | { status: 'current' }
-  | { status: 'downloading' }
+  | { status: 'downloading'; percent?: number }
   | { status: 'ready'; version: string }
   | { status: 'available'; version: string; url: string }
   | { status: 'error'; message: string };
@@ -71,8 +71,13 @@ export function asDesktopUpdate(value: unknown): DesktopUpdate | undefined {
     case 'idle':
     case 'checking':
     case 'current':
-    case 'downloading':
       return { status: record.status };
+    case 'downloading': {
+      const percent = record.percent;
+      return typeof percent === 'number' && percent >= 0 && percent <= 100
+        ? { status: 'downloading', percent }
+        : { status: 'downloading' };
+    }
     case 'ready':
       // The version can be unknown (an updater that names its release in words): still ready.
       return { status: 'ready', version: text('version') ?? '' };

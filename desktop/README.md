@@ -142,10 +142,10 @@ Publishing the release starts two workflows:
 
 Installed desktop apps then find the new release themselves:
 
-- **Windows** checks [update.electronjs.org](https://github.com/electron/update.electronjs.org)
-  (free for public repositories, and the service Electron's own documentation uses), downloads
-  the update in the background and shows "FullDots x.y.z is ready" with a Restart button.
-- **macOS** does the same once the app is signed and notarised (see below). Unsigned, it shows
+- **Windows** downloads the release from GitHub in the background, goes on where it stopped when
+  the line breaks or the app is closed, and shows "FullDots x.y.z is ready" with a Restart button.
+- **macOS** does the same once the app is signed and notarised (see below), through
+  [update.electronjs.org](https://github.com/electron/update.electronjs.org). Unsigned, it shows
   the notice with a link to the download instead.
 - **Linux** shows the notice with a link to the download.
 

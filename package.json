@@ -1,6 +1,6 @@
 {
   "name": "fulldots",
-  "version": "2.8.1",
+  "version": "2.8.2",
   "description": "Self-hosted, local-first AI coworkers with their own computers. A fork of CopilotKit OpenDots.",
   "main": "index.js",
   "directories": {

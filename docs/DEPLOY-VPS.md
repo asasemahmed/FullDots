@@ -214,8 +214,8 @@ The initial build takes several minutes to compile TypeScript, build the client 
 Releases publish the app and page reader images to GitHub Container Registry for `linux/amd64` and `linux/arm64` (see [Use the published images](SETUP.md#use-the-published-images)). To skip building those two, add to `.env`, with the tag you checked out:
 
 ```env
-FULLDOTS_IMAGE=ghcr.io/asasemahmed/fulldots:2.8.1
-FULLDOTS_BROWSER_IMAGE=ghcr.io/asasemahmed/fulldots-browser:2.8.1
+FULLDOTS_IMAGE=ghcr.io/asasemahmed/fulldots:2.8.2
+FULLDOTS_BROWSER_IMAGE=ghcr.io/asasemahmed/fulldots-browser:2.8.2
 ```
 
 For (a), run `docker compose -f compose.yml --profile browser pull`, then the command from (a) without `--build`. For (b), the Dot computer images are not published and are still built here, so pull the two images and build only the computer services:

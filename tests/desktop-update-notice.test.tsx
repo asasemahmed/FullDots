@@ -63,6 +63,8 @@ describe('Update notice', () => {
     const { bridge, push } = fakeBridge({ status: 'downloading' });
     const renderer = await render(bridge);
     expect(text(renderer)).toContain('Downloading an update');
+    await act(async () => push({ status: 'downloading', percent: 34 }));
+    expect(text(renderer)).toContain('Downloading an update: 34%');
     expect(renderer.root.findAllByProps({ className: 'primary' })).toEqual([]);
     await act(async () =>
       renderer.root.findByProps({ 'aria-label': 'Hide' }).props.onClick(),
@@ -128,7 +130,7 @@ describe('Desktop bridge contract', () => {
       idle: { status: 'idle' },
       checking: { status: 'checking' },
       current: { status: 'current' },
-      downloading: { status: 'downloading' },
+      downloading: { status: 'downloading', percent: 34 },
       ready: { status: 'ready', version: '2.1.0' },
       available: {
         status: 'available',

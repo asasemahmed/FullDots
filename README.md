@@ -13,7 +13,7 @@
 
 AI coworkers with their own roles, tools and computers. They run on your machine, use any model, and ask before anything risky.
 
-[![Version 2.8.1](https://img.shields.io/badge/version-2.8.1-4f46e5.svg)](docs/CHANGELOG.md)
+[![Version 2.8.2](https://img.shields.io/badge/version-2.8.2-4f46e5.svg)](docs/CHANGELOG.md)
 [![CI](https://github.com/asasemahmed/FullDots/actions/workflows/ci.yml/badge.svg)](https://github.com/asasemahmed/FullDots/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 ![Node.js 24+](https://img.shields.io/badge/node-%3E%3D24-339933.svg)

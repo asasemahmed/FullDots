@@ -16,7 +16,10 @@ export function updateNotice(
 ): { title: string; detail: string; action?: string } | undefined {
   if (update.status === 'downloading')
     return {
-      title: 'Downloading an update',
+      title:
+        update.percent === undefined
+          ? 'Downloading an update'
+          : `Downloading an update: ${update.percent}%`,
       detail: 'Keep working. FullDots tells you when it is ready.',
     };
   if (update.status !== 'ready' && update.status !== 'available')
@@ -75,7 +78,12 @@ export function DesktopUpdateNotice({
   if (dismissed === key) return null;
 
   return (
-    <aside className="desktop-update" role="status" aria-live="polite">
+    <aside
+      className="desktop-update"
+      role="status"
+      // Each percent of a download is not worth reading out.
+      aria-live={update.status === 'downloading' ? 'off' : 'polite'}
+    >
       <span className="desktop-update-mark" aria-hidden="true">
         {notice.action ? <ArrowDownToLine size={16} /> : <LoaderRing />}
       </span>

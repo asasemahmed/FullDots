@@ -2,6 +2,18 @@
 
 All notable changes to FullDots are listed here. The project follows [Semantic Versioning](https://semver.org), and releases before 1.0 may have changed without notice.
 
+## 2.8.2 (2026-12-26)
+
+Updates on Windows that finish by themselves.
+
+### Upgrading from 2.8.1 or older
+
+An older FullDots on Windows still has the old updater. If it offers **Download** instead of **Restart**, quit FullDots from the tray icon and run `FullDots-2.8.2-Setup.exe` once. Your chats stay. Later updates install themselves.
+
+### Fixed
+
+- **Updates on Windows** stopped when the download stalled, and FullDots then sent you to the releases page. The download goes on where it stopped, also after FullDots was closed, shows how far it is, and ends with **Restart**.
+
 ## 2.8.1 (2026-12-26)
 
 The first 2.8 you can install. 2.8.0 has no installers and no images, because its package list missed two entries. If you run from source, skip 2.8.0: its `npm ci` stops with an error.

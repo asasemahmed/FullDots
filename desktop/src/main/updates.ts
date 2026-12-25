@@ -1,11 +1,14 @@
-// App updates. Windows and signed macOS builds update themselves through Electron's updater, fed
-// by update.electronjs.org from this repository's GitHub releases. Where that cannot install for
+// App updates. Windows and signed macOS builds update themselves through Electron's updater. On
+// Windows it installs from a folder this app downloads the release into; on macOS it is fed by
+// update.electronjs.org from this repository's GitHub releases. Where that cannot install for
 // us (Linux packages, unsigned macOS builds) the app still looks for a newer release and offers
 // the download page. Either way the page is told, and shows its own notice.
 import { app, autoUpdater, net, shell } from 'electron';
+import { rm } from 'node:fs/promises';
 import { updateElectronApp, UpdateSourceType } from 'update-electron-app';
 import type { DesktopUpdate } from '../../../src/shared/desktop-bridge';
 import type { Log } from './log';
+import { downloadUpdate, NoWindowsFiles } from './update-download';
 import {
   latestReleaseUrl,
   newerRelease,
@@ -22,6 +25,7 @@ export interface Updates {
   install(): Promise<void>;
 }
 
+const WINDOWS_INTERVAL_MS = 60 * 60 * 1000;
 const MANUAL_INTERVAL_MS = 6 * 60 * 60 * 1000;
 const CHECK_TIMEOUT_MS = 45_000;
 const INSTALL_TIMEOUT_MS = 30_000;
@@ -30,6 +34,8 @@ const settled = (update: DesktopUpdate) =>
 
 export function createUpdates(options: {
   version: string;
+  /** Where Windows updates are downloaded to. */
+  downloads: string;
   log: Log;
   onChange: (update: DesktopUpdate) => void;
   /** Shows the update screen and stops the server before the app quits to install. */
@@ -39,11 +45,10 @@ export function createUpdates(options: {
 }): Updates {
   const { log, version } = options;
   let current: DesktopUpdate = { status: 'idle' };
-  // Electron's updater handles Windows and macOS; a failure there (an unsigned macOS build) moves
-  // this run over to the release lookup.
-  let native =
-    app.isPackaged &&
-    (process.platform === 'win32' || process.platform === 'darwin');
+  const windows = process.platform === 'win32';
+  // Electron's updater handles macOS alone; a failure there (an unsigned build) moves this run
+  // over to the release lookup.
+  let native = app.isPackaged && process.platform === 'darwin';
   const waiting = new Set<(update: DesktopUpdate) => void>();
 
   const set = (next: DesktopUpdate) => {
@@ -57,14 +62,60 @@ export function createUpdates(options: {
     }
   };
 
+  const latest = async () => {
+    const response = await net.fetch(latestReleaseUrl(), {
+      headers: { Accept: 'application/vnd.github+json' },
+    });
+    if (!response.ok) throw new Error(`GitHub answered ${response.status}.`);
+    return newerRelease(await response.json(), version);
+  };
+
+  /** Windows: looks, downloads, and has Squirrel put the new version beside this one. */
+  const updateWindows = async () => {
+    if (['checking', 'downloading', 'ready'].includes(current.status)) return;
+    set({ status: 'checking' });
+    try {
+      const release = await latest();
+      if (!release) {
+        set({ status: 'current' });
+        await rm(options.downloads, { recursive: true, force: true });
+        return;
+      }
+      log.info(`Downloading FullDots ${release.version}.`);
+      let shown = -1;
+      const folder = await downloadUpdate({
+        version: release.version,
+        source: `https://github.com/${RELEASE_REPOSITORY}/releases/download/v${release.version}`,
+        root: options.downloads,
+        fetch: (url, init) => net.fetch(url, init),
+        onProgress: (percent) => {
+          if (percent === shown) return;
+          shown = percent;
+          set({ status: 'downloading', percent });
+        },
+      });
+      set({ status: 'downloading', percent: 100 });
+      autoUpdater.setFeedURL({ url: folder });
+      autoUpdater.checkForUpdates();
+    } catch (error) {
+      if (error instanceof NoWindowsFiles) {
+        log.warn(error.message);
+        set({ status: 'current' });
+        return;
+      }
+      log.error('The update could not be downloaded', error);
+      set({
+        status: 'error',
+        message:
+          'The update could not be downloaded. FullDots goes on with it within the hour.',
+      });
+    }
+  };
+
   const lookUp = async () => {
     set({ status: 'checking' });
     try {
-      const response = await net.fetch(latestReleaseUrl(), {
-        headers: { Accept: 'application/vnd.github+json' },
-      });
-      if (!response.ok) throw new Error(`GitHub answered ${response.status}.`);
-      const release = newerRelease(await response.json(), version);
+      const release = await latest();
       set(
         release ? { status: 'available', ...release } : { status: 'current' },
       );
@@ -77,6 +128,21 @@ export function createUpdates(options: {
   return {
     start() {
       if (!app.isPackaged) return;
+      if (windows) {
+        autoUpdater.on('update-downloaded', (_event, _notes, name) =>
+          set({ status: 'ready', version: versionInName(name) }),
+        );
+        autoUpdater.on('error', (error) => {
+          log.error('The system updater failed', error);
+          set({
+            status: 'error',
+            message: 'The update could not be installed.',
+          });
+        });
+        void updateWindows();
+        setInterval(() => void updateWindows(), WINDOWS_INTERVAL_MS).unref();
+        return;
+      }
       if (!native) {
         void lookUp();
         setInterval(() => void lookUp(), MANUAL_INTERVAL_MS).unref();
@@ -129,7 +195,8 @@ export function createUpdates(options: {
         };
         waiting.add(finish);
       });
-      if (native) {
+      if (windows) void updateWindows();
+      else if (native) {
         try {
           autoUpdater.checkForUpdates();
         } catch (error) {

@@ -339,6 +339,7 @@ function main(): void {
 
   const updates = createUpdates({
     version: VERSION,
+    downloads: path.join(app.getPath('userData'), 'updates'),
     log,
     onChange: (update: DesktopUpdate) => send(IPC.updateChanged, update),
     beforeInstall: async (version) => {
