@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { useOtherWindows } from '../useOtherWindows';
 
 /** Remembers a yes/no preference in localStorage; works without storage. */
 export function readFlag(key: string, fallback: boolean): boolean {
@@ -46,6 +47,7 @@ export function useStoredIds(
   key: string,
 ): [ReadonlySet<string>, (id: string, on: boolean) => void] {
   const [ids, setIds] = useState(() => readIds(key));
+  useOtherWindows(key, () => setIds(readIds(key)));
   const toggle = (id: string, on: boolean) => {
     const next = new Set(ids);
     if (on) next.add(id);

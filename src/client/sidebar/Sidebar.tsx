@@ -443,7 +443,8 @@ export function Sidebar({
   const collapsed = collapsedPreference && !phone;
   const aside = useRef<HTMLElement>(null);
   const [unreadOnly, setUnreadOnly] = useState(false);
-  // The last one read ends the filter: an empty list would say nothing.
+  // The last one read ends the filter, also for what comes later: an empty list would say nothing.
+  if (unreadOnly && !unread.size) setUnreadOnly(false);
   const filtered = unreadOnly && unread.size > 0;
   const [query, setQuery] = useState('');
   const [hiddenDots, hideDot] = useStoredIds('fulldots.sidebar.hidden-dots');

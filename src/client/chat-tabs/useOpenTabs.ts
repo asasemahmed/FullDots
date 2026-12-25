@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { useOtherWindows } from '../useOtherWindows';
 
 const KEY = 'fulldots.chats.tabs';
 /** For all Dots together: past this the tab opened longest ago closes by itself. */
@@ -30,6 +31,7 @@ export function useOpenTabs(
   useEffect(() => {
     if (selectedId) setTabs((current) => openTab(current, selectedId));
   }, [selectedId]);
+  useOtherWindows(KEY, () => setTabs(read()));
   useEffect(() => {
     try {
       localStorage.setItem(KEY, JSON.stringify(tabs));

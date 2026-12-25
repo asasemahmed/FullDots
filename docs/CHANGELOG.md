@@ -39,6 +39,8 @@ Nothing to set. On a server, pull `v2.7.0`, then run `npm ci` (from source), or 
 - **Settings and the Store** went back to an older tab, and forgot a switch you had not saved yet, each time you came back to them. "Saved" also stayed on screen after the next change.
 - **Flows**: the search finds scheduled work too, not only what ran once. A flow says when it waits for your approval, how many of its runs are done, and whether it was cancelled or only waits for its turn.
 - **Usage**: "Read from cache" counts only the tokens of known models, so older days no longer make it look lower. "Model" has a row for what was used before FullDots kept the model, and a provider you renamed stays one row.
+- **Two windows** of FullDots undid each other's read marks, tabs and hidden Dots. Each one follows the other now.
+- **The filter for unread chats** came back by itself with the next new message, after the last one was read.
 
 ## 2.6.0 (2026-12-25)
 

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { ConversationSummary } from '../../shared/types';
+import { useOtherWindows } from '../useOtherWindows';
 
 const KEY = 'fulldots.chats.seen';
 
@@ -78,6 +79,8 @@ export function useUnread(
       // Without storage the marks last until the page is closed.
     }
   }, []);
+  // What was read in another window is read here too, and not undone by the next mark.
+  useOtherWindows(KEY, () => setSeen(readSeen()));
   const [visible, setVisible] = useState(true);
   useEffect(() => {
     const change = () => setVisible(!document.hidden);
