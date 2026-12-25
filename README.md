@@ -13,7 +13,7 @@
 
 Self-hosted and local-first. Bring any model, connect your tools, and approve every risky action.
 
-[![Version 2.4.0](https://img.shields.io/badge/version-2.4.0-4f46e5.svg)](docs/CHANGELOG.md)
+[![Version 2.5.0](https://img.shields.io/badge/version-2.5.0-4f46e5.svg)](docs/CHANGELOG.md)
 [![CI](https://github.com/asasemahmed/FullDots/actions/workflows/ci.yml/badge.svg)](https://github.com/asasemahmed/FullDots/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 ![Node.js 24+](https://img.shields.io/badge/node-%3E%3D24-339933.svg)
@@ -41,6 +41,19 @@ Everything lives in one SQLite file. There are no accounts, no telemetry and no 
 
 > [!NOTE]
 > FullDots is built for a single owner: there are no user accounts or shared workspaces. It started as a fork of [CopilotKit OpenDots](https://github.com/CopilotKit/OpenDots); see [FullDots and OpenDots](#fulldots-and-opendots).
+
+## What's new in 2.5
+
+Version 2.5.0 makes repeating work faster, and finishes it while you are away.
+
+- **Known by heart.** A task that repeats learns its reading steps and does them without the model, so it gets faster and cheaper by itself.
+- **The signing folder.** A Dot works to the end at night, and everything that would go out waits for your signature in the morning.
+- **Take it back.** One click undoes what a Dot changed in your Spaces, or only a part of it.
+- **Say it once.** "Every Monday at 9, list my open invoices" gives you a card, and one click turns it on. You can ask for reminders and quiet checks in a chat too.
+- **Skills, and lessons with proof.** Write down once how a job is done. Or correct a page: the Dot writes one rule from it and shows what that rule would do to its older pages before you keep it.
+- **Private names.** A hosted model gets a stand-in instead of your client's name, and you still read the real one.
+
+Dots also ask before they send anything after reading text from outside, a second model takes over when the first is down, and each Dot shows what it costs. The full list is in the [changelog](docs/CHANGELOG.md).
 
 ## What's new in 2.4
 
@@ -182,11 +195,11 @@ FullDots has one look, shared by the app and its website, and it opens in the da
 | **Chat**          | Pin, retry, branch, edit and resend; attach images and text files; export a conversation as Markdown or JSON, or copy it; `Ctrl+K` search across chats, pages, Dots, prompts |
 | **Computers**     | One container per Dot with a browser, files and a shell; live screen, replay, take-over and an audit trail                                                                   |
 | **Notes**         | Visible notes of what each Dot remembers about you, which you can read, edit and roll back                                                                                   |
-| **Automations**   | Standing goals, schedules at an interval or a time of day, webhook triggers with signed secrets, connector polls. See [Automations](docs/AUTOMATIONS.md)                     |
+| **Automations**   | Standing goals, schedules, quiet checks, reminders, webhook triggers with signed secrets, connector polls. See [Automations](docs/AUTOMATIONS.md)                            |
 | **Budgets**       | Tokens per Dot per day from the provider's own counts, a daily warning and an optional hard budget                                                                           |
 | **Limits**        | Steps, time, shell command time and file size, all set in `.env`                                                                                                             |
 | **Notifications** | Optional webhook for new approvals, hand-offs and usage warnings (title, text and link only)                                                                                 |
-| **Tests**         | 3,298 tests, including a planted-secret leak test that fails if a key reaches a response, log or webhook                                                                     |
+| **Tests**         | 3,832 tests, including a planted-secret leak test that fails if a key reaches a response, log or webhook                                                                     |
 
 ## Quick start
 
