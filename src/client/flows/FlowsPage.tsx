@@ -117,9 +117,14 @@ export function FlowLine({
               />
             ))}
             <small>
-              {flow.runs.length
-                ? `${flow.runs.length === 1 ? 'Last run' : `Last ${flow.runs.length} runs`}${flow.runs.at(-1)!.status === 'failed' ? ', the newest failed' : ''}`
-                : 'No runs yet'}
+              {flow.task?.maxRuns
+                ? `${flow.task.runCount} of ${flow.task.maxRuns} runs`
+                : flow.runs.length
+                  ? flow.runs.length === 1
+                    ? 'Last run'
+                    : `Last ${flow.runs.length} runs`
+                  : 'No runs yet'}
+              {flow.runs.at(-1)?.status === 'failed' && ', the newest failed'}
             </small>
           </span>
         </span>
@@ -251,17 +256,24 @@ export function FlowsPage({
         triggers,
         runs,
         (id) => conversations.find((chat) => chat.id === id)?.dotId,
+        (threadId) => taskWaits({ threadId }, approvals, handoffs),
       ),
-    [state.tasks, triggers, runs, conversations],
+    [state.tasks, triggers, runs, conversations, approvals, handoffs],
   );
+  const dotOf = (flow: Flow) => dots.find((dot) => dot.id === flow.dotId);
+  const words = search.trim().toLowerCase();
+  const has = (...texts: (string | undefined)[]) =>
+    texts.join(' ').toLowerCase().includes(words);
   const shows = (flow: Flow, by: Filter) =>
     by === 'all' || flow.state === by || `dot:${flow.dotId}` === by;
-  const shown = flows.filter((flow) => shows(flow, filter));
+  const shown = flows.filter(
+    (flow) =>
+      shows(flow, filter) &&
+      has(flow.what, flow.task?.prompt, flow.when, dotOf(flow)?.name),
+  );
   const count = (by: Filter) => flows.filter((flow) => shows(flow, by)).length;
   const once = state.tasks.filter(
-    (task) =>
-      !isFlowTask(task) &&
-      task.prompt.toLowerCase().includes(search.toLowerCase()),
+    (task) => !isFlowTask(task) && has(task.prompt),
   );
   const toggle = (id: string) => setOpen(open === id ? undefined : id);
   const detail = (id: string) => {
@@ -346,6 +358,15 @@ export function FlowsPage({
           }}
         />
       )}
+      <label className="search-box">
+        <Search size={16} aria-hidden />
+        <input
+          aria-label="Search tasks"
+          placeholder="Find a task"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+        />
+      </label>
       <div className="flow-canvas">
         {shown.length ? (
           <ul>
@@ -353,7 +374,7 @@ export function FlowsPage({
               <li key={flow.id} className="flow" data-state={flow.state}>
                 <FlowLine
                   flow={flow}
-                  dot={dots.find((dot) => dot.id === flow.dotId)}
+                  dot={dotOf(flow)}
                   chat={
                     conversations.find((chat) => chat.id === flow.threadId)
                       ?.title
@@ -361,6 +382,15 @@ export function FlowsPage({
                   open={open === flow.id}
                   onToggle={() => toggle(flow.id)}
                 />
+                {open === flow.id && flow.waits.length > 0 && (
+                  <button
+                    type="button"
+                    className="secondary flow-wait"
+                    onClick={onOpenInbox}
+                  >
+                    {flow.waits[0]}. Open the Inbox
+                  </button>
+                )}
                 {open === flow.id &&
                   (flow.trigger ? (
                     <AutomationsPanel
@@ -383,7 +413,9 @@ export function FlowsPage({
             <h2>{flows.length ? 'No flows here' : 'Nothing runs by itself'}</h2>
             <p>
               {flows.length
-                ? 'Choose another group on the left.'
+                ? words
+                  ? 'No flow has these words.'
+                  : 'Choose another group on the left.'
                 : 'Try a morning summary at 8:00, or a reply to every new order.'}
             </p>
           </div>
@@ -391,18 +423,9 @@ export function FlowsPage({
       </div>
 
       <section aria-labelledby="once-heading">
-        <div className="flow-once-head">
-          <h2 id="once-heading">Ran once</h2>
-          <label className="search-box">
-            <Search size={16} aria-hidden />
-            <input
-              aria-label="Search tasks"
-              placeholder="Find a task"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
-          </label>
-        </div>
+        <h2 id="once-heading" className="flow-once-head">
+          Ran once
+        </h2>
         <div className="task-list">
           {once.map((task) => (
             <div key={task.id}>

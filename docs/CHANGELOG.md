@@ -37,6 +37,7 @@ Nothing to set. On a server, pull `v2.7.0`, then run `npm ci` (from source), or 
 - **The last line of a chat** in the list showed "You: Check the mailbox" for a prompt of scheduled work that had failed. Only what you or a Dot said is shown.
 - **Scheduled and handed-over work** that ended with a tool, after a thought, was marked as failed although it was done.
 - **Settings and the Store** went back to an older tab, and forgot a switch you had not saved yet, each time you came back to them. "Saved" also stayed on screen after the next change.
+- **Flows**: the search finds scheduled work too, not only what ran once. A flow says when it waits for your approval, how many of its runs are done, and whether it was cancelled or only waits for its turn.
 
 ## 2.6.0 (2026-12-25)
 

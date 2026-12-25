@@ -173,6 +173,33 @@ describe('flows', () => {
     expect(flows[1]).toMatchObject({ dotId: 'a', when: 'Every 1 hr' });
   });
 
+  it('says what a flow waits for, and why nothing comes next', () => {
+    const hourly = { intervalSeconds: 3600, threadId: 'chat' };
+    const [waiting, ...rest] = flowsOf(
+      [
+        task('queued', { ...hourly, status: 'queued' }),
+        task('cancelled', { ...hourly, status: 'cancelled' }),
+        task('goal', { ...hourly, kind: 'goal', summary: 'Done' }),
+        task('asks', { ...hourly, nextRunAt: NOW, threadId: 'asking' }),
+      ],
+      [],
+      [],
+      () => 'a',
+      (threadId) =>
+        threadId === 'asking' ? ['Waiting for your approval'] : [],
+    );
+    expect(waiting).toMatchObject({
+      id: 'asks',
+      state: 'attention',
+      next: 'Waiting for your approval',
+    });
+    expect(rest.map(({ id, state, next }) => [id, state, next])).toEqual([
+      ['queued', 'on', 'Waits for its turn'],
+      ['cancelled', 'done', 'Cancelled'],
+      ['goal', 'done', 'Achieved'],
+    ]);
+  });
+
   it('gives each flow its own runs; those of a trigger are the tasks it started', () => {
     const flows = flowsOf(
       [

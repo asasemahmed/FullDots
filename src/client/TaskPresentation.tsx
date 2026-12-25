@@ -90,7 +90,7 @@ export function Status({ task }: { task: Task }) {
 
 /** What the owner has to do before this task's conversation can go on. */
 export function taskWaits(
-  task: ListedTask,
+  task: Pick<ListedTask, 'threadId'>,
   approvals: Approval[],
   handoffs: Handoff[],
 ): string[] {

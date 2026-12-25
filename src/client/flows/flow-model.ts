@@ -22,6 +22,8 @@ export interface Flow {
   /** The line under `when`: the next run, or when it last started. */
   next: string;
   what: string;
+  /** What the owner has to do before it can go on. */
+  waits: string[];
   /** The oldest first. */
   runs: FlowRun[];
 }
@@ -43,11 +45,23 @@ export const isFlowTask = (task: ListedTask) =>
   !!task.intervalSeconds;
 
 function taskState(task: ListedTask): FlowState {
-  if (task.status === 'running' || task.status === 'queued') return 'running';
+  if (task.status === 'running') return 'running';
+  if (task.status === 'queued') return 'on';
   if (task.status === 'failed' || task.status === 'interrupted')
     return 'attention';
   if (task.status === 'paused') return 'off';
   return task.status === 'completed' && task.nextRunAt ? 'on' : 'done';
+}
+
+/** The next run, or why there is none now. */
+function taskNext(task: ListedTask, state: FlowState): string {
+  if (task.status === 'queued') return 'Waits for its turn';
+  if (task.nextRunAt && state !== 'off' && state !== 'running')
+    return `Next ${whenText(task.nextRunAt)}`;
+  if (task.status === 'cancelled') return 'Cancelled';
+  if (state === 'done' && task.kind === 'goal' && task.summary)
+    return 'Achieved';
+  return FLOW_STATE_TEXT[state];
 }
 
 const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
@@ -64,6 +78,7 @@ export function flowsOf(
   triggers: Trigger[],
   runs: RunMark[],
   dotOf: (threadId: string) => string | undefined,
+  waitsIn: (threadId: string) => string[] = () => [],
 ): Flow[] {
   const marks = new Map<string, FlowRun[]>();
   const add = (key: string, run: FlowRun) =>
@@ -81,42 +96,47 @@ export function flowsOf(
   const runsOf = (id: string) => (marks.get(id) ?? []).slice(-RUNS_SHOWN);
   return [
     ...tasks.filter(isFlowTask).map((task): Flow => {
-      const state = taskState(task);
       const threadId = task.threadId ?? undefined;
+      const waits = threadId ? waitsIn(threadId) : [];
+      const state = waits.length ? 'attention' : taskState(task);
       return {
         id: task.id,
         task,
         ...(threadId ? { threadId, dotId: dotOf(threadId) } : {}),
         state,
         when: capital(repeatText(task) || 'when you ask'),
-        next:
-          task.nextRunAt && state !== 'off' && state !== 'running'
-            ? `Next ${whenText(task.nextRunAt)}`
-            : FLOW_STATE_TEXT[state],
+        next: waits[0] ?? taskNext(task, state),
         what: taskTitle(task) ?? '',
+        waits,
         runs: runsOf(task.id),
       };
     }),
     ...triggers.map((trigger): Flow => {
       const started = runsOf(trigger.id);
       const last = started.at(-1)?.status;
+      const waits = trigger.threadId ? waitsIn(trigger.threadId) : [];
       return {
         id: trigger.id,
         trigger,
         dotId: trigger.dotId,
         threadId: trigger.threadId,
-        state: !trigger.enabled
-          ? 'off'
-          : last === 'running' || last === 'queued'
-            ? 'running'
-            : trigger.lastError || last === 'failed'
-              ? 'attention'
-              : 'on',
+        state: waits.length
+          ? 'attention'
+          : !trigger.enabled
+            ? 'off'
+            : last === 'running'
+              ? 'running'
+              : trigger.lastError || last === 'failed'
+                ? 'attention'
+                : 'on',
         when: triggerWhen(trigger),
-        next: trigger.lastFiredAt
-          ? `Last ${whenText(trigger.lastFiredAt)}`
-          : 'Not started yet',
+        next:
+          waits[0] ??
+          (trigger.lastFiredAt
+            ? `Last ${whenText(trigger.lastFiredAt)}`
+            : 'Not started yet'),
         what: trigger.name,
+        waits,
         runs: started,
       };
     }),
