@@ -34,6 +34,8 @@ const server = vi.hoisted(() => ({
   /** A turn that ran before the chat was opened: connecting ends with it. */
   before: undefined as Promise<void> | undefined,
   stops: 0,
+  /** What the turns of a chat did. A test can let the page wait for it. */
+  receipts: Promise.resolve([] as unknown[]),
 }));
 vi.mock('../src/client/api', () => ({
   authHeaders: () => ({}),
@@ -60,6 +62,7 @@ vi.mock('../src/client/api', () => ({
     if (path.endsWith('/authors')) return { authors: {} };
     if (path.endsWith('/pins')) return { pins: [] };
     if (path.endsWith('/times')) return { times: {} };
+    if (path.endsWith('/receipts')) return { receipts: await server.receipts };
     if (path === '/teams') return { teams: [], workingDotIds: [] };
     if (path.startsWith('/approvals')) return { approvals: server.approvals };
     return { lanes: [], team: null };
@@ -276,6 +279,7 @@ beforeEach(async () => {
     breaks: false,
     replay: [],
     approvals: [],
+    receipts: Promise.resolve([]),
   });
   server.threads.clear();
   for (const id of threads) forgetChat(id);
@@ -762,6 +766,38 @@ describe('behind another page', () => {
     );
     await open('first', undefined, false);
     expect(await scrolledTo(() => open('first', undefined, true))).toBe(0);
+  });
+});
+
+describe('the list of what a turn did', () => {
+  // It comes after the reply, when the chat has already gone to its end.
+  const scrollsForList = async (scrollTop: number) => {
+    let arrive = (_receipts: unknown[]) => {};
+    server.receipts = new Promise((resolve) => (arrive = resolve));
+    await type('Hello');
+    await send();
+    const messages = view.root.findByProps({ className: 'chat-transcript' });
+    await act(async () =>
+      messages.props.onScroll({
+        currentTarget: { scrollHeight: 2000, scrollTop, clientHeight: 500 },
+      }),
+    );
+    const shown = () =>
+      view.root.findByType(ChatTranscript).props.receipts.size as number;
+    expect(shown()).toBe(0);
+    const before = scrolls;
+    arrive([{ messageId: 'reply', lines: [] }]);
+    await settle();
+    expect(shown()).toBe(1);
+    return scrolls - before;
+  };
+
+  it('is scrolled to at the end of the chat', async () => {
+    expect(await scrollsForList(1500)).toBeGreaterThan(0);
+  });
+
+  it('does not move an owner who reads further up', async () => {
+    expect(await scrollsForList(0)).toBe(0);
   });
 });
 
