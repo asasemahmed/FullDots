@@ -360,6 +360,19 @@ export const connectorPresets: ConnectorPreset[] = [
     note: 'Works without an account at a lower rate limit. To sign in with the browser, change the URL to https://mcp.context7.com/mcp/oauth.',
   },
   {
+    id: 'health-vietnam',
+    name: 'health-vietnam',
+    transport: 'http',
+    url: 'https://healthvietnam.com/mcp',
+    auth: 'none',
+    description:
+      'Public health guides, WHO Asia-Pacific clinical calculators and directory data',
+    category: 'data',
+    requiredEnv: [],
+    docsUrl: 'https://github.com/healthvietnam/healthvietnam.com',
+    note: 'Read-only informational tools with no sign-in required. Do not submit personal identifiers or PHI.',
+  },
+  {
     id: 'filesystem',
     name: 'filesystem',
     transport: 'stdio',

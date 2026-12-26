@@ -92,6 +92,7 @@ The page of a connected connector lists your Dots. Turn one on, and it can read 
 | `deepwiki`        | No sign-in      | `https://mcp.deepwiki.com/mcp`                   | —                       |
 | `exa`             | No sign-in      | `https://mcp.exa.ai/mcp`                         | —                       |
 | `context7`        | No sign-in      | `https://mcp.context7.com/mcp`                   | —                       |
+| `health-vietnam`  | No sign-in      | `https://healthvietnam.com/mcp`                  | —                       |
 | `filesystem`      | Local program   | `npx -y @modelcontextprotocol/server-filesystem` | —                       |
 | `fetch`           | Local program   | `uvx mcp-server-fetch`                           | —                       |
 | `google-drive`    | Local program   | `npx -y @modelcontextprotocol/server-gdrive`     | —                       |
