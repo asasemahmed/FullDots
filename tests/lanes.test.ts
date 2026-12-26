@@ -38,6 +38,8 @@ function setup() {
   workspace.team.setDelegates(lead.id, [scout.id, writer.id]);
   workspace.bindThread('lead-thread', lead.id, 'Launch');
   const platform = new Platform(store, workspace, config);
+  // What a lane hands back must not start a real turn here: it would outlive the test's database.
+  platform.resumes.stop();
   closers.push({ close: () => platform.runner.close() });
   const runner = new Runner(store, { mode: 'sample', baseUrl: '' });
   const aborted: string[] = [];
