@@ -435,12 +435,20 @@ export function Chat({
   const growth = `${lastMessage?.id}:${
     typeof lastMessage?.content === 'string' ? lastMessage.content.length : 0
   }:${lastMessage?.role === 'assistant' ? (lastMessage.toolCalls?.length ?? 0) : 0}:${agent.messages.length}`;
+  // What the turn did comes after its reply, and makes the chat longer once more.
+  const receipts = useReceipts(
+    thread.id,
+    running
+      ? ''
+      : (agent.messages.findLast((message) => message.role === 'assistant')
+          ?.id ?? ''),
+  );
   // Behind another page nothing scrolls: what was written meanwhile is caught up with here.
   const shown = useShown();
   useEffect(() => {
     if (shown && followOutput.current)
       bottom.current?.scrollIntoView({ behavior: 'instant', block: 'end' });
-  }, [growth, shown]);
+  }, [growth, shown, receipts]);
   useEffect(() => {
     if (paused && voice.status !== 'idle') void voice.end();
   }, [paused]);
@@ -488,13 +496,6 @@ export function Chat({
     (id) => dots?.find((item) => item.id === id)?.name,
   );
   const [times, stamp] = useMessageTimes(thread.id);
-  const receipts = useReceipts(
-    thread.id,
-    running
-      ? ''
-      : (agent.messages.findLast((message) => message.role === 'assistant')
-          ?.id ?? ''),
-  );
   useLiveEvent('approval.changed', (event) => {
     if (idsKey && event.threadId === thread.id) void refreshApprovals();
   });

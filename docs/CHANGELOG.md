@@ -7,6 +7,7 @@ All notable changes to FullDots are listed here. The project follows [Semantic V
 ### Fixed
 
 - **Empty space below a chat**: once a Dot had done something, you could scroll the chat away into an empty panel, further with every message. An open list of computer steps did the same.
+- **What a Dot did**, listed under its reply, came up half hidden behind the message box, with **Take it back** out of sight. The chat now goes on to it.
 
 ## 2.9.0 (2026-12-26)
 
