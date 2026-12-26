@@ -104,7 +104,10 @@ async function working(...replies: (string | Record<string, unknown>)[]) {
     });
   const inbox = async () =>
     (await (await app.request('/api/inbox')).json()) as InboxResponse;
-  return { workspace, dot, requests, post, inbox, notify };
+  /** The Dot's turn after the answer is over. Left running, it would outlive the test's database. */
+  const told = () =>
+    vi.waitFor(async () => expect((await inbox()).results).toHaveLength(1));
+  return { workspace, dot, requests, post, inbox, told, notify };
 }
 const ask = { question: QUESTION, answers: VERSIONS };
 
@@ -132,9 +135,7 @@ describe('choosing a prepared version', () => {
     });
     const pages = t.workspace.pages.list(t.dot.spaceId);
     expect(pages.map((item) => item.id)).toEqual([page.id]);
-    await vi.waitFor(async () =>
-      expect((await t.inbox()).results).toHaveLength(1),
-    );
+    await t.told();
     const told = String(t.requests.at(-1)!.at(-1)!.content);
     expect(told).toContain('"Technical lead"');
     expect(told).toContain(`/#/spaces/${page.spaceId}/pages/${page.id}`);
@@ -153,6 +154,7 @@ describe('choosing a prepared version', () => {
     expect((await t.post(`${id}/answer`, { text: 'Legal' })).status).toBe(200);
     await vi.waitFor(() => expect(t.requests).toHaveLength(3));
     expect(String(t.requests[2]!.at(-1)!.content)).toContain('"Legal"');
+    await t.told();
     expect(t.workspace.pages.list(t.dot.spaceId)).toEqual([]);
   });
 
@@ -176,6 +178,7 @@ describe('choosing a prepared version', () => {
     expect((await t.post(`${id}/choose`, { choice: 0 })).status).toBe(500);
     expect((await t.inbox()).questions).toHaveLength(1);
     expect((await t.post(`${id}/choose`, { choice: 0 })).status).toBe(200);
+    await t.told();
   });
 });
 
