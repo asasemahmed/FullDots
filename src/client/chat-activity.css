@@ -130,6 +130,8 @@
   padding: 4px 6px 8px;
   border-top: 1px solid var(--surface-4);
   max-height: 264px;
+  /* Holds the label for screen readers of each step, which would stretch the chat around it. */
+  position: relative;
   overflow: auto;
   scrollbar-width: thin;
   scrollbar-color: var(--line-1) transparent;
