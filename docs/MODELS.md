@@ -11,6 +11,7 @@ Without a model, the chat page is where you connect one:
 - **Continue with ChatGPT** uses your own Plus or Pro plan. See [Sign in with ChatGPT](#sign-in-with-chatgpt).
 - **Continue with OpenRouter** signs in to OpenRouter, which makes a key for FullDots. You do not see or copy it. It is a normal OpenRouter key, so you can set a limit on it or delete it there.
 - **Continue with OpenCode Go** uses your Go plan. See [OpenCode](#opencode).
+- **Use OpenCode Free** is there when the OpenCode program is installed on the computer FullDots runs on. It needs no account and no key. See [OpenCode's free models](#opencodes-free-models).
 - **Ollama or LM Studio** shows when it is running on this computer, or on the computer where the FullDots server runs.
 - **Paste an API key.** The start of the key shows which provider it belongs to, where that is clear. FullDots tests it before it is kept.
 
@@ -113,6 +114,7 @@ Presets list the base URL and the key for each provider. The base URL is the add
 | Google Gemini              | `https://generativelanguage.googleapis.com/v1beta/openai` | Required             | Uses Google's OpenAI-compatible endpoint, which Google still marks as beta.                                                                                                                                 |
 | OpenRouter                 | `https://openrouter.ai/api/v1`                            | Required             | Many models from many labs with one key. Model ids contain a slash, such as `vendor/model-name`. FullDots sends no attribution headers.                                                                     |
 | OpenCode Go                | `https://opencode.ai/inference/go/openai/v1`              | Required, or sign in | Your Go subscription. See [OpenCode](#opencode).                                                                                                                                                            |
+| OpenCode Free              | `https://opencode.ai/inference/openai/v1`                 | None                 | Free models, through the OpenCode program on this computer. See [OpenCode's free models](#opencodes-free-models).                                                                                           |
 | OpenCode Zen               | `https://opencode.ai/inference/openai/v1`                 | Required, or sign in | The same models and more, paid by use. See [OpenCode](#opencode).                                                                                                                                           |
 | Groq                       | `https://api.groq.com/openai/v1`                          | Required             | Fast hosted open-weight models, such as `llama-3.3-70b-versatile`. Sends `max_completion_tokens`.                                                                                                           |
 | Mistral                    | `https://api.mistral.ai/v1`                               | Required             | Mistral and Codestral models. Models that think work too; FullDots shows the thinking apart from the reply and does not send it back.                                                                       |
@@ -155,7 +157,20 @@ OpenAI offers [Sign in with ChatGPT](https://developers.openai.com/siwc/token-sh
 - **What is kept.** The sign-in, encrypted like a key. FullDots renews it by itself. **To end it,** delete the provider or give it an API key: FullDots then also ends it at OpenCode.
 - **How much of the plan is left.** The page of the provider shows what is used of the 5-hour, weekly and monthly limits, and when each starts again. At a limit the Dot says so, and a [second model](#a-second-model-for-outages) can take over. Money in your account is used after that only if you turn on **Use balance** at OpenCode.
 - **What OpenCode sees.** It asks every app for its name and for an id for each conversation, and Go refuses requests without them. FullDots sends `fulldots` and a hash made for this, which stays the same within one chat. Go is meant for coding agents and apps that work like them, and OpenCode watches for misuse, so do not use it for bulk jobs.
-- **Models that are not in the list.** OpenCode answers for its free models only in its own program. Models that train on what you send are left out too; to use one, allow it in OpenCode's privacy settings and type its id. Some models, such as DeepSeek, need the region **Global** there.
+- **Models that are not in the list.** The free models have [a provider of their own](#opencodes-free-models). Models that train on what you send are left out too; to use one, allow it in OpenCode's privacy settings and type its id. Some models, such as DeepSeek, need the region **Global** there.
+
+### OpenCode's free models
+
+OpenCode has a few models that cost nothing and need no account. It answers them only inside its own program, and refuses every other app. So FullDots does not call them: it runs the OpenCode program you have installed, and speaks to it the way a code editor does, over the [Agent Client Protocol](https://opencode.ai/docs/cli/acp/).
+
+**To use them,** [install OpenCode](https://opencode.ai/docs/) (version 2 or newer) on the computer FullDots runs on. Then choose **Use OpenCode Free** on the first page, or **OpenCode Free** in **Settings → Models**.
+
+- **Most of them learn from what you send.** The companies behind most free models may keep your messages and train on them, and some forbid personal data. Use them to try things out, not for private work. [OpenCode says what each model keeps](https://opencode.ai/docs/zen/#privacy). FullDots suggests the free DeepSeek model first, because OpenCode says its provider keeps nothing.
+- **There is a limit.** OpenCode sets it, and it can be reached after a few chats. The Dot then says when to try again. A [second model](#a-second-model-for-outages) can take over.
+- **Everything of a Dot works,** also its tools, approvals, limits and [private names](PRIVATE-NAMES.md). OpenCode's own tools are switched off: it cannot read your files or run commands. A reply takes a few seconds longer, because the program starts anew for each one.
+- **Your own OpenCode is left alone.** FullDots gives the program a home of its own in the `opencode` folder next to its database. It does not see your OpenCode chats, settings or sign-ins, nor the keys of FullDots. Each conversation is deleted there when the reply is done.
+- **When it is not found,** set `OPENCODE_PATH` in `.env` to the full path of the program, and restart.
+- **In Docker** the program is not part of the image. Use OpenCode Go or another provider there.
 
 ### OpenAI's Responses API
 

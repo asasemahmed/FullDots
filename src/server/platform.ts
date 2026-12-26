@@ -23,6 +23,7 @@ import { ReminderService } from './reminders/service.js';
 import { VoiceNotes } from './voice-notes/service.js';
 import { LocalReader } from './local-reader/reader.js';
 import { randomUUID } from 'node:crypto';
+import { dirname } from 'node:path';
 import {
   CopilotRuntime,
   createCopilotHonoHandler,
@@ -116,6 +117,9 @@ export class Platform {
       processEnv: process.env,
       privateNames: workspace.privateNames,
       ...(config.publicOrigin ? { publicOrigin: config.publicOrigin } : {}),
+      ...(chatDatabase === ':memory:'
+        ? {}
+        : { dataFolder: dirname(chatDatabase) }),
     });
     this.computers = new ComputerService(
       workspace,
@@ -663,6 +667,7 @@ export class Platform {
     this.resumes.stop();
     this.approvals.stopSweep();
     await this.connectors.stop();
+    await this.models.stop();
     this.runner.close();
   }
   async createConversation(dotId: string, title: string) {
