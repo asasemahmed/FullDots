@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { join } from 'node:path';
 import {
   addThoughtSignatures,
   captureThoughtSignatures,
@@ -46,6 +47,8 @@ import {
   planUsageOf,
   readOpencodeSession,
 } from './model-sign-in/opencode.js';
+import { OpencodeProgram } from './opencode-program/index.js';
+import { START_MS } from './opencode-program/session.js';
 import { withResponsesApi } from './responses-api/fetch.js';
 import { isCloudModel } from '../shared/file-reader.js';
 import type { DotModels } from '../shared/types.js';
@@ -57,6 +60,9 @@ const MIN_SECRET_LENGTH = 8;
 export const MODEL_CACHE_TTL_MS = 10 * 60 * 1000;
 export const MODEL_FAILURE_TTL_MS = 60 * 1000;
 export const MODEL_LIST_TIMEOUT_MS = 15_000;
+/** A program has to start before it can say what it offers. */
+const listTimeout = ({ program }: ModelPreset) =>
+  program ? START_MS : MODEL_LIST_TIMEOUT_MS;
 const NEARBY_TIMEOUT_MS = 1500;
 export const MODEL_LIST_MAX_BYTES = 8 * 1024 * 1024;
 const MODEL_LIMIT = 5000;
@@ -102,6 +108,8 @@ export interface ModelProviderRegistryOptions {
   processEnv?: NodeJS.ProcessEnv;
   /** The underlying fetch every provider request goes through (tests inject an in-process app). */
   fetch?: Fetch;
+  /** The folder with FullDots' data, where a program that a model answers in keeps its own. */
+  dataFolder?: string;
   /** What a model that does not run on the owner's own computers may not see. */
   privateNames?: Pick<PrivateNameStore, 'list'>;
   /** Reserved: where the app is opened. */
@@ -335,7 +343,7 @@ export function providerFetch(
   const base: Fetch = options.fetch ?? ((input, init) => fetch(input, init));
   const list = options.mode === 'list';
   const guard = {
-    timeoutMs: list ? MODEL_LIST_TIMEOUT_MS : (false as const),
+    timeoutMs: list ? listTimeout(preset) : (false as const),
     maxBodyBytes: list ? MODEL_LIST_MAX_BYTES : (false as const),
   };
   const redact = options.redact ?? ((text: string) => text);
@@ -577,8 +585,9 @@ export function parseModelList(
 function inferPresetId(baseUrl: string): ModelPresetId {
   try {
     const { hostname, port, pathname } = new URL(baseUrl);
-    const known = modelPresets.filter(({ baseUrl: usual, local, signIn }) => {
-      if (!usual || signIn === 'only') return false;
+    const known = modelPresets.filter((preset) => {
+      const { baseUrl: usual, local, signIn, program } = preset;
+      if (!usual || signIn === 'only' || program) return false;
       const own = new URL(usual);
       // Ollama in another container has another name, and still its own port.
       return local
@@ -643,6 +652,7 @@ export class ModelProviderRegistry {
   private readonly needResponses = new Set<string>();
   private readonly chatgpt: ChatgptPlan;
   private readonly opencode: OpencodeAccess;
+  private readonly program: OpencodeProgram;
   private envStatus: { lastTestedAt: number | null; lastError: string | null } =
     {
       lastTestedAt: null,
@@ -658,6 +668,18 @@ export class ModelProviderRegistry {
     const base: Fetch = options.fetch ?? ((input, init) => fetch(input, init));
     this.chatgpt = new ChatgptPlan(store, base, this.now);
     this.opencode = new OpencodeAccess(store, base, this.now);
+    this.program = new OpencodeProgram({
+      ...(options.dataFolder
+        ? { folder: join(options.dataFolder, 'opencode') }
+        : {}),
+      env: this.processEnv,
+      fetch: base,
+    });
+  }
+
+  /** Ends the programs that models answer in. */
+  stop(): Promise<void> {
+    return this.program.stop();
   }
 
   /* --- views ------------------------------------------------------ */
@@ -854,8 +876,14 @@ export class ModelProviderRegistry {
 
   /* --- model lists and tests -------------------------------------- */
 
-  /** Model programs that answer on this computer right now, with how many models they have. */
-  async nearby(): Promise<{ presetId: ModelPresetId; models: number }[]> {
+  /**
+   * Model programs that answer on this computer right now, with how many models they have. One that
+   * FullDots starts by itself is only looked for: it takes seconds to say what it has.
+   */
+  async nearby(): Promise<{ presetId: ModelPresetId; models?: number }[]> {
+    const programs = this.program.installed()
+      ? modelPresets.filter(({ program }) => program)
+      : [];
     const found = await Promise.all(
       modelPresets
         .filter((preset) => preset.local)
@@ -876,7 +904,7 @@ export class ModelProviderRegistry {
           }
         }),
     );
-    return found.flat();
+    return [...programs.map(({ id }) => ({ presetId: id })), ...found.flat()];
   }
 
   async models(
@@ -1097,7 +1125,9 @@ export class ModelProviderRegistry {
         ? this.chatgpt.fetchFor(record.id)
         : isOpencode(preset)
           ? this.opencode.fetchFor(record.id, conversation)
-          : this.options.fetch;
+          : preset.program
+            ? this.program.fetchFor(conversation)
+            : this.options.fetch;
     return providerFetch(entry.preset, entry.record.baseUrl, {
       mode,
       headers,
@@ -1220,7 +1250,7 @@ export class ModelProviderRegistry {
     const raw = error instanceof Error ? error.message : String(error);
     let text = raw;
     if (error instanceof Error && ABORT_NAMES.has(error.name))
-      text = `The provider did not answer within ${MODEL_LIST_TIMEOUT_MS / 1000} seconds.`;
+      text = `The provider did not answer within ${listTimeout(entry.preset) / 1000} seconds.`;
     else if (entry.preset.local && NO_CONNECTION.test(raw))
       text = notRunning(entry.record.baseUrl, entry.preset);
     return this.cap(this.redact(text));

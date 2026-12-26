@@ -41,7 +41,8 @@ const MODELS_SHOWN = 60;
 const textOf = (error: unknown) =>
   error instanceof Error ? error.message : 'That did not work. Try again.';
 
-type Nearby = { presetId: string; models: number };
+/** `models` is not known of a program that FullDots has to start first. */
+type Nearby = { presetId: string; models?: number };
 type KeyInput = { kind: 'stored'; value: string } | { kind: 'none' };
 
 export function ConnectStart({
@@ -214,12 +215,14 @@ export function ConnectStart({
                   presetId={presetId}
                   title={`Use ${preset.name}`}
                   text={
-                    models
-                      ? `Found on this computer, with ${models} ${models === 1 ? 'model' : 'models'}.`
-                      : 'Found on this computer. Download a model in it first.'
+                    models === undefined
+                      ? 'Found on this computer. No account, no key.'
+                      : models
+                        ? `Found on this computer, with ${models} ${models === 1 ? 'model' : 'models'}.`
+                        : 'Found on this computer. Download a model in it first.'
                   }
                   busy={busy === presetId}
-                  disabled={!!busy || !models}
+                  disabled={!!busy || models === 0}
                   onClick={() => void connect(preset, { kind: 'none' })}
                 />
               );
@@ -235,7 +238,7 @@ export function ConnectStart({
           <p className="connect-foot">
             {nearby.length === 0 && (
               <button type="button" onClick={() => void lookNearby()}>
-                Look for Ollama or LM Studio on this computer
+                Look for Ollama, LM Studio or OpenCode on this computer
               </button>
             )}
             <button type="button" onClick={onSettings}>
@@ -431,6 +434,7 @@ function ModelStep({
     };
   }, [provider.id, provider.presetId]);
 
+  const program = modelPreset(provider.presetId)?.program;
   const typed = query.trim();
   const found = modelChoices(models ?? [], query);
   // The chosen one is at the top, however long the list is.
@@ -475,6 +479,15 @@ function ModelStep({
       {error && (
         <p className="connect-problem" role="alert">
           {error}
+        </p>
+      )}
+      {program && (
+        <p className="connect-hint">
+          {program.notice}{' '}
+          <a href={program.noticeUrl} target="_blank" rel="noreferrer noopener">
+            What each model keeps
+            <ExternalLink size={12} aria-hidden="true" />
+          </a>
         </p>
       )}
       {!models ? (

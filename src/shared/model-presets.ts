@@ -10,6 +10,7 @@ export type ModelPresetId =
   | 'gemini'
   | 'openrouter'
   | 'opencode-go'
+  | 'opencode-free'
   | 'opencode'
   | 'groq'
   | 'mistral'
@@ -40,6 +41,17 @@ export interface ModelPreset {
    * is no key to paste, `or-key` where both work.
    */
   signIn?: 'only' | 'or-key';
+  /**
+   * It answers only inside a program that has to be on the computer FullDots runs on
+   * (src/server/opencode-program). There is no key.
+   */
+  program?: {
+    name: string;
+    installUrl: string;
+    /** What the owner has to know before they send something, and where to read more. */
+    notice: string;
+    noticeUrl: string;
+  };
   /** What a sign-in gives. The start page offers the sign-ins that say it. */
   signInText?: string;
   /** Observed key prefixes; the UI only warns, it never rejects. */
@@ -260,6 +272,25 @@ export const modelPresets: ModelPreset[] = [
     // Next to /openai/v1: it answers only where the account has a plan.
     keyCheckPath: '/../../v1/usage',
     planUsage: true,
+  },
+  {
+    id: 'opencode-free',
+    name: 'OpenCode Free',
+    description: 'Free models through the OpenCode program. No account.',
+    docsUrl: 'https://opencode.ai/docs/zen/',
+    baseUrl: 'https://opencode.ai/inference/openai/v1',
+    keyOptional: true,
+    program: {
+      name: 'OpenCode',
+      installUrl: 'https://opencode.ai/docs/',
+      notice:
+        'Most free models may keep what a Dot sends them and learn from it. Do not use them for private things.',
+      noticeUrl: 'https://opencode.ai/docs/zen/#privacy',
+    },
+    maxTokensKey: 'max_tokens',
+    // Its provider keeps nothing.
+    starter: '^deepseek-.+-free$',
+    models: openaiList,
   },
   {
     id: 'opencode',

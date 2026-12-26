@@ -7,6 +7,7 @@ All notable changes to FullDots are listed here. The project follows [Semantic V
 ### Added
 
 - **OpenCode Go** is a provider: your Dots work on your Go plan. Sign in with your browser, or paste a key. Its page shows how much of the 5-hour, weekly and monthly limits is used, and a Dot says so when one is reached.
+- **OpenCode's free models** need no account and no key. OpenCode answers them only inside its own program, so FullDots runs the one you have installed, with a home of its own and without its tools. Most of these models learn from what you send, and FullDots says so where you choose them.
 - **OpenCode Zen** takes the same sign-in, and lists Claude, Gemini, Qwen and MiniMax models too.
 
 ### Fixed
