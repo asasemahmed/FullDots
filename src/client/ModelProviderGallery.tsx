@@ -110,8 +110,6 @@ export function presetCaption(preset: ModelPreset): Caption {
   if (preset.id === 'custom')
     return { label: 'Any compatible server', icon: Server };
   if (preset.local) return { label: 'Runs on this computer', icon: Monitor };
-  if (preset.program)
-    return { label: `Needs ${preset.program.name}`, icon: Monitor };
   if (preset.signIn)
     return {
       label: preset.signIn === 'only' ? 'Sign in' : 'Sign in or API key',
