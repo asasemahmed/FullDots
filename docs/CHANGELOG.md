@@ -2,6 +2,12 @@
 
 All notable changes to FullDots are listed here. The project follows [Semantic Versioning](https://semver.org), and releases before 1.0 may have changed without notice.
 
+## Unreleased
+
+### Fixed
+
+- **Empty space below a chat**: once a Dot had done something, you could scroll the chat away into an empty panel, further with every message. An open list of computer steps did the same.
+
 ## 2.9.0 (2026-12-26)
 
 Your Dots can work on your OpenCode Go plan.

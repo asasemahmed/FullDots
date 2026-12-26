@@ -1314,6 +1314,8 @@ h3 {
   gap: 8px;
 }
 .chat-transcript {
+  /* Holds the labels for screen readers in the messages, which would stretch the page around it. */
+  position: relative;
   overflow: auto;
   flex: 1;
   padding: 29px 0;
