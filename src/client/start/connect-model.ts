@@ -12,6 +12,7 @@ export const FIRST_KEYS = [
   'anthropic',
   'gemini',
   'openrouter',
+  'opencode-go',
   'opencode',
   'groq',
 ];
@@ -24,7 +25,7 @@ const rank = (id: string) => (FIRST_KEYS.indexOf(id) + 1 || 99) - 1;
 
 /**
  * The provider a pasted key belongs to, by how it starts. Some starts are shared ("sk-"): the one
- * chosen stays then, as it does for a key nobody claims.
+ * chosen stays then, as it does for a key nobody claims. One company can have two of them.
  */
 export function providerOfKey(
   value: string,
@@ -34,11 +35,18 @@ export function providerOfKey(
   const matches = presets.flatMap((preset) =>
     (preset.keyHint?.prefix ?? [])
       .filter((prefix) => value.trim().startsWith(prefix))
-      .map((prefix) => ({ id: preset.id as string, length: prefix.length })),
+      .map((prefix) => ({
+        id: preset.id as string,
+        site: preset.baseUrl && new URL(preset.baseUrl).host,
+        length: prefix.length,
+      })),
   );
   const longest = Math.max(0, ...matches.map(({ length }) => length));
   const best = matches.filter(({ length }) => length === longest);
-  return best.length === 1 ? best[0]!.id : chosen;
+  const oneSite = new Set(best.map(({ site }) => site)).size === 1;
+  return oneSite && !best.some(({ id }) => id === chosen)
+    ? best[0]!.id
+    : chosen;
 }
 
 /** The provider that last answered, when all that is missing is a model. */

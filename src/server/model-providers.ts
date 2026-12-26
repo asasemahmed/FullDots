@@ -12,6 +12,7 @@ import {
   type ModelPreset,
   type ModelPresetId,
   type ModelProviderView,
+  type PlanUsage,
 } from '../shared/model-presets.js';
 import {
   guardedFetch,
@@ -38,6 +39,13 @@ import {
   readSession,
   SIGN_IN_AGAIN,
 } from './model-sign-in/chatgpt.js';
+import {
+  isOpencode,
+  OPENCODE_SIGN_IN_AGAIN,
+  OpencodeAccess,
+  planUsageOf,
+  readOpencodeSession,
+} from './model-sign-in/opencode.js';
 import { withResponsesApi } from './responses-api/fetch.js';
 import { isCloudModel } from '../shared/file-reader.js';
 import type { DotModels } from '../shared/types.js';
@@ -110,6 +118,8 @@ export interface TurnListeners {
 }
 interface BuildOptions extends Pick<TurnListeners, 'onHidden'> {
   retryDelaysMs?: readonly number[];
+  /** The chat a request belongs to. Without it, each resolved model counts as a conversation. */
+  conversation?: string;
 }
 
 /* ------------------------------------------------------------------ */
@@ -453,12 +463,22 @@ const CHAT_TYPES = ['chat', 'language', 'code'];
 const NOT_FOR_CHAT =
   /embed|whisper|moderation|transcribe|dall-e|gpt-image|\b(tts|imagen|veo|sora)\b/i;
 
-/** OpenCode names the APIs of each model. Its free ones answer only its own program. */
+/** What is inside `value` at `path`. */
+const at = (value: unknown, ...path: string[]): unknown =>
+  path.reduce<unknown>(
+    (inner, name) => (isRecord(inner) ? inner[name] : undefined),
+    value,
+  );
+
+/**
+ * OpenCode translates for the models that speak another API. Its free ones answer only its own
+ * program, and those that learn from what they are sent are left for the owner to type.
+ */
 const takenFromOpencode = (item: Record<string, unknown>) =>
   item.type === 'chat' &&
-  isRecord(item.api) &&
-  ('chat-completions' in item.api || 'responses' in item.api) &&
-  !String(item.id).endsWith('-free');
+  !String(item.id).endsWith('-free') &&
+  at(item, 'cost', 'text', 'input', 'price') !== 0 &&
+  at(item, 'go', 'training') !== true;
 
 function toInfo(
   item: unknown,
@@ -503,14 +523,17 @@ function toInfo(
     : undefined;
   const tools = parameters
     ? parameters.includes('tools')
-    : typeof capabilities.function_calling === 'boolean'
-      ? capabilities.function_calling
-      : undefined;
+    : [
+        capabilities.function_calling,
+        at(capabilities, 'tools', 'supported'),
+      ].find((value): value is boolean => typeof value === 'boolean');
   const context = [
     item.context_length,
     item.context_window,
     item.max_context_length,
     item.inputTokenLimit,
+    at(item, 'limit', 'input'),
+    at(item, 'limit', 'context'),
   ].find((value): value is number => typeof value === 'number' && value > 0);
   return {
     id,
@@ -553,8 +576,8 @@ export function parseModelList(
 
 function inferPresetId(baseUrl: string): ModelPresetId {
   try {
-    const { hostname, port } = new URL(baseUrl);
-    const known = modelPresets.find(({ baseUrl: usual, local, signIn }) => {
+    const { hostname, port, pathname } = new URL(baseUrl);
+    const known = modelPresets.filter(({ baseUrl: usual, local, signIn }) => {
       if (!usual || signIn === 'only') return false;
       const own = new URL(usual);
       // Ollama in another container has another name, and still its own port.
@@ -562,7 +585,12 @@ function inferPresetId(baseUrl: string): ModelPresetId {
         ? own.port === port
         : hostname === own.hostname || hostname.endsWith(`.${own.hostname}`);
     });
-    if (known) return known.id;
+    // OpenCode's Go and Zen live at one host: the path tells them apart. Its older addresses are Zen's.
+    const best =
+      known.find((preset) =>
+        pathname.startsWith(new URL(preset.baseUrl!).pathname),
+      ) ?? known.at(-1);
+    if (best) return best.id;
   } catch {
     // fall through
   }
@@ -614,6 +642,7 @@ export class ModelProviderRegistry {
   /** Models that take tools only through the Responses API, found out as they are used. */
   private readonly needResponses = new Set<string>();
   private readonly chatgpt: ChatgptPlan;
+  private readonly opencode: OpencodeAccess;
   private envStatus: { lastTestedAt: number | null; lastError: string | null } =
     {
       lastTestedAt: null,
@@ -626,11 +655,9 @@ export class ModelProviderRegistry {
   ) {
     this.processEnv = options.processEnv ?? process.env;
     this.now = options.now ?? Date.now;
-    this.chatgpt = new ChatgptPlan(
-      store,
-      options.fetch ?? ((input, init) => fetch(input, init)),
-      this.now,
-    );
+    const base: Fetch = options.fetch ?? ((input, init) => fetch(input, init));
+    this.chatgpt = new ChatgptPlan(store, base, this.now);
+    this.opencode = new OpencodeAccess(store, base, this.now);
   }
 
   /* --- views ------------------------------------------------------ */
@@ -723,12 +750,15 @@ export class ModelProviderRegistry {
    */
   forDot(
     dot: DotModels,
-    { onSwitch, onHidden }: TurnListeners = {},
+    {
+      onSwitch,
+      ...build
+    }: TurnListeners & Pick<BuildOptions, 'conversation'> = {},
   ): TurnModel {
     const own = { providerId: dot.modelProviderId, model: dot.model };
     const alone = (warning?: string): TurnModel => {
       const resolved = withReasoningEffort(
-        this.resolve(own, { onHidden }),
+        this.resolve(own, build),
         dot.reasoningEffort,
       );
       if (warning) resolved.warning ??= warning;
@@ -741,7 +771,7 @@ export class ModelProviderRegistry {
     try {
       second = this.resolve(
         { providerId: dot.fallbackProviderId, model: dot.fallbackModel },
-        { onHidden },
+        build,
       );
     } catch (error) {
       return alone(
@@ -749,7 +779,7 @@ export class ModelProviderRegistry {
       );
     }
     const first = this.resolve(own, {
-      onHidden,
+      ...build,
       retryDelaysMs: FALLBACK_RETRY_DELAYS_MS,
     });
     if (first.providerId === second.providerId && first.model === second.model)
@@ -1028,10 +1058,22 @@ export class ModelProviderRegistry {
     const { key, id } = entry.record;
     if (entry.preset.signIn === 'only')
       return readSession(this.store.readKey(id))?.accessToken || undefined;
-    if (key.kind === 'stored') return this.store.readKey(id);
+    if (key.kind === 'stored') {
+      const stored = this.store.readKey(id);
+      const session = readOpencodeSession(stored);
+      return session ? session.accessToken || undefined : stored;
+    }
     if (key.kind === 'env' && key.envName)
       return this.processEnv[key.envName]?.trim() || undefined;
     return undefined;
+  }
+
+  /** Why a provider that needs a key has none. */
+  private keyMissing({ record, preset }: Entry): string {
+    if (preset.signIn === 'only') return SIGN_IN_AGAIN;
+    return readOpencodeSession(this.store.readKey(record.id))
+      ? OPENCODE_SIGN_IN_AGAIN
+      : `The provider ${quote(record.name)} has no API key.`;
   }
 
   private headersOf(entry: Entry): Record<string, string> {
@@ -1047,8 +1089,15 @@ export class ModelProviderRegistry {
     entry: Entry,
     mode: 'stream' | 'list',
     headers: Record<string, string>,
-    retryDelaysMs?: readonly number[],
+    { retryDelaysMs, conversation }: BuildOptions = {},
   ): Fetch {
+    const { preset, record } = entry;
+    const own =
+      preset.id === 'chatgpt'
+        ? this.chatgpt.fetchFor(record.id)
+        : isOpencode(preset)
+          ? this.opencode.fetchFor(record.id, conversation)
+          : this.options.fetch;
     return providerFetch(entry.preset, entry.record.baseUrl, {
       mode,
       headers,
@@ -1056,18 +1105,14 @@ export class ModelProviderRegistry {
       trusted: entry.builtIn,
       allowLan: this.allowLan(),
       redact: (text) => this.redact(text),
-      ...(entry.preset.id === 'chatgpt'
-        ? { fetch: this.chatgpt.fetchFor(entry.record.id) }
-        : this.options.fetch
-          ? { fetch: this.options.fetch }
-          : {}),
+      ...(own ? { fetch: own } : {}),
     });
   }
 
   private build(
     entry: Entry,
     model: string | undefined,
-    { retryDelaysMs, onHidden }: BuildOptions = {},
+    options: BuildOptions = {},
   ): ResolvedModel {
     const { record, preset } = entry;
     if (!record.enabled)
@@ -1078,12 +1123,7 @@ export class ModelProviderRegistry {
     const key = this.keyOf(entry);
     const keyless = record.key.kind === 'none' && preset.keyOptional;
     if (!key && !keyless)
-      throw new ModelProviderError(
-        preset.signIn === 'only'
-          ? SIGN_IN_AGAIN
-          : `The provider ${quote(record.name)} has no API key.`,
-        'key-missing',
-      );
+      throw new ModelProviderError(this.keyMissing(entry), 'key-missing');
     if (!model)
       throw new ModelProviderError(
         entry.builtIn
@@ -1100,7 +1140,7 @@ export class ModelProviderRegistry {
     )
       this.needResponses.add(place);
     const ask = withResponsesApi(
-      this.fetchFor(entry, 'stream', defaultHeaders, retryDelaysMs),
+      this.fetchFor(entry, 'stream', defaultHeaders, options),
       this.needResponses,
       place,
     );
@@ -1118,22 +1158,19 @@ export class ModelProviderRegistry {
           ? withPrivateNames(ask, {
               model,
               names: () => privateNames.list(),
-              onHidden,
+              onHidden: options.onHidden,
             })
           : ask,
       defaultHeaders,
     };
   }
 
-  private async fetchModels(entry: Entry): Promise<ModelInfo[]> {
+  /** Asks a provider for one of its lists, with the key in the header that it reads. */
+  private asking(entry: Entry) {
     const { record, preset } = entry;
     const key = this.keyOf(entry);
     if (!key && !(record.key.kind === 'none' && preset.keyOptional))
-      throw new Error(
-        preset.signIn === 'only'
-          ? SIGN_IN_AGAIN
-          : 'The provider has no API key.',
-      );
+      throw new Error(this.keyMissing(entry));
     const headers = new Headers({ accept: 'application/json' });
     for (const [name, value] of Object.entries(preset.models.headers ?? {}))
       headers.set(name, value);
@@ -1143,26 +1180,39 @@ export class ModelProviderRegistry {
     }
     const base = record.baseUrl.replace(/\/+$/, '');
     const fetchList = this.fetchFor(entry, 'list', this.headersOf(entry));
-    // Where the model list is public, a working list says nothing about the key: check it first.
-    if (key && preset.keyCheckPath) {
-      const check = await fetchList(`${base}${preset.keyCheckPath}`, {
+    const ask = async (path: string): Promise<unknown> => {
+      const response = await fetchList(`${base}${path}`, {
         method: 'GET',
         headers,
       });
-      if (!check.ok) throw new Error(await httpErrorText(check));
-    }
-    const response = await fetchList(`${base}${preset.models.path}`, {
-      method: 'GET',
-      headers,
-    });
-    if (!response.ok) throw new Error(await httpErrorText(response));
-    let json: unknown;
+      if (!response.ok) throw new Error(await httpErrorText(response));
+      try {
+        return await response.json();
+      } catch {
+        throw new Error('The provider returned a response that is not JSON.');
+      }
+    };
+    return { key, ask };
+  }
+
+  private async fetchModels(entry: Entry): Promise<ModelInfo[]> {
+    const { preset } = entry;
+    const { key, ask } = this.asking(entry);
+    // Where the model list is public, a working list says nothing about the key: check it first.
+    if (key && preset.keyCheckPath) await ask(preset.keyCheckPath);
+    return parseModelList(preset.models.shape, await ask(preset.models.path));
+  }
+
+  /** How much of the owner's subscription is used; an error text where that cannot be told. */
+  async planUsage(id: string): Promise<PlanUsage | { error: string }> {
+    const entry = this.find(id);
+    const path = entry?.preset.planUsage && entry.preset.keyCheckPath;
+    if (!path) return { error: 'This provider has no plan.' };
     try {
-      json = await response.json();
-    } catch {
-      throw new Error('The provider returned a response that is not JSON.');
+      return planUsageOf(await this.asking(entry).ask(path));
+    } catch (error) {
+      return { error: this.errorText(error, entry) };
     }
-    return parseModelList(preset.models.shape, json);
   }
 
   /** Error text for the owner: friendly for a stopped local server, redacted and capped always. */
@@ -1246,8 +1296,11 @@ export class ModelProviderRegistry {
 
   private view(entry: Entry): ModelProviderView {
     const { record } = entry;
-    // What is stored for a sign-in is not a key: it has an account instead of last characters.
-    const signedIn = entry.preset.signIn === 'only';
+    // What is stored for a sign-in is not a key: it has no last characters to show.
+    const signedIn =
+      entry.preset.signIn === 'only' ||
+      (record.key.kind === 'stored' &&
+        !!readOpencodeSession(this.store.readKey(record.id)));
     const set =
       record.key.kind === 'env' || signedIn
         ? !!this.keyOf(entry)
@@ -1261,7 +1314,12 @@ export class ModelProviderRegistry {
       name: record.name,
       baseUrl: record.baseUrl,
       key: signedIn
-        ? { kind: record.key.kind, set, ...(account ? { account } : {}) }
+        ? {
+            kind: record.key.kind,
+            set,
+            signedIn,
+            ...(account ? { account } : {}),
+          }
         : { ...record.key, set },
       enabled: record.enabled,
       createdAt: record.createdAt,

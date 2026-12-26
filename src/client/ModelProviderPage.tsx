@@ -29,6 +29,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { ModelLogo } from './model-logos';
+import { PlanUsage } from './PlanUsage';
 import { useModelSignIn } from './start/useModelSignIn';
 import {
   ModelProviderRequestError,
@@ -85,7 +86,8 @@ export function draftFor(
       envName: view.key.envName ?? '',
       workspaceId: '',
       // A stored key that cannot be read has to be pasted again.
-      replacing: view.key.kind === 'stored' && !view.key.set,
+      replacing:
+        view.key.kind === 'stored' && !view.key.set && !view.key.signedIn,
     };
   return {
     name: preset.name,
@@ -262,11 +264,14 @@ function SignIn({
 }) {
   const { state, start, cancel } = useModelSignIn(onDone);
   const again = !!view?.key.set;
+  const signedIn = again && !!view?.key.signedIn;
   return (
     <>
       <div className="mp-test-row">
-        {again && view?.key.account && (
-          <span className="cs-muted">Signed in as {view.key.account}</span>
+        {signedIn && (
+          <span className="cs-muted">
+            Signed in{view?.key.account && ` as ${view.key.account}`}
+          </span>
         )}
         <button
           type="button"
@@ -275,7 +280,11 @@ function SignIn({
           onClick={() => void start(preset.id, view?.id)}
         >
           <LogIn size={15} aria-hidden="true" />
-          {again ? 'Sign in again' : `Continue with ${preset.name}`}
+          {signedIn
+            ? 'Sign in again'
+            : again
+              ? 'Sign in instead'
+              : `Continue with ${preset.name}`}
         </button>
         {state.phase === 'waiting' && (
           <button type="button" className="cs-linkbtn" onClick={cancel}>
@@ -286,6 +295,11 @@ function SignIn({
       {state.phase === 'waiting' && (
         <p className="cs-muted" role="status">
           Finish in the {preset.name} window.{' '}
+          {state.code && (
+            <>
+              It has to show the code <strong>{state.code}</strong>.{' '}
+            </>
+          )}
           {state.url && (
             <a
               className="cs-link"
@@ -971,6 +985,8 @@ function ProviderForm(
   };
 
   const signInOnly = preset.signIn === 'only';
+  const withSignIn =
+    !signInOnly && !!view?.key.signedIn && draft.keyMode === 'stored';
   const signedIn = async (providerId: string) => {
     const { providers } = await providerRequest<{
       providers: ModelProviderView[];
@@ -978,6 +994,7 @@ function ProviderForm(
     const next = providers.find((item) => item.id === providerId);
     if (!next) return;
     onSaved(next);
+    setDraft(draftFor(next, preset));
     // A provider that was open already has its models looked up anew.
     if (view) void loadModels(providerId, true);
   };
@@ -1081,7 +1098,16 @@ function ProviderForm(
       )}
 
       {!readOnly && (
-        <Step n={1} title={signInOnly ? 'Account' : 'API key'}>
+        <Step
+          n={1}
+          title={
+            signInOnly
+              ? 'Account'
+              : preset.signIn
+                ? 'Account or API key'
+                : 'API key'
+          }
+        >
           {preset.signIn && (
             <SignIn
               preset={preset}
@@ -1089,7 +1115,19 @@ function ProviderForm(
               onDone={signedIn}
             />
           )}
-          {!signInOnly && (
+          {preset.planUsage && view && usable && (
+            <PlanUsage key={view.updatedAt} providerId={view.id} />
+          )}
+          {withSignIn && !draft.replacing && (
+            <button
+              type="button"
+              className="cs-linkbtn mp-keep"
+              onClick={() => set({ replacing: true, keyValue: '' })}
+            >
+              Use an API key instead
+            </button>
+          )}
+          {!signInOnly && !(withSignIn && !draft.replacing) && (
             <>
               <ChoiceGroup
                 name={`${uid}-key`}
@@ -1188,7 +1226,7 @@ function ProviderForm(
                         className="cs-linkbtn mp-keep"
                         onClick={() => set({ replacing: false, keyValue: '' })}
                       >
-                        Keep the saved key
+                        Keep the {withSignIn ? 'sign-in' : 'saved key'}
                       </button>
                     )}
                   </Field>

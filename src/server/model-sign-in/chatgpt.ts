@@ -3,6 +3,7 @@
 // a client id of its own at the first sign-in.
 // https://developers.openai.com/siwc/token-sharing-open-source (read on 2026-12-25)
 import type { ModelProviderStore } from '../model-provider-store.js';
+import { SignInTokens, type TokenSession } from './tokens.js';
 
 type Fetch = typeof fetch;
 
@@ -14,7 +15,6 @@ const PLAN_SCOPE = 'chatgpt.tokens.use.direct';
 const SCOPE = `openid profile email offline_access resource.invoke ${PLAN_SCOPE}`;
 /** Stands in for the client id until OpenAI has given this installation one. */
 const FIRST_CLIENT_ID = 'dynamic_agent_client';
-const REFRESH_EARLY_MS = 2 * 60_000;
 const TIMEOUT_MS = 20_000;
 
 export const SIGN_IN_AGAIN =
@@ -23,15 +23,11 @@ const LIMIT_REACHED =
   'Your ChatGPT plan has no usage left for now. See https://chatgpt.com/settings/usage, or pick another model.';
 
 /** What is kept, encrypted, in the place of an API key. */
-export interface ChatgptSession {
+export interface ChatgptSession extends TokenSession {
   clientId: string;
   subject: string;
   email?: string;
   idToken: string;
-  accessToken: string;
-  /** Empty once the sign-in has ended. */
-  refreshToken: string;
-  expiresAt: number;
 }
 
 export function readSession(text?: string): ChatgptSession | undefined {
@@ -217,65 +213,45 @@ async function wholeReply(response: Response): Promise<Response> {
 
 /** Signs requests with the owner's ChatGPT account, and keeps that sign-in alive. */
 export class ChatgptPlan {
-  private readonly refreshing = new Map<string, Promise<string>>();
+  private readonly tokens: SignInTokens<ChatgptSession>;
 
   constructor(
-    private readonly store: ModelProviderStore,
+    store: ModelProviderStore,
     private readonly base: Fetch,
-    private readonly now: () => number,
-  ) {}
-
-  private async token(id: string): Promise<string> {
-    const session = readSession(this.store.readKey(id));
-    if (!session?.refreshToken) throw new Error(SIGN_IN_AGAIN);
-    if (session.expiresAt - REFRESH_EARLY_MS > this.now())
-      return session.accessToken;
-    // A refresh token works once: two turns at the same moment share one refresh.
-    let running = this.refreshing.get(id);
-    if (!running) {
-      running = this.refresh(id, session).finally(() =>
-        this.refreshing.delete(id),
-      );
-      this.refreshing.set(id, running);
-    }
-    return running;
-  }
-
-  private async refresh(id: string, session: ChatgptSession): Promise<string> {
-    const { response, reply } = await askTokens(this.base, {
-      grant_type: 'refresh_token',
-      client_id: session.clientId,
-      refresh_token: session.refreshToken,
+    now: () => number,
+  ) {
+    this.tokens = new SignInTokens<ChatgptSession>({
+      store,
+      now,
+      read: readSession,
+      ended: SIGN_IN_AGAIN,
+      renew: async (session) => {
+        const { response, reply } = await askTokens(base, {
+          grant_type: 'refresh_token',
+          client_id: session.clientId,
+          refresh_token: session.refreshToken,
+        });
+        if (response.ok && reply.access_token)
+          return {
+            accessToken: reply.access_token,
+            refreshToken: reply.refresh_token ?? session.refreshToken,
+            expiresAt: now() + (reply.expires_in ?? 3600) * 1000,
+            ...(reply.id_token ? { idToken: reply.id_token } : {}),
+          };
+        if (response.status >= 500 || response.status === 429)
+          throw new Error(
+            `OpenAI could not renew your ChatGPT sign-in (HTTP ${response.status}). Try again in a minute.`,
+          );
+        return undefined;
+      },
     });
-    if (response.ok && reply.access_token) {
-      this.store.renewKey(
-        id,
-        JSON.stringify({
-          ...session,
-          accessToken: reply.access_token,
-          refreshToken: reply.refresh_token ?? session.refreshToken,
-          idToken: reply.id_token ?? session.idToken,
-          expiresAt: this.now() + (reply.expires_in ?? 3600) * 1000,
-        } satisfies ChatgptSession),
-      );
-      return reply.access_token;
-    }
-    if (response.status >= 500 || response.status === 429)
-      throw new Error(
-        `OpenAI could not renew your ChatGPT sign-in (HTTP ${response.status}). Try again in a minute.`,
-      );
-    this.store.renewKey(
-      id,
-      JSON.stringify({ ...session, accessToken: '', refreshToken: '' }),
-    );
-    throw new Error(SIGN_IN_AGAIN);
   }
 
   /** The fetch behind one ChatGPT provider. */
   fetchFor(id: string): Fetch {
     return async (input, init) => {
       const headers = new Headers(init?.headers);
-      headers.set('authorization', `Bearer ${await this.token(id)}`);
+      headers.set('authorization', `Bearer ${await this.tokens.token(id)}`);
       if (typeof init?.body !== 'string')
         return this.base(input, { ...init, headers });
       const body = JSON.parse(init.body) as Record<string, unknown>;

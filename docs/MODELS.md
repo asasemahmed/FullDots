@@ -10,6 +10,7 @@ Without a model, the chat page is where you connect one:
 
 - **Continue with ChatGPT** uses your own Plus or Pro plan. See [Sign in with ChatGPT](#sign-in-with-chatgpt).
 - **Continue with OpenRouter** signs in to OpenRouter, which makes a key for FullDots. You do not see or copy it. It is a normal OpenRouter key, so you can set a limit on it or delete it there.
+- **Continue with OpenCode Go** uses your Go plan. See [OpenCode](#opencode).
 - **Ollama or LM Studio** shows when it is running on this computer, or on the computer where the FullDots server runs.
 - **Paste an API key.** The start of the key shows which provider it belongs to, where that is clear. FullDots tests it before it is kept.
 
@@ -69,7 +70,7 @@ A Dot that names a provider must also have a model. If the Dot names a provider 
 
 Many models think before they answer. **Thinking effort** in a Dot's settings says how much: **Low** answers sooner and costs less, **High** takes longer and suits hard problems. **Model default**, which every Dot starts with, sends nothing.
 
-- **Where it works.** OpenAI, Google Gemini, OpenRouter, Groq, Mistral, xAI, Together AI, Fireworks AI, Cerebras, Ollama and custom providers get the level in the form they expect. For Anthropic, DeepSeek and LM Studio the field is off: the first ignores the setting in its compatibility layer, FullDots turns the thinking of the second off, and the third does not describe such a setting.
+- **Where it works.** OpenAI, Google Gemini, OpenRouter, OpenCode, Groq, Mistral, xAI, Together AI, Fireworks AI, Cerebras, Ollama and custom providers get the level in the form they expect. For Anthropic, DeepSeek and LM Studio the field is off: the first ignores the setting in its compatibility layer, FullDots turns the thinking of the second off, and the third does not describe such a setting.
 - **When a model does not take it.** Not every model of a provider thinks, and some know fewer levels. The Dot then shows an error that names the model and what the provider said. Choose another level or **Model default**.
 - **Room for the answer.** Thinking counts as output, in its price and in the limit `AGENT_MAX_TOKENS`. If answers end too early with **High**, raise that limit.
 - **The second model** below always decides itself, because the level was chosen for the first one.
@@ -104,24 +105,25 @@ These variables keep working unchanged. A Dot with no provider behaves as it did
 
 Presets list the base URL and the key for each provider. The base URL is the address FullDots calls, and the key is what you need to supply.
 
-| Provider                   | Base URL                                                  | Key        | Notes                                                                                                                                                                                                       |
-| -------------------------- | --------------------------------------------------------- | ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| OpenAI                     | `https://api.openai.com/v1`                               | Required   | Sends `max_completion_tokens`. Reasoning models reject `max_tokens`.                                                                                                                                        |
-| ChatGPT                    | `https://api.openai.com/v1`                               | Sign in    | Your ChatGPT Plus or Pro plan. See [Sign in with ChatGPT](#sign-in-with-chatgpt).                                                                                                                           |
-| Anthropic                  | `https://api.anthropic.com/v1`                            | Required   | Claude through Anthropic's OpenAI compatibility layer. Anthropic describes this layer as mainly for testing. Temperature is capped at 1. Add a workspace ID only if your key belongs to several workspaces. |
-| Google Gemini              | `https://generativelanguage.googleapis.com/v1beta/openai` | Required   | Uses Google's OpenAI-compatible endpoint, which Google still marks as beta.                                                                                                                                 |
-| OpenRouter                 | `https://openrouter.ai/api/v1`                            | Required   | Many models from many labs with one key. Model ids contain a slash, such as `vendor/model-name`. FullDots sends no attribution headers.                                                                     |
-| OpenCode Zen               | `https://opencode.ai/inference/openai/v1`                 | Required   | GPT, Grok, Kimi, GLM and others. Its Claude and Gemini models use another API and its free models work only in OpenCode, so FullDots does not list them.                                                    |
-| Groq                       | `https://api.groq.com/openai/v1`                          | Required   | Fast hosted open-weight models, such as `llama-3.3-70b-versatile`. Sends `max_completion_tokens`.                                                                                                           |
-| Mistral                    | `https://api.mistral.ai/v1`                               | Required   | Mistral and Codestral models. Models that think work too; FullDots shows the thinking apart from the reply and does not send it back.                                                                       |
-| DeepSeek                   | `https://api.deepseek.com`                                | Required   | No `/v1` in the base URL. FullDots turns DeepSeek's thinking mode off in each request, because with tools it needs all earlier thinking back.                                                               |
-| xAI                        | `https://api.x.ai/v1`                                     | Required   | Grok models.                                                                                                                                                                                                |
-| Together AI                | `https://api.together.ai/v1`                              | Required   | Model ids contain a slash. The list shows chat models only, so image and embedding models are hidden.                                                                                                       |
-| Fireworks AI               | `https://api.fireworks.ai/inference/v1`                   | Required   | Ids look like `accounts/fireworks/models/<name>`. The model list may be unavailable. If it is, type the id with **Use a custom model id**.                                                                  |
-| Cerebras                   | `https://api.cerebras.ai/v1`                              | Required   | Sends `max_completion_tokens`.                                                                                                                                                                              |
-| Ollama                     | `http://localhost:11434/v1`                               | Not needed | Runs on this computer. Lists the models you have pulled. FullDots removes `tool_choice`, which Ollama rejects.                                                                                              |
-| LM Studio                  | `http://localhost:1234/v1`                                | Not needed | Runs on this computer. Model ids are the identifiers LM Studio shows.                                                                                                                                       |
-| Custom (OpenAI-compatible) | You enter it                                              | Optional   | Any server with an OpenAI-compatible chat API. Sends `max_tokens`. Needs `https://` unless the address is localhost.                                                                                        |
+| Provider                   | Base URL                                                  | Key                  | Notes                                                                                                                                                                                                       |
+| -------------------------- | --------------------------------------------------------- | -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| OpenAI                     | `https://api.openai.com/v1`                               | Required             | Sends `max_completion_tokens`. Reasoning models reject `max_tokens`.                                                                                                                                        |
+| ChatGPT                    | `https://api.openai.com/v1`                               | Sign in              | Your ChatGPT Plus or Pro plan. See [Sign in with ChatGPT](#sign-in-with-chatgpt).                                                                                                                           |
+| Anthropic                  | `https://api.anthropic.com/v1`                            | Required             | Claude through Anthropic's OpenAI compatibility layer. Anthropic describes this layer as mainly for testing. Temperature is capped at 1. Add a workspace ID only if your key belongs to several workspaces. |
+| Google Gemini              | `https://generativelanguage.googleapis.com/v1beta/openai` | Required             | Uses Google's OpenAI-compatible endpoint, which Google still marks as beta.                                                                                                                                 |
+| OpenRouter                 | `https://openrouter.ai/api/v1`                            | Required             | Many models from many labs with one key. Model ids contain a slash, such as `vendor/model-name`. FullDots sends no attribution headers.                                                                     |
+| OpenCode Go                | `https://opencode.ai/inference/go/openai/v1`              | Required, or sign in | Your Go subscription. See [OpenCode](#opencode).                                                                                                                                                            |
+| OpenCode Zen               | `https://opencode.ai/inference/openai/v1`                 | Required, or sign in | The same models and more, paid by use. See [OpenCode](#opencode).                                                                                                                                           |
+| Groq                       | `https://api.groq.com/openai/v1`                          | Required             | Fast hosted open-weight models, such as `llama-3.3-70b-versatile`. Sends `max_completion_tokens`.                                                                                                           |
+| Mistral                    | `https://api.mistral.ai/v1`                               | Required             | Mistral and Codestral models. Models that think work too; FullDots shows the thinking apart from the reply and does not send it back.                                                                       |
+| DeepSeek                   | `https://api.deepseek.com`                                | Required             | No `/v1` in the base URL. FullDots turns DeepSeek's thinking mode off in each request, because with tools it needs all earlier thinking back.                                                               |
+| xAI                        | `https://api.x.ai/v1`                                     | Required             | Grok models.                                                                                                                                                                                                |
+| Together AI                | `https://api.together.ai/v1`                              | Required             | Model ids contain a slash. The list shows chat models only, so image and embedding models are hidden.                                                                                                       |
+| Fireworks AI               | `https://api.fireworks.ai/inference/v1`                   | Required             | Ids look like `accounts/fireworks/models/<name>`. The model list may be unavailable. If it is, type the id with **Use a custom model id**.                                                                  |
+| Cerebras                   | `https://api.cerebras.ai/v1`                              | Required             | Sends `max_completion_tokens`.                                                                                                                                                                              |
+| Ollama                     | `http://localhost:11434/v1`                               | Not needed           | Runs on this computer. Lists the models you have pulled. FullDots removes `tool_choice`, which Ollama rejects.                                                                                              |
+| LM Studio                  | `http://localhost:1234/v1`                                | Not needed           | Runs on this computer. Model ids are the identifiers LM Studio shows.                                                                                                                                       |
+| Custom (OpenAI-compatible) | You enter it                                              | Optional             | Any server with an OpenAI-compatible chat API. Sends `max_tokens`. Needs `https://` unless the address is localhost.                                                                                        |
 
 Some details apply to all providers:
 
@@ -140,6 +142,20 @@ OpenAI offers [Sign in with ChatGPT](https://developers.openai.com/siwc/token-sh
 - **To end it,** delete the provider. FullDots also ends the sign-in at OpenAI.
 - **When the plan is used up,** the Dot says so. [Your usage](https://chatgpt.com/settings/usage) shows it, and a [second model](#a-second-model-for-outages) can take over.
 - **What does not work with it.** Voice messages and calls: they need an API key.
+
+### OpenCode
+
+[OpenCode](https://opencode.ai) sells access to models in two ways, and FullDots has a provider for each. One account and one key work for both.
+
+- **OpenCode Go** is a [subscription](https://opencode.ai/docs/go/) with a monthly allowance.
+- **OpenCode Zen** is [paid by use](https://opencode.ai/docs/zen/) from the credit in your account.
+
+**To connect,** choose **Continue with OpenCode Go** on the first page, or either one in **Settings → Models**. OpenCode's page opens and shows a code. Compare it with the code in FullDots, confirm, and pick a workspace. This also works for FullDots on a server. Or paste an [API key](https://opencode.ai/auth); "Models only" is enough for it.
+
+- **What is kept.** The sign-in, encrypted like a key. FullDots renews it by itself. **To end it,** delete the provider or give it an API key: FullDots then also ends it at OpenCode.
+- **How much of the plan is left.** The page of the provider shows what is used of the 5-hour, weekly and monthly limits, and when each starts again. At a limit the Dot says so, and a [second model](#a-second-model-for-outages) can take over. Money in your account is used after that only if you turn on **Use balance** at OpenCode.
+- **What OpenCode sees.** It asks every app for its name and for an id for each conversation, and Go refuses requests without them. FullDots sends `fulldots` and a hash made for this, which stays the same within one chat. Go is meant for coding agents and apps that work like them, and OpenCode watches for misuse, so do not use it for bulk jobs.
+- **Models that are not in the list.** OpenCode answers for its free models only in its own program. Models that train on what you send are left out too; to use one, allow it in OpenCode's privacy settings and type its id. Some models, such as DeepSeek, need the region **Global** there.
 
 ### OpenAI's Responses API
 
@@ -167,7 +183,7 @@ Other providers must use `https://`. Private addresses are refused for them.
 - **Never sent to the browser.** The page shows only the last four characters of a stored key.
 - **Never in logs or errors.** Known keys are removed from error text and from anything saved, such as a provider's last error.
 - **Variables stay in .env.** With **Use a variable from .env**, the key stays in `.env`. FullDots reads it when it calls the provider.
-- **No attribution headers.** FullDots sends no identifying headers, such as OpenRouter's `HTTP-Referer` or `X-Title`, to any provider.
+- **No attribution headers.** FullDots sends no identifying headers, such as OpenRouter's `HTTP-Referer` or `X-Title`. The one exception is OpenCode, which [requires the name of the app](#opencode).
 - **Fixed destination.** Requests go only to the base URL you set. Redirects are not followed.
 - **Private names.** Put names and numbers that no provider should read on a list, and hosted models get stand-ins instead. See [Private names](PRIVATE-NAMES.md).
 

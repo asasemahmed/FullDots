@@ -784,7 +784,7 @@ describe('models', () => {
       expect(await registry.models(keyless.id)).toMatchObject({
         models: [],
         stale: true,
-        error: 'The provider has no API key.',
+        error: 'The provider “Groq” has no API key.',
       });
       expect(fake.requests).toHaveLength(0);
     });
@@ -879,7 +879,7 @@ describe('test()', () => {
     const groq = addGroq({ key: { kind: 'env', envName: 'UNSET_KEY_NAME' } });
     expect(await registry.test(groq.id)).toMatchObject({
       ok: false,
-      error: 'The provider has no API key.',
+      error: 'The provider “Groq” has no API key.',
     });
     expect(fake.requests).toHaveLength(0);
   });
@@ -941,6 +941,7 @@ describe('presets', () => {
       'anthropic',
       'gemini',
       'openrouter',
+      'opencode-go',
       'opencode',
       'groq',
       'mistral',

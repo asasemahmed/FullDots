@@ -9,6 +9,7 @@ export type ModelPresetId =
   | 'anthropic'
   | 'gemini'
   | 'openrouter'
+  | 'opencode-go'
   | 'opencode'
   | 'groq'
   | 'mistral'
@@ -39,6 +40,8 @@ export interface ModelPreset {
    * is no key to paste, `or-key` where both work.
    */
   signIn?: 'only' | 'or-key';
+  /** What a sign-in gives. The start page offers the sign-ins that say it. */
+  signInText?: string;
   /** Observed key prefixes; the UI only warns, it never rejects. */
   keyHint?: { prefix: string[]; label: string };
   maxTokensKey: 'max_tokens' | 'max_completion_tokens';
@@ -53,6 +56,8 @@ export interface ModelPreset {
    * (OpenRouter), so a working list does not prove the key works.
    */
   keyCheckPath?: string;
+  /** `keyCheckPath` also says how much of a plan is used (see `PlanUsage`). */
+  planUsage?: boolean;
   /** A pattern for a good first model; the newest match is suggested (see `starterModel`). */
   starter?: string;
   /** A pattern for the models known to answer only through the Responses API. */
@@ -85,7 +90,9 @@ export interface ModelProviderView {
     /** Last four characters of a stored key, for recognition only. */
     last4?: string;
     envName?: string;
-    /** The account of a provider the owner signed in to. */
+    /** The owner signed in; there is no key. */
+    signedIn?: boolean;
+    /** The account they signed in to, where the provider says it. */
     account?: string;
   };
   enabled: boolean;
@@ -103,6 +110,18 @@ export type SignInStatus =
   | { status: 'done'; providerId: string }
   | { status: 'failed'; error: string };
 
+/** How much of a subscription is used (`GET /api/model-providers/:id/plan`). */
+export interface PlanUsage {
+  limits: {
+    /** The last five hours, this week, this month. */
+    id: 'rolling' | 'weekly' | 'monthly';
+    /** 0 to 100. */
+    percent: number;
+    usedUp: boolean;
+    resetsAt?: number;
+  }[];
+}
+
 export interface ModelInfo {
   id: string;
   name?: string;
@@ -117,6 +136,20 @@ const openaiList = {
   auth: 'bearer',
 } as const;
 
+/** One OpenCode account and one key serve both its plan and its pay-as-you-go models. */
+const opencodeAccount = {
+  keysUrl: 'https://opencode.ai/auth',
+  signIn: 'or-key',
+  keyHint: {
+    prefix: ['oc_sk_'],
+    label: 'OpenCode keys usually start with oc_sk_',
+  },
+  maxTokensKey: 'max_tokens',
+  effortField: 'reasoning_effort',
+  responsesModels: '^(gpt|grok|muse|subq)-',
+  models: { path: '/models', shape: 'opencode', auth: 'bearer' },
+} as const satisfies Partial<ModelPreset>;
+
 export const modelPresets: ModelPreset[] = [
   {
     id: 'chatgpt',
@@ -126,6 +159,7 @@ export const modelPresets: ModelPreset[] = [
       'https://help.openai.com/en/articles/20001410-sign-in-with-chatgpt',
     baseUrl: 'https://api.openai.com/v1',
     signIn: 'only',
+    signInText: 'Use your Plus or Pro plan. No key.',
     maxTokensKey: 'max_completion_tokens',
     effortField: 'reasoning_effort',
     responsesModels: '.',
@@ -198,6 +232,7 @@ export const modelPresets: ModelPreset[] = [
     docsUrl: 'https://openrouter.ai/docs/api-reference/overview',
     keysUrl: 'https://openrouter.ai/settings/keys',
     signIn: 'or-key',
+    signInText: 'One account, hundreds of models. No key to copy.',
     // It picks a fitting model for each message.
     starter: '^openrouter/auto$',
     baseUrl: 'https://openrouter.ai/api/v1',
@@ -214,17 +249,26 @@ export const modelPresets: ModelPreset[] = [
     keyCheckPath: '/key',
   },
   {
+    id: 'opencode-go',
+    name: 'OpenCode Go',
+    description: 'Your Go plan: GLM, Kimi, DeepSeek and more at a fixed price.',
+    docsUrl: 'https://opencode.ai/docs/go/',
+    baseUrl: 'https://opencode.ai/inference/go/openai/v1',
+    signInText: 'Use your Go plan. No key to copy.',
+    ...opencodeAccount,
+    starter: '^kimi-k\\d+(\\.\\d+)?-pro$',
+    // Next to /openai/v1: it answers only where the account has a plan.
+    keyCheckPath: '/../../v1/usage',
+    planUsage: true,
+  },
+  {
     id: 'opencode',
     name: 'OpenCode Zen',
-    description: 'GPT, Grok, Kimi, GLM and more, picked by the OpenCode team.',
+    description: 'GPT, Claude, Kimi, GLM and more, paid by use.',
     docsUrl: 'https://opencode.ai/docs/zen/',
-    keysUrl: 'https://opencode.ai/auth',
     baseUrl: 'https://opencode.ai/inference/openai/v1',
-    maxTokensKey: 'max_tokens',
-    responsesModels: '^(gpt|grok|muse)-',
+    ...opencodeAccount,
     starter: '^gpt-\\d+(\\.\\d+)?-sol$',
-    // Lists every model it has, also those that speak another API.
-    models: { path: '/models', shape: 'opencode', auth: 'bearer' },
   },
   {
     id: 'groq',

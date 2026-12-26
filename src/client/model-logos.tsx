@@ -42,6 +42,7 @@ const MARKS: Record<string, ModelMark> = {
   gemini: brand(siGooglegemini),
   chatgpt: glyph(MessageCircle, '#0E8F6E'),
   opencode: glyph(SquareTerminal, '#242424'),
+  'opencode-go': glyph(SquareTerminal, '#242424'),
   // Simple Icons lists OpenRouter in pale grey, weak on a light tile: use the brand blue.
   openrouter: glyph(Orbit, '#6467F2'),
   groq: glyph(Zap, '#F55036'),

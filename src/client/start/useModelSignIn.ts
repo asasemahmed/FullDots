@@ -14,7 +14,14 @@ const ASK_EVERY_MS = 1500;
 
 export type SignInState =
   | { phase: 'idle' }
-  | { phase: 'waiting'; presetId: string; id?: string; url?: string }
+  | {
+      phase: 'waiting';
+      presetId: string;
+      id?: string;
+      url?: string;
+      /** The owner compares it with the one on the provider's page. */
+      code?: string;
+    }
   | { phase: 'failed'; presetId: string; error: string };
 
 export function useModelSignIn(
@@ -42,16 +49,25 @@ export function useModelSignIn(
     const mine = ++attempt.current;
     setState({ phase: 'waiting', presetId });
     try {
-      const begun = await providerRequest<{ id: string; url: string }>(
-        '/model-sign-in',
-        'POST',
-        { presetId, ...(providerId ? { providerId } : {}) },
-      );
+      const begun = await providerRequest<{
+        id: string;
+        url: string;
+        code?: string;
+      }>('/model-sign-in', 'POST', {
+        presetId,
+        ...(providerId ? { providerId } : {}),
+      });
       const url = safeAuthUrl(begun.url);
       if (!url) throw new Error('The provider gave no page to sign in on.');
       if (mine !== attempt.current) return;
       popup.current?.location.replace(url);
-      setState({ phase: 'waiting', presetId, id: begun.id, url });
+      setState({
+        phase: 'waiting',
+        presetId,
+        id: begun.id,
+        url,
+        ...(begun.code ? { code: begun.code } : {}),
+      });
     } catch (error) {
       if (mine === attempt.current)
         stop({

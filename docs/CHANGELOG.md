@@ -2,6 +2,17 @@
 
 All notable changes to FullDots are listed here. The project follows [Semantic Versioning](https://semver.org), and releases before 1.0 may have changed without notice.
 
+## Unreleased
+
+### Added
+
+- **OpenCode Go** is a provider: your Dots work on your Go plan. Sign in with your browser, or paste a key. Its page shows how much of the 5-hour, weekly and monthly limits is used, and a Dot says so when one is reached.
+- **OpenCode Zen** takes the same sign-in, and lists Claude, Gemini, Qwen and MiniMax models too.
+
+### Fixed
+
+- **OpenCode Zen** listed Big Pickle, a free model that OpenCode refuses to every other app.
+
 ## 2.8.2 (2026-12-26)
 
 Updates on Windows that finish by themselves.

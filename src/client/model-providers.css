@@ -633,6 +633,43 @@
   gap: 8px 12px;
 }
 
+/* How much of a subscription is used */
+.mp-plan {
+  display: grid;
+  grid-template-columns: max-content minmax(60px, 1fr) max-content;
+  gap: 10px 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+}
+.mp-plan li {
+  display: grid;
+  grid-template-columns: subgrid;
+  grid-column: 1 / -1;
+  align-items: center;
+}
+.mp-plan-bar {
+  height: 6px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--cx-line);
+}
+.mp-plan-bar span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+}
+.mp-plan [data-used-up] .mp-plan-bar span {
+  background: var(--cx-red, #c4362a);
+}
+.mp-plan small {
+  margin-inline-start: 8px;
+  color: var(--cx-muted);
+  font-size: inherit;
+}
+
 /* Models list */
 .mp-models-bar {
   display: flex;
