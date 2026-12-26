@@ -148,6 +148,12 @@ export function ConnectStart({
       ) : waiting ? (
         <div className="connect-wait">
           <h1>Finish in the {modelPreset(waiting.presetId)?.name} window</h1>
+          {waiting.code && (
+            <p className="connect-code">
+              That page has to show this code
+              <strong>{waiting.code}</strong>
+            </p>
+          )}
           <p className="connect-note" role="status">
             <LoaderCircle size={15} className="cx-spin" aria-hidden="true" />
             Waiting for you to sign in. This page goes on by itself.
@@ -186,17 +192,13 @@ export function ConnectStart({
           )}
           <div className="connect-ways">
             {(data?.presets ?? [])
-              .filter((preset) => preset.signIn)
+              .filter((preset) => preset.signInText)
               .map((preset) => (
                 <WayButton
                   key={preset.id}
                   presetId={preset.id}
                   title={`Continue with ${preset.name}`}
-                  text={
-                    preset.signIn === 'only'
-                      ? 'Use your Plus or Pro plan. No key.'
-                      : 'One account, hundreds of models. No key to copy.'
-                  }
+                  text={preset.signInText!}
                   disabled={!!busy}
                   onClick={() => {
                     setError('');

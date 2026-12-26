@@ -13,6 +13,14 @@ import {
   readSession,
   revokeChatgpt,
 } from './chatgpt.js';
+import {
+  askOpencode,
+  isOpencode,
+  readOpencodeSession,
+  revokeOpencode,
+  startOpencode,
+  type OpencodeDevice,
+} from './opencode.js';
 
 export const SIGN_IN_CALLBACK_PATH = '/api/model-sign-in/callback';
 const LIFETIME_MS = 10 * 60_000;
@@ -29,6 +37,16 @@ interface Attempt {
   redirectUri: string;
   startedAt: number;
   status: SignInStatus;
+  /** The owner confirms a code at the provider, which has to be asked for the answer. */
+  device?: OpencodeDevice & { askAt: number };
+}
+
+/** What the owner's browser needs for a sign-in. */
+export interface SignInStart {
+  id: string;
+  url: string;
+  /** The page shows it too: the same code means the same sign-in. */
+  code?: string;
 }
 
 const random = () => randomBytes(32).toString('base64url');
@@ -74,7 +92,7 @@ export class ModelSignIn {
     return url.href;
   }
 
-  start(presetId: string, providerId?: string) {
+  private presetFor(presetId: string, providerId?: string): ModelPreset {
     const preset = modelPreset(presetId);
     if (!preset?.signIn)
       throw new ModelProviderError(
@@ -86,14 +104,43 @@ export class ModelSignIn {
       this.options.registry.get(providerId)?.presetId !== presetId
     )
       throw new ModelProviderError('Provider not found.', 'no-provider');
-    const redirectUri = this.redirectUri(preset);
+    return preset;
+  }
+
+  private keep(state: string, attempt: Attempt) {
     for (const [state, { startedAt }] of this.attempts)
       if (
         this.now() - startedAt > LIFETIME_MS ||
         this.attempts.size >= PENDING_MAX
       )
         this.attempts.delete(state);
+    this.attempts.set(state, attempt);
+  }
 
+  /** Starts a sign-in, in whichever way the provider has. */
+  async begin(presetId: string, providerId?: string): Promise<SignInStart> {
+    const preset = this.presetFor(presetId, providerId);
+    if (!isOpencode(preset)) return this.start(presetId, providerId);
+    const device = await startOpencode(this.fetch);
+    const id = randomUUID();
+    this.keep(random(), {
+      id,
+      preset,
+      ...(providerId ? { providerId } : {}),
+      verifier: '',
+      nonce: '',
+      redirectUri: '',
+      startedAt: this.now(),
+      status: { status: 'waiting' },
+      device: { ...device, askAt: this.now() + device.intervalMs },
+    });
+    return { id, url: device.url, code: device.userCode };
+  }
+
+  /** A sign-in that ends with the provider sending the owner back here. */
+  start(presetId: string, providerId?: string): SignInStart {
+    const preset = this.presetFor(presetId, providerId);
+    const redirectUri = this.redirectUri(preset);
     const state = random();
     const attempt: Attempt = {
       id: randomUUID(),
@@ -105,7 +152,7 @@ export class ModelSignIn {
       startedAt: this.now(),
       status: { status: 'waiting' },
     };
-    this.attempts.set(state, attempt);
+    this.keep(state, attempt);
     const challenge = createHash('sha256')
       .update(attempt.verifier)
       .digest('base64url');
@@ -130,13 +177,79 @@ export class ModelSignIn {
     return { id: attempt.id, url };
   }
 
-  status(id: string): SignInStatus {
+  private attempt(id: string): Attempt | undefined {
     for (const attempt of this.attempts.values())
       if (attempt.id === id && this.now() - attempt.startedAt <= LIFETIME_MS)
-        return attempt.status;
-    return {
+        return attempt;
+    return undefined;
+  }
+
+  status(id: string): SignInStatus {
+    return (
+      this.attempt(id)?.status ?? {
+        status: 'failed',
+        error: 'This sign-in took too long. Try again.',
+      }
+    );
+  }
+
+  /** The status, after asking the provider where only it knows. The owner's page asks again and again. */
+  async check(id: string): Promise<SignInStatus> {
+    const attempt = this.attempt(id);
+    const device = attempt?.device;
+    if (
+      !attempt ||
+      !device ||
+      attempt.status.status !== 'waiting' ||
+      this.now() < device.askAt
+    )
+      return this.status(id);
+    // One question at a time, also while the answer is being saved and tried.
+    device.askAt = Infinity;
+    try {
+      const answer = await askOpencode(
+        this.fetch,
+        device.deviceCode,
+        this.now(),
+      ).catch((error: unknown) => {
+        // No connection for a moment is no answer.
+        if (['TypeError', 'TimeoutError'].includes((error as Error).name))
+          return 'waiting' as const;
+        throw error;
+      });
+      if (typeof answer === 'string') {
+        if (answer === 'slower') device.intervalMs += 5000;
+        device.askAt = this.now() + device.intervalMs;
+      } else {
+        // The sign-in it takes the place of would stay open at OpenCode.
+        if (attempt.providerId) await this.forget(attempt.providerId);
+        await this.connected(attempt, JSON.stringify(answer));
+      }
+    } catch (error) {
+      this.failed(attempt, error);
+    }
+    return this.status(id);
+  }
+
+  /** Saves what the sign-in gave and tries it. */
+  private async connected(attempt: Attempt, key: string) {
+    const providerId = this.save(attempt, key);
+    const result = await this.options.registry.test(providerId);
+    attempt.status = result.ok
+      ? { status: 'done', providerId }
+      : {
+          status: 'failed',
+          error: result.error ?? `${attempt.preset.name} did not answer.`,
+        };
+  }
+
+  private failed(attempt: Attempt, error: unknown) {
+    attempt.status = {
       status: 'failed',
-      error: 'This sign-in took too long. Try again.',
+      error:
+        error instanceof Error && error.message
+          ? error.message.slice(0, 200)
+          : 'The sign-in failed. Try again.',
     };
   }
 
@@ -167,22 +280,9 @@ export class ModelSignIn {
               query.client_id,
             )
           : await this.openrouterKey(verifier, query.code);
-      const providerId = this.save(attempt, key);
-      const result = await this.options.registry.test(providerId);
-      attempt.status = result.ok
-        ? { status: 'done', providerId }
-        : {
-            status: 'failed',
-            error: result.error ?? `${preset.name} did not answer.`,
-          };
+      await this.connected(attempt, key);
     } catch (error) {
-      attempt.status = {
-        status: 'failed',
-        error:
-          error instanceof Error && error.message
-            ? error.message.slice(0, 200)
-            : 'The sign-in failed. Try again.',
-      };
+      this.failed(attempt, error);
     }
     return {
       name: preset.name,
@@ -192,11 +292,18 @@ export class ModelSignIn {
     };
   }
 
-  /** Before a provider is deleted: its sign-in ends at the provider too. */
+  /** Before a provider is deleted or gets a key: its sign-in ends at the provider too. */
   async forget(providerId: string): Promise<void> {
-    const session = this.sessionOf(providerId);
-    if (session)
-      await revokeChatgpt(this.fetch, session).catch(() => undefined);
+    const stored = this.options.store.readKey(providerId);
+    const chatgpt = readSession(stored);
+    const opencode = readOpencodeSession(stored);
+    await (
+      chatgpt
+        ? revokeChatgpt(this.fetch, chatgpt)
+        : opencode
+          ? revokeOpencode(this.fetch, opencode)
+          : Promise.resolve()
+    ).catch(() => undefined);
   }
 
   private sessionOf(providerId?: string) {

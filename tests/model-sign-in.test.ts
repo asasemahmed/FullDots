@@ -195,6 +195,7 @@ describe('signing in with ChatGPT', () => {
     expect(view.key).toEqual({
       kind: 'stored',
       set: true,
+      signedIn: true,
       account: 'sam@example.com',
     });
     expect(view.lastError).toBeNull();
@@ -406,6 +407,9 @@ describe('the first model', () => {
     // OpenAI's and DeepSeek's old keys start the same, and others may too.
     expect(of('sk-abc')).toBe('opencode');
     expect(of('')).toBe('opencode');
+    // OpenCode's two take the same key: the chosen one stays, and Go comes first otherwise.
+    expect(of('oc_sk_abc')).toBe('opencode');
+    expect(of('oc_sk_abc', 'openai')).toBe('opencode-go');
     expect(presets.map(({ id }) => id).slice(0, 2)).toEqual([
       'openai',
       'anthropic',
@@ -447,21 +451,23 @@ describe('the first model', () => {
   });
 
   it('lists only the OpenCode models that FullDots can ask', () => {
-    const model = (id: string, type: string, api: string) => ({
+    const model = (id: string, type: string, price?: number) => ({
       id,
       type,
-      api: { [api]: {} },
+      cost: { text: { input: { price } } },
     });
     expect(
       parseModelList('opencode', {
         data: [
-          model('kimi-k3', 'chat', 'chat-completions'),
-          model('gpt-6-sol', 'chat', 'responses'),
-          model('claude-opus-5', 'chat', 'messages'),
-          model('hy4-flash-free', 'chat', 'chat-completions'),
-          model('gpt-image', 'image', 'responses'),
+          model('kimi-k3', 'chat', 3),
+          model('claude-opus-5', 'chat', 5),
+          model('untold', 'chat'),
+          // Its free ones answer only its own program.
+          model('hy4-flash-free', 'chat', 0),
+          model('big-pickle', 'chat', 0),
+          model('gpt-image', 'image', 5),
         ],
       }).map(({ id }) => id),
-    ).toEqual(['gpt-6-sol', 'kimi-k3']);
+    ).toEqual(['claude-opus-5', 'kimi-k3', 'untold']);
   });
 });

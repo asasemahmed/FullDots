@@ -48,6 +48,18 @@
   gap: 6px;
   color: var(--accent);
 }
+.connect-code {
+  margin: 14px 0 0;
+  color: var(--text-muted);
+  font-size: 14px;
+}
+.connect-code strong {
+  display: block;
+  margin-top: 4px;
+  color: var(--text);
+  font: 600 24px/1.3 var(--font-mono, ui-monospace, monospace);
+  letter-spacing: 0.08em;
+}
 .connect-note {
   display: flex;
   align-items: center;

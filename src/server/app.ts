@@ -268,7 +268,7 @@ export function createApp({
             ? ['default model']
             : []),
         ],
-        onDelete: (id) => modelSignIn.forget(id),
+        onForget: (id) => modelSignIn.forget(id),
       }),
     );
     app.route(

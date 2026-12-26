@@ -332,6 +332,7 @@ export class DotAgent extends AbstractAgent {
             noteInTask(text);
           },
           onHidden: (hidden) => receipt?.hid(hidden),
+          conversation: input.threadId,
         });
         if (resolved.warning) warnOnce(dot.id, dot.name, resolved.warning);
         const usageOfTurn = new TurnUsage(

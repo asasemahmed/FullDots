@@ -710,6 +710,7 @@ describe('error handling', () => {
         setModelImages: (pid, m, img) => registry.setModelImages(pid, m, img),
         allModelImages: () => registry.allModelImages(),
         nearby: () => registry.nearby(),
+        planUsage: (id) => registry.planUsage(id),
       }),
     });
     const { id } = await create();
@@ -736,6 +737,7 @@ describe('error handling', () => {
         setModelImages: (pid, m, img) => registry.setModelImages(pid, m, img),
         allModelImages: () => registry.allModelImages(),
         nearby: () => registry.nearby(),
+        planUsage: (id) => registry.planUsage(id),
       }),
     });
     const { id } = await create();

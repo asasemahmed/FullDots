@@ -33,6 +33,7 @@ export interface ModelProviderRoutesDeps {
     | 'setModelImages'
     | 'allModelImages'
     | 'nearby'
+    | 'planUsage'
   >;
   store: Pick<ModelProviderStore, 'create' | 'update' | 'delete'>;
   /**
@@ -40,8 +41,8 @@ export interface ModelProviderRoutesDeps {
    * when the saved default model points at it. Empty when nothing uses it.
    */
   usage: (providerId: string) => string[];
-  /** Ends the sign-in of a provider that is about to be deleted. */
-  onDelete?: (providerId: string) => Promise<void>;
+  /** Ends the sign-in of a provider that is about to be deleted or to get a key. */
+  onForget?: (providerId: string) => Promise<void>;
   now?: () => number;
 }
 
@@ -313,6 +314,8 @@ export function modelProviderRoutes(deps: ModelProviderRoutesDeps) {
       changes.extra = body.extra;
     }
     if (body.enabled !== undefined) changes.enabled = body.enabled;
+    // A key in the place of a sign-in: nobody can end that one later.
+    if (changes.key) await deps.onForget?.(id);
     if (Object.keys(changes).length) store.update(id, changes);
     const view = registry.get(id);
     return view ? send(c, view, 200) : fail(c, 404, 'Provider not found.');
@@ -336,7 +339,7 @@ export function modelProviderRoutes(deps: ModelProviderRoutesDeps) {
         },
         409,
       );
-    await deps.onDelete?.(id);
+    await deps.onForget?.(id);
     store.delete(id);
     return c.body(null, 204);
   });
@@ -350,6 +353,12 @@ export function modelProviderRoutes(deps: ModelProviderRoutesDeps) {
       return fail(c, 429, 'Wait a moment before testing this provider again.');
     lastTest.set(id, at);
     return send(c, await registry.test(id), 200);
+  });
+
+  app.get('/model-providers/:id/plan', async (c) => {
+    const id = c.req.param('id');
+    if (!registry.get(id)) return fail(c, 404, 'Provider not found.');
+    return send(c, await registry.planUsage(id), 200);
   });
 
   app.get('/model-providers/:id/models', async (c) => {

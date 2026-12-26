@@ -139,7 +139,7 @@ export function providerStatus(
   count?: number,
 ): ProviderStatus {
   if (!view.enabled) return { tone: 'neutral', label: 'Disabled' };
-  if (preset?.signIn === 'only' && !view.key.set)
+  if ((preset?.signIn === 'only' || view.key.signedIn) && !view.key.set)
     return {
       tone: 'warn',
       label: 'Signed out',

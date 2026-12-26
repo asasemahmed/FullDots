@@ -44,6 +44,7 @@ import {
   type ModelsData,
   type PickerProvider,
 } from '../src/client/ModelPicker';
+import { PlanMeters, resetTime } from '../src/client/PlanUsage';
 import { ModelProvidersSettings } from '../src/client/ModelProvidersSettings';
 import { ModelLogo, modelMark } from '../src/client/model-logos';
 import { WorkspaceDialog } from '../src/client/WorkspaceDialog';
@@ -831,6 +832,52 @@ describe('Provider page', () => {
     expect(html).toMatch(
       /role="switch"[^>]*checked=""|checked=""[^>]*role="switch"/,
     );
+  });
+
+  it('shows a sign-in where a key would be, and the way to a key', () => {
+    const go = provider('p-go', 'opencode-go', {
+      key: { kind: 'stored', set: true, signedIn: true },
+    });
+    const at = (key: ModelProviderView['key']) =>
+      page({ kind: 'provider', id: 'p-go' }, { providers: [{ ...go, key }] });
+    const html = at(go.key);
+    expect(html).toContain('Signed in</span>');
+    expect(html).toContain('Sign in again');
+    expect(html).toContain('Use an API key instead');
+    expect(html).not.toContain('Replace key');
+    expect(html).not.toContain('••••');
+    const ended = at({ ...go.key, set: false });
+    expect(ended).toContain('Signed out');
+    expect(ended).toContain('Continue with OpenCode Go');
+    const withKey = at({ kind: 'stored', set: true, last4: 'wxyz' });
+    expect(withKey).toContain('Sign in instead');
+    expect(withKey).toContain('•••• wxyz');
+  });
+
+  it('shows how much of a plan is used', () => {
+    const now = new Date(2026, 11, 26, 10, 0).getTime();
+    const html = renderToStaticMarkup(
+      <PlanMeters
+        now={now}
+        limits={[
+          { id: 'rolling', percent: 0, usedUp: false, resetsAt: now + 1 },
+          { id: 'weekly', percent: 100, usedUp: true, resetsAt: now + 1 },
+          { id: 'monthly', percent: 42, usedUp: false },
+        ]}
+      />,
+    );
+    expect(html).toContain('aria-valuenow="42"');
+    expect(html).toContain('42% used');
+    expect(html.match(/Used up/g)).toHaveLength(1);
+    // Nothing used yet: there is nothing to wait for.
+    expect(html).not.toContain('Resets');
+    expect(html).toContain('Back ');
+    const day = 24 * 3_600_000;
+    const weekday = (at: number) =>
+      new Date(at).toLocaleDateString(undefined, { weekday: 'short' });
+    expect(resetTime(now + 1, now)).not.toContain(weekday(now));
+    expect(resetTime(now + 2 * day, now)).toContain(weekday(now + 2 * day));
+    expect(resetTime(now + 20 * day, now)).toContain('15');
   });
 
   it('never prints a planted key, whatever the view carries', () => {

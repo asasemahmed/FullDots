@@ -18,11 +18,19 @@ export function modelSignInRoutes(signIn: ModelSignIn, publicOrigin: string) {
     const body = startBody.safeParse(await c.req.json().catch(() => undefined));
     if (!body.success) return c.json({ error: 'Invalid request.' }, 400);
     try {
-      return c.json(signIn.start(body.data.presetId, body.data.providerId));
+      return c.json(
+        await signIn.begin(body.data.presetId, body.data.providerId),
+      );
     } catch (error) {
       if (error instanceof ModelProviderError)
         return c.json({ error: error.message }, 400);
-      throw error;
+      return c.json(
+        {
+          error:
+            `The sign-in could not start. ${error instanceof Error ? error.message : ''}`.trim(),
+        },
+        502,
+      );
     }
   });
 
@@ -39,8 +47,8 @@ export function modelSignInRoutes(signIn: ModelSignIn, publicOrigin: string) {
     });
   });
 
-  app.get('/model-sign-in/:id', (c) =>
-    c.json(signIn.status(c.req.param('id'))),
+  app.get('/model-sign-in/:id', async (c) =>
+    c.json(await signIn.check(c.req.param('id'))),
   );
   return app;
 }

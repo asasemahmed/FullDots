@@ -46,15 +46,15 @@ Most AI tools give you one chat box and ask you to trust it. FullDots gives you 
 
 Each **Dot** is a coworker with a role, a model, the tools you grant it and, if you want, a computer of its own with a browser, files and a shell. Every Dot is a round penguin with its own colour, species and gear, so a team reads at a glance.
 
-| You want to…                  | With FullDots                                                                                                                                        |
-| ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Get something you can use** | Dots save tables, documents and working web pages. They open beside the chat, not as a wall of text.                                                 |
-| **Stop repeating yourself**   | Say "every Monday at 9" and turn it on with one click. Tasks that repeat get faster and cheaper.                                                     |
-| **Sleep while it works**      | Dots work to the end at night. What would go out waits for your signature in the morning.                                                            |
-| **Stay in control**           | Sending, paying, deleting and publishing ask first, and you can take back what a Dot changed in your Spaces.                                         |
-| **Keep your data**            | Everything is in one SQLite file on your machine. No accounts and no telemetry.                                                                      |
-| **Use the model you like**    | Sign in with ChatGPT or OpenRouter, use one of sixteen presets, or a model on your own computer with Ollama or LM Studio. Each Dot can have its own. |
-| **Know what it costs**        | Tokens and estimated cost for each Dot, model and day, with budgets.                                                                                 |
+| You want to…                  | With FullDots                                                                                                                                                    |
+| ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Get something you can use** | Dots save tables, documents and working web pages. They open beside the chat, not as a wall of text.                                                             |
+| **Stop repeating yourself**   | Say "every Monday at 9" and turn it on with one click. Tasks that repeat get faster and cheaper.                                                                 |
+| **Sleep while it works**      | Dots work to the end at night. What would go out waits for your signature in the morning.                                                                        |
+| **Stay in control**           | Sending, paying, deleting and publishing ask first, and you can take back what a Dot changed in your Spaces.                                                     |
+| **Keep your data**            | Everything is in one SQLite file on your machine. No accounts and no telemetry.                                                                                  |
+| **Use the model you like**    | Sign in with ChatGPT, OpenRouter or OpenCode, use one of seventeen presets, or a model on your own computer with Ollama or LM Studio. Each Dot can have its own. |
+| **Know what it costs**        | Tokens and estimated cost for each Dot, model and day, with budgets.                                                                                             |
 
 > [!NOTE]
 > FullDots is built for a single owner: there are no user accounts or shared workspaces. It started as a fork of [CopilotKit OpenDots](https://github.com/CopilotKit/OpenDots); see [FullDots and OpenDots](#fulldots-and-opendots).
@@ -109,7 +109,7 @@ Version 2.6.0 is a new way around FullDots. It feels like a messenger, and every
 </tr>
 </table>
 
-- **Connect in one click.** Sign in with ChatGPT or OpenRouter on the first page, use Ollama, or paste a key.
+- **Connect in one click.** Sign in with ChatGPT, OpenRouter or OpenCode Go on the first page, use Ollama, or paste a key.
 - **Dots work until the job is done** or you press **Stop**. No more pauses after 90 seconds. You can still set limits.
 - **Chats like a messenger.** Each Dot shows its last message, the time and what you have not read. The chats you open are tabs.
 - **See it think.** Thoughts and tools show as one list of steps, and fold away when the reply starts.
@@ -183,7 +183,7 @@ A walk through an ordinary day, using nothing but the features in this repositor
 
 **Asked first.** Sending, paying, deleting, publishing and destructive commands pause for you. An approval covers that exact action, once, and survives a restart. Dots reach only the Spaces, connectors and tools you grant, and connectors are read-only by default.
 
-**Any model.** Sixteen provider presets, from ChatGPT, OpenAI, Anthropic and Gemini to Ollama and LM Studio, plus any OpenAI-compatible server. Each Dot can use its own model.
+**Any model.** Seventeen provider presets, from ChatGPT, OpenAI, Anthropic, Gemini and OpenCode to Ollama and LM Studio, plus any OpenAI-compatible server. Each Dot can use its own model.
 
 ## Design
 
@@ -224,7 +224,7 @@ FullDots has one look, shared by the app and its website, and it opens in the da
 
 ## Quick start
 
-You need a ChatGPT Plus or Pro plan, an OpenRouter account, an API key for another supported provider, or a local [Ollama](https://ollama.com) or [LM Studio](https://lmstudio.ai) server.
+You need a ChatGPT Plus or Pro plan, an OpenCode Go plan, an OpenRouter account, an API key for another supported provider, or a local [Ollama](https://ollama.com) or [LM Studio](https://lmstudio.ai) server.
 
 ### Desktop app
 
@@ -250,7 +250,7 @@ cp .env.example .env
 npm run dev
 ```
 
-Open <http://127.0.0.1:5173>, then connect a model on the first page: sign in with ChatGPT or OpenRouter, use Ollama, or paste a key. You can also set `OPENAI_API_KEY`, `OPENAI_BASE_URL` and `OPENAI_MODEL` in `.env` and restart. Without a model the app shows that page and never invents replies.
+Open <http://127.0.0.1:5173>, then connect a model on the first page: sign in with ChatGPT, OpenRouter or OpenCode Go, use Ollama, or paste a key. You can also set `OPENAI_API_KEY`, `OPENAI_BASE_URL` and `OPENAI_MODEL` in `.env` and restart. Without a model the app shows that page and never invents replies.
 
 ### With Docker
 
@@ -396,7 +396,7 @@ FullDots was forked from [CopilotKit OpenDots](https://github.com/CopilotKit/Ope
 | Conversation storage      | Hosted CopilotKit Intelligence  | Local SQLite                                           |
 | Web search                | Parallel by default, with a key | Keyless, or through the Dot's own browser              |
 | Telemetry                 | CopilotKit telemetry            | Off                                                    |
-| Models                    | One provider set in `.env`      | 16 presets, sign-in or encrypted keys, a model per Dot |
+| Models                    | One provider set in `.env`      | 17 presets, sign-in or encrypted keys, a model per Dot |
 | Connectors                | None                            | MCP with browser sign-in and per-Dot grants            |
 | Approvals and hand-off    | None                            | Risky actions pause, and you type the secrets          |
 | Teams, Spaces with files  | None                            | Hand-offs, files and result cards                      |
