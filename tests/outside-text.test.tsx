@@ -386,6 +386,8 @@ describe('the alarm', () => {
 describe('the mark', () => {
   it('goes along when work is handed over, and comes back with the result', async () => {
     const t = await install();
+    // The result handed back must not start a turn here: it would outlive the test's database.
+    t.platform.resumes.stop();
     const { outsideText } = t.workspace;
     const mate = t.workspace.createDot(t.dot.spaceId, 'Mia', '', false, false);
     outsideText.wasRead('chat', [mail]);
