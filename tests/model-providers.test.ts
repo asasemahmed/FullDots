@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { chat } from '@tanstack/ai';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { modelPreset, modelPresets } from '../src/shared/model-presets.js';
+import { modelPresets } from '../src/shared/model-presets.js';
 import { ModelProviderStore } from '../src/server/model-provider-store.js';
 import {
   checkProviderBaseUrl,
@@ -74,7 +74,6 @@ describe('virtual env provider', () => {
     ['https://llm.example.test/v1', 'custom'],
     ['http://localhost:1234/v1', 'lmstudio'],
     ['http://localhost:8000/v1', 'custom'],
-    ['https://opencode.ai/inference/openai/v1', 'opencode'],
   ])('infers the preset of %s as %s', (baseUrl, presetId) => {
     const { registry } = setup({ env: { baseUrl } });
     const [env] = registry.list();
@@ -934,51 +933,6 @@ describe('secrets and redact', () => {
   });
 });
 
-describe('OpenCode’s program', () => {
-  it('is offered where it is installed', async () => {
-    const program = process.execPath;
-    const { registry } = setup({ processEnv: { OPENCODE_PATH: program } });
-    const nearby = await registry.nearby();
-    expect(nearby[0]).toEqual({ presetId: 'opencode-free' });
-  });
-
-  it('says what to do where it is not', async () => {
-    const env = { OPENCODE_PATH: '/nowhere/opencode' };
-    const { registry, store, fake } = setup({ processEnv: env });
-    const ids = (await registry.nearby()).map(({ presetId }) => presetId);
-    expect(ids).not.toContain('opencode-free');
-    const asked = fake.requests.length;
-    const { baseUrl } = modelPreset('opencode-free')!;
-    const { id } = store.create({
-      presetId: 'opencode-free',
-      name: 'OpenCode Free',
-      baseUrl: baseUrl!,
-      key: { kind: 'none' },
-    });
-    const missing =
-      'OpenCode is not installed on the computer that FullDots runs on. Get it at https://opencode.ai/docs/, then try again.';
-    expect(await registry.test(id)).toMatchObject({
-      ok: false,
-      error: expect.stringContaining(missing),
-    });
-    const { fetch: ask, baseURL } = registry.resolve({
-      providerId: id,
-      model: 'deepseek-v9-free',
-    });
-    const response = await ask(`${baseURL}/chat/completions`, {
-      method: 'POST',
-      body: JSON.stringify({
-        model: 'deepseek-v9-free',
-        messages: [{ role: 'user', content: 'Hi' }],
-      }),
-    });
-    expect(response.status).toBe(503);
-    expect(await response.text()).toContain(missing);
-    // Its free models take nothing from another program, so FullDots does not try.
-    expect(fake.requests).toHaveLength(asked);
-  });
-});
-
 describe('presets', () => {
   it('defines every provider with a documented endpoint', () => {
     expect(modelPresets.map((preset) => preset.id)).toEqual([
@@ -988,7 +942,6 @@ describe('presets', () => {
       'gemini',
       'openrouter',
       'opencode-go',
-      'opencode-free',
       'opencode',
       'groq',
       'mistral',
@@ -1010,7 +963,7 @@ describe('presets', () => {
           checkProviderBaseUrl(preset, preset.baseUrl!, { allowLan: false }),
         ).toBeUndefined();
       }
-      if (!preset.keyOptional && preset.signIn !== 'only')
+      if (!preset.local && preset.id !== 'custom' && preset.signIn !== 'only')
         expect(preset.keysUrl).toMatch(/^https:\/\//);
       expect(preset.models.path.startsWith('/')).toBe(true);
     }

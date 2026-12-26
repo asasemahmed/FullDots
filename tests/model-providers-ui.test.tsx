@@ -307,7 +307,9 @@ describe('Models gallery', () => {
       modelPresets.length,
     );
     expect(html.match(/API key</g)?.length).toBe(
-      modelPresets.filter((p) => !p.keyOptional && p.signIn !== 'only').length,
+      modelPresets.filter(
+        (p) => !p.local && p.id !== 'custom' && p.signIn !== 'only',
+      ).length,
     );
     expect(html.match(/Runs on this computer</g)).toHaveLength(2);
     expect(html.match(/Any compatible server</g)).toHaveLength(1);
@@ -850,35 +852,6 @@ describe('Provider page', () => {
     const withKey = at({ kind: 'stored', set: true, last4: 'wxyz' });
     expect(withKey).toContain('Sign in instead');
     expect(withKey).toContain('•••• wxyz');
-  });
-
-  it('asks for a program instead of a key where that is how it works', () => {
-    const free = provider('p-free', 'opencode-free', {
-      key: { kind: 'none', set: false },
-    });
-    const added = page(
-      { kind: 'provider', id: 'p-free' },
-      { providers: [free] },
-    );
-    const preset = modelPreset('opencode-free')!;
-    for (const html of [added, page({ kind: 'preset', preset })]) {
-      expect(html).toContain(
-        'It has to be installed on the computer FullDots runs on.',
-      );
-      expect(html).toContain('href="https://opencode.ai/docs/"');
-      expect(html).toContain('Do not use them for private things.');
-      expect(html).toContain('What each model keeps');
-      expect(html).not.toContain('API key');
-      expect(html).not.toContain('No key');
-    }
-    expect(presetCaption(preset).label).toBe('Needs OpenCode');
-    expect(
-      problemList(draftProblems(draftFor(undefined, preset), preset)),
-    ).toEqual([]);
-    expect(createBody(draftFor(undefined, preset), preset)).toMatchObject({
-      presetId: 'opencode-free',
-      key: { kind: 'none' },
-    });
   });
 
   it('shows how much of a plan is used', () => {

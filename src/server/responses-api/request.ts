@@ -5,10 +5,10 @@ export interface ChatToolCall {
   id: string;
   function: { name: string; arguments: string };
 }
-export type ChatPart =
+type ChatPart =
   | { type: 'text'; text: string }
   | { type: 'image_url'; image_url: { url: string; detail?: string } };
-export type ChatMessage =
+type ChatMessage =
   | { role: 'system' | 'developer'; content: string }
   | { role: 'user'; content: string | ChatPart[] }
   | {

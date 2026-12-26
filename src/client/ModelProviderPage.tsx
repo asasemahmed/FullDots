@@ -92,7 +92,7 @@ export function draftFor(
   return {
     name: preset.name,
     baseUrl: preset.baseUrl ?? '',
-    keyMode: preset.local || preset.program ? 'none' : 'stored',
+    keyMode: preset.local ? 'none' : 'stored',
     keyValue: '',
     envName: '',
     workspaceId: '',
@@ -1097,37 +1097,7 @@ function ProviderForm(
         </Banner>
       )}
 
-      {preset.program && (
-        <Step n={1} title="Program">
-          <p className="cs-muted">
-            FullDots starts {preset.program.name} by itself. It has to be
-            installed on the computer FullDots runs on.{' '}
-            <a
-              className="cs-link"
-              href={preset.program.installUrl}
-              target="_blank"
-              rel="noreferrer noopener"
-            >
-              How to install it <ExternalLink size={12} aria-hidden="true" />
-            </a>
-          </p>
-          <Banner tone="warn" icon={<CircleAlert size={18} />}>
-            <p>
-              {preset.program.notice}{' '}
-              <a
-                className="cs-link"
-                href={preset.program.noticeUrl}
-                target="_blank"
-                rel="noreferrer noopener"
-              >
-                What each model keeps{' '}
-                <ExternalLink size={12} aria-hidden="true" />
-              </a>
-            </p>
-          </Banner>
-        </Step>
-      )}
-      {!readOnly && !preset.program && (
+      {!readOnly && (
         <Step
           n={1}
           title={

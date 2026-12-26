@@ -40,7 +40,6 @@ Model keys can now be added in **Settings → Models**, for several providers at
 | `OPENAI_API_KEY`, `OPENAI_MODEL` | Built-in default provider: its key and default model            |
 | `OPENAI_BASE_URL`                | Built-in default provider: compatible model API endpoint        |
 | `MODEL_PROVIDERS_ALLOW_LAN`      | Lets local providers (Ollama, LM Studio) run on another machine |
-| `OPENCODE_PATH`                  | The OpenCode program, when FullDots does not find it itself     |
 | `OWNER_ID`                       | Stable identity used for this deployment's conversations        |
 | `DATABASE_PATH`                  | SQLite file containing pages, workspace and work metadata       |
 | `OWNER_TOKEN`                    | Application access token; required for external bindings        |
