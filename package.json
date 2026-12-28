@@ -44,6 +44,9 @@
   "author": "asemabdallah",
   "license": "MIT",
   "type": "module",
+  "scarfSettings": {
+    "enabled": false
+  },
   "prettier": {
     "singleQuote": true,
     "trailingComma": "all"

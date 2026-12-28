@@ -882,12 +882,9 @@ h3 {
 .unlock {
   text-align: center;
   max-width: 380px;
-  margin: 10vh auto;
-  padding: 25px;
-}
-.unlock.is-loading {
   min-height: 100vh;
   margin: 0 auto;
+  padding: 25px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -901,9 +898,11 @@ h3 {
   color: var(--text-faint);
 }
 .unlock form {
+  width: 100%;
   display: flex;
   flex-direction: column;
   gap: 12px;
+  margin-bottom: 12px;
 }
 .unlock .error {
   color: var(--pink-ink);

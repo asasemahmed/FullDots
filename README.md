@@ -51,7 +51,7 @@ Each **Dot** is a coworker with a role, a model, the tools you grant it and, if 
 | **Get something you can use** | Dots save tables, documents and working web pages. They open beside the chat, not as a wall of text.                                                             |
 | **Stop repeating yourself**   | Say "every Monday at 9" and turn it on with one click. Tasks that repeat get faster and cheaper.                                                                 |
 | **Sleep while it works**      | Dots work to the end at night. What would go out waits for your signature in the morning.                                                                        |
-| **Stay in control**           | Sending, paying, deleting and publishing ask first, and you can take back what a Dot changed in your Spaces.                                                     |
+| **Stay in control**           | Paying, deleting and other risky steps ask first, a rule makes every message ask too, and you can take back what a Dot changed in your Spaces.                   |
 | **Keep your data**            | Everything is in one SQLite file on your machine. No accounts and no telemetry.                                                                                  |
 | **Use the model you like**    | Sign in with ChatGPT, OpenRouter or OpenCode, use one of seventeen presets, or a model on your own computer with Ollama or LM Studio. Each Dot can have its own. |
 | **Know what it costs**        | Tokens and estimated cost for each Dot, model and day, with budgets.                                                                                             |
@@ -181,7 +181,7 @@ A walk through an ordinary day, using nothing but the features in this repositor
 
 **Yours.** One SQLite file holds conversations, pages, files, settings and the audit trail. Keys and tokens are encrypted at rest with AES-256-GCM and never sent to the browser. Back everything up with `npm run backup`, even while FullDots runs.
 
-**Asked first.** Sending, paying, deleting, publishing and destructive commands pause for you. An approval covers that exact action, once, and survives a restart. Dots reach only the Spaces, connectors and tools you grant, and connectors are read-only by default.
+**Asked first.** Paying, deleting, Send and Publish buttons and destructive commands pause for you. With the rule **Send messages: Ask me first**, connector tools that send do too. An approval covers that exact action, once, and survives a restart. Dots reach only the Spaces, connectors and tools you grant, and connectors are read-only by default.
 
 **Any model.** Seventeen provider presets, from ChatGPT, OpenAI, Anthropic, Gemini and OpenCode to Ollama and LM Studio, plus any OpenAI-compatible server. Each Dot can use its own model.
 
@@ -366,8 +366,15 @@ docs/        Guides, brand assets and screenshots
 
 ## Documentation
 
+**New here?** [Install](docs/guides/install.md), [connect a model](docs/guides/connect-a-model.md), and make [your first Dot](docs/guides/first-dot.md). Then: [work that runs by itself](docs/guides/routines.md), [approvals and the Inbox](docs/guides/approve-and-inbox.md), [teams](docs/guides/first-team.md), [your own server](docs/guides/run-on-a-server.md), [updates and backups](docs/guides/update-and-back-up.md).
+
+**Something does not work?** Look for the message you see in [Problems and fixes](docs/PROBLEMS.md).
+
+The same guides, with a search, are on [fulldots.asemahmed.com/docs](https://fulldots.asemahmed.com/docs/).
+
 | Guide                                       | Covers                                        |
 | ------------------------------------------- | --------------------------------------------- |
+| [Problems and fixes](docs/PROBLEMS.md)      | What you see, why, and what to do             |
 | [Setup](docs/SETUP.md)                      | Running, Docker, storage, search and backups  |
 | [Desktop](docs/DESKTOP.md)                  | The desktop app, its data folder and updates  |
 | [Deploy on a VPS](docs/DEPLOY-VPS.md)       | Hosting on a plain Linux VPS with Docker      |

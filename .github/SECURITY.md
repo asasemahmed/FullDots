@@ -4,7 +4,7 @@ FullDots is alpha software for a single owner. It is self-hosted, not a hosted s
 
 ## Supported versions
 
-Security fixes go to `main` and the latest 0.1.x release. Older versions are not patched.
+Security fixes go to `main` and into the next release. Only the [latest release](https://github.com/asasemahmed/FullDots/releases/latest) is supported: update to get them. Older versions are not patched.
 
 ## Reporting a vulnerability
 

@@ -376,7 +376,7 @@ const APPROVAL_OPTIONS: {
     value: 'sensitive',
     title: 'Ask before sensitive actions',
     description:
-      'Sending, paying, deleting and destructive commands wait for you.',
+      'Paying, deleting, Send buttons and destructive commands wait for you. A connector tool that sends asks only when it is marked as risky.',
     icon: ShieldCheck,
     recommended: true,
   },

@@ -74,7 +74,7 @@ Prettier's settings are in `package.json`.
 1. Fork the repository and create a branch from `main`. Use a short, descriptive name such as `fix-approval-expiry`.
 2. Make one change per pull request.
 3. Add or update tests (see below).
-4. Update the docs in [`docs/`](../docs/) when behavior or configuration changes. Add new environment variables to [`.env.example`](../.env.example) with a comment.
+4. Update the docs in [`docs/`](../docs/) when behavior or configuration changes. Add new environment variables to [`.env.example`](../.env.example) with a comment. When a change shows in the pictures of the [short guides](../docs/guides/), take them again with `node scripts/guide-pictures.mjs`.
 5. Open the pull request against `main`. Say what changed and why, and how you checked it. Include a screenshot for interface changes. Check narrow screens and keyboard access too.
 
 ## Code style

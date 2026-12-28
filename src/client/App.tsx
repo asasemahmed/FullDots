@@ -605,9 +605,7 @@ export function App() {
       <main className="unlock">
         <Mascot hero />
         <h1>Your own little corner.</h1>
-        <p>
-          Enter the owner access token configured on this template’s server.
-        </p>
+        <p>Enter the owner access token of this server.</p>
         <form
           onSubmit={async (e) => {
             e.preventDefault();
