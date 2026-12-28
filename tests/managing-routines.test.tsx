@@ -1,15 +1,10 @@
 // A Dot changes its own routines. The owner sees every change first, FullDots makes exactly what they
 // approved, and it can be undone.
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createApp } from '../src/server/app.js';
+import { describe, expect, it, vi } from 'vitest';
 import { MADE_MAX } from '../src/server/routines/routines.js';
 import { factsOf } from '../src/server/fact-check.js';
-import { Platform } from '../src/server/platform.js';
-import { Runner } from '../src/server/runner.js';
-import { Store } from '../src/server/store.js';
 import { createBackgroundRunner } from '../src/server/task-executor.js';
-import { WorkspaceStore } from '../src/server/workspace.js';
 import {
   CHANGE_ROUTINE,
   LIST_ROUTINES,
@@ -17,128 +12,29 @@ import {
   type ManagedChange,
 } from '../src/shared/managing.js';
 import { PROPOSE_SCHEDULE } from '../src/shared/schedule-proposal.js';
-import type { Approval, ApprovalMode, Task } from '../src/shared/types.js';
+import type { ApprovalMode, Task } from '../src/shared/types.js';
 import { ApprovalCard } from '../src/client/ApprovalCard';
 import { ManagedChanges } from '../src/client/managing/ManagedChanges';
-import { completion } from './fixtures/model-stream.js';
+import {
+  ROUTINE_TEXT as TASK,
+  changeRow as row,
+  cleanups,
+  managedDot,
+  type Args,
+  type Reply,
+} from './fixtures/managed-dot.js';
 
-const cleanups: (() => void | Promise<void>)[] = [];
-afterEach(async () => {
-  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
-  vi.restoreAllMocks();
-  vi.unstubAllGlobals();
-});
-
-type Args = Record<string, unknown>;
-type Reply = string | [tool: string, args: Args];
-const TASK = 'Look at the status page. Tell me about outages.';
 const CREATE: Reply = [
   CHANGE_ROUTINE,
   { action: 'create', kind: 'check', task: TASK, time: '08:00', days: [1] },
 ];
 
-/** A Dot that may change its routines, whose model gives the listed answers one after the other. */
-function install({
+/** A Dot that may change its routines. */
+const install = ({
   allowed = true,
-  mode = 'sensitive' as ApprovalMode,
-}: { allowed?: boolean; mode?: ApprovalMode } = {}) {
-  const store = new Store(':memory:');
-  const workspace = new WorkspaceStore(':memory:', 'owner');
-  const platform = new Platform(store, workspace, {
-    apiKey: 'fixture',
-    model: 'custom-model',
-    baseUrl: 'https://unused.invalid/v1',
-    voiceName: 'marin',
-  });
-  const config = { mode: 'live' as const, baseUrl: 'https://unused.invalid' };
-  const app = createApp({
-    store,
-    runner: new Runner(store, config),
-    config,
-    platform,
-  });
-  cleanups.push(async () => {
-    await platform.stop();
-    store.close();
-    workspace.close();
-  });
-  const requests: { tools: string[]; system: string; last: string }[] = [];
-  const replies: Reply[] = [];
-  vi.spyOn(globalThis, 'fetch').mockImplementation(async (_url, init) => {
-    const { tools = [], messages } = JSON.parse(String(init?.body)) as {
-      tools?: { function: { name: string } }[];
-      messages: { role: string; content: unknown }[];
-    };
-    requests.push({
-      tools: tools.map((tool) => tool.function.name),
-      system: String(messages[0]!.content),
-      last: `${messages.at(-1)!.role}: ${JSON.stringify(messages.at(-1)!.content)}`,
-    });
-    const reply = replies.shift() ?? 'Done.';
-    if (typeof reply === 'string')
-      return completion({ role: 'assistant', content: reply });
-    return completion(
-      {
-        role: 'assistant',
-        tool_calls: [
-          {
-            index: 0,
-            id: `call_${requests.length}`,
-            type: 'function',
-            function: { name: reply[0], arguments: JSON.stringify(reply[1]) },
-          },
-        ],
-      },
-      'tool_calls',
-    );
-  });
-  const dot = workspace.dots()[0]!;
-  if (allowed) workspace.setManages(dot.id, ['routines']);
-  workspace.updateDot(dot.id, { ...dot, approvalMode: mode });
-  workspace.bindThread('chat', dot.id, 'Our host');
-  const say = (metadata: Args = {}, text = 'Watch our host') =>
-    platform.turn('chat', text, new AbortController().signal, metadata);
-  const waiting = () => workspace.approvals.list({ status: 'pending' });
-  /** The owner answers, and the Dot goes on in the same chat. */
-  const answer = async (decision: 'approve' | 'deny' = 'approve') => {
-    const [approval] = waiting();
-    workspace.approvals.decide(approval!.id, decision);
-    await say({ source: 'approval', ref: approval!.id }, 'Decided.');
-    return workspace.approvals.get(approval!.id)!;
-  };
-  const request = async (path: string, method = 'GET', body?: unknown) => {
-    const response = await app.request(`/api${path}`, {
-      method,
-      headers: { 'Content-Type': 'application/json' },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
-    return { status: response.status, body: (await response.json()) as never };
-  };
-  const routine = (
-    input: Partial<Parameters<Store['createTask']>[1] & object> = {},
-  ) => {
-    const task = store.createTask(TASK, { intervalSeconds: 3600, ...input });
-    workspace.bindTask(task.id, 'chat');
-    return task;
-  };
-  const changes = () => platform.managing.list();
-  return {
-    store,
-    workspace,
-    platform,
-    dot,
-    requests,
-    replies,
-    say,
-    waiting,
-    answer,
-    request,
-    routine,
-    changes,
-  };
-}
-const row = (approval: Approval, label: string) =>
-  approval.change!.rows.find((item) => item.label === label);
+  mode,
+}: { allowed?: boolean; mode?: ApprovalMode } = {}) =>
+  managedDot({ areas: allowed ? ['routines'] : [], mode });
 
 describe('which Dots get the tools, and where', () => {
   const TOOLS = [LIST_ROUTINES, CHANGE_ROUTINE];

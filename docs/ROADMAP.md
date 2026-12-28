@@ -18,13 +18,13 @@ FullDots aims to give always-on AI coworkers with their own computers, app conne
 | 9     | Work you can check: what a Dot guessed, what a turn really did, taking it back, what is new in a request, text from strangers, private files and names | Done    | none                                                                           |
 | 10    | Dots that learn your way: skills, quiet practice, lessons with proof, steps known by heart                                                             | Done    | none                                                                           |
 | 11    | A bill you can plan: what each Dot costs, what a run usually costs, limits for a run, a second model for outages                                       | Done    | none                                                                           |
-| 12    | Dots that help you run FullDots: a Dot changes its own routines when you ask, you see it before and after, and can undo it                             | Started | none                                                                           |
+| 12    | Dots that help you run FullDots: a Dot changes its routines and your other Dots when you ask, you approve it, and can undo it                          | Started | none                                                                           |
 
 ## Next
 
 Nothing here is promised, and the order can change.
 
-- **Dots that manage more.** After routines: changing and deleting other Dots, and adding MCP servers. Nothing changes without your approval.
+- **Dots that manage more.** After routines and other Dots: adding MCP servers. Nothing changes without your approval.
 - **Skills that travel.** [Turn a conversation into a skill](https://github.com/asasemahmed/FullDots/issues/259), [share skills in a Dot pack](https://github.com/asasemahmed/FullDots/issues/258), and [more ready-made ones](https://github.com/asasemahmed/FullDots/issues/254) for more kinds of work.
 - **Schedules from your phone.** [Turn on a proposed schedule from Telegram and Slack](https://github.com/asasemahmed/FullDots/issues/260).
 - **Less code for the same app.** [One Markdown component](https://github.com/asasemahmed/FullDots/issues/255), and [the old approvals page](https://github.com/asasemahmed/FullDots/issues/256) removed.

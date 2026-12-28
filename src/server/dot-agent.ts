@@ -42,6 +42,8 @@ import { onlyReads, type ByHeart } from './by-heart/service.js';
 import type { Checks } from './checks/checks.js';
 import { FirstTry } from './first-try/first-try.js';
 import { proposeScheduleTool } from './schedules/propose.js';
+import type { OutsideSource } from '../shared/outside-text.js';
+import { readBefore } from './managing/area.js';
 import type { Managing } from './managing/service.js';
 import { ReceiptTurn } from './receipt/turn.js';
 import type { FolderTurn, SigningService } from './signing/service.js';
@@ -712,12 +714,17 @@ export class DotAgent extends AbstractAgent {
             });
         const skills = this.workspace.skills.forDot(dot.id);
         // What says when to use a skill is in front of the model from the start.
-        this.workspace.outsideText.wasRead(
-          input.threadId,
-          skills
+        this.workspace.outsideText.wasRead(input.threadId, [
+          ...skills
             .filter(({ fromOthers }) => fromOthers)
-            .map(({ name }) => ({ kind: 'skill', name })),
-        );
+            .map(({ name }): OutsideSource => ({ kind: 'skill', name })),
+          // Its words reach another Dot from here, which does not know who wrote its role.
+          ...(alone ? [] : (dot.wroteAfter ?? [])),
+          // The first line of their roles is in front of it too.
+          ...[...teammates, ...chatMates].flatMap(
+            (mate) => mate.wroteAfter ?? [],
+          ),
+        ]);
         const localReader = hasPrivateFiles(this.workspace, dot.id)
           ? this.services.localReader
           : undefined;
@@ -912,14 +919,21 @@ export class DotAgent extends AbstractAgent {
                     : this.workspace.outsideText.doubtful(
                         input.threadId,
                         dot.id,
-                        // What a Dot had read before it wrote a routine that runs here.
-                        this.workspace
-                          .threadTasks(input.threadId)
-                          .flatMap(
-                            (id) => this.store.task(id)?.wroteAfter ?? [],
-                          ),
+                        // What a Dot had read before it wrote this role, or a routine that runs here.
+                        [
+                          ...(this.workspace.dot(dot.id)?.wroteAfter ?? []),
+                          ...this.workspace
+                            .threadTasks(input.threadId)
+                            .flatMap(
+                              (id) => this.store.task(id)?.wroteAfter ?? [],
+                            ),
+                        ],
                       ),
-                all: () => this.workspace.outsideText.all(input.threadId),
+                all: () =>
+                  readBefore(this.workspace, {
+                    dotId: dot.id,
+                    threadId: input.threadId,
+                  }),
               },
               facts: () =>
                 factsOf(
@@ -928,7 +942,15 @@ export class DotAgent extends AbstractAgent {
                     (id) => this.workspace.attachments.find(input.threadId, id),
                     { images: false },
                   ),
-                  [dot.instructions, memories, note, pageContext],
+                  [
+                    // A role that a Dot wrote says nothing in the name of the owner.
+                    ...(this.workspace.dot(dot.id)?.wroteAfter
+                      ? []
+                      : [dot.instructions]),
+                    memories,
+                    note,
+                    pageContext,
+                  ],
                 ),
               ...(questions ? { questions } : {}),
               ...(folder?.hold ? { hold: folder.hold } : {}),

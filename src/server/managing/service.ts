@@ -119,7 +119,13 @@ export class Managing {
 
   /** The changes of one turn, or of all, newest first. */
   list(turnId?: string): ManagedChange[] {
-    return this.deps.changes.list(turnId).map((change) => this.shown(change));
+    return (
+      this.deps.changes
+        .list(turnId)
+        // A later version can have noted changes in a part that this one does not know.
+        .filter(({ area }) => this.deps.areas.some(({ id }) => id === area))
+        .map((change) => this.shown(change))
+    );
   }
 
   private shown(change: StoredChange): ManagedChange {

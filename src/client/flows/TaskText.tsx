@@ -1,9 +1,8 @@
 // What a task does, in words the owner can change. A text that a Dot wrote says so until its owner has read it.
 import { useId, useState } from 'react';
-import { MailWarning } from 'lucide-react';
-import { sourcesText } from '../../shared/outside-text';
 import { isRoutineKind } from '../../shared/routine';
 import type { ListedTask } from '../../shared/types';
+import { ReadOnce } from '../managing/ReadOnce';
 
 export function TaskText({
   task,
@@ -85,19 +84,13 @@ export function TaskText({
         </p>
       )}
       {!!task.wroteAfter?.length && (
-        <div className="task-text-note" role="note">
-          <strong>
-            <MailWarning size={14} aria-hidden="true" />
-            Read this text once
-          </strong>
-          <p>
-            {who} had read text from {sourcesText(task.wroteAfter)} before. Such
-            text can try to steer a Dot. Until you have read what this task
-            does, FullDots does not count an email address or a link in it as
-            yours.
-          </p>
+        <ReadOnce
+          who={who}
+          does="what this task does"
+          sources={task.wroteAfter}
+        >
           {keep}
-        </div>
+        </ReadOnce>
       )}
     </>
   );

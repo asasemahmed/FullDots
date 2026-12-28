@@ -1,6 +1,12 @@
 // One short line for what a Dot is doing with a tool: the computer activity block and the work
 // lanes both describe steps with it ("Opening website", "Using github").
-import { CHANGE_ROUTINE, LIST_ROUTINES } from './managing.js';
+import {
+  CHANGE_DOT,
+  CHANGE_ROUTINE,
+  CHANGE_TEAM,
+  LIST_DOTS,
+  LIST_ROUTINES,
+} from './managing.js';
 import type { TurnSource } from './types.js';
 
 export const COMPUTER_STEP_LABELS: Record<string, string> = {
@@ -50,6 +56,9 @@ const OTHER_STEP_LABELS: Record<string, string> = {
   propose_schedule: 'Proposing a schedule',
   [LIST_ROUTINES]: 'Looking through its routines',
   [CHANGE_ROUTINE]: 'Changing a routine',
+  [LIST_DOTS]: 'Looking at your Dots',
+  [CHANGE_DOT]: 'Changing a Dot',
+  [CHANGE_TEAM]: 'Changing a team',
   list_assumptions: 'Listing its guesses',
   search_past_chats: 'Looking through past chats',
   past_job_times: 'Looking at past job times',

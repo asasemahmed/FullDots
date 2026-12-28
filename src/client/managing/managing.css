@@ -57,6 +57,22 @@
   font-size: var(--text-sm);
   cursor: pointer;
 }
+.read-once {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--amber-50);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+}
+.read-once strong {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.read-once p {
+  margin: 4px 0 8px;
+}
 @media (max-width: 520px) {
   .change-rows > div {
     grid-template-columns: minmax(0, 1fr);

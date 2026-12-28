@@ -4,6 +4,7 @@ import { CHANGES_KEPT_DAYS, type ManagedChange } from '../../shared/managing';
 import { api } from '../api';
 import { SideSheet } from '../side-sheet/SideSheet';
 import { ChangeRows } from './ChangeRows';
+import { MANAGE_TEXT } from './areas';
 import '../take-back/take-back.css';
 import './managing.css';
 
@@ -40,9 +41,9 @@ function Change({
         </details>
         {asking && (
           <span className="take-back-ask" role="alert">
-            It was changed, or has finished, after this.{' '}
+            It was changed after this, or has finished.{' '}
             {change.isNew
-              ? 'Undo deletes it, with that and the record of its runs.'
+              ? MANAGE_TEXT[change.area].undoNew
               : 'Undo puts back how it was before, and what came after is lost.'}
           </span>
         )}
@@ -124,8 +125,8 @@ export function ManagedChanges({ turnId }: { turnId?: string }) {
       {changes?.length === 0 && (
         <p className="sheet-hint">
           Nothing in the last {CHANGES_KEPT_DAYS} days. A Dot can change its
-          routines once you turn that on in its settings, under Managing
-          FullDots. You approve every change first.
+          routines or your other Dots once you turn that on in its settings,
+          under Managing FullDots. You approve every change first.
         </p>
       )}
       {!!changes?.length && (

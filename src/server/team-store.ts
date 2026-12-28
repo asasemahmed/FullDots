@@ -5,6 +5,7 @@ import type {
   DelegationOrigin,
   DelegationStatus,
 } from '../shared/types.js';
+import { NOT_DELETED } from './dots/not-deleted.js';
 
 const toDelegation = (row: Record<string, unknown>): Delegation => ({
   id: String(row.id),
@@ -75,7 +76,12 @@ export class TeamStore {
   setDelegates(dotId: string, delegateIds: string[]) {
     this.db.exec('BEGIN');
     try {
-      this.db.prepare('DELETE FROM dot_teams WHERE dotId=?').run(dotId);
+      // A deleted teammate keeps its place for when it comes back.
+      this.db
+        .prepare(
+          `DELETE FROM dot_teams WHERE dotId=? AND delegateId ${NOT_DELETED}`,
+        )
+        .run(dotId);
       for (const id of new Set(delegateIds))
         if (id !== dotId)
           this.db.prepare('INSERT INTO dot_teams VALUES (?, ?)').run(dotId, id);

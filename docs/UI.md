@@ -60,6 +60,14 @@ PDF, Word and other formats are not read. For a larger text file, put it in a [S
 - **The computer** is a page of its own. The computer icon in the strip along the top opens it for the Dot you are chatting with, and starts the computer if the Dot may use one; the same button goes back to the chat. FullDots never opens it by itself: when a Dot uses its computer, the steps show in the chat with a button to look at it.
 - **Beside the chat** stand a file or page you opened from it, or everything about the Dot. The computer page is never there, only the small live window while a Dot uses its screen.
 
+## Delete a Dot
+
+Choose **Delete Dot…** in the **…** menu of the Dot, or **Delete** in its form. FullDots first says what goes along: its chats, its routines and triggers, the teams it leads, and Slack or Telegram if it answers there. You cannot delete your only Dot, or one you are in a call with.
+
+A deleted Dot stops what it is doing, does nothing more and is in no list. For 30 days it waits in **Settings → Deleted Dots**. **Restore** brings it back with its chats, its settings, its routines and its place in the teams; a routine that came due in the meantime runs once. What it was doing when you deleted it does not go on, and work that Dots had handed over to each other in its chats is cancelled. Slack or Telegram has to be turned on again. After 30 days, or when you choose **Delete now**, the Dot goes for good with all of that.
+
+Pages and files in a Space stay, and so do the numbers on the Usage page. The files on its [computer](COMPUTERS.md) stay in Docker until you remove them there.
+
 ## Threads and Schedule
 
 - **Threads** has every chat with every Dot: **Needs you** first, then **New replies**, **Working now**, and the rest by day, each with its Dot and, for the newest 40, what was said last. The line at the top starts a chat with the Dot you choose there.
@@ -89,12 +97,13 @@ The desktop app shows the same pages: it opens the same client that a browser do
 
 ## Settings
 
-Settings has three groups. **You:** General, Appearance, Notifications, Keyboard and Voice. **Your Dots:** Models, Computers, Channels, Private names and Changed by Dots. **FullDots:** App and updates (only in FullDots Desktop), Data, Import and About. The field at the top of the column finds a page by what is on it.
+Settings has three groups. **You:** General, Appearance, Notifications, Keyboard and Voice. **Your Dots:** Models, Computers, Channels, Private names, Changed by Dots and Deleted Dots. **FullDots:** App and updates (only in FullDots Desktop), Data, Import and About. The field at the top of the column finds a page by what is on it.
 
 Appearance, Notifications and Keyboard are saved per browser and take effect at once. General is saved on the server with **Save**.
 
 - **Appearance** has the theme, an accent colour, calm motion, and the text size and width of chats. Amber is not a choice: it always means that something waits for you. These are data attributes on `<html>` that `src/client/look.css` reads; `src/client/look.ts` lists the choices.
 - **Changed by Dots** lists what your Dots changed in FullDots in the last 30 days, each with **Undo**. See [Changes in FullDots](APPROVALS.md#changes-in-fulldots).
+- **Deleted Dots** lists the Dots you deleted in the last 30 days, with **Restore**. See [Delete a Dot](#delete-a-dot).
 - **Notifications** turns each kind on or off. What you turn off still waits in the Inbox.
 - **Keyboard** chooses whether Enter or Ctrl+Enter sends a message, and lists the shortcuts.
 

@@ -3,6 +3,7 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { PREPARED_MAX, type InboxResponse } from '../shared/inbox.js';
+import type { Reminder } from '../shared/reminders.js';
 import {
   ANSWER_LIMIT,
   InboxError,
@@ -31,22 +32,31 @@ const choiceBody = z
 
 /** Everything the inbox shows, with its counts. */
 export function inboxSnapshot(workspace: WorkspaceStore): InboxResponse {
+  const deleted = new Set(workspace.deletedDotIds());
+  const here = ({ dotId }: { dotId: string }) => !deleted.has(dotId);
+  // A reminder is the owner's own; only the way to its chat is gone.
+  const own = (reminder: Reminder) =>
+    reminder.dotId && deleted.has(reminder.dotId)
+      ? { ...reminder, dotId: null, threadId: null }
+      : reminder;
   const reminders = {
-    due: workspace.reminders.due(),
-    coming: workspace.reminders.coming(),
+    due: workspace.reminders.due().map(own),
+    coming: workspace.reminders.coming().map(own),
   };
   const { clock, latest } = workspace.brief.get();
-  const voiceNotes = workspace.voiceNotes.list();
-  const approvals = workspace.approvals.list({ status: 'pending' });
-  const folders = signingFolders(workspace.signing);
+  const voiceNotes = workspace.voiceNotes.list().filter(here);
+  const approvals = workspace.approvals
+    .list({ status: 'pending' })
+    .filter(here);
+  const folders = signingFolders(workspace.signing).filter(here);
   const toSign = folders.reduce((sum, { actions }) => sum + actions.length, 0);
-  const handoffs = workspace.handoffs.list({
-    status: 'waiting',
-    limit: LIST_LIMIT,
-  });
-  const questions = workspace.inbox.list('question', LIST_LIMIT);
-  const memory = workspace.inbox.list('memory', LIST_LIMIT);
-  const results = workspace.inbox.list('result', LIST_LIMIT).map((item) => {
+  const handoffs = workspace.handoffs
+    .list({ status: 'waiting', limit: LIST_LIMIT })
+    .filter(here);
+  const questions = workspace.inbox.list('question', LIST_LIMIT).filter(here);
+  const memory = workspace.inbox.list('memory', LIST_LIMIT).filter(here);
+  const done = workspace.inbox.list('result', LIST_LIMIT).filter(here);
+  const results = done.map((item) => {
     const assumptions = workspace.assumptions.ofItem(item.id);
     const receipt = workspace.receipts.ofItem(item.id);
     return {
@@ -55,7 +65,7 @@ export function inboxSnapshot(workspace: WorkspaceStore): InboxResponse {
       ...(receipt ? { receipt: withChanges(workspace, receipt) } : {}),
     };
   });
-  const counts = workspace.inbox.counts();
+  const counts = workspace.inbox.counts([...deleted]);
   return {
     counts: {
       reminders: reminders.due.length,

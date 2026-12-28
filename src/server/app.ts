@@ -32,6 +32,9 @@ import { skillRoutes } from './skills/routes.js';
 import { searchRoutes } from './search-routes.js';
 import { messageActionRoutes } from './message-action-routes.js';
 import { turnRoutes } from './turn-routes.js';
+import { dotRoutes } from './dots/routes.js';
+import { interruptRuns } from './dots/stop-work.js';
+import { readBefore } from './managing/area.js';
 import { liveRoutes, workspaceChanges } from './live-routes.js';
 import { inboxRoutes } from './inbox-routes.js';
 import { dotNotesRoutes } from './dot-notes-routes.js';
@@ -227,18 +230,8 @@ export function createApp({
       turnRoutes(
         platform.turns,
         platform.workspace,
-        (dotId) => {
-          for (const task of store.tasks())
-            if (
-              task.status === 'running' &&
-              task.lease &&
-              platform.workspace.taskDot(task.id) === dotId
-            )
-              store.interrupt(
-                { ...task, lease: task.lease },
-                'Interrupted because the Dot was paused. Review completed effects before retrying.',
-              );
-        },
+        (dotId) =>
+          interruptRuns(store, platform.workspace, dotId, 'the Dot was paused'),
         () => platform.resumes.wake(),
       ),
     );
@@ -293,6 +286,7 @@ export function createApp({
         approvalStore: platform.workspace.approvals,
         handoffs: platform.handoffs,
         handoffStore: platform.workspace.handoffs,
+        isDeleted: (dotId) => platform.workspace.isDeleted(dotId),
       }),
     );
   }
@@ -379,7 +373,10 @@ export function createApp({
   if (platform) app.route('/api', ruleRoutes(platform.workspace));
   if (platform) app.route('/api', outsideTextRoutes(platform.workspace));
   if (platform) app.route('/api', skillRoutes(platform.workspace));
-  if (platform) app.route('/api', dotPackRoutes(platform.workspace));
+  if (platform) {
+    app.route('/api', dotPackRoutes(platform.workspace));
+    app.route('/api', dotRoutes(platform.deleting, platform.workspace));
+  }
   if (platform)
     app.route('/api', dotDraftRoutes(platform.workspace, platform.write));
   if (platform) {
@@ -421,14 +418,24 @@ export function createApp({
   if (platform) app.route('/api', composioRoutes(platform));
   app.get('/api/state', (c) => {
     const byHeart = platform?.byHeart.known();
+    // The work of a deleted Dot waits with it, out of sight.
+    const away = new Set(
+      platform?.workspace.taskIdsFor({
+        threadIds: [],
+        dotIds: platform.workspace.deletedDotIds(),
+      }),
+    );
     return c.json({
       settings: store.settings(),
       // The conversation a task runs in, so the task list can show what it waits for.
-      tasks: store.tasks().map((task) => ({
-        ...task,
-        threadId: platform?.workspace.taskThread(task.id) ?? null,
-        byHeart: !!byHeart?.has(task.id),
-      })),
+      tasks: store
+        .tasks()
+        .filter(({ id }) => !away.has(id))
+        .map((task) => ({
+          ...task,
+          threadId: platform?.workspace.taskThread(task.id) ?? null,
+          byHeart: !!byHeart?.has(task.id),
+        })),
       memories: store.memories(),
       mode: config.mode,
       configured: configured(config),
@@ -504,7 +511,10 @@ export function createApp({
       )
         author = {
           createdBy: dotId,
-          wroteAfter: platform.workspace.outsideText.all(parsed.data.threadId),
+          wroteAfter: readBefore(platform.workspace, {
+            dotId,
+            threadId: parsed.data.threadId,
+          }),
         };
     }
     const task = store.createTask(parsed.data.prompt, {

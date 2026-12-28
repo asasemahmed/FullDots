@@ -33,6 +33,7 @@ import {
   ShieldCheck,
   SlidersHorizontal,
   Sparkles,
+  Trash2,
   X,
   type LucideIcon,
 } from 'lucide-react';
@@ -72,6 +73,8 @@ import { ModelProvidersSettings } from './ModelProvidersSettings';
 import { ReasoningEffortField } from './ReasoningEffortField';
 import { PromptsSettings } from './palette/PromptsSettings';
 import { PrivateNamesSettings } from './private-names/PrivateNamesSettings';
+import { DeletedDots } from './dots/DeletedDots';
+import { RoleAuthor } from './dots/RoleAuthor';
 import { ManagedChanges } from './managing/ManagedChanges';
 import { MANAGE_TEXT } from './managing/areas';
 import { MANAGE_AREAS } from '../shared/managing';
@@ -146,6 +149,7 @@ export type SettingsTab =
   | 'teams'
   | 'names'
   | 'changes'
+  | 'deleted'
   | 'import'
   | 'about';
 const SETTINGS_TABS: {
@@ -227,7 +231,14 @@ const SETTINGS_TABS: {
     label: 'Changed by Dots',
     icon: History,
     group: 'Your Dots',
-    words: 'undo routines managing history',
+    words: 'undo routines managing history teams',
+  },
+  {
+    id: 'deleted',
+    label: 'Deleted Dots',
+    icon: Trash2,
+    group: 'Your Dots',
+    words: 'restore bring back undelete trash bin remove',
   },
   {
     id: 'app',
@@ -265,6 +276,11 @@ const STORE_TABS: typeof SETTINGS_TABS = [
   { id: 'prompts', label: 'Prompts', icon: Bookmark },
   { id: 'teams', label: 'Dots and teams', icon: Users },
 ];
+/** Asks before a Dot is deleted, in a small dialog of its own: see dots/DeleteDot.tsx. */
+export interface DeleteDialog {
+  type: 'delete-dot';
+  dot: Dot;
+}
 export const isStore = (dialog: { tab?: SettingsTab; store?: boolean }) =>
   !!dialog.store || STORE_TABS.some((item) => item.id === dialog.tab);
 
@@ -452,7 +468,7 @@ export function WorkspaceDialog({
   workspace: WorkspaceState;
   onClose: () => void;
   /** Opens another dialog in place of this one. */
-  onDialog?: (dialog: Dialog) => void;
+  onDialog?: (dialog: Dialog | DeleteDialog) => void;
   mutate: (path: string, method: string, body?: unknown) => Promise<boolean>;
   /** The teams there are, and what happens with one made in the Store. */
   teams?: Team[];
@@ -728,6 +744,10 @@ export function WorkspaceDialog({
   }, [page, researchAllowed, memoryAllowed, composioAllowed]);
   const [find, setFind] = useState('');
   const words = find.toLowerCase().split(/\s+/).filter(Boolean);
+  const savedDot =
+    dialog.type === 'dot'
+      ? workspace.dots.find(({ id }) => id === dialog.dot?.id)
+      : undefined;
   const foundTabs = tabs.filter((item) => {
     const text = `${item.label} ${item.words ?? ''}`.toLowerCase();
     return words.every((word) => text.includes(word));
@@ -1088,6 +1108,9 @@ export function WorkspaceDialog({
                       {text.length} / {DOT_INSTRUCTIONS_MAX}
                     </span>
                   </div>
+                  {savedDot && text === savedDot.instructions && (
+                    <RoleAuthor dot={savedDot} dots={workspace.dots} />
+                  )}
                 </DotSection>
                 <DotSection
                   id="model"
@@ -1755,6 +1778,9 @@ export function WorkspaceDialog({
                   <SettingsPanel id="changes" at={tab} tabs={tabs}>
                     {tab === 'changes' && <ManagedChanges />}
                   </SettingsPanel>
+                  <SettingsPanel id="deleted" at={tab} tabs={tabs}>
+                    {tab === 'deleted' && <DeletedDots />}
+                  </SettingsPanel>
                   <SettingsPanel id="import" at={tab} tabs={tabs}>
                     {importSeen && <ImportSettings dots={workspace.dots} />}
                   </SettingsPanel>
@@ -1782,7 +1808,20 @@ export function WorkspaceDialog({
               {showFooter && (
                 <div className="dlg-actions">
                   {dialog.type === 'dot' && dialog.dot && (
-                    <ExportDotButton dot={dialog.dot} />
+                    <>
+                      {onDialog && workspace.dots.length > 1 && (
+                        <button
+                          type="button"
+                          className="dlg-btn dlg-delete"
+                          onClick={() =>
+                            onDialog({ type: 'delete-dot', dot: dialog.dot! })
+                          }
+                        >
+                          Delete
+                        </button>
+                      )}
+                      <ExportDotButton dot={dialog.dot} />
+                    </>
                   )}
                   {page ? (
                     <span role="status">{saved ? 'Saved' : ''}</span>

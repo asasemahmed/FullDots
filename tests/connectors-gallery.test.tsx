@@ -1084,6 +1084,7 @@ describe('Settings and Store tabs', () => {
       'Import',
       'About',
       'Changed by Dots',
+      'Deleted Dots',
     ];
     expect(countOf(html, 'role="tab"')).toBe(labels.length);
     for (const label of labels) expect(html).toContain(label);

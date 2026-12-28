@@ -130,7 +130,7 @@ Each run is a `team_runs` row (style, mode, status, created/finished/cancelled t
 
 **Stop everything** in a team chat cancels its running team runs first (so no next step or review starts), then stops the chat's other hand-offs. **Stop** on one member's lane stops only that member, and its run moves on without it: in step by step the later steps are skipped; in a review run the reviewer checks what the others delivered.
 
-Archiving a team keeps its Dots, its chats and its runs; it leaves the sidebar and stops granting its lead anything. A team whose lead Dot is removed is archived, not deleted, and a removed member leaves every team (Dots cannot be deleted yet; the store method is ready for when they can).
+Archiving a team keeps its Dots, its chats and its runs; it leaves the sidebar and stops granting its lead anything. When you [delete a Dot](UI.md#delete-a-dot), it leaves its teams, and a team it leads is archived. **Restore** puts it back in its place.
 
 Mission control groups Dots under their teams; a Dot in several teams appears under each, and Dots in no team share a last group. Search finds active teams by name and description, the Ctrl+K palette offers **Start team chat with …** and **Create team**, and a saved prompt can belong to an active team.
 
@@ -186,6 +186,17 @@ With **Keep a run log** on (a team setting, `teams.runLog`, on by default; it on
 The page names the team chat as its source. Runs you stop are not logged. The team page's **Recent runs** shows the verdict of review runs and a **Run log** link to each log page (`log: { spaceId, pageId }` on each run).
 
 API: `GET /api/teams` (`?archived=1` for archived ones too; also lists the Dots working right now), `POST /api/teams` (`reviewerDotId`, `runLog` and `space` optional), `POST /api/teams/from-template`, `GET`/`PATCH /api/teams/:id`, `PUT /api/teams/:id/members` (`{ members: [{ dotId, role }] }` in order), `POST /api/teams/:id/space`, `POST /api/teams/:id/archive`, `POST /api/teams/:id/conversations`, `POST /api/teams/:id/dispatch`, `GET /api/teams/runs/:id`, `POST /api/teams/runs/:id/cancel`. `GET /api/dots/:id/team` also lists the team-given teammates as `implied`.
+
+## Let a Dot manage your Dots
+
+Turn on **Managing FullDots → Other Dots and teams** in the form of a Dot, and you can ask it in a chat to make a Dot, give a Dot another role or name, pause, resume or delete one, and to put Dots in a team, change a team or archive it. "Make me a Dot that reads the press for our studio, and put it in a team with Scout." It is off for every Dot until you turn it on.
+
+- **You approve every change**, in every approval mode. The card shows the whole role before and after, and what that Dot may do and see, such as act without asking, use its computer, a connector or a Space. When it may do more than the Dot that asks, the card says so, because a new role could make use of that. The same goes for a team whose lead gets members that may do more. See [Changes in FullDots](APPROVALS.md#changes-in-fulldots).
+- **A new Dot starts small.** It gets the standard settings: the default model, the Space of the Dot that made it, no connector, no computer, no teammates, and an approval mode that asks. Web search and saved memories are on only if the Dot that made it has them. The rest is yours to give, in its form.
+- **A Dot can never change what a Dot may do**: no approval mode, rule, budget, connector, Space, computer, or switch under Managing FullDots. It can ask you to.
+- **Limits.** Dots can make five new Dots a day, all of them together. A Dot cannot pause or delete itself, and the last Dot stays. A member can only join a team that has a Space of its own when it can use that Space already.
+- **Who wrote the role.** When a Dot wrote the role of a Dot, its form and its panel say so. If the writer had read a web page or a mail before, they name it, and FullDots does not count an email address or a link in that role as yours until you choose **I have read it, keep it** or write the role yourself.
+- **Undo** is under the reply and for 30 days in **Settings → Changed by Dots**. A Dot made by mistake goes to **Deleted Dots**; a deleted one comes back with its chats.
 
 ## Share a Dot
 

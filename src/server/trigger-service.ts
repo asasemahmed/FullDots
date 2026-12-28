@@ -52,6 +52,8 @@ export interface TriggerServiceDeps {
   ) => boolean;
   /** Polls of a paused Dot wait; its webhook events are still queued and run once it resumes. */
   isPaused?: (dotId: string) => boolean;
+  /** A deleted Dot: its webhooks answer as if they were not there. */
+  isDeleted?: (dotId: string) => boolean;
   log?: (line: string) => void;
 }
 
@@ -204,7 +206,12 @@ export class TriggerService {
     now = Date.now(),
   ): WebhookResult {
     const record = this.deps.triggers.get(id);
-    if (!record || !record.enabled || record.kind !== 'webhook')
+    if (
+      !record ||
+      !record.enabled ||
+      record.kind !== 'webhook' ||
+      this.deps.isDeleted?.(record.dotId)
+    )
       return { status: 404, body: { error: 'Not found.' } };
     if (request.body.byteLength > WEBHOOK_BODY_MAX)
       return { status: 413, body: { error: 'The request is too large.' } };

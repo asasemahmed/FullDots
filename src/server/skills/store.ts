@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import type { Skill, SkillInput } from '../../shared/skills.js';
+import { NOT_DELETED } from '../dots/not-deleted.js';
 import type { OutsideTextStore } from '../outside-text/store.js';
 
 /** The skills of the owner, and the Dots each one is turned on for. */
@@ -61,7 +62,12 @@ export class SkillStore {
           +input.fromOthers,
           Date.now(),
         );
-      this.db.prepare('DELETE FROM dot_skills WHERE skillId=?').run(id);
+      // A deleted Dot keeps the skill for when it comes back.
+      this.db
+        .prepare(
+          `DELETE FROM dot_skills WHERE skillId=? AND dotId ${NOT_DELETED}`,
+        )
+        .run(id);
       const turnOn = this.db.prepare('INSERT INTO dot_skills VALUES (?, ?)');
       for (const dotId of new Set(input.dotIds)) turnOn.run(dotId, id);
       // Trust was given to the words the owner read then.

@@ -1,7 +1,9 @@
 // Group chats: the Dots the owner added to a conversation besides its host Dot. The host stays in
 // thread_bindings.dotId (and chat_threads.agentId); a participant may take turns in the thread, so
-// every entry path checks membership through WorkspaceStore.requireThread.
+// every entry path checks membership through WorkspaceStore.requireThread. A deleted Dot keeps its place here,
+// and is left out until it comes back.
 import type { DatabaseSync } from 'node:sqlite';
+import { NOT_DELETED } from './dots/not-deleted.js';
 
 export interface ThreadParticipant {
   threadId: string;
@@ -19,7 +21,7 @@ export class ParticipantStore {
   list(threadId: string): ThreadParticipant[] {
     return this.db
       .prepare(
-        'SELECT threadId, dotId, addedAt FROM thread_participants WHERE threadId=? ORDER BY addedAt, rowid',
+        `SELECT threadId, dotId, addedAt FROM thread_participants WHERE threadId=? AND dotId ${NOT_DELETED} ORDER BY addedAt, rowid`,
       )
       .all(threadId)
       .map((row) => ({
@@ -34,7 +36,7 @@ export class ParticipantStore {
     const map = new Map<string, string[]>();
     for (const row of this.db
       .prepare(
-        'SELECT threadId, dotId FROM thread_participants ORDER BY addedAt, rowid',
+        `SELECT threadId, dotId FROM thread_participants WHERE dotId ${NOT_DELETED} ORDER BY addedAt, rowid`,
       )
       .all()) {
       const ids = map.get(String(row.threadId)) ?? [];
@@ -46,7 +48,9 @@ export class ParticipantStore {
 
   has(threadId: string, dotId: string): boolean {
     return !!this.db
-      .prepare('SELECT 1 FROM thread_participants WHERE threadId=? AND dotId=?')
+      .prepare(
+        `SELECT 1 FROM thread_participants WHERE threadId=? AND dotId=? AND dotId ${NOT_DELETED}`,
+      )
       .get(threadId, dotId);
   }
 

@@ -18,6 +18,8 @@ import { checkProblem } from '../checks/checks.js';
 import {
   GONE,
   UndoError,
+  clip,
+  readBefore,
   type Area,
   type Author,
   type Made,
@@ -81,12 +83,6 @@ type Shown = Pick<
 /** A routine as it was: what Undo puts back. */
 type Before = TaskSetup & { threadId: string };
 
-const clip = (text: string, max: number) => {
-  const chars = Array.from(text.replace(/\s+/g, ' ').trim());
-  return chars.length > max
-    ? `${chars.slice(0, max - 1).join('')}…`
-    : chars.join('');
-};
 const nameOf = (prompt: string) => `“${clip(prompt, NAME_MAX)}”`;
 const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
@@ -234,7 +230,7 @@ export class Routines implements Area {
         const { id } = store.createTask(prompt, {
           ...setup,
           createdBy: by.dotId,
-          wroteAfter: this.readBefore(by),
+          wroteAfter: readBefore(workspace, by),
         });
         workspace.bindTask(id, by.threadId);
         store.event(
@@ -287,7 +283,9 @@ export class Routines implements Area {
       ...schedule,
       maxRuns: input.maxRuns === undefined ? now.maxRuns : input.maxRuns,
       wroteAfter:
-        prompt === task.prompt ? task.wroteAfter : this.readBefore(by),
+        prompt === task.prompt
+          ? task.wroteAfter
+          : readBefore(this.deps.workspace, by),
     };
     const rows = this.rows(now, next, task.id);
     if (!rows.some(({ before, after }) => before !== after))
@@ -464,11 +462,6 @@ export class Routines implements Area {
     if (!store.settings().researchAllowed)
       return 'Research is switched off in Settings, and routines need it. Tell the owner.';
     return kind === 'check' ? checkProblem(workspace.dot(dotId)) : undefined;
-  }
-
-  /** The outside text the Dot had in front of it when it wrote a routine; an empty list when there was none. */
-  private readBefore({ threadId }: Author) {
-    return this.deps.workspace.outsideText.all(threadId);
   }
 
   private dotName = ({ dotId }: Author) =>

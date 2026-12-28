@@ -28,6 +28,7 @@ import { DotColorPicker } from '../DotColorPicker';
 import { DotLookPicker } from '../DotLookPicker';
 import { DotNotes } from '../DotNotes';
 import { DOT_INSTRUCTIONS_MAX, DotSwitchRow } from '../dot-form';
+import { RoleAuthor } from '../dots/RoleAuthor';
 import { Mascot, dotLook } from '../Mascot';
 import { dotStatus } from '../sidebar/Sidebar';
 import type { DotLive } from '../sidebar/useDotLive';
@@ -122,6 +123,7 @@ function Group({ title, children }: { title: string; children: ReactNode }) {
 
 export function DotPanel({
   dot,
+  dots,
   live,
   tasks,
   defaultModel,
@@ -135,6 +137,7 @@ export function DotPanel({
   onUsage,
 }: {
   dot: Dot;
+  dots: Dot[];
   live?: DotLive;
   /** The scheduled work in this Dot's chats. */
   tasks: Task[];
@@ -306,6 +309,7 @@ export function DotPanel({
               {role.text.length} / {DOT_INSTRUCTIONS_MAX}
             </span>
           </p>
+          <RoleAuthor dot={dot} dots={dots} />
         </Group>
         <Group title="Thinks with">
           {dot.agentEndpoint ? (

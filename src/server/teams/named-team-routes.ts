@@ -258,6 +258,9 @@ export function namedTeamRoutes({ workspace, runs, turns }: TeamRouteDeps) {
       mode: patch.mode as Team['mode'] | undefined,
     });
     if (list) teams.setMembers(current.id, list);
+    // Then the owner had its texts in front of them.
+    if (list || patch.description !== undefined)
+      teams.setWroteAfter(current.id, []);
     if (space) createTeamSpace(workspace, teams.get(current.id)!);
     return c.json(teams.get(current.id));
   });

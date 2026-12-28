@@ -11,6 +11,8 @@ export interface ApprovalRoutesDeps {
   /** The HandoffService; typed structurally. Throws `Handoff not found.` / `Handoff is not waiting.` */
   handoffs: { dismiss(id: string): Promise<Handoff> };
   handoffStore: HandoffStore;
+  /** What a deleted Dot left waiting is not listed. */
+  isDeleted?: (dotId: string) => boolean;
 }
 
 // Query values: an empty string counts as absent.
@@ -50,6 +52,7 @@ const invalidMessage = (error: z.ZodError) =>
 
 export function approvalRoutes(deps: ApprovalRoutesDeps) {
   const { approvals, approvalStore, handoffs, handoffStore } = deps;
+  const here = ({ dotId }: { dotId: string }) => !deps.isDeleted?.(dotId);
   const app = new Hono();
 
   app.onError((error, c) => {
@@ -71,6 +74,7 @@ export function approvalRoutes(deps: ApprovalRoutesDeps) {
     return c.json({
       approvals: approvalStore
         .list(query.data)
+        .filter(here)
         .map((approval) => approvalStore.forOwner(approval)),
     });
   });
@@ -105,7 +109,7 @@ export function approvalRoutes(deps: ApprovalRoutesDeps) {
     const query = handoffQuery.safeParse(c.req.query());
     if (!query.success)
       return c.json({ error: invalidMessage(query.error) }, 400);
-    return c.json({ handoffs: handoffStore.list(query.data) });
+    return c.json({ handoffs: handoffStore.list(query.data).filter(here) });
   });
 
   app.post('/handoffs/:id/dismiss', async (c) => {

@@ -65,6 +65,13 @@ import {
 import type { FileReader } from '../shared/file-reader.js';
 import type { ReasoningEffort } from '../shared/reasoning-effort.js';
 import { readAreas, type ManageArea } from '../shared/managing.js';
+import type { DeletedDot } from '../shared/deleted-dots.js';
+import { DOT_NAME_MAX } from '../shared/dot-draft.js';
+import { freeName } from '../shared/team-templates.js';
+import type { OutsideSource } from '../shared/outside-text.js';
+import { eraseDotRows } from './dots/data.js';
+import { NOT_DELETED } from './dots/not-deleted.js';
+import type { TeamPlace } from './teams/named-team-store.js';
 /** A call still marked active after this long is treated as abandoned. */
 const LIVE_CALL_MS = 60 * 60 * 1000;
 /**
@@ -86,6 +93,10 @@ export interface DotLook {
   color?: DotColor | null;
   species?: DotSpecies | null;
   gear?: DotGear | null;
+}
+/** What a deleted Dot was taken out of. */
+export interface LeftBehind {
+  places: TeamPlace[];
 }
 export class WorkspaceStore {
   private db: DatabaseSync;
@@ -194,6 +205,13 @@ export class WorkspaceStore {
       ['dots', 'showGuesses', 'INTEGER NOT NULL DEFAULT 1'],
       // The parts of FullDots the Dot may change, as a JSON list.
       ['dots', 'manages', "TEXT NOT NULL DEFAULT '[]'"],
+      // The Dot that made this one, the Dot that wrote its role, and what that one had read before.
+      ['dots', 'createdBy', 'TEXT'],
+      ['dots', 'roleBy', 'TEXT'],
+      ['dots', 'wroteAfter', 'TEXT'],
+      // A deleted Dot, and what was taken apart for it (see dots/deleting.ts).
+      ['dots', 'deletedAt', 'INTEGER'],
+      ['dots', 'leftBehind', 'TEXT'],
       // Connected apps. A blank toolkit list is not "off": the switch is its own column.
       ['dots', 'composioAllowed', 'INTEGER NOT NULL DEFAULT 0'],
       ['dots', 'composioToolkits', "TEXT NOT NULL DEFAULT '[]'"],
@@ -362,7 +380,9 @@ export class WorkspaceStore {
   dots(): Dot[] {
     return (
       this.db
-        .prepare('SELECT * FROM dots ORDER BY createdAt')
+        .prepare(
+          'SELECT * FROM dots WHERE deletedAt IS NULL ORDER BY createdAt',
+        )
         .all()
         // Learning columns are unread leftovers. The session id and policy hash stay server-side.
         .map(
@@ -373,6 +393,8 @@ export class WorkspaceStore {
             composioPolicyHash: _composioPolicyHash,
             agentAuth,
             agentEndpoint,
+            deletedAt: _deletedAt,
+            leftBehind: _leftBehind,
             ...row
           }) => ({
             ...knownLook(row),
@@ -397,6 +419,10 @@ export class WorkspaceStore {
             historySearch: !!row.historySearch,
             showGuesses: !!row.showGuesses,
             manages: readAreas(row.manages),
+            wroteAfter:
+              typeof row.wroteAfter === 'string'
+                ? (JSON.parse(row.wroteAfter) as OutsideSource[])
+                : null,
             ...composioFields(row),
           }),
         ) as unknown as Dot[]
@@ -482,6 +508,128 @@ export class WorkspaceStore {
       .prepare('UPDATE dots SET manages=? WHERE id=?')
       .run(JSON.stringify([...new Set(areas)]), dotId);
   }
+  /** Says who wrote the role of a Dot. Null: the owner, or they have read it. */
+  setRoleAuthor(
+    dotId: string,
+    author: Required<Pick<Dot, 'roleBy' | 'wroteAfter'>> | null,
+  ) {
+    this.db
+      .prepare('UPDATE dots SET roleBy=?, wroteAfter=? WHERE id=?')
+      .run(
+        author?.roleBy ?? null,
+        author?.wroteAfter ? JSON.stringify(author.wroteAfter) : null,
+        dotId,
+      );
+  }
+  setCreatedBy(dotId: string, author: string) {
+    this.db
+      .prepare('UPDATE dots SET createdBy=? WHERE id=?')
+      .run(author, dotId);
+  }
+  /** How many Dots were made by Dots since then, also those deleted again. */
+  madeByDots(since: number): number {
+    return Number(
+      this.db
+        .prepare(
+          'SELECT count(*) AS n FROM dots WHERE createdBy IS NOT NULL AND createdAt>=?',
+        )
+        .get(since)!.n,
+    );
+  }
+  /** Out of sight: no list has the Dot or its chats, and nothing starts it. */
+  hideDot(id: string, leftBehind: LeftBehind, now: number) {
+    this.db
+      .prepare('UPDATE dots SET deletedAt=?, leftBehind=? WHERE id=?')
+      .run(now, JSON.stringify(leftBehind), id);
+  }
+  /** Back in the lists. Returns what was taken apart for it; undefined when it is not a deleted Dot. */
+  showDot(id: string): LeftBehind | undefined {
+    const row = this.db
+      .prepare(
+        'SELECT name, leftBehind FROM dots WHERE id=? AND deletedAt IS NOT NULL AND leftBehind IS NOT NULL',
+      )
+      .get(id);
+    if (!row) return undefined;
+    this.db
+      .prepare(
+        'UPDATE dots SET deletedAt=NULL, leftBehind=NULL, name=? WHERE id=?',
+      )
+      .run(this.freeDotName(String(row.name), id), id);
+    return JSON.parse(String(row.leftBehind)) as LeftBehind;
+  }
+  isDeleted(id: string): boolean {
+    return !!this.db
+      .prepare('SELECT 1 FROM dots WHERE id=? AND deletedAt IS NOT NULL')
+      .get(id);
+  }
+  /** A chat of a deleted Dot, which others can be part of. */
+  isDeletedChat(threadId: string): boolean {
+    return !!this.db
+      .prepare(
+        `SELECT 1 FROM thread_bindings WHERE id=? AND NOT (dotId ${NOT_DELETED})`,
+      )
+      .get(threadId);
+  }
+  /** This name, or with a number when another Dot has it. */
+  freeDotName(name: string, dotId: string): string {
+    return freeName(
+      name,
+      this.dots()
+        .filter(({ id }) => id !== dotId)
+        .map((dot) => dot.name),
+      DOT_NAME_MAX,
+    );
+  }
+  /** From here on it cannot come back, also when what follows is cut off. */
+  startErasing(id: string) {
+    this.db.prepare('UPDATE dots SET leftBehind=NULL WHERE id=?').run(id);
+  }
+  /** The Dots whose time is up, and those that are being erased. */
+  dotsToErase(deletedBefore: number): string[] {
+    return this.db
+      .prepare(
+        'SELECT id FROM dots WHERE deletedAt<=? OR (deletedAt IS NOT NULL AND leftBehind IS NULL)',
+      )
+      .all(deletedBefore)
+      .map((row) => String(row.id));
+  }
+  /** All of them, also those that are being erased. */
+  deletedDotIds(): string[] {
+    return this.db
+      .prepare('SELECT id FROM dots WHERE deletedAt IS NOT NULL')
+      .all()
+      .map((row) => String(row.id));
+  }
+  /** Those that can come back, newest first. */
+  deletedDots(): DeletedDot[] {
+    return this.db
+      .prepare(
+        `SELECT id, name, color, species, gear, deletedAt,
+         (SELECT count(*) FROM thread_bindings WHERE dotId=dots.id) AS chats
+         FROM dots WHERE deletedAt IS NOT NULL AND leftBehind IS NOT NULL ORDER BY deletedAt DESC`,
+      )
+      .all()
+      .map((row) => knownLook(row) as unknown as DeletedDot);
+  }
+  /** The chats of a Dot, also of a deleted one. */
+  threadsOf(dotId: string): string[] {
+    return this.db
+      .prepare('SELECT id FROM thread_bindings WHERE dotId=?')
+      .all(dotId)
+      .map((row) => String(row.id));
+  }
+  /** Removes a deleted Dot, its chats and all it had. The history of the chats is kept elsewhere. */
+  eraseDot(id: string) {
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      for (const chat of this.threadsOf(id)) this.removeThread(chat);
+      eraseDotRows(this.db, id);
+      this.db.exec('COMMIT');
+    } catch (error) {
+      this.db.exec('ROLLBACK');
+      throw error;
+    }
+  }
   /** The model that answers when the Dot's own is down; null means none. */
   setFallbackModel(
     dotId: string,
@@ -563,10 +711,13 @@ export class WorkspaceStore {
     try {
       this.db
         .prepare(
-          'UPDATE dots SET name=?, instructions=?, researchAllowed=?, memoryAllowed=?, model=?, approvalMode=?, modelProviderId=?, color=?, species=?, gear=?, notesProposals=? WHERE id=?',
+          // Whoever writes another role here is the owner, unless setRoleAuthor says something else.
+          'UPDATE dots SET name=?, wroteAfter=CASE WHEN instructions=? THEN wroteAfter END, roleBy=CASE WHEN instructions=? THEN roleBy END, instructions=?, researchAllowed=?, memoryAllowed=?, model=?, approvalMode=?, modelProviderId=?, color=?, species=?, gear=?, notesProposals=? WHERE id=?',
         )
         .run(
           patch.name,
+          patch.instructions,
+          patch.instructions,
           patch.instructions,
           +patch.researchAllowed,
           +patch.memoryAllowed,
@@ -638,16 +789,18 @@ export class WorkspaceStore {
     this.db.prepare('UPDATE dots SET paused=? WHERE id=?').run(+paused, id);
     return this.dot(id)!;
   }
+  /** The Dots whose work waits: paused ones, and deleted ones. */
   pausedDotIds(): string[] {
     return this.db
-      .prepare('SELECT id FROM dots WHERE paused=1')
+      .prepare('SELECT id FROM dots WHERE paused=1 OR deletedAt IS NOT NULL')
       .all()
       .map((row) => String(row.id));
   }
   conversations(): Conversation[] {
     return this.db
       .prepare(
-        'SELECT id, dotId, ownerId, title, createdAt, branchedFromThreadId, branchedFromMessageId, teamId FROM thread_bindings WHERE ownerId=? ORDER BY createdAt DESC',
+        `SELECT id, dotId, ownerId, title, createdAt, branchedFromThreadId, branchedFromMessageId, teamId FROM thread_bindings
+         WHERE ownerId=? AND dotId ${NOT_DELETED} ORDER BY createdAt DESC`,
       )
       .all(this.ownerId)
       .map(
@@ -798,48 +951,51 @@ export class WorkspaceStore {
     this.requireThread(id);
     this.db.exec('BEGIN IMMEDIATE');
     try {
-      for (const sql of [
-        'DELETE FROM calls WHERE threadId=?',
-        'DELETE FROM captures WHERE threadId=?',
-        'DELETE FROM by_heart WHERE taskId IN (SELECT taskId FROM task_threads WHERE threadId=?)',
-        'DELETE FROM task_threads WHERE threadId=?',
-        'DELETE FROM page_threads WHERE threadId=?',
-        'DELETE FROM page_reviews WHERE threadId=?',
-        'UPDATE pages SET sourceThreadId=NULL WHERE sourceThreadId=?',
-        'UPDATE space_files SET sourceThreadId=NULL WHERE sourceThreadId=?',
-        'DELETE FROM approvals WHERE threadId=?',
-        'DELETE FROM handoffs WHERE threadId=?',
-        'DELETE FROM resume_markers WHERE threadId=?',
-        'DELETE FROM trigger_events WHERE triggerId IN (SELECT id FROM triggers WHERE threadId=?)',
-        'DELETE FROM triggers WHERE threadId=?',
-        'DELETE FROM computer_frames WHERE threadId=?',
-        'DELETE FROM thread_participants WHERE threadId=?',
-        'DELETE FROM pinned_messages WHERE threadId=?',
-        'DELETE FROM bookmarks WHERE threadId=?',
-        'DELETE FROM chat_summaries WHERE threadId=?',
-        'DELETE FROM imported_chats WHERE threadId=?',
-        'DELETE FROM inbox_items WHERE threadId=?',
-        'UPDATE reminders SET threadId=NULL WHERE threadId=?',
-        'DELETE FROM voice_notes WHERE threadId=?',
-        'DELETE FROM assumptions WHERE threadId=?',
-        'DELETE FROM receipts WHERE threadId=?',
-        'DELETE FROM space_changes WHERE threadId=?',
-        'DELETE FROM held_actions WHERE threadId=?',
-        'DELETE FROM outside_text WHERE threadId=?',
-        'DELETE FROM team_run_steps WHERE runId IN (SELECT id FROM team_runs WHERE threadId=?)',
-        'DELETE FROM team_runs WHERE threadId=?',
-      ])
-        this.db.prepare(sql).run(id);
-      this.brief.forgetThread(id);
-      this.attachments.deleteThread(id);
-      this.db
-        .prepare('DELETE FROM thread_bindings WHERE id=? AND ownerId=?')
-        .run(id, this.ownerId);
+      this.removeThread(id);
       this.db.exec('COMMIT');
     } catch (error) {
       this.db.exec('ROLLBACK');
       throw error;
     }
+  }
+  private removeThread(id: string) {
+    for (const sql of [
+      'DELETE FROM calls WHERE threadId=?',
+      'DELETE FROM captures WHERE threadId=?',
+      'DELETE FROM by_heart WHERE taskId IN (SELECT taskId FROM task_threads WHERE threadId=?)',
+      'DELETE FROM task_threads WHERE threadId=?',
+      'DELETE FROM page_threads WHERE threadId=?',
+      'DELETE FROM page_reviews WHERE threadId=?',
+      'UPDATE pages SET sourceThreadId=NULL WHERE sourceThreadId=?',
+      'UPDATE space_files SET sourceThreadId=NULL WHERE sourceThreadId=?',
+      'DELETE FROM approvals WHERE threadId=?',
+      'DELETE FROM handoffs WHERE threadId=?',
+      'DELETE FROM resume_markers WHERE threadId=?',
+      'DELETE FROM trigger_events WHERE triggerId IN (SELECT id FROM triggers WHERE threadId=?)',
+      'DELETE FROM triggers WHERE threadId=?',
+      'DELETE FROM computer_frames WHERE threadId=?',
+      'DELETE FROM thread_participants WHERE threadId=?',
+      'DELETE FROM pinned_messages WHERE threadId=?',
+      'DELETE FROM bookmarks WHERE threadId=?',
+      'DELETE FROM chat_summaries WHERE threadId=?',
+      'DELETE FROM imported_chats WHERE threadId=?',
+      'DELETE FROM inbox_items WHERE threadId=?',
+      'UPDATE reminders SET threadId=NULL WHERE threadId=?',
+      'DELETE FROM voice_notes WHERE threadId=?',
+      'DELETE FROM assumptions WHERE threadId=?',
+      'DELETE FROM receipts WHERE threadId=?',
+      'DELETE FROM space_changes WHERE threadId=?',
+      'DELETE FROM held_actions WHERE threadId=?',
+      'DELETE FROM outside_text WHERE threadId=?',
+      'DELETE FROM team_run_steps WHERE runId IN (SELECT id FROM team_runs WHERE threadId=?)',
+      'DELETE FROM team_runs WHERE threadId=?',
+    ])
+      this.db.prepare(sql).run(id);
+    this.brief.forgetThread(id);
+    this.attachments.deleteThread(id);
+    this.db
+      .prepare('DELETE FROM thread_bindings WHERE id=? AND ownerId=?')
+      .run(id, this.ownerId);
   }
   bindTask(taskId: string, threadId: string) {
     this.requireThread(threadId);
