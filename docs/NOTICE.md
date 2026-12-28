@@ -23,7 +23,7 @@ Relative to OpenDots at `c2569bb`:
 
 ## Third-party components
 
-FullDots depends on open-source packages, including CopilotKit, AG-UI, TanStack AI, the Model Context Protocol SDK, Hono, React, Tiptap, Playwright and Simple Icons. Each is under its own license; see `package.json` and `package-lock.json`.
+FullDots depends on open-source packages, including CopilotKit, AG-UI, TanStack AI, the Model Context Protocol SDK, Hono, React, Tiptap and Playwright. Each is under its own license; see `package.json` and `package-lock.json`.
 
 The Agent Client Protocol TypeScript SDK and the optional `@agentclientprotocol/claude-agent-acp` and `@agentclientprotocol/codex-acp` adapters are licensed under Apache-2.0. Each adapter is installed on demand inside a Dot computer from its lockfile in `deployment/computers/acp-bridge/adapter` or `adapter-codex`. Its dependencies retain their own licenses and terms.
 
@@ -33,6 +33,9 @@ Dot computers use container images built from CopilotKit OpenBot (MIT). See [`de
 
 ## Third-party art and trademarks
 
-- The brand marks in the connector and model galleries come from [Simple Icons](https://simpleicons.org) (CC0). They are trademarks of their owners and are used only to identify those services. Their use does not imply affiliation with or endorsement by any of them.
-- The Hugging Face connector icon, [`src/client/public/connectors/huggingface.svg`](../src/client/public/connectors/huggingface.svg), is the Hugging Face logo. It is a trademark of Hugging Face and is used only to identify that service.
+- The company logos in [`src/client/brands/logos/`](../src/client/brands/logos) are trademarks of their owners and are used only to identify those services. Their use does not imply affiliation with or endorsement by any of them. The drawings come from:
+  - [LobeHub Icons](https://github.com/lobehub/lobe-icons) (MIT, Copyright (c) 2023 LobeHub): the model providers and model makers, and Exa, GitHub, Hugging Face, MCP, Notion and Vercel.
+  - [SVG Logos](https://github.com/gilbarbara/logos) (CC0): Airtable, Asana, Cloudflare, Figma, Gmail, Google Calendar, Google Drive, monday.com, Netlify, PayPal, Slack, Telegram and Zapier.
+  - [Simple Icons](https://simpleicons.org) (CC0): Atlassian, Box, Confluence, Intercom, Jira, Linear, Neon, Prisma, Sentry, Stripe, Supabase, Webflow and Wix.
+  - [Context7](https://github.com/upstash/context7) (MIT, Copyright (c) 2021 Upstash, Inc.): its own icon.
 - The FullDots logo and the Dot characters in [`docs/brand/`](brand/README.md) are original artwork made for this project. They are released under the MIT License with the code.

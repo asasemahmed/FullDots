@@ -1317,7 +1317,7 @@ export function ConnectorSheet(props: ConnectorSheetProps) {
             registryDraft?.transport ??
             'http'
           }
-          size={56}
+          size={48}
         />
         <div className="cs-head-id">
           <div className="cs-title-row">

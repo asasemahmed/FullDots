@@ -4,7 +4,15 @@ All notable changes to FullDots are listed here. The project follows [Semantic V
 
 ## Unreleased
 
+### Changed
+
+- **Settings → Models** and **Store → Connectors** are about half as long. What you have is one list with its state and next step on the right; what you can add stands below it. Models sorts the providers by what you need for them: an account, an API key, or your own computer.
+- **Real logos** of OpenAI, OpenCode, Groq, xAI, OpenRouter and every other company, in both themes. They also show in the model picker, on a provider's page, in Model prices, Channels and Import. Where a provider serves the models of many companies, each model has the logo of who made it.
+
 ### Fixed
+
+- A connector of your own took the logo of a service whose name was only part of its address: Dropbox looked like Box.
+- **Images** stood below its own checkbox in a provider's list of models.
 
 - **Empty space below a chat**: once a Dot had done something, you could scroll the chat away into an empty panel, further with every message. An open list of computer steps did the same.
 - **What a Dot did**, listed under its reply, came up half hidden behind the message box, with **Take it back** out of sight. The chat now goes on to it.

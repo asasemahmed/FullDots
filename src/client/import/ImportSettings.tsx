@@ -10,9 +10,12 @@ import {
 } from '../../shared/chat-import';
 import type { Dot } from '../../shared/types';
 import { api } from '../api';
+import { BrandLogo, logo } from '../brands/BrandLogo';
 import { chatWhen } from '../sidebar/chat-groups';
 import { readExport } from './read-export';
 import './import.css';
+
+const SOURCE_LOGOS = { chatgpt: 'openai', claude: 'claude' } as const;
 
 /** Chats that fit in one request together, in their order. */
 export function batches(chats: readonly ImportChat[]): ImportChat[][] {
@@ -138,6 +141,11 @@ export function ImportSettings({ dots }: { dots: readonly Dot[] }) {
 
   return (
     <div className="import-chats">
+      <span className="import-from">
+        {Object.values(SOURCE_LOGOS).map((brand) => (
+          <BrandLogo key={brand} mark={logo(brand)} size={32} />
+        ))}
+      </span>
       <p className="import-intro">
         Bring your chats from ChatGPT or Claude. Ask them for an export of your
         data, and choose the ZIP here when it arrives. The file is opened in
@@ -161,7 +169,12 @@ export function ImportSettings({ dots }: { dots: readonly Dot[] }) {
       {reading && <p role="status">Reading the file…</p>}
       {found && (
         <>
-          <p>
+          <p className="import-found">
+            <BrandLogo
+              mark={logo(SOURCE_LOGOS[found.source])}
+              size={18}
+              plain
+            />
             <strong>
               {chatCount(found.chats.length)} from{' '}
               {IMPORT_SOURCE_NAMES[found.source]}

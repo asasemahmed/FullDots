@@ -248,9 +248,9 @@ export function RegistryDiscover({
   if (!enabled)
     return (
       <section className="cg-section" aria-labelledby={`${inputId}-title`}>
-        <h4 className="cg-heading" id={`${inputId}-title`}>
+        <h3 className="cg-heading" id={`${inputId}-title`}>
           Discover servers
-        </h4>
+        </h3>
         <p className="cg-note" role="note">
           Searching the public MCP registry is off. To turn it on, set
           CONNECTORS_REGISTRY_SEARCH=true in the server&apos;s .env file and
@@ -263,9 +263,9 @@ export function RegistryDiscover({
   const busy = state.phase === 'searching' || state.phase === 'loading-more';
   return (
     <section className="cg-section" aria-labelledby={`${inputId}-title`}>
-      <h4 className="cg-heading" id={`${inputId}-title`}>
+      <h3 className="cg-heading" id={`${inputId}-title`}>
         Discover servers
-      </h4>
+      </h3>
       <p className="cs-muted">
         Search the public MCP registry by server name. Each search sends the
         text you type to {REGISTRY_HOST}. Add opens a server as a connector for

@@ -114,8 +114,8 @@ describe('ConnectorsSettings', () => {
     expect(html).toContain('GITHUB_TOKEN');
     expect(html).toContain('OTHER_VAR');
     expect(html).toContain('2 tools');
-    expect(html).toContain('0 tools');
-    // Every connector card carries its logo tile.
+    expect(html).not.toContain('0 tools');
+    // Every connector carries its logo tile.
     expect(html.split('connector-logo').length - 1).toBeGreaterThanOrEqual(5);
   });
 
@@ -287,7 +287,7 @@ describe('DotConnectorGrants', () => {
   it('renders a logo tile per connector and a switch that starts off', () => {
     const notion = connector('notion', { state: 'connected', tools: [] });
     const html = render([github, notion]);
-    expect(html.match(/class="connector-logo"/g)).toHaveLength(2);
+    expect(html.match(/connector-logo"/g)).toHaveLength(2);
     expect(html).toContain('role="switch"');
     expect(html).not.toMatch(/role="switch"[^>]*checked/);
     expect(html).toContain('Off');

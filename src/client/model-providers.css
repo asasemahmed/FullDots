@@ -9,12 +9,8 @@
   --mp-muted: var(--text-muted);
   --mp-line: var(--surface-6);
   --mp-soft: var(--surface-3);
-  --mp-green: var(--green-ink);
-  --mp-green-bg: var(--green-50);
   --mp-amber: var(--amber-ink);
-  --mp-amber-bg: var(--amber-50);
   --mp-red: var(--red-ink);
-  --mp-red-bg: var(--red-50);
 }
 
 /* ---- Badges and small gallery bits ----------------------------------------------- */
@@ -35,32 +31,34 @@
 }
 .mp-badge-default {
   color: var(--mp-ink);
-  font-weight: 600;
 }
-.cx-root .cg-added.mp-added {
-  margin-left: 0;
+.mp-is-default {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
   font-size: 12px;
-}
-.cx-root .cg-note.mp-footnote {
-  background: none;
-  padding: 0;
-  color: var(--cx-muted);
-}
-.mp-card[data-tone='bad'] {
-  border-color: var(--red-100);
+  color: var(--mp-muted);
 }
 
 /* ---- Default model bar --------------------------------------------------------------- */
 
+/* The model list opens under the whole bar, whichever way the bar wraps. */
 .mp-default {
+  position: relative;
   display: flex;
   align-items: center;
-  gap: 14px;
-  margin-bottom: 28px;
-  padding: 14px 16px;
-  border: 1px solid var(--mp-line);
+  gap: 12px;
+  margin-bottom: 32px;
+  padding: 16px;
   border-radius: 14px;
   background: var(--mp-soft);
+}
+.mp-default > .company-logo {
+  background: var(--surface-0);
+}
+[data-theme='dark'] .mp-default > .company-logo {
+  background: var(--surface-6);
 }
 .mp-default-icon {
   display: grid;
@@ -68,56 +66,50 @@
   place-items: center;
   width: 40px;
   height: 40px;
-  border-radius: 12px;
-  background: var(--mp-ink);
-  color: var(--on-solid);
+  border-radius: 10px;
+  background: var(--surface-0);
+  color: var(--mp-muted);
 }
 .mp-default-text {
   display: flex;
   flex-direction: column;
-  gap: 2px;
   min-width: 0;
   flex: 1;
 }
-.mp-default-label {
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--mp-muted);
-}
-.mp-default-value {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  font-size: 15px;
-  font-weight: 600;
-  color: var(--mp-ink);
-}
 .mp-default-name {
-  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 24px;
+  color: var(--mp-ink);
 }
-.mp-default-none {
-  font-weight: 500;
+.mp-default-note,
+.mp-default-error {
+  font-size: 13px;
+  line-height: 20px;
   color: var(--mp-muted);
 }
-.mp-default-text small {
-  font-size: 12px;
-  color: var(--mp-muted);
-}
-.mp-default-text small.mp-default-error {
+.mp-default-error {
   color: var(--mp-red);
+}
+.mp-default .mp-picker {
+  position: static;
+  display: grid;
+  justify-items: end;
+  max-width: 280px;
+}
+.mp-default .mp-picker-button .mp-pop {
+  left: 0;
+  right: 0;
+  width: auto;
+  max-width: none;
+  min-width: 0;
 }
 @container cx (max-width: 520px) {
   .mp-default {
-    flex-wrap: wrap;
-  }
-  .mp-default-text {
-    flex-basis: calc(100% - 60px);
+    align-items: flex-start;
   }
 }
 
@@ -325,10 +317,8 @@
   padding: 8px 8px 4px;
 }
 .mp-group-name {
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  font-size: 13px;
+  font-weight: 500;
   color: var(--mp-muted);
 }
 .mp-group-count {
@@ -417,24 +407,17 @@
 .mp-mono {
   font-family: var(--font-mono);
 }
+/* What a model can do and how much it reads: quiet words, one after the other. */
 .mp-chip {
   flex: none;
-  padding: 2px 8px;
-  border-radius: 999px;
-  font-size: 11px;
-  font-weight: 500;
-  line-height: 1.4;
+  font-size: 12px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
   color: var(--mp-muted);
-  background: var(--mp-soft);
   white-space: nowrap;
-}
-.mp-chip-ok {
-  color: var(--mp-green);
-  background: var(--mp-green-bg);
 }
 .mp-chip-warn {
   color: var(--mp-amber);
-  background: var(--mp-amber-bg);
 }
 .mp-note {
   display: flex;
@@ -724,6 +707,18 @@
 .mp-model .cs-btn {
   flex: none;
 }
+.cx-root .mp-page label.cs-hint {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+.cx-root .mp-page label.cs-hint input {
+  flex: none;
+  width: auto;
+  margin: 0;
+}
 .mp-manual {
   display: flex;
   flex-direction: column;
@@ -819,19 +814,4 @@
   .mp-switch-track::after {
     transition: none;
   }
-}
-
-/* In the default-model bar the list opens under the whole bar, whichever way the bar wraps. */
-.mp-default {
-  position: relative;
-}
-.mp-default .mp-picker {
-  position: static;
-}
-.mp-default .mp-picker-button .mp-pop {
-  left: 0;
-  right: 0;
-  width: auto;
-  max-width: none;
-  min-width: 0;
 }

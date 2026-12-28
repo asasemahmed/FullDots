@@ -34,7 +34,13 @@
 }
 .price-model {
   display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  column-gap: 8px;
   min-width: 0;
+}
+.price-model small {
+  grid-column: 2;
 }
 .price-model strong {
   color: var(--text);

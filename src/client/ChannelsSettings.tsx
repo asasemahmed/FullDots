@@ -7,6 +7,7 @@ import {
 } from 'react';
 import { Check, CircleAlert, LoaderCircle, Radio } from 'lucide-react';
 import { api } from './api';
+import { BrandLogo, logo } from './brands/BrandLogo';
 import type {
   ChannelInput,
   ChannelProvider,
@@ -418,6 +419,7 @@ export function ChannelsSettings({
             <fieldset className="ch-fieldset" disabled={saving.slack}>
               <div className="ch-card-header">
                 <div className="ch-card-title-group">
+                  <BrandLogo mark={logo('slack')} size={32} />
                   <h4 id="slack-heading" className="ch-card-title">
                     Slack
                   </h4>
@@ -711,6 +713,7 @@ export function ChannelsSettings({
             <fieldset className="ch-fieldset" disabled={saving.telegram}>
               <div className="ch-card-header">
                 <div className="ch-card-title-group">
+                  <BrandLogo mark={logo('telegram')} size={32} />
                   <h4 id="telegram-heading" className="ch-card-title">
                     Telegram
                   </h4>

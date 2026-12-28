@@ -370,7 +370,7 @@ describe('icon-only buttons have names', () => {
         onChangeDefault={noop}
       />,
     );
-    getButton(models, 'Groq, Ready · 3 models. Open details');
+    getButton(models, 'Groq, 3 models ready. Open details');
     expectEveryButtonNamed(models);
   });
 
