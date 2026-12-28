@@ -2,7 +2,13 @@
 
 All notable changes to FullDots are listed here. The project follows [Semantic Versioning](https://semver.org), and releases before 1.0 may have changed without notice.
 
-## Unreleased
+## 2.9.3 (2026-12-28)
+
+A page for problems, eight short guides, and a lock screen that fits the window.
+
+### Upgrading from 2.9.2
+
+Nothing to set. On a server, pull `v2.9.3`, then run `npm ci` (from source), or rebuild or pull the images. The Dot computer images have not changed.
 
 ### Added
 
