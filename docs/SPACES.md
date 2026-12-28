@@ -1,5 +1,7 @@
 # Spaces
 
+[Read this on the website](https://fulldots.asemahmed.com/docs/spaces/)
+
 A **Space** is a named workspace for the work you keep. It holds **pages** (rich-text documents in a tree) and **files** (a CSV, a report, an image, a PDF). A chat is where work happens; a Space is where results stay, organized and editable. Each Dot reaches only the Spaces you granted it.
 
 ## The library

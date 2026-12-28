@@ -6,6 +6,8 @@ import { workTimeRoutes } from './work-time-routes.js';
 import { fileReaderRoutes } from './local-reader/routes.js';
 import { onOwnNetwork, type ModelListResult } from './model-providers.js';
 import { takeBackRoutes } from './take-back/routes.js';
+import { managingRoutes } from './managing/routes.js';
+import { MANAGE_AREAS, changeToolsOf } from '../shared/managing.js';
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { Platform } from './platform.js';
@@ -71,6 +73,7 @@ const dotSchema = z
     historySearch: z.boolean().optional(),
     // The list of guesses under finished work. On until the owner says otherwise.
     showGuesses: z.boolean().optional(),
+    manages: z.array(z.enum(MANAGE_AREAS)).optional(),
     composioAllowed: z.boolean().optional(),
     composioToolkits: z
       .array(z.string().regex(/^[a-z0-9_]{1,64}$/))
@@ -270,6 +273,7 @@ export function workspaceRoutes(platform: Platform, voice: VoiceService) {
   app.route('/', workTimeRoutes(platform.workspace));
   app.route('/', fileReaderRoutes(platform.workspace, platform.models));
   app.route('/', takeBackRoutes(platform.workspace));
+  app.route('/', managingRoutes(platform.managing));
   app.get('/workspace', async (c) =>
     c.json({
       spaces: platform.workspace.spaces(),
@@ -386,6 +390,8 @@ export function workspaceRoutes(platform: Platform, voice: VoiceService) {
       platform.workspace.setHistorySearch(created.id, true);
     if (data.data.showGuesses === false)
       platform.workspace.setShowGuesses(created.id, false);
+    if (data.data.manages)
+      platform.workspace.setManages(created.id, data.data.manages);
     if (!('unchanged' in endpointError))
       platform.workspace.setAgentEndpoint(
         created.id,
@@ -425,6 +431,7 @@ export function workspaceRoutes(platform: Platform, voice: VoiceService) {
       agentAuthSet,
       historySearch,
       showGuesses,
+      manages,
       fallbackModel,
       fallbackProviderId,
       reasoningEffort,
@@ -448,6 +455,14 @@ export function workspaceRoutes(platform: Platform, voice: VoiceService) {
       platform.workspace.setHistorySearch(updated.id, historySearch);
     if (showGuesses !== undefined)
       platform.workspace.setShowGuesses(updated.id, showGuesses);
+    if (manages !== undefined) {
+      platform.workspace.setManages(updated.id, manages);
+      // What still waits for a yes can no longer be done.
+      platform.workspace.approvals.withdraw(
+        updated.id,
+        changeToolsOf(MANAGE_AREAS.filter((area) => !manages.includes(area))),
+      );
+    }
     applyComposioFields(platform.workspace.composio, updated.id, {
       composioAllowed,
       composioToolkits,

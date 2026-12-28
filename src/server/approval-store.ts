@@ -1,5 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { randomUUID } from 'node:crypto';
+import type { ProposedChange } from '../shared/managing.js';
 import type { OutsideSource } from '../shared/outside-text.js';
 import type { Approval, ApprovalStatus, UnseenFact } from '../shared/types.js';
 import { factsOfShown, type ActionFact } from './whats-new/action-facts.js';
@@ -19,6 +20,8 @@ export type ApprovalCreateInput = Omit<
   ttlMs: number;
   /** What the action touches, to say what is new in it. Without them nothing is said. */
   facts?: ActionFact[];
+  /** The call to make once the owner agrees, for an action that FullDots then asks for itself. */
+  args?: Record<string, unknown>;
 };
 
 export interface ApprovalFilter {
@@ -49,7 +52,14 @@ export class ApprovalStore {
       CREATE UNIQUE INDEX IF NOT EXISTS approvals_call ON approvals(threadId, toolCallId);
       CREATE INDEX IF NOT EXISTS approvals_status ON approvals(status, createdAt);`);
     const columns = db.prepare('PRAGMA table_info(approvals)').all();
-    for (const added of ['argsPreview', 'unseen', 'facts', 'outside'])
+    for (const added of [
+      'argsPreview',
+      'unseen',
+      'facts',
+      'outside',
+      'change',
+      'args',
+    ])
       if (!columns.some((row) => row.name === added))
         db.exec(`ALTER TABLE approvals ADD COLUMN ${added} TEXT`);
     this.clearExpiredPreviews();
@@ -88,6 +98,8 @@ export class ApprovalStore {
     delete stored.unseen;
     delete stored.facts;
     delete stored.outside;
+    delete stored.change;
+    delete stored.args;
     const approval = stored as unknown as Approval;
     return {
       ...approval,
@@ -96,6 +108,9 @@ export class ApprovalStore {
         : {}),
       ...(typeof row.outside === 'string'
         ? { outside: JSON.parse(row.outside) as OutsideSource[] }
+        : {}),
+      ...(typeof row.change === 'string'
+        ? { change: JSON.parse(row.change) as ProposedChange }
         : {}),
       ...this.newIn(approval, factsIn(row)),
     };
@@ -117,6 +132,7 @@ export class ApprovalStore {
       argsRedacted: input.argsRedacted,
       ...(input.unseen?.length ? { unseen: input.unseen } : {}),
       ...(input.outside?.length ? { outside: input.outside } : {}),
+      ...(input.change ? { change: input.change } : {}),
       status: 'pending',
       note: null,
       createdAt,
@@ -127,7 +143,7 @@ export class ApprovalStore {
     Object.assign(approval, this.newIn(approval, input.facts));
     this.db
       .prepare(
-        'INSERT INTO approvals(id,threadId,dotId,toolCallId,tool,argsHash,summary,argsRedacted,status,note,createdAt,expiresAt,decidedAt,consumedAt,argsPreview,unseen,facts,outside) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+        'INSERT INTO approvals(id,threadId,dotId,toolCallId,tool,argsHash,summary,argsRedacted,status,note,createdAt,expiresAt,decidedAt,consumedAt,argsPreview,unseen,facts,outside,change,args) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
       )
       .run(
         approval.id,
@@ -150,6 +166,8 @@ export class ApprovalStore {
         approval.unseen ? JSON.stringify(approval.unseen) : null,
         input.facts ? JSON.stringify(input.facts) : null,
         approval.outside ? JSON.stringify(approval.outside) : null,
+        approval.change ? JSON.stringify(approval.change) : null,
+        input.args ? JSON.stringify(input.args) : null,
       );
     return approval;
   }
@@ -269,6 +287,35 @@ export class ApprovalStore {
       )
       .run(now);
     return Number(result.changes);
+  }
+
+  /** The call the owner has agreed to and that was not made yet. */
+  approvedCall(
+    id: string,
+  ): { tool: string; args: Record<string, unknown> } | undefined {
+    const row = this.db
+      .prepare(
+        "SELECT tool, args FROM approvals WHERE id=? AND status='approved' AND expiresAt>? AND args IS NOT NULL",
+      )
+      .get(id, this.now());
+    return (
+      row && {
+        tool: String(row.tool),
+        args: JSON.parse(String(row.args)) as Record<string, unknown>,
+      }
+    );
+  }
+
+  /** The owner took back that this Dot may use these tools: what still waits is no longer asked. */
+  withdraw(dotId: string, tools: readonly string[]): Approval[] {
+    if (!tools.length) return [];
+    return this.db
+      .prepare(
+        `UPDATE approvals SET status='expired', argsPreview=NULL WHERE dotId=? AND status IN ('pending', 'approved')
+         AND tool IN (${tools.map(() => '?').join(', ')}) RETURNING *`,
+      )
+      .all(dotId, ...tools)
+      .map(this.toApproval);
   }
 
   /** Threads with at least one non-expired pending approval. */

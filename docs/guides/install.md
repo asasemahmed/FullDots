@@ -1,5 +1,7 @@
 # Install FullDots
 
+[Read this on the website](https://fulldots.asemahmed.com/docs/install/)
+
 The quickest way is the desktop app. It needs no terminal and no Docker, and it takes a few minutes.
 
 ## Desktop app

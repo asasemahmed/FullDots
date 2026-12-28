@@ -1,14 +1,13 @@
 // The application menu. On macOS it is the menu bar; on Windows and Linux the window has no menu
 // bar, and the menu is there for its keyboard shortcuts (zoom, reload, full screen, quit).
 import { app, Menu, shell, type MenuItemConstructorOptions } from 'electron';
+import { guide, PROBLEMS } from '../../../src/shared/links';
 
 export interface MenuActions {
   checkForUpdates(): void;
   openDataFolder(): void;
   openLogs(): void;
 }
-
-const REPOSITORY = 'https://github.com/asasemahmed/FullDots';
 
 export function installMenu(actions: MenuActions, version: string): void {
   const mac = process.platform === 'darwin';
@@ -72,12 +71,12 @@ export function installMenu(actions: MenuActions, version: string): void {
       role: 'help',
       submenu: [
         {
-          label: 'FullDots Documentation',
-          click: () => void shell.openExternal(`${REPOSITORY}#readme`),
+          label: 'Guides',
+          click: () => void shell.openExternal(guide()),
         },
         {
-          label: 'Report an Issue',
-          click: () => void shell.openExternal(`${REPOSITORY}/issues`),
+          label: 'Problems and Fixes',
+          click: () => void shell.openExternal(PROBLEMS),
         },
         ...(mac ? [] : [{ type: 'separator' } as const, updates]),
         { type: 'separator' },

@@ -11,6 +11,7 @@ import { modelSignInRoutes } from './model-sign-in/routes.js';
 import { ModelSignIn, SIGN_IN_CALLBACK_PATH } from './model-sign-in/service.js';
 import { modelProviderRoutes } from './model-provider-routes.js';
 import { isTimeZone } from '../shared/clock-schedule.js';
+import { wasProposed } from './schedules/propose.js';
 import { TOPIC_MAX, TOPICS_MAX } from '../shared/first-try.js';
 import { connectorPresets } from '../shared/connector-presets.js';
 import { approvalRoutes } from './approval-routes.js';
@@ -44,7 +45,10 @@ import { runCostRoutes } from './costs/run-cost-routes.js';
 import { handoverRoutes } from './handover/routes.js';
 import { receiptRoutes } from './receipt/routes.js';
 import { reminderRoutes } from './reminders/routes.js';
+import { isRoutineKind } from '../shared/routine.js';
+import type { Task } from '../shared/types.js';
 import { signingRoutes } from './signing/routes.js';
+import { deleteTask } from './routines/routines.js';
 import { privateNameRoutes } from './private-names/routes.js';
 import { voiceNoteRoutes } from './voice-notes/routes.js';
 import { exportRoutes } from './export-routes.js';
@@ -466,6 +470,8 @@ export function createApp({
       return c.json({ error: 'Choose how often the Dot looks.' }, 400);
     if (!store.settings().researchAllowed)
       return c.json({ error: 'Research is disabled in Settings.' }, 403);
+    // A text that the owner took as a Dot had proposed it is the Dot's, until its owner has read it.
+    let author: Partial<Pick<Task, 'createdBy' | 'wroteAfter'>> = {};
     if (platform) {
       if (platform.setup().missing.length)
         return c.json(
@@ -490,8 +496,19 @@ export function createApp({
         parsed.data.kind === 'check' &&
         checkProblem(platform.workspace.dot(dotId));
       if (problem) return c.json({ error: problem }, 400);
+      if (
+        wasProposed(
+          platform.runner.getThreadMessages(parsed.data.threadId),
+          parsed.data.prompt,
+        )
+      )
+        author = {
+          createdBy: dotId,
+          wroteAfter: platform.workspace.outsideText.all(parsed.data.threadId),
+        };
     }
     const task = store.createTask(parsed.data.prompt, {
+      ...author,
       kind: parsed.data.kind ?? (repeats ? 'repeat' : 'once'),
       ...(parsed.data.kind === 'once'
         ? {}
@@ -543,6 +560,42 @@ export function createApp({
       'clock' in parsed.data ? parsed.data.clock : parsed.data.intervalSeconds,
     );
     return task ? c.json(task) : c.json({ error: 'Task not found.' }, 404);
+  });
+  app.put('/api/tasks/:id/prompt', async (c) => {
+    const parsed = z
+      .object({ prompt: z.string().trim().min(3).max(4000) })
+      .strict()
+      .safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success)
+      return c.json(
+        { error: 'Enter what to do, in 3 to 4,000 characters.' },
+        400,
+      );
+    const id = c.req.param('id');
+    // The words of a trigger or a teammate are not the owner's to change afterwards.
+    const kind = store.task(id)?.kind;
+    if (kind && !isRoutineKind(kind))
+      return c.json({ error: 'The text of this task cannot be changed.' }, 400);
+    const task = store.setText(id, parsed.data.prompt);
+    return task ? c.json(task) : c.json({ error: 'Task not found.' }, 404);
+  });
+  /** The owner has read what a Dot wrote for this task, and keeps it. */
+  app.post('/api/tasks/:id/confirm', (c) => {
+    const task = store.confirmText(c.req.param('id'));
+    return task ? c.json(task) : c.json({ error: 'Task not found.' }, 404);
+  });
+  app.delete('/api/tasks/:id', (c) => {
+    const id = c.req.param('id');
+    const task = store.task(id);
+    if (!task) return c.json({ error: 'Task not found.' }, 404);
+    if (task.kind === 'delegation')
+      return c.json(
+        { error: 'This is work for a teammate. Cancel it instead.' },
+        400,
+      );
+    deleteTask({ store, workspace: platform?.workspace }, id);
+    runner.abort(id);
+    return c.json({ ok: true });
   });
   app.put('/api/tasks/:id/hold-outgoing', async (c) => {
     const parsed = z

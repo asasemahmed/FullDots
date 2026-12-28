@@ -1,5 +1,7 @@
 # Always-on work: goals, triggers and usage
 
+[Read this on the website](https://fulldots.asemahmed.com/docs/automations/)
+
 Dots can work without you in the chat. Scheduled tasks, standing goals and triggers each start a turn in a conversation on the server, even with the browser closed. Every one of those turns follows the usual rules: one turn per Dot at a time, approvals for risky actions, owner handoff for passwords and codes, and the limits in `.env`.
 
 Open **Flows** in the sidebar to see everything that runs in the background. Each schedule and trigger is drawn as one line: what starts it, the Dot that does it, and what it does, with a mark for each of its last runs. **New flow** adds one. Tasks that run once are listed below. What your Dots use and cost is on the **Usage** page.
@@ -23,7 +25,19 @@ Repeats, checks and goals take an optional run limit ("Stop after"). When it is 
 
 You can also ask for it in a chat: "Look at our status page every weekday at 8 and tell me when something is wrong." The Dot fills in the form and shows it as a card under its reply, with what it will do and when. **Turn on** starts it, and **Change** opens the form with everything filled in. Nothing is scheduled before you press the button, and the card shows later whether it is on.
 
-A Dot can propose repeating work and checks. For a goal, for work that runs once and for a limit on the number of runs, use the clock button. It cannot propose anything in background work, in a group chat or in Slack and Telegram.
+A Dot can propose repeating work and checks. For a goal, for work that runs once and for a limit on the number of runs, use the clock button. It cannot propose anything in background work, in a group chat or in Slack and Telegram. A Dot that may [change its routines](#let-a-dot-change-its-routines) asks for your approval instead, and can set all of these.
+
+### Let a Dot change its routines
+
+A routine is work that a Dot does by itself at set times: a schedule, a [check](#checks), a goal, or a task planned for later. Turn on **Managing FullDots → Routines** in the Dot form, and you can ask the Dot in a chat to create, change, pause, resume, run or delete its routines. It is off for every Dot until you turn it on, and it does not travel in an exported Dot.
+
+- **You see every change first.** The card shows the task, the time and the end of the routine as they are and as they would be, in FullDots' words and not in the Dot's. It asks in every approval mode, and there is no **Allow** for it. See [Changes in FullDots](APPROVALS.md#changes-in-fulldots).
+- **FullDots makes the change itself**, exactly as you approved it. When something else changed the routine in between, nothing happens and you get a new card.
+- **Only in your own chat with the Dot.** Not in background work, so a routine cannot plan more routines, and not for a teammate, in a group chat, in Slack or in Telegram.
+- **Only its own.** A Dot reaches the routines of the chats it runs, no triggers and no other Dot's work. It can have made 20 at most at the same time.
+- **Undo** is under the reply and for 30 days in **Settings → Changed by Dots**. It puts back the text, the time, the limits and whether it was on; a deleted routine comes back without the list of its earlier runs. A run that was started cannot be undone, and what you deleted yourself does not come back.
+
+**Who wrote the text.** When a Dot wrote what a routine does, **Flows** says so, and names the web pages or mails it had read before. FullDots does not count an email address or a link in such a text as yours: a request to send something there is still marked as [not in anything your Dot read](APPROVALS.md#deciding-an-approval). Read the text and choose **I have read it, keep it**, or write it yourself with **Edit text**, and it counts as your own words. What the Dot had read stays with the chat, so what sends something out from there goes on asking you first, as after any [text from outside](APPROVALS.md#text-from-outside).
 
 ### At a time of day
 

@@ -12,9 +12,12 @@ import './outside-text.css';
 export function OutsideNote({
   sources,
   dotId,
+  canTrust = true,
 }: {
   sources?: OutsideSource[];
   dotId: string;
+  /** False where trust changes nothing: a change of FullDots itself always shows what was read. */
+  canTrust?: boolean;
 }) {
   const [state, setState] = useState<'open' | 'busy' | 'trusted' | 'failed'>(
     'open',
@@ -41,7 +44,7 @@ export function OutsideNote({
         From {sourcesText(sources)}. Such text can try to steer a Dot. Check
         that this is what you asked for.
       </p>
-      {state === 'trusted' ? (
+      {!canTrust ? null : state === 'trusted' ? (
         <p role="status">
           Trusted. This Dot will not ask because of{' '}
           {sources.length === 1 ? 'it' : 'them'} again. This request still needs

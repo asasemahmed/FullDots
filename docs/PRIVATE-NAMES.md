@@ -1,5 +1,7 @@
 # Private names
 
+[Read this on the website](https://fulldots.asemahmed.com/docs/private-names/)
+
 If you work with client data, you may not want real names, account numbers or addresses to reach the company behind your model. Put them on a list, and a hosted model never gets them. It gets a stand-in for each one, and the real name is back before you or a tool sees the text.
 
 | Who                                | Sees                                        |

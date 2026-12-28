@@ -1,5 +1,7 @@
 # Build a team
 
+[Read this on the website](https://fulldots.asemahmed.com/docs/first-team/)
+
 Some jobs need more than one role: one looks things up, one writes, one checks. In a team you talk to the lead, and the lead hands out the work.
 
 ## Start from a template

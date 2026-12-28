@@ -76,6 +76,7 @@ import type { NavView, PageName } from '../app-hash';
 import { ColumnSlot, columnOf, type ColumnView } from '../pages/Page';
 import { COMPUTER_STEP_LABELS } from '../../shared/step-label';
 import { shortcutLabel } from '../palette/palette-model';
+import { guide, PROBLEMS, RELEASE_NOTES } from '../../shared/links';
 import { roleLine } from '../room/mentions';
 import { TeamRows, type SidebarTeams } from '../teams/TeamsSection';
 
@@ -93,7 +94,6 @@ const FOUND_MAX = 20;
 /** One place on the rail, and everything on it that is not one of the owner's places, in pixels. */
 const PLACE_PX = 42;
 const RAIL_PX = 336;
-const DOCS = 'https://github.com/asasemahmed/FullDots';
 const openLink = (url: string) => window.open(url, '_blank', 'noopener');
 
 /** One icon on the rail. */
@@ -1021,19 +1021,19 @@ export function Sidebar({
               label: 'What’s new',
               icon: <Gift size={14} aria-hidden />,
               divider: true,
-              onSelect: () => openLink(`${DOCS}/blob/main/docs/CHANGELOG.md`),
+              onSelect: () => openLink(RELEASE_NOTES),
             },
             {
               id: 'guides',
               label: 'Guides',
               icon: <BookOpen size={14} aria-hidden />,
-              onSelect: () => openLink(`${DOCS}/tree/main/docs`),
+              onSelect: () => openLink(guide()),
             },
             {
               id: 'problem',
-              label: 'Report a problem',
+              label: 'Problems and fixes',
               icon: <Bug size={14} aria-hidden />,
-              onSelect: () => openLink(`${DOCS}/issues/new`),
+              onSelect: () => openLink(PROBLEMS),
             },
           ]}
         />

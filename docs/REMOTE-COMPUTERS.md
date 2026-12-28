@@ -1,5 +1,7 @@
 # Dot computers on your own server
 
+[Read this on the website](https://fulldots.asemahmed.com/docs/remote-computers/)
+
 FullDots can run its Dots' computers on a Linux server you own (a VPS) while FullDots itself keeps running where it is, for example on your PC. The supervisor and every computer run on the server. Nothing on the server is reachable except ssh: FullDots reaches the supervisor, each computer, the live screen, take-over, replay pictures and the coding bridge through one ssh connection that it opens, watches and closes itself.
 
 This is not the same as [running all of FullDots on a VPS](DEPLOY-VPS.md). There, the app, its database and the computers all move to the server and you open FullDots in a browser over HTTPS. Here, only the computers move; the app, its database and your keys stay on your machine.

@@ -224,6 +224,7 @@ export function SchedulePage({
         <TaskDetail
           key={task.id}
           task={task}
+          dots={workspace.dots}
           settings={state.settings}
           mutate={mutate}
           onOpenThread={onOpenThread}

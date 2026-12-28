@@ -1,5 +1,7 @@
 # Model providers
 
+[Read this on the website](https://fulldots.asemahmed.com/docs/models/)
+
 A model provider is a service that runs the language models your Dots use. FullDots talks to every provider through the same OpenAI-compatible chat API, and through [OpenAI's Responses API](#openais-responses-api) for models that need it. You can add several providers, and each Dot can use a different one.
 
 Providers are managed in **Settings → Models**. You can also keep using the variables in `.env`; see [Default (from .env)](#the-built-in-provider-default-from-env).

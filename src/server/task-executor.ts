@@ -86,6 +86,7 @@ export function createBackgroundRunner(platform: Platform, research: Config) {
             : {
                 source: claim.kind === 'event' ? 'trigger' : 'task',
                 ref: claim.id,
+                ...(claim.wroteAfter ? { dotWrote: true } : {}),
               },
         );
       } catch (error) {

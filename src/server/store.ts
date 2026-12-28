@@ -10,6 +10,7 @@ import {
   type ClockSchedule,
 } from '../shared/clock-schedule.js';
 import { limitText, type RunLimit } from '../shared/costs.js';
+import type { OutsideSource } from '../shared/outside-text.js';
 import type {
   Action,
   Detail,
@@ -32,7 +33,48 @@ export interface NewTask {
   maxRuns?: number | null;
   triggerId?: string | null;
   holdOutgoing?: boolean;
+  /** The Dot that made it. */
+  createdBy?: string | null;
+  wroteAfter?: OutsideSource[] | null;
 }
+/** A task as it was set up, without its runs: enough to put it back. */
+export type TaskSetup = Pick<
+  Task,
+  | 'prompt'
+  | 'kind'
+  | 'intervalSeconds'
+  | 'clock'
+  | 'maxRuns'
+  | 'holdOutgoing'
+  | 'runLimit'
+  | 'createdBy'
+  | 'wroteAfter'
+  | 'runCount'
+  | 'summary'
+> & { state: 'on' | 'paused' | 'stopped' | 'cancelled' };
+export const setupOf = (task: Task): TaskSetup => ({
+  prompt: task.prompt,
+  kind: task.kind,
+  intervalSeconds: task.intervalSeconds,
+  clock: task.clock,
+  maxRuns: task.maxRuns,
+  holdOutgoing: task.holdOutgoing,
+  runLimit: task.runLimit,
+  createdBy: task.createdBy,
+  wroteAfter: task.wroteAfter,
+  runCount: task.runCount,
+  summary: task.summary,
+  state:
+    task.status === 'paused' || task.status === 'cancelled'
+      ? task.status
+      : task.nextRunAt !== null || isActive(task)
+        ? 'on'
+        : 'stopped',
+});
+const isActive = ({ status }: Pick<Task, 'status'>) =>
+  status === 'running' || status === 'queued';
+const isOver = ({ status }: Pick<Task, 'status'>) =>
+  status === 'failed' || status === 'interrupted';
 /** How a task repeats: seconds after each run, a time of day, or not at all. */
 export type Repeat = number | ClockSchedule | null;
 /** The next run of a repeating task whose run ended at `now`. */
@@ -63,16 +105,23 @@ const nextTry = (
         Math.max(task.intervalSeconds * 1000, 2 ** (failures - 1) * 60_000)
       : null;
 const toTask = (row: unknown): Task => {
-  const task = row as Omit<Task, 'clock' | 'holdOutgoing' | 'runLimit'> & {
+  const task = row as Omit<
+    Task,
+    'clock' | 'holdOutgoing' | 'runLimit' | 'wroteAfter'
+  > & {
     clock: string | null;
     holdOutgoing: number;
     runLimit: string | null;
+    wroteAfter: string | null;
   };
   return {
     ...task,
     clock: task.clock ? (JSON.parse(task.clock) as ClockSchedule) : null,
     holdOutgoing: !!task.holdOutgoing,
     runLimit: task.runLimit ? (JSON.parse(task.runLimit) as RunLimit) : null,
+    wroteAfter: task.wroteAfter
+      ? (JSON.parse(task.wroteAfter) as OutsideSource[])
+      : null,
   };
 };
 /** A goal its Dot marked done has no next run. */
@@ -94,6 +143,8 @@ const TASK_COLUMNS: [string, string][] = [
   ['failures', 'INTEGER NOT NULL DEFAULT 0'],
   ['holdOutgoing', 'INTEGER NOT NULL DEFAULT 0'],
   ['runLimit', 'TEXT'],
+  ['createdBy', 'TEXT'],
+  ['wroteAfter', 'TEXT'],
 ];
 const defaults: Settings = {
   name: 'Dot',
@@ -110,7 +161,8 @@ export class Store {
     this.db.exec(`PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;
       CREATE TABLE IF NOT EXISTS settings (id INTEGER PRIMARY KEY CHECK(id=1), value TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS tasks (id TEXT PRIMARY KEY, prompt TEXT NOT NULL, status TEXT NOT NULL, intervalSeconds INTEGER, nextRunAt INTEGER, createdAt INTEGER NOT NULL, updatedAt INTEGER NOT NULL, error TEXT, lease TEXT, leaseUntil INTEGER,
-        kind TEXT NOT NULL DEFAULT 'once', runCount INTEGER NOT NULL DEFAULT 0, maxRuns INTEGER, lastRunAt INTEGER, triggerId TEXT, summary TEXT, clock TEXT, failures INTEGER NOT NULL DEFAULT 0, holdOutgoing INTEGER NOT NULL DEFAULT 0, runLimit TEXT);
+        kind TEXT NOT NULL DEFAULT 'once', runCount INTEGER NOT NULL DEFAULT 0, maxRuns INTEGER, lastRunAt INTEGER, triggerId TEXT, summary TEXT, clock TEXT, failures INTEGER NOT NULL DEFAULT 0, holdOutgoing INTEGER NOT NULL DEFAULT 0, runLimit TEXT,
+        createdBy TEXT, wroteAfter TEXT);
       CREATE TABLE IF NOT EXISTS runs (id TEXT PRIMARY KEY, taskId TEXT NOT NULL, status TEXT NOT NULL, startedAt INTEGER NOT NULL, finishedAt INTEGER, result TEXT, error TEXT);
       CREATE TABLE IF NOT EXISTS events (id INTEGER PRIMARY KEY AUTOINCREMENT, taskId TEXT NOT NULL, runId TEXT, text TEXT NOT NULL, createdAt INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS memories (id TEXT PRIMARY KEY, text TEXT NOT NULL, createdAt INTEGER NOT NULL);
@@ -216,8 +268,8 @@ export class Store {
     const id = randomUUID();
     this.db
       .prepare(
-        `INSERT INTO tasks (id, prompt, status, intervalSeconds, clock, nextRunAt, createdAt, updatedAt, kind, maxRuns, triggerId, holdOutgoing)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO tasks (id, prompt, status, intervalSeconds, clock, nextRunAt, createdAt, updatedAt, kind, maxRuns, triggerId, holdOutgoing, createdBy, wroteAfter)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         id,
@@ -232,6 +284,8 @@ export class Store {
         input.maxRuns ?? null,
         input.triggerId ?? null,
         input.holdOutgoing ? 1 : 0,
+        input.createdBy ?? null,
+        input.wroteAfter ? JSON.stringify(input.wroteAfter) : null,
       );
     this.event(
       id,
@@ -373,6 +427,100 @@ export class Store {
           : `${what}.`,
     );
     return this.task(id);
+  }
+  /**
+   * Sets a task up like this in one write: how a change of a Dot is made, and how it is undone. A run
+   * that is under way goes on, and the task then continues as it is set up now. A task that was
+   * deleted is there again, without its runs.
+   */
+  setUp(id: string, setup: TaskSetup, why: string): Task {
+    return this.transaction(() => {
+      const now = Date.now();
+      const { state } = setup;
+      let current = this.task(id);
+      if (current?.lease && state !== 'on') {
+        this.invalidate(current, 'interrupted', why);
+        current = this.task(id);
+      }
+      if (!current)
+        this.db
+          .prepare(
+            "INSERT INTO tasks (id, prompt, status, createdAt, updatedAt) VALUES (?, '', 'completed', ?, ?)",
+          )
+          .run(id, now, now);
+      const runCount = current?.runCount ?? setup.runCount;
+      const busy = state === 'on' && !!current && isActive(current);
+      const over = achieved(setup) || limitReached({ ...setup, runCount });
+      const when = (task: Pick<Task, 'intervalSeconds' | 'clock'>) =>
+        JSON.stringify([task.intervalSeconds, task.clock]);
+      const next =
+        state !== 'on' || busy || over
+          ? null
+          : current?.nextRunAt && when(current) === when(setup)
+            ? current.nextRunAt
+            : nextRun(setup, now);
+      const status =
+        state === 'paused' || state === 'cancelled'
+          ? state
+          : busy
+            ? current!.status
+            : state === 'on' && !next && !over
+              ? 'queued'
+              : state === 'stopped' && current && isOver(current)
+                ? current.status
+                : 'completed';
+      this.db
+        .prepare(
+          `UPDATE tasks SET prompt=?, kind=?, intervalSeconds=?, clock=?, maxRuns=?, holdOutgoing=?, runLimit=?,
+           createdBy=?, wroteAfter=?, runCount=?, summary=?, status=?, nextRunAt=?, failures=0, updatedAt=? WHERE id=?`,
+        )
+        .run(
+          setup.prompt,
+          setup.kind,
+          setup.intervalSeconds,
+          setup.clock && JSON.stringify(setup.clock),
+          setup.maxRuns,
+          setup.holdOutgoing ? 1 : 0,
+          setup.runLimit && JSON.stringify(setup.runLimit),
+          setup.createdBy,
+          setup.wroteAfter && JSON.stringify(setup.wroteAfter),
+          runCount,
+          setup.summary,
+          status,
+          next,
+          now,
+          id,
+        );
+      this.event(id, null, why);
+      return this.task(id)!;
+    });
+  }
+  /** What the task is asked to do, in the owner's own words from now on. */
+  setText(id: string, prompt: string): Task | undefined {
+    const { changes } = this.db
+      .prepare(
+        'UPDATE tasks SET prompt=?, wroteAfter=NULL, updatedAt=? WHERE id=?',
+      )
+      .run(prompt, Date.now(), id);
+    if (changes) this.event(id, null, 'You changed what to do.');
+    return this.task(id);
+  }
+  /** The owner has read what a Dot wrote here, and it stands. */
+  confirmText(id: string): Task | undefined {
+    this.db
+      .prepare('UPDATE tasks SET wroteAfter=NULL, updatedAt=? WHERE id=?')
+      .run(Date.now(), id);
+    return this.task(id);
+  }
+  /** Removes a task with its runs and its history. */
+  deleteTask(id: string): boolean {
+    return this.transaction(() => {
+      this.db.prepare('DELETE FROM events WHERE taskId=?').run(id);
+      this.db.prepare('DELETE FROM runs WHERE taskId=?').run(id);
+      return (
+        this.db.prepare('DELETE FROM tasks WHERE id=?').run(id).changes > 0
+      );
+    });
   }
   /** The most a run may use; null removes the limit. A run that is under way ends as it began. */
   setRunLimit(id: string, limit: RunLimit | null) {

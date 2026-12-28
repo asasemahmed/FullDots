@@ -10,8 +10,7 @@ import {
 } from '../../shared/desktop-bridge';
 import { updateNotice } from '../desktop/DesktopUpdateNotice';
 import { SettingRow, SettingsGroup, SwitchRow } from './parts';
-
-const REPO = 'https://github.com/asasemahmed/FullDots';
+import { guide, PROBLEMS, RELEASE_NOTES, REPOSITORY } from '../../shared/links';
 
 const updateText = (update: DesktopUpdate) =>
   updateNotice(update)?.title ??
@@ -162,7 +161,7 @@ export function DataSettings({
           >
             <a
               className="set-link"
-              href={`${REPO}/blob/main/docs/DEPLOY-VPS.md#8-backups`}
+              href={guide('update-and-back-up', 'back-up')}
               target="_blank"
               rel="noreferrer"
             >
@@ -204,23 +203,19 @@ export function DataSettings({
 }
 
 const LINKS: [string, string, string][] = [
-  [
-    'What’s new',
-    'What changed in each version.',
-    '/blob/main/docs/CHANGELOG.md',
-  ],
-  ['Guides', 'How everything works.', '/tree/main/docs'],
-  ['Report a problem', 'Tell us what went wrong.', '/issues/new'],
-  ['Source code', 'Open source, under the MIT licence.', ''],
+  ['What’s new', 'What changed in each version.', RELEASE_NOTES],
+  ['Guides', 'How everything works.', guide()],
+  ['Problems and fixes', 'What to do, and how to report one.', PROBLEMS],
+  ['Source code', 'Open source, under the MIT licence.', REPOSITORY],
 ];
 
 export const AboutSettings = () => (
   <SettingsGroup title={`FullDots ${VERSION}`}>
-    {LINKS.map(([title, note, path]) => (
+    {LINKS.map(([title, note, url]) => (
       <SettingRow key={title} title={title} note={note}>
         <a
           className="set-link"
-          href={REPO + path}
+          href={url}
           target="_blank"
           rel="noreferrer"
           aria-label={`Open ${title}`}

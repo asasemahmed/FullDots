@@ -282,6 +282,7 @@ export function FlowsPage({
       task && (
         <TaskDetail
           task={task}
+          dots={workspace.dots}
           settings={state.settings}
           mutate={mutate}
           onOpenThread={onOpenThread}

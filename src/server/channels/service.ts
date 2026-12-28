@@ -669,11 +669,16 @@ export class ChannelService {
         ]
           .map((note) => `\n${note}`)
           .join('');
-        if (approval.tool !== 'desktop_type' && length > CHANNEL_ACTION_MAX) {
-          // Too long to read here, so there are no buttons to decide without reading it.
+        // Too long to read here, or shown as before and after: no buttons to decide without that.
+        const why = approval.change
+          ? 'Open FullDots to see what is there now and what would be there, and to approve or deny it.'
+          : approval.tool !== 'desktop_type' && length > CHANNEL_ACTION_MAX
+            ? `The action is ${length.toLocaleString('en-US')} characters long, too long to show here. Open FullDots to read it and to approve or deny it.`
+            : undefined;
+        if (why) {
           this.enqueueText(
             thread,
-            `Approval needed: ${approval.summary}\nTool: ${approval.tool}\nThe action is ${length.toLocaleString('en-US')} characters long, too long to show here. Open FullDots to read it and to approve or deny it.${notes}`,
+            `Approval needed: ${approval.summary}${approval.change ? '' : `\nTool: ${approval.tool}`}\n${why}${notes}`,
             `approval:${approval.id}:details`,
           );
           this.store.markApproval(approval.id);

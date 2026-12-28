@@ -2,6 +2,7 @@
 // one that looks right. Only what came from outside the Dot counts as read: the owner's messages and
 // files, its instructions and notes, and tool results. What the Dot wrote itself does not, also when
 // it comes back from a page or a form. The owner sees a mark on the approval; nothing is blocked.
+import { changedArea, LIST_ROUTINES } from '../shared/managing.js';
 import type { UnseenFact } from '../shared/types.js';
 
 /** More would hide the action below them. */
@@ -111,6 +112,8 @@ export class FactLog {
 
   /** A finished tool call: its result counts, except for what the Dot put in. */
   result(tool: string, args: unknown, output: unknown, ok = true) {
+    // Its routines hold what it wrote itself, maybe in another chat.
+    if (tool === LIST_ROUTINES || changedArea(tool)) return;
     const result = parsed(output);
     const written = this.unseen(tool, args, false);
     if (OPENS.has(tool) && ok) {
@@ -176,10 +179,13 @@ export function factsOf(
   const calls = new Map<string, { name: string; args: unknown }>();
   for (const message of messages) {
     if (message.role === 'user') {
-      const source = (message.metadata as { source?: unknown } | undefined)
-        ?.source;
-      // These quote the Dot: the summary of its own action, and its own question before the answer.
-      if (source === 'approval') continue;
+      const { source, dotWrote } = (message.metadata ?? {}) as {
+        source?: unknown;
+        dotWrote?: unknown;
+      };
+      // These are the Dot's own words: the summary of its action, a routine it wrote, and its question
+      // before the answer.
+      if (source === 'approval' || dotWrote) continue;
       log.read(
         source === 'question' && typeof message.content === 'string'
           ? message.content.replace(

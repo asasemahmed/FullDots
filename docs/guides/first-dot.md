@@ -1,5 +1,7 @@
 # Your first Dot
 
+[Read this on the website](https://fulldots.asemahmed.com/docs/first-dot/)
+
 A Dot is a coworker with a name, a role and its own chats. One Dot is there from the start. Make another when a job needs its own role.
 
 ## Make a Dot

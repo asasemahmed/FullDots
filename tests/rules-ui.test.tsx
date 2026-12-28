@@ -13,6 +13,7 @@ import {
 import { WorkspaceDialog } from '../src/client/WorkspaceDialog';
 import {
   emptyRules,
+  LOCKED_CATEGORIES,
   RULE_CATEGORIES,
   type DotRules,
 } from '../src/shared/rules';
@@ -53,7 +54,7 @@ describe('DotRulesEditor', () => {
 
   it('offers no Allow on spending money and deleting things', () => {
     const html = render(emptyRules());
-    for (const category of ['spend_money', 'delete_things']) {
+    for (const category of LOCKED_CATEGORIES) {
       const markup = row(html, category);
       expect(markup).not.toContain('value="allow"');
       expect(markup.match(/type="radio"/g)).toHaveLength(3);

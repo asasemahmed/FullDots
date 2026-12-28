@@ -1,5 +1,7 @@
 # Problems and fixes
 
+[Read this on the website](https://fulldots.asemahmed.com/docs/problems/)
+
 Look for the words you see on the screen. Under each one stands why it happens and what to do.
 
 Nothing here fits? Look in [the logs](#find-the-logs), then [report it](#report-a-problem).
@@ -279,7 +281,7 @@ If the app is not running, its log says why.
 
 ## Report a problem
 
-Open [an issue on GitHub](https://github.com/asasemahmed/FullDots/issues/new/choose), or choose **Help → Report a problem** in FullDots. Say:
+Open [an issue on GitHub](https://github.com/asasemahmed/FullDots/issues/new/choose). Say:
 
 - the version (**Settings → About**) and how you run FullDots: desktop app, Docker or source,
 - what you did, what you expected and what you saw,

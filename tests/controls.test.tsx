@@ -29,6 +29,8 @@ const task: Task = {
   failures: 0,
   holdOutgoing: false,
   runLimit: null,
+  createdBy: null,
+  wroteAfter: null,
 };
 it('offers pause for a completed task waiting on its next scheduled run', () => {
   const html = renderToStaticMarkup(

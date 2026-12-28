@@ -14,7 +14,6 @@ import {
   type AfterToolCallInfo,
   type ChatMiddleware,
 } from '@tanstack/ai';
-import { z } from 'zod';
 import {
   computerInputs,
   type ComputerInputs,
@@ -60,6 +59,13 @@ import { askOwnerInput, type QuestionResult } from './inbox-tools.js';
 import type { InboxService } from './inbox-service.js';
 import { sendsOut, sourcesOf } from './outside-text/tools.js';
 import { factsOf, type ActionFact } from './whats-new/action-facts.js';
+import {
+  changeText,
+  changedArea,
+  type ProposedChange,
+} from '../shared/managing.js';
+import type { ManagingTurn, Proposal } from './managing/turn.js';
+import { zodText } from './zod-text.js';
 import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import type {
@@ -216,11 +222,15 @@ export interface GateDeps {
   outside?: {
     wasRead(sources: OutsideSource[]): void;
     doubtful(): OutsideSource[];
+    /** Everything that was read, also from sources the owner trusts. */
+    all(): OutsideSource[];
   };
   /** A run that keeps what goes out for the owner to sign, instead of stopping for it. */
   hold?: Pick<HoldTurn, 'holds' | 'hold'>;
   /** The actions the owner has signed, on the turn that does them. */
   signed?: Pick<SignedTurn, 'take'>;
+  /** What this Dot may change in FullDots itself, on a turn where it may. */
+  managing?: Pick<ManagingTurn, 'propose' | 'allow'>;
   /** A check: it never waits for the owner, whose answer would start a turn that can do more than look. */
   looksOnly?: boolean;
 }
@@ -294,6 +304,8 @@ const UNKNOWN_REF =
 const FOCUS_FIRST =
   'No key was pressed: it is not known which field has focus. Take a fresh snapshot, click the field you were approved to press the key in, then press the key again.';
 const DENIED = 'The owner denied this tool for this Dot.';
+const NOT_HERE =
+  'You cannot change this from here. The owner has to ask for it in a chat with you.';
 const NOT_IN_A_CHECK =
   'This needs the owner, and a check does not wait for them. Go on without it and tell the owner what you could not look at.';
 /** A rule set to Never: the same refusal as a `deny` override, naming the rule. */
@@ -388,19 +400,6 @@ function describeAction(
       return describeComposioAction(tool) ?? `use ${tool}`;
   }
 }
-
-const zodText = (error: unknown): string =>
-  error instanceof z.ZodError
-    ? error.issues
-        .map((issue) =>
-          issue.path.length
-            ? `${issue.path.join('.')}: ${issue.message}`
-            : issue.message,
-        )
-        .join('; ')
-    : error instanceof Error
-      ? error.message
-      : 'The arguments are not valid.';
 
 const skip = (result: unknown) => ({ type: 'skip' as const, result });
 
@@ -509,6 +508,8 @@ export function approvalGate(deps: GateDeps): {
     unseen?: UnseenFact[];
     outside?: OutsideSource[];
     facts?: ActionFact[];
+    change?: ProposedChange;
+    args?: Record<string, unknown>;
   }) {
     const approval = deps.approvals.request({
       threadId: deps.threadId,
@@ -605,6 +606,40 @@ export function approvalGate(deps: GateDeps): {
   }
   // end handoff hooks
 
+  /**
+   * A change of FullDots itself: the owner sees what is there now and what would be there, whatever the
+   * approval mode and whatever sources they trust.
+   */
+  function changeFullDots(
+    toolCallId: string,
+    tool: string,
+    proposal: Proposal | { error: string } | undefined,
+  ) {
+    if (!proposal) return skip({ error: NOT_HERE });
+    if ('error' in proposal) return skip({ error: proposal.error });
+    const { change, args, hash } = proposal;
+    if (
+      deps.source === 'approval' &&
+      deps.ref &&
+      deps.approvals.consume(deps.threadId, hash, deps.ref)
+    ) {
+      deps.managing?.allow(proposal);
+      return undefined;
+    }
+    const outside = deps.outside?.all() ?? [];
+    return pendApproval({
+      toolCallId,
+      tool,
+      argsHash: hash,
+      summary: `${deps.dotName} wants to ${change.what}`,
+      argsRedacted: changeText(change),
+      change,
+      args,
+      ...unseenIn(tool, args),
+      ...(outside.length ? { outside } : {}),
+    });
+  }
+
   function requestApproval(toolCallId: string, args: unknown) {
     const input = requestApprovalInput.safeParse(args);
     if (!input.success) return skip({ error: zodText(input.error) });
@@ -643,6 +678,12 @@ export function approvalGate(deps: GateDeps): {
     };
     const ruled = classify(action, deps.mode, deps.rules?.());
     if (ruled.denied) return skip({ error: ruleDenied(ruled) });
+    if (changedArea(intent.tool))
+      return changeFullDots(
+        toolCallId,
+        intent.tool,
+        deps.managing?.propose(intent.tool, parsed),
+      );
     const outside = outsideOf(action);
     const kept = keep(action, true, outside);
     if (kept) return kept;
@@ -736,6 +777,12 @@ export function approvalGate(deps: GateDeps): {
       return skip({ error: ruleDenied(classification) });
     if (deps.looksOnly && classification.gated)
       return skip({ error: NOT_IN_A_CHECK });
+    if (changedArea(toolName))
+      return changeFullDots(
+        toolCallId,
+        toolName,
+        deps.managing?.propose(toolName, parsed),
+      );
     // The owner signed exactly this action, and FullDots itself asks for it now.
     if (deps.signed?.take(toolCallId, toolName, parsed)) return undefined;
     const outside = outsideOf(action);

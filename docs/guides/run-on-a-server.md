@@ -1,5 +1,7 @@
 # Run FullDots on a server
 
+[Read this on the website](https://fulldots.asemahmed.com/docs/run-on-a-server/)
+
 On a server your Dots work day and night, and you can open FullDots on every device.
 
 ## What you need

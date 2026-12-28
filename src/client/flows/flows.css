@@ -204,6 +204,65 @@
   gap: 12px;
   margin-top: 12px;
 }
+.task-detail-card h3 {
+  white-space: pre-line;
+}
+.task-text-about {
+  display: flex;
+  gap: 10px;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+.task-text-about button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font-size: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.task-text-form label {
+  display: block;
+  margin-bottom: 6px;
+  font-weight: 600;
+}
+.task-text-form textarea {
+  width: 100%;
+  resize: vertical;
+}
+.task-text-form .task-controls,
+.flow-delete-ask .task-controls {
+  margin: 10px 0 0;
+}
+.task-text-note {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--amber-50);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+}
+.task-text-note strong {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.task-text-note p {
+  margin: 4px 0 8px;
+}
+.flow-delete {
+  margin-left: auto;
+}
+.flow-delete-ask {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.flow-delete-ask p {
+  margin: 0;
+  line-height: 1.5;
+}
 .flow-new {
   display: flex;
   flex-wrap: wrap;

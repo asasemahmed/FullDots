@@ -1,5 +1,7 @@
 # The FullDots interface
 
+[Read this on the website](https://fulldots.asemahmed.com/docs/ui/)
+
 A short map of the parts of the chat that are not plain messages. Colours come from `src/client/tokens.css` and follow the light or dark theme, while each Dot keeps its own penguin and colour everywhere it appears (see [the brand notes](brand/README.md#the-dot) for its states).
 
 ## The window
@@ -87,11 +89,12 @@ The desktop app shows the same pages: it opens the same client that a browser do
 
 ## Settings
 
-Settings has three groups. **You:** General, Appearance, Notifications, Keyboard and Voice. **Your Dots:** Models, Computers, Channels and Private names. **FullDots:** App and updates (only in FullDots Desktop), Data, Import and About. The field at the top of the column finds a page by what is on it.
+Settings has three groups. **You:** General, Appearance, Notifications, Keyboard and Voice. **Your Dots:** Models, Computers, Channels, Private names and Changed by Dots. **FullDots:** App and updates (only in FullDots Desktop), Data, Import and About. The field at the top of the column finds a page by what is on it.
 
 Appearance, Notifications and Keyboard are saved per browser and take effect at once. General is saved on the server with **Save**.
 
 - **Appearance** has the theme, an accent colour, calm motion, and the text size and width of chats. Amber is not a choice: it always means that something waits for you. These are data attributes on `<html>` that `src/client/look.css` reads; `src/client/look.ts` lists the choices.
+- **Changed by Dots** lists what your Dots changed in FullDots in the last 30 days, each with **Undo**. See [Changes in FullDots](APPROVALS.md#changes-in-fulldots).
 - **Notifications** turns each kind on or off. What you turn off still waits in the Inbox.
 - **Keyboard** chooses whether Enter or Ctrl+Enter sends a message, and lists the shortcuts.
 

@@ -1,5 +1,7 @@
 # Connectors
 
+[Read this on the website](https://fulldots.asemahmed.com/docs/connectors/)
+
 A connector gives a Dot tools that live outside FullDots, such as issues in GitHub or pages in Notion. FullDots loads each connector's tool list and offers those tools only to the Dots you grant them to. Approvals for connector actions are described in [Approvals](APPROVALS.md).
 
 A connector can sign in with the browser (OAuth) or use a token from `.env` on the server. Some connectors need no sign-in. See [Browser sign-in](#browser-sign-in) and [Presets](#presets).

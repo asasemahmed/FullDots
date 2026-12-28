@@ -7,10 +7,10 @@ import type {
 } from '../../shared/model-presets';
 import type { SpeechModel } from '../../shared/voice-notes';
 import { api } from '../api';
+import { guide } from '../../shared/links';
 import '../channels.css';
 
-const DOCS_URL =
-  'https://github.com/asasemahmed/FullDots/blob/main/docs/CHANNELS.md#voice-messages';
+const DOCS_URL = guide('channels', 'voice-messages');
 
 export function SpeechSettings({
   value,

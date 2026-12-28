@@ -1,5 +1,7 @@
 # Skills
 
+[Read this on the website](https://fulldots.asemahmed.com/docs/skills/)
+
 A skill is how a certain job is done, written down once: how you write an offer, answer a complaint or check an invoice. Turn it on for the Dots that do that job, and they do it your way each time.
 
 A Dot always knows the names of its skills and when to use them. It reads the whole text only when a job needs it, so ten skills do not make every message long. The [list under its reply](UI.md#in-a-chat) says which skill it read.

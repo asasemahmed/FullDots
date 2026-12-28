@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { validateConnectorConfig } from '../shared/connector-config.js';
 import { connectorPresets } from '../shared/connector-presets.js';
 import type { Connector, ConnectorConfig } from '../shared/types.js';
-import { RULE_CATEGORIES } from '../shared/rules.js';
+import { CONNECTOR_CATEGORIES } from '../shared/rules.js';
 import type { ConnectorAuthStore } from './connector-auth-store.js';
 import type { ConnectorStore } from './connector-store.js';
 import type { ConnectorRegistry } from './connectors.js';
@@ -62,7 +62,7 @@ const grantsBody = z
               .optional(),
             // "Treat as": pins a tool to a rule category for the Dot's rules.
             categories: z
-              .record(toolName, z.enum(RULE_CATEGORIES))
+              .record(toolName, z.enum(CONNECTOR_CATEGORIES))
               .refine((all) => Object.keys(all).length <= MAX_TOOLS, {
                 error: `at most ${MAX_TOOLS} categories`,
               })

@@ -1,5 +1,7 @@
 # Notice
 
+[Read this on the website](https://fulldots.asemahmed.com/docs/notice/)
+
 ## Origin
 
 FullDots is derived from **OpenDots** by CopilotKit (<https://github.com/CopilotKit/OpenDots>). It was forked at upstream commit `c2569bb` ("feat: add Parallel search and extraction to research", PR #15, 2 October 2026). OpenDots is licensed under the MIT License, Copyright (c) Atai Barkai. That notice is kept in [LICENSE](../LICENSE), and the upstream commit history is preserved in this repository.

@@ -1,5 +1,7 @@
 # FullDots Desktop
 
+[Read this on the website](https://fulldots.asemahmed.com/docs/desktop/)
+
 FullDots as an app on your computer, for Windows, macOS and Linux. It is the same FullDots as the
 web app: the same Dots, Spaces, connectors and settings. The difference is where it runs. The
 desktop app starts FullDots on your own machine, so there is no server to set up and nothing to

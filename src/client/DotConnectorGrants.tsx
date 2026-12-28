@@ -16,7 +16,7 @@ import type {
 } from '../shared/types';
 import {
   isRuleCategory,
-  RULE_CATEGORIES,
+  CONNECTOR_CATEGORIES,
   RULE_LABELS,
   type RuleCategory,
 } from '../shared/rules';
@@ -203,7 +203,7 @@ function ToolGroup({
                   }
                 >
                   <option value="">Automatic</option>
-                  {RULE_CATEGORIES.map((category) => (
+                  {CONNECTOR_CATEGORIES.map((category) => (
                     <option key={category} value={category}>
                       {RULE_LABELS[category]}
                     </option>

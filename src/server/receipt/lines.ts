@@ -5,6 +5,7 @@ import { ASK_SPACE_FILE } from '../../shared/file-reader.js';
 import { ASK_FOR_TRY } from '../../shared/first-try.js';
 import { PROPOSE_SCHEDULE } from '../../shared/schedule-proposal.js';
 import type { ReceiptLine } from '../../shared/receipt.js';
+import { LIST_ROUTINES, changedArea } from '../../shared/managing.js';
 import { mcpToolName } from '../../shared/step-label.js';
 import { NOTHING_TO_TELL } from '../checks/tools.js';
 import { TAKE_BACK_TOOLS } from '../../shared/take-back.js';
@@ -53,6 +54,7 @@ const SILENT = new Set([
   PROPOSE_SCHEDULE,
   'remember_preference',
   'list_reminders',
+  LIST_ROUTINES,
   'check_delegation',
   NOTHING_TO_TELL,
   'request_approval',
@@ -194,6 +196,10 @@ export function lineOf(call: FinishedCall): ReceiptLine | undefined {
   )
     return undefined;
   const failed = !call.ok || !!result.error || result.isError === true;
+  if (changedArea(call.tool))
+    return failed
+      ? { state: 'failed', text: 'Could not make a change in FullDots' }
+      : { state: 'done', text: String(result.done), inFullDots: true };
   const own = ownAction(call.tool, call.args, result);
   if (own) {
     const [past, verb, object] = own;

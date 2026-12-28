@@ -8,6 +8,7 @@ import {
   MousePointerClick,
   PencilLine,
   Send,
+  Settings2,
   SquareTerminal,
   Trash2,
   TriangleAlert,
@@ -71,6 +72,10 @@ const CATEGORY_INFO: Record<
     icon: Handshake,
     example: 'Hand part of a task to a teammate Dot.',
   },
+  change_fulldots: {
+    icon: Settings2,
+    example: 'Make, change or delete a routine.',
+  },
 };
 
 const RULE_OPTIONS: { value: Rule; label: string }[] = [
@@ -86,7 +91,7 @@ export const INHERIT_TEXT: Record<InheritOutcome, string> = {
   some: 'asks for the risky ones',
 };
 
-/** The choices a category offers: Allow is never offered for spending money or deleting. */
+/** The choices a category offers: Allow is never offered for the locked ones, such as spending money. */
 export const ruleOptions = (category: RuleCategory) =>
   RULE_OPTIONS.filter(
     (option) => !(option.value === 'allow' && isLocked(category)),

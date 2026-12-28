@@ -75,6 +75,16 @@ export function wireLiveEvents(
   tap(store, 'createTask', (created) => task(created.id));
   tap(store, 'action', (changed) => task(changed?.id));
   tap(store, 'schedule', (changed) => task(changed?.id));
+  tap(store, 'setUp', (changed) => task(changed.id));
+  tap(store, 'setText', (changed) => task(changed?.id));
+  tap(store, 'confirmText', (changed) => task(changed?.id));
+  // It has no state any more; every view of tasks loads the list again.
+  tap(
+    store,
+    'deleteTask',
+    (gone, taskId) =>
+      gone && bus.emit('task.changed', { taskId, status: 'cancelled' }),
+  );
   tap(store, 'claim', (claim) => task(claim?.id));
   tap(store, 'finish', (_, claim) => task(claim.id));
   tap(store, 'completeGoal', (changed) => task(changed?.id));
@@ -142,6 +152,7 @@ function tapApprovals(approvals: ApprovalStore, bus: EventBus) {
   tap(approvals, 'create', changed);
   tap(approvals, 'decide', changed);
   tap(approvals, 'consume', changed);
+  tap(approvals, 'withdraw', (rows) => rows.forEach(changed));
   tap(approvals, 'lapse', (lapsed, id) => {
     if (lapsed) changed(approvals.get(id));
   });

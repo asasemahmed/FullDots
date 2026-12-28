@@ -33,6 +33,7 @@ import { BookmarkStore } from './bookmark-store.js';
 import { ByHeartStore } from './by-heart/service.js';
 import { ReceiptStore } from './receipt/store.js';
 import { SpaceChanges } from './take-back/changes.js';
+import { ManagedChangeStore } from './managing/store.js';
 import { ReminderStore } from './reminders/store.js';
 import { VoiceNoteStore } from './voice-notes/store.js';
 import { SigningStore } from './signing/store.js';
@@ -63,6 +64,7 @@ import {
 } from '../shared/types.js';
 import type { FileReader } from '../shared/file-reader.js';
 import type { ReasoningEffort } from '../shared/reasoning-effort.js';
+import { readAreas, type ManageArea } from '../shared/managing.js';
 /** A call still marked active after this long is treated as abandoned. */
 const LIVE_CALL_MS = 60 * 60 * 1000;
 /**
@@ -145,6 +147,8 @@ export class WorkspaceStore {
   /** What each turn really did. */
   readonly receipts: ReceiptStore;
   readonly changes: SpaceChanges;
+  /** What Dots changed in FullDots itself, for Undo. */
+  readonly managedChanges: ManagedChangeStore;
   /** Actions of background work that wait for the owner's signature. */
   readonly signing: SigningStore;
   /** What each Dot remembers about the owner, with every earlier text kept. */
@@ -188,6 +192,8 @@ export class WorkspaceStore {
       ['dots', 'notesProposals', 'INTEGER NOT NULL DEFAULT 0'],
       ['dots', 'historySearch', 'INTEGER NOT NULL DEFAULT 0'],
       ['dots', 'showGuesses', 'INTEGER NOT NULL DEFAULT 1'],
+      // The parts of FullDots the Dot may change, as a JSON list.
+      ['dots', 'manages', "TEXT NOT NULL DEFAULT '[]'"],
       // Connected apps. A blank toolkit list is not "off": the switch is its own column.
       ['dots', 'composioAllowed', 'INTEGER NOT NULL DEFAULT 0'],
       ['dots', 'composioToolkits', "TEXT NOT NULL DEFAULT '[]'"],
@@ -257,6 +263,7 @@ export class WorkspaceStore {
       { page: this.pages, file: this.spaceFiles },
       (id) => this.space(id)?.name ?? '',
     );
+    this.managedChanges = new ManagedChangeStore(this.db);
     this.attachments = new AttachmentStore(this.db);
     this.prompts = new PromptStore(this.db);
     this.skills = new SkillStore(this.db, this.outsideText);
@@ -389,6 +396,7 @@ export class WorkspaceStore {
             notesProposals: !!row.notesProposals,
             historySearch: !!row.historySearch,
             showGuesses: !!row.showGuesses,
+            manages: readAreas(row.manages),
             ...composioFields(row),
           }),
         ) as unknown as Dot[]
@@ -428,6 +436,7 @@ export class WorkspaceStore {
       notesProposals: false,
       historySearch: false,
       showGuesses: true,
+      manages: [],
       ...(color ? { color } : {}),
       ...(species ? { species } : {}),
       ...(gear ? { gear } : {}),
@@ -467,6 +476,11 @@ export class WorkspaceStore {
     this.db
       .prepare('UPDATE dots SET showGuesses=? WHERE id=?')
       .run(+show, dotId);
+  }
+  setManages(dotId: string, areas: readonly ManageArea[]) {
+    this.db
+      .prepare('UPDATE dots SET manages=? WHERE id=?')
+      .run(JSON.stringify([...new Set(areas)]), dotId);
   }
   /** The model that answers when the Dot's own is down; null means none. */
   setFallbackModel(
@@ -832,6 +846,18 @@ export class WorkspaceStore {
     this.db
       .prepare('INSERT INTO task_threads VALUES (?, ?)')
       .run(taskId, threadId);
+  }
+  /** Forgets everything about a task that was deleted. */
+  forgetTask(taskId: string) {
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      for (const table of ['by_heart', 'run_usage', 'task_threads'])
+        this.db.prepare(`DELETE FROM ${table} WHERE taskId=?`).run(taskId);
+      this.db.exec('COMMIT');
+    } catch (error) {
+      this.db.exec('ROLLBACK');
+      throw error;
+    }
   }
   /** Task ids bound to any of the threads, or to any conversation of any of the Dots. */
   taskIdsFor(exclusions: { threadIds: string[]; dotIds: string[] }): string[] {

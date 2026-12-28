@@ -1,0 +1,522 @@
+// The routines of a Dot as something the Dot itself may change: the work it does by itself in its own chats.
+import { defineTool } from '@copilotkit/runtime/v2';
+import { createHash } from 'node:crypto';
+import { z } from 'zod';
+import {
+  CHANGE_ROUTINE,
+  LIST_ROUTINES,
+  type ChangeRow,
+} from '../../shared/managing.js';
+import {
+  ROUTINE_KIND_TEXT,
+  isRoutineKind,
+  repeatText,
+} from '../../shared/routine.js';
+import { dayAndTime } from '../../shared/clock-schedule.js';
+import type { Task } from '../../shared/types.js';
+import { checkProblem } from '../checks/checks.js';
+import {
+  GONE,
+  UndoError,
+  type Area,
+  type Author,
+  type Made,
+  type Plan,
+} from '../managing/area.js';
+import {
+  KINDS_TEXT,
+  clockOf,
+  scheduleFields,
+  scheduleOf,
+} from '../schedules/propose.js';
+import { setupOf, type Store, type TaskSetup } from '../store.js';
+import type { WorkspaceStore } from '../workspace.js';
+import { zodText } from '../zod-text.js';
+
+/** Routines that a Dot made and that are on or paused, for each Dot. */
+export const MADE_MAX = 20;
+const LISTED_MAX = 50;
+const NAME_MAX = 60;
+const LISTED_TEXT_MAX = 300;
+
+const changeRoutineInput = z
+  .object({
+    action: z
+      .enum(['create', 'change', 'pause', 'resume', 'run', 'delete'])
+      .describe(
+        'resume: a paused routine goes on at its next time. run: one run now, once this turn is over.',
+      ),
+    id: z
+      .string()
+      .min(1)
+      .max(100)
+      .optional()
+      .describe('From list_routines. Not for create.'),
+    kind: z
+      .enum(['check', 'repeat', 'goal'])
+      .optional()
+      .describe(`${KINDS_TEXT} goal: you work on it until it is reached.`),
+    ...scheduleFields,
+    task: scheduleFields.task.optional(),
+    maxRuns: z
+      .number()
+      .int()
+      .min(1)
+      .max(1000)
+      .nullable()
+      .optional()
+      .describe('Stop after this many runs in all; null for no end.'),
+  })
+  .strict()
+  .refine(({ time, every }) => !time || !every, {
+    message: 'Give either `time` or `every`.',
+  });
+type ChangeInput = z.infer<typeof changeRoutineInput>;
+
+/** What the owner reads about a routine before it changes. */
+type Shown = Pick<
+  Task,
+  'prompt' | 'kind' | 'maxRuns' | 'clock' | 'intervalSeconds'
+>;
+/** A routine as it was: what Undo puts back. */
+type Before = TaskSetup & { threadId: string };
+
+const clip = (text: string, max: number) => {
+  const chars = Array.from(text.replace(/\s+/g, ' ').trim());
+  return chars.length > max
+    ? `${chars.slice(0, max - 1).join('')}…`
+    : chars.join('');
+};
+const nameOf = (prompt: string) => `“${clip(prompt, NAME_MAX)}”`;
+const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+
+export interface RoutinesDeps {
+  store: Store;
+  workspace: WorkspaceStore;
+  timeZone: () => string;
+}
+
+/** Removes a task and what was kept about it. The messages of its runs stay in the chat. */
+export function deleteTask(
+  {
+    store,
+    workspace,
+  }: Pick<RoutinesDeps, 'store'> & {
+    workspace?: Pick<WorkspaceStore, 'forgetTask'>;
+  },
+  id: string,
+): boolean {
+  if (!store.deleteTask(id)) return false;
+  workspace?.forgetTask(id);
+  return true;
+}
+
+export class Routines implements Area {
+  readonly id = 'routines';
+  readonly prompt = `your own routines, which are the work you do by yourself at set times (${LIST_ROUTINES}, ${CHANGE_ROUTINE})`;
+  readonly changeTools = [
+    {
+      name: CHANGE_ROUTINE,
+      description:
+        'Create, change, pause, resume, run or delete one of your routines: work you do by yourself every day, each Monday, or until a goal is reached. The owner sees the change and decides. When they name a day but no time, use 08:00. For a change give only what becomes different. For a single reminder use set_reminder instead.',
+      parameters: changeRoutineInput,
+    },
+  ];
+
+  constructor(private deps: RoutinesDeps) {}
+
+  readTools({ dotId, threadId }: Author, check: () => void) {
+    return [
+      defineTool({
+        name: LIST_ROUTINES,
+        description:
+          'Your routines, with their ids: what each one does, when, and whether it is on. A long text is cut; give the id to get all of it.',
+        parameters: z
+          .object({ id: z.string().min(1).max(100).optional() })
+          .strict(),
+        execute: async ({ id }) => {
+          check();
+          const now = Date.now();
+          const own = this.ownedBy(dotId).filter(
+            (task) => !id || task.id === id,
+          );
+          return {
+            routines: own.slice(0, LISTED_MAX).map((task) => {
+              const setup = setupOf(task);
+              return {
+                id: task.id,
+                task: id ? task.prompt : clip(task.prompt, LISTED_TEXT_MAX),
+                kind: task.kind,
+                when: this.when(task) || 'once',
+                state: setup.state,
+                ...(task.nextRunAt
+                  ? {
+                      nextRun: dayAndTime(
+                        task.nextRunAt,
+                        this.deps.timeZone(),
+                        now,
+                      ),
+                    }
+                  : {}),
+                runs: task.runCount,
+                ...(task.maxRuns ? { maxRuns: task.maxRuns } : {}),
+                ...(task.failures ? { failedRunsInARow: task.failures } : {}),
+                madeBy: task.createdBy === dotId ? 'you' : 'the owner',
+                chat:
+                  this.deps.workspace.taskThread(task.id) === threadId
+                    ? 'this one'
+                    : this.chatOf(task.id),
+              };
+            }),
+            ...(own.length > LISTED_MAX
+              ? { more: own.length - LISTED_MAX }
+              : {}),
+          };
+        },
+      }),
+    ];
+  }
+
+  plan(
+    _tool: string,
+    args: Record<string, unknown>,
+    by: Author,
+  ): Plan | { error: string } {
+    const parsed = changeRoutineInput.safeParse(args);
+    if (!parsed.success) return { error: zodText(parsed.error) };
+    const input = parsed.data;
+    if (input.action === 'create') return this.create(input, by);
+    const task = this.ownedBy(by.dotId).find(({ id }) => id === input.id);
+    if (!task)
+      return {
+        error: input.id
+          ? `None of your routines has this id. Look with ${LIST_ROUTINES}.`
+          : `Give the id of the routine, from ${LIST_ROUTINES}.`,
+      };
+    return input.action === 'change'
+      ? this.change(task, input, by)
+      : this.act(task, { ...input, action: input.action }, by);
+  }
+
+  private create(input: ChangeInput, by: Author): Plan | { error: string } {
+    const { store, workspace } = this.deps;
+    const { kind, task: prompt, maxRuns = null } = input;
+    if (!kind || !prompt || !(input.time || input.every))
+      return {
+        error: 'A new routine needs `kind`, `task`, and `time` or `every`.',
+      };
+    const problem = this.problem(kind, by);
+    if (problem) return { error: problem };
+    const made = this.ownedBy(by.dotId).filter(
+      (task) =>
+        task.createdBy === by.dotId &&
+        ['on', 'paused'].includes(setupOf(task).state),
+    );
+    if (made.length >= MADE_MAX)
+      return {
+        error: `You already made ${MADE_MAX} routines that are not finished. Change or delete one of them, or ask the owner which one can go.`,
+      };
+    const setup = {
+      prompt,
+      kind,
+      maxRuns,
+      ...scheduleOf(input, this.deps.timeZone()),
+    };
+    return {
+      change: {
+        what: `create the routine ${nameOf(prompt)}`,
+        rows: this.rows(undefined, setup),
+        undo: true,
+      },
+      input,
+      from: 'nothing',
+      make: () => {
+        const { id } = store.createTask(prompt, {
+          ...setup,
+          createdBy: by.dotId,
+          wroteAfter: this.readBefore(by),
+        });
+        workspace.bindTask(id, by.threadId);
+        store.event(
+          id,
+          null,
+          `Created by ${this.dotName(by)}. You approved it.`,
+        );
+        return {
+          targetId: id,
+          text: `Created the routine ${nameOf(prompt)}`,
+          before: null,
+        };
+      },
+    };
+  }
+
+  private change(
+    task: Task,
+    input: ChangeInput,
+    by: Author,
+  ): Plan | { error: string } {
+    const now = setupOf(task);
+    const { time, days, every, task: prompt = task.prompt } = input;
+    if (days && !time && !task.clock)
+      return { error: '`days` needs a `time`.' };
+    const timed = !!(time || days || every);
+    const schedule = !timed
+      ? { clock: task.clock, intervalSeconds: task.intervalSeconds }
+      : every
+        ? scheduleOf({ every }, this.deps.timeZone())
+        : {
+            clock: clockOf(
+              time ?? task.clock!.time,
+              days ?? task.clock?.days,
+              // Other days for the same time of day stay on the clock they were on.
+              time ? this.deps.timeZone() : task.clock!.timeZone,
+            ),
+            intervalSeconds: null,
+          };
+    const kind =
+      input.kind ?? (task.kind === 'once' && timed ? 'repeat' : task.kind);
+    if (kind !== 'once' && !schedule.clock && !schedule.intervalSeconds)
+      return { error: 'Say when it runs, with `time` or `every`.' };
+    const problem = kind !== task.kind && this.problem(kind, by);
+    if (problem) return { error: problem };
+    const next: TaskSetup = {
+      ...now,
+      prompt,
+      kind,
+      ...schedule,
+      maxRuns: input.maxRuns === undefined ? now.maxRuns : input.maxRuns,
+      wroteAfter:
+        prompt === task.prompt ? task.wroteAfter : this.readBefore(by),
+    };
+    const rows = this.rows(now, next, task.id);
+    if (!rows.some(({ before, after }) => before !== after))
+      return { error: 'That is how the routine is already.' };
+    return this.set(task, input, next, by, {
+      what: `change the routine ${nameOf(task.prompt)}`,
+      done: `Changed the routine ${nameOf(prompt)}`,
+      rows,
+      ...(now.state === 'on'
+        ? {}
+        : { note: 'It is not on, and this change does not turn it on.' }),
+    });
+  }
+
+  private act(
+    task: Task,
+    input: { action: 'pause' | 'resume' | 'run' | 'delete' },
+    by: Author,
+  ): Plan | { error: string } {
+    const { store } = this.deps;
+    const { action } = input;
+    const now = setupOf(task);
+    const name = nameOf(task.prompt);
+    const same = this.rows(now, now, task.id);
+    if (action === 'delete')
+      return {
+        change: {
+          what: `delete the routine ${name}`,
+          rows: this.rows(now, undefined, task.id),
+          note: 'The record of its runs goes with it and does not come back. What they wrote in the chat stays.',
+          undo: true,
+        },
+        input,
+        from: this.stampOf(task.id),
+        make: () => {
+          const before = this.asItIs(task.id);
+          deleteTask(this.deps, task.id);
+          return {
+            targetId: task.id,
+            text: `Deleted the routine ${name}`,
+            before,
+          };
+        },
+      };
+    if (action === 'pause')
+      return now.state === 'on'
+        ? this.set(task, input, { ...now, state: 'paused' }, by, {
+            what: `pause the routine ${name}`,
+            done: `Paused the routine ${name}`,
+            rows: same,
+          })
+        : { error: 'It is not on, so there is nothing to pause.' };
+    if (now.summary)
+      return { error: 'This goal is reached. Create a new one instead.' };
+    if (task.maxRuns !== null && task.runCount >= task.maxRuns)
+      return {
+        error: 'It has done all its runs. Give it a higher `maxRuns` first.',
+      };
+    if (action === 'resume')
+      return now.state === 'on'
+        ? { error: 'It is on already.' }
+        : this.set(task, input, { ...now, state: 'on' }, by, {
+            what: `turn the routine ${name} on again`,
+            done: `Turned the routine ${name} on again`,
+            rows: same,
+          });
+    if (now.state === 'paused')
+      return { error: 'It is paused. Resume it first.' };
+    return {
+      change: { what: `run the routine ${name} now`, rows: same, undo: false },
+      input,
+      from: this.stampOf(task.id),
+      make: () => {
+        store.action(task.id, 'run');
+        return {
+          targetId: task.id,
+          text: `Started a run of the routine ${name}`,
+        };
+      },
+    };
+  }
+
+  private set(
+    { id }: Task,
+    input: Record<string, unknown>,
+    next: TaskSetup,
+    by: Author,
+    {
+      what,
+      done,
+      rows,
+      note,
+    }: {
+      what: string;
+      done: string;
+      rows: ChangeRow[];
+      note?: string;
+    },
+  ): Plan {
+    return {
+      change: { what, rows, ...(note ? { note } : {}), undo: true },
+      input,
+      from: this.stampOf(id),
+      make: (): Made => {
+        const before = this.asItIs(id);
+        this.deps.store.setUp(
+          id,
+          next,
+          `${done} (${this.dotName(by)}, approved by you).`,
+        );
+        return { targetId: id, text: done, before };
+      },
+    };
+  }
+
+  stampOf(id: string): string {
+    const task = this.deps.store.task(id);
+    if (!task) return GONE;
+    const { prompt, kind, intervalSeconds, clock, maxRuns, ...rest } =
+      setupOf(task);
+    const { holdOutgoing, runLimit, state } = rest;
+    return createHash('sha256')
+      .update(
+        JSON.stringify([
+          prompt,
+          kind,
+          intervalSeconds,
+          clock,
+          maxRuns,
+          holdOutgoing,
+          runLimit,
+          state,
+        ]),
+      )
+      .digest('hex');
+  }
+
+  putBack(id: string, before: unknown) {
+    const { store, workspace } = this.deps;
+    if (!before) {
+      deleteTask(this.deps, id);
+      return;
+    }
+    const { threadId, ...setup } = before as Before;
+    if (!workspace.conversations().some((chat) => chat.id === threadId))
+      throw new UndoError(
+        'The chat this routine ran in was deleted, so it cannot come back.',
+      );
+    store.setUp(id, setup, 'You undid a change of the Dot.');
+    if (!workspace.taskThread(id)) workspace.bindTask(id, threadId);
+  }
+
+  private asItIs(id: string): Before {
+    return {
+      ...setupOf(this.deps.store.task(id)!),
+      threadId: this.deps.workspace.taskThread(id)!,
+    };
+  }
+
+  /** What runs in the chats this Dot hosts, newest first. What a trigger or a teammate started is no routine. */
+  private ownedBy(dotId: string): Task[] {
+    const { store, workspace } = this.deps;
+    return store
+      .tasks()
+      .filter(
+        ({ id, kind }) =>
+          isRoutineKind(kind) && workspace.taskDot(id) === dotId,
+      );
+  }
+
+  /** Why this Dot cannot have a routine of this kind now. */
+  private problem(kind: Task['kind'], { dotId }: Author) {
+    const { store, workspace } = this.deps;
+    if (!store.settings().researchAllowed)
+      return 'Research is switched off in Settings, and routines need it. Tell the owner.';
+    return kind === 'check' ? checkProblem(workspace.dot(dotId)) : undefined;
+  }
+
+  /** The outside text the Dot had in front of it when it wrote a routine; an empty list when there was none. */
+  private readBefore({ threadId }: Author) {
+    return this.deps.workspace.outsideText.all(threadId);
+  }
+
+  private dotName = ({ dotId }: Author) =>
+    this.deps.workspace.dot(dotId)?.name ?? 'a Dot';
+  private when = (task: Pick<Task, 'clock' | 'intervalSeconds'>) =>
+    repeatText(task, this.deps.timeZone());
+  private chatOf(taskId: string): string {
+    const { workspace } = this.deps;
+    const threadId = workspace.taskThread(taskId);
+    return (
+      workspace.conversations().find(({ id }) => id === threadId)?.title ?? ''
+    );
+  }
+
+  /** The lines of the card. What stays the same is there to say which routine it is. */
+  private rows(
+    before: Shown | undefined,
+    after: Shown | undefined,
+    taskId?: string,
+  ): ChangeRow[] {
+    const row = (label: string, text: (task: Shown) => string): ChangeRow => ({
+      label,
+      ...(before ? { before: text(before) } : {}),
+      ...(after ? { after: text(after) } : {}),
+    });
+    const rows = [
+      row('What to do', ({ prompt }) => prompt),
+      row('How', ({ kind }) =>
+        isRoutineKind(kind) ? ROUTINE_KIND_TEXT[kind] : kind,
+      ),
+      row('When', (task) => {
+        const text = capital(this.when(task)) || 'Once';
+        // An interval counts from the first run, which starts at once.
+        return !taskId && task.intervalSeconds
+          ? `${text}, the first time right away`
+          : text;
+      }),
+      ...(before?.maxRuns || after?.maxRuns
+        ? [
+            row('Ends', ({ maxRuns }) =>
+              maxRuns
+                ? `After ${maxRuns} ${maxRuns === 1 ? 'run' : 'runs'}`
+                : 'Never',
+            ),
+          ]
+        : []),
+    ];
+    const chat = taskId && this.chatOf(taskId);
+    return chat ? [...rows, row('Chat', () => chat)] : rows;
+  }
+}

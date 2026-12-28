@@ -10,6 +10,8 @@ import { BriefService } from './brief/service.js';
 import { inboxSnapshot } from './inbox-routes.js';
 import { ByHeart } from './by-heart/service.js';
 import { Checks } from './checks/checks.js';
+import { Managing } from './managing/service.js';
+import { Routines } from './routines/routines.js';
 import { SigningService } from './signing/service.js';
 import { ChatSummaries } from './chat-summary.js';
 import { withAttachments } from './attachments.js';
@@ -95,6 +97,8 @@ export class Platform {
   /** The steps of repeating tasks that no longer need the model. */
   readonly byHeart: ByHeart;
   readonly checks: Checks;
+  /** What Dots may change in FullDots itself. */
+  readonly managing: Managing;
   /** What the runs of a task cost, and the most one may use. */
   readonly runCosts: RunCosts;
   readonly signing: SigningService;
@@ -398,6 +402,18 @@ export class Platform {
       ttlMs: config.approvalTtlMs ?? DEFAULT_APPROVAL_TTL_MS,
       changed: () => this.events.emit('inbox.changed', {}),
     });
+    this.managing = new Managing({
+      areas: [
+        new Routines({
+          store,
+          workspace,
+          timeZone: () => ownerTimeZone(store),
+        }),
+      ],
+      changes: workspace.managedChanges,
+      approvals: workspace.approvals,
+      dotName: (dotId) => workspace.dot(dotId)?.name,
+    });
     this.handoffs = new HandoffService({
       handoffs: workspace.handoffs,
       computers: this.computers,
@@ -516,6 +532,7 @@ export class Platform {
       byHeart: this.byHeart,
       checks: this.checks,
       signing: this.signing,
+      managing: this.managing,
       usage: (dotId, used, taskId) => {
         this.recordUsage(dotId, used);
         if (taskId) this.runCosts.record(taskId, used);

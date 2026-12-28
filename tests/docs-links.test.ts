@@ -3,6 +3,7 @@
 import { existsSync, globSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { guide, RELEASE_NOTES } from '../src/shared/links.js';
 
 const root = path.join(import.meta.dirname, '..');
 const read = (file: string) => readFileSync(path.join(root, file), 'utf8');
@@ -72,22 +73,49 @@ describe('links to the docs', () => {
     expect(wrong).toEqual([]);
   });
 
-  it('lead to a file and a heading that exist, in the app', () => {
-    const links = files('src/**/*.{ts,tsx}', 'desktop/src/**/*.ts').flatMap(
-      (file) =>
-        [
-          ...read(file).matchAll(
-            /\/blob\/main\/((?:docs|\.github)\/[\w./-]+\.md(?:#[\w-]+)?)/g,
-          ),
-        ].map(([, target = '']) => ({ file, target })),
+  it('lead to a page of the website and a heading that exist, in the app', () => {
+    // The website makes its pages from these files.
+    const pages = new Map(
+      files('docs/*.md', 'docs/guides/*.md').map((file) => [
+        path.posix.basename(file, '.md').toLowerCase(),
+        file,
+      ]),
+    );
+    const source = files('src/**/*.{ts,tsx}', 'desktop/src/**/*.ts').filter(
+      (file) => file !== 'src/shared/links.ts',
+    );
+    const links = source.flatMap((file) =>
+      [
+        ...read(file).matchAll(
+          /\bguide\(\s*'([\w-]+)'(?:,\s*'([\w-]+)')?,?\s*\)/g,
+        ),
+      ].map(([, page = '', id]) => ({ file, page, id })),
     );
     expect(links.length).toBeGreaterThan(8);
     expect(
-      links.flatMap(({ file, target }) => {
-        const why = problem(target);
-        return why ? [`${file}: ${why}`] : [];
+      links.flatMap(({ file, page, id }) => {
+        const doc = pages.get(page);
+        const why = doc ? problem(id ? `${doc}#${id}` : doc) : 'no such page';
+        return why ? [`${file}: ${page} (${why})`] : [];
       }),
     ).toEqual([]);
+    // Written in one place, src/shared/links.ts.
+    expect(
+      source.filter((file) =>
+        /fulldots\.asemahmed\.com|FullDots\/(?:blob|tree)\/main/.test(
+          read(file),
+        ),
+      ),
+    ).toEqual([]);
+  });
+
+  it('lead from every guide to its page of the website', () => {
+    const wrong = files('docs/*.md', 'docs/guides/*.md').filter((file) => {
+      const page = path.posix.basename(file, '.md').toLowerCase();
+      const url = page === 'changelog' ? RELEASE_NOTES : guide(page);
+      return read(file).split('\n')[2] !== `[Read this on the website](${url})`;
+    });
+    expect(wrong).toEqual([]);
   });
 });
 

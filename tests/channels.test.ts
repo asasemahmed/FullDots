@@ -417,6 +417,30 @@ it('sends no buttons for an action that is too long to read in the chat', async 
   expect(sent).toContain('Open FullDots to read it');
   expect(sent).not.toContain('xxxx');
 });
+it('sends no buttons for a change of FullDots, which shows before and after only in the app', async () => {
+  const f = fixture();
+  await f.enable('slack');
+  await f.receive('slack');
+  const [thread] = f.workspace.conversations();
+  f.transport.posts.length = 0;
+  f.platform.approvals.request({
+    dotId: f.dotId,
+    threadId: thread.id,
+    toolCallId: 'change',
+    tool: 'change_routine',
+    argsHash: 'exact-intent',
+    summary: 'Dot wants to delete the routine “Morning news”',
+    argsRedacted: 'What to do: Morning news',
+    change: { what: 'delete the routine', rows: [], undo: true },
+  });
+  await f.platform.channels.tick();
+  expect(f.transport.posts.flatMap((post) => buttonIds(post.nodes))).toEqual(
+    [],
+  );
+  const sent = JSON.stringify(f.transport.posts);
+  expect(sent).toContain('wants to delete the routine');
+  expect(sent).toContain('Open FullDots to see what is there now');
+});
 it('says in the chat what is new in a request', async () => {
   const f = fixture();
   await f.enable('slack');

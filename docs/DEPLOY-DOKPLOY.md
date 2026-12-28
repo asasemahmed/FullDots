@@ -1,5 +1,7 @@
 # Deploy FullDots on Dokploy
 
+[Read this on the website](https://fulldots.asemahmed.com/docs/deploy-dokploy/)
+
 [Dokploy](https://dokploy.com) is a self-hosted platform that builds and runs Docker apps on your own server. It gives HTTPS, domains, environment variables and redeploys on every push to GitHub. This guide deploys FullDots from your GitHub repository with `compose.dokploy.yml`.
 
 ## What you get

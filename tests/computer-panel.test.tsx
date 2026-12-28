@@ -167,7 +167,7 @@ describe('panel states', () => {
     });
     expect(body(html)).toContain('No computer is set up');
     expect(body(html)).toContain('Not set up');
-    expect(body(html)).toContain('docs/COMPUTERS.md');
+    expect(body(html)).toContain('/docs/computers/');
     expect(body(html)).not.toContain('cp-more');
     expect(body(html)).not.toContain('Start computer');
   });
