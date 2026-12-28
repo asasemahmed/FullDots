@@ -1,9 +1,11 @@
 // One short line for what a Dot is doing with a tool: the computer activity block and the work
 // lanes both describe steps with it ("Opening website", "Using github").
 import {
+  ADD_CONNECTOR,
   CHANGE_DOT,
   CHANGE_ROUTINE,
   CHANGE_TEAM,
+  FIND_CONNECTOR,
   LIST_DOTS,
   LIST_ROUTINES,
 } from './managing.js';
@@ -59,6 +61,8 @@ const OTHER_STEP_LABELS: Record<string, string> = {
   [LIST_DOTS]: 'Looking at your Dots',
   [CHANGE_DOT]: 'Changing a Dot',
   [CHANGE_TEAM]: 'Changing a team',
+  [FIND_CONNECTOR]: 'Looking for a connector',
+  [ADD_CONNECTOR]: 'Adding a connector',
   list_assumptions: 'Listing its guesses',
   search_past_chats: 'Looking through past chats',
   past_job_times: 'Looking at past job times',
@@ -103,4 +107,5 @@ export const TURN_SOURCE_LABELS: Record<TurnSource, string> = {
   relay: 'Handed over',
   question: 'Your answer',
   signing: 'Your signature',
+  connector: 'Connected',
 };

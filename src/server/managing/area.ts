@@ -14,6 +14,8 @@ export interface Author {
   dotId: string;
   threadId: string;
   turnId: string;
+  /** The approval that this turn makes use of. */
+  approvalId?: string;
 }
 
 /** The outside text a Dot had in front of it when it wrote something; an empty list when there was none. */
@@ -54,6 +56,8 @@ export interface Made {
   text: string;
   /** How it was before, as JSON can hold it; null for something new. Missing when there is no way back. */
   before?: unknown;
+  /** Goes to the Dot with the result; `note` takes the place of the usual one. */
+  more?: { note?: string } & Record<string, unknown>;
 }
 
 /** A tool as the model sees it. What it does is in `plan`. */

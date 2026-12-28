@@ -123,7 +123,13 @@ export type Dialog =
   /** `section` is the part of the form to start at, by its DotSection id. */
   | { type: 'dot'; dot?: Dot; spaceId: string; section?: string }
   /** A page, not a dialog: Settings, or the Store when `store` is set or `tab` is one of its tabs. */
-  | { type: 'settings'; tab?: SettingsTab; store?: boolean }
+  | {
+      type: 'settings';
+      tab?: SettingsTab;
+      store?: boolean;
+      /** The connector to open, by its id. */
+      connector?: string;
+    }
   | { type: 'memory'; memory?: Memory }
   | {
       type: 'schedule';
@@ -1734,7 +1740,12 @@ export function WorkspaceDialog({
                     className="ss-panel-connectors"
                   >
                     {connectorsSeen && (
-                      <ConnectorsSettings dots={workspace.dots} />
+                      <ConnectorsSettings
+                        dots={workspace.dots}
+                        {...(dialog.type === 'settings'
+                          ? { link: dialog }
+                          : {})}
+                      />
                     )}
                   </SettingsPanel>
                   <SettingsPanel id="computers" at={tab} tabs={tabs}>

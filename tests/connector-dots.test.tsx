@@ -29,7 +29,12 @@ it('gives a Dot the connector and keeps what it had', async () => {
   let view!: ReturnType<typeof create>;
   await act(async () => {
     view = create(
-      <ConnectorDots connector={{ id: 'new' } as ConnectorView} dots={dots} />,
+      <ConnectorDots
+        connector={
+          { id: 'new', status: { tools: [] } } as unknown as ConnectorView
+        }
+        dots={dots}
+      />,
     );
   });
   const boxes = () => view.root.findAllByType('input');

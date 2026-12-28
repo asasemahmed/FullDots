@@ -422,3 +422,38 @@ export const connectorPresets: ConnectorPreset[] = [
     requiresStdio: true,
   },
 ];
+
+const PRETTY: Record<string, string> = {
+  github: 'GitHub',
+  paypal: 'PayPal',
+  huggingface: 'Hugging Face',
+  'google-drive': 'Google Drive',
+  'google-calendar': 'Google Calendar',
+  gmail: 'Gmail',
+  monday: 'monday.com',
+  deepwiki: 'DeepWiki',
+  'cloudflare-docs': 'Cloudflare Docs',
+  filesystem: 'Files',
+  fetch: 'Web pages',
+};
+
+/** "github" -> "GitHub", "my-tool" -> "My Tool". */
+export function prettyName(id: string): string {
+  return (
+    PRETTY[id] ??
+    id
+      .split(/[-_\s]+/)
+      .filter(Boolean)
+      .map((word) => word[0]!.toUpperCase() + word.slice(1))
+      .join(' ')
+  );
+}
+
+/** Presets show their friendly name; a connector keeps its own name unless it is the preset's default. */
+export const connectorTitle = ({
+  name,
+  presetId,
+}: {
+  name: string;
+  presetId: string | null;
+}) => (name === presetId ? prettyName(name) : name);

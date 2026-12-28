@@ -7,6 +7,7 @@ import { isVoiceReceiptPrompt } from '../shared/voice-receipt';
 import { TURN_SOURCE_LABELS } from '../shared/step-label';
 import { ComputerActivity } from './ComputerActivity';
 import { ApprovalCard, type DecideApproval } from './ApprovalCard';
+import { ConnectCard } from './managing/ConnectCard';
 import { FileCard, PageCard } from './FileCard';
 import { Markdown } from './Markdown';
 import { TurnSteps } from './thinking/TurnSteps';
@@ -300,6 +301,8 @@ export function ChatTranscript({
         );
       case 'schedule':
         return <ScheduleProposalCard key={item.key} proposal={item.proposal} />;
+      case 'connect':
+        return <ConnectCard key={item.key} {...item.connector} />;
       case 'try':
         return onTry && !running ? (
           <FirstTryCard key={item.key} topic={item.topic} onAnswer={onTry} />

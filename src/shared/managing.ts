@@ -2,7 +2,7 @@
 // sees on a card how it is now and how it will be.
 
 /** The parts of FullDots a Dot can be allowed to change. Each is off until the owner turns it on. */
-export const MANAGE_AREAS = ['routines', 'dots'] as const;
+export const MANAGE_AREAS = ['routines', 'dots', 'connectors'] as const;
 export type ManageArea = (typeof MANAGE_AREAS)[number];
 
 export const LIST_ROUTINES = 'list_routines';
@@ -10,6 +10,9 @@ export const CHANGE_ROUTINE = 'change_routine';
 export const LIST_DOTS = 'list_dots';
 export const CHANGE_DOT = 'change_dot';
 export const CHANGE_TEAM = 'change_team';
+/** It finds what other people wrote as well, such as entries of the MCP registry. */
+export const FIND_CONNECTOR = 'find_connector';
+export const ADD_CONNECTOR = 'add_connector';
 /** The tools a Dot looks with before it changes something. Their results are FullDots' own. */
 export const LIST_TOOLS: readonly string[] = [LIST_ROUTINES, LIST_DOTS];
 
@@ -17,6 +20,7 @@ const CHANGE_TOOLS: Readonly<Record<string, ManageArea>> = {
   [CHANGE_ROUTINE]: 'routines',
   [CHANGE_DOT]: 'dots',
   [CHANGE_TEAM]: 'dots',
+  [ADD_CONNECTOR]: 'connectors',
 };
 /** The part of FullDots a tool changes; undefined for every other tool. */
 export const changedArea = (
@@ -27,6 +31,25 @@ export const changeToolsOf = (areas: readonly ManageArea[]): string[] =>
   Object.keys(CHANGE_TOOLS).filter((tool) =>
     areas.includes(CHANGE_TOOLS[tool]!),
   );
+
+/** The connector that a finished `add_connector` made: the chat shows how to connect it. */
+export function addedConnector(
+  tool: string,
+  raw: string | undefined,
+): { id: string; name: string } | undefined {
+  if (tool !== ADD_CONNECTOR || !raw) return undefined;
+  try {
+    const { status, connector } = JSON.parse(raw) as {
+      status?: unknown;
+      connector?: { id?: unknown; name?: unknown };
+    };
+    return status === 'changed' && typeof connector?.id === 'string'
+      ? { id: connector.id, name: String(connector.name) }
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 export const readAreas = (value: unknown): ManageArea[] => {
   try {

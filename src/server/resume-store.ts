@@ -8,7 +8,13 @@ export interface ResumeMarker {
   id: string;
   /** relay: a Dot passed the baton to another Dot in a group chat (hand_to_dot). */
   kind:
-    'approval' | 'handoff' | 'delegation' | 'relay' | 'question' | 'signing';
+    | 'approval'
+    | 'handoff'
+    | 'delegation'
+    | 'relay'
+    | 'question'
+    | 'signing'
+    | 'connector';
   /** Approval id, handoff id, question (inbox item) id, signing id, ... (passed to the turn as `ref`). */
   refId: string;
   threadId: string;

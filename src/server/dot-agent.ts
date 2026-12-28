@@ -78,6 +78,7 @@ import {
   listAssumptionsTool,
 } from './assumption-tools.js';
 import { mcpPrompt, mcpToolInfo, mcpToolsForDot } from './mcp-tools.js';
+import { foundServers } from './new-connectors/asks.js';
 import type { TurnRegistry } from './turn-registry.js';
 import { TURN_SOURCES, type TurnSource } from '../shared/types.js';
 import { TurnMessages } from './turn-messages.js';
@@ -718,6 +719,14 @@ export class DotAgent extends AbstractAgent {
           ...skills
             .filter(({ fromOthers }) => fromOthers)
             .map(({ name }): OutsideSource => ({ kind: 'skill', name })),
+          ...(connectors
+            ? foundServers(
+                this.workspace.connectors,
+                this.workspace.connectorAsks,
+                (id) => connectors.toolsCached(id),
+                dot.id,
+              )
+            : []),
           // Its words reach another Dot from here, which does not know who wrote its role.
           ...(alone ? [] : (dot.wroteAfter ?? [])),
           // The first line of their roles is in front of it too.

@@ -22,7 +22,7 @@ import {
 } from '../shared/rules';
 import { ConnectorLogo } from './connector-logos';
 import './dot-permissions.css';
-import { connectorTitle } from './ConnectorGallery';
+import { connectorTitle } from '../shared/connector-presets';
 
 export interface GrantInput {
   connectorId: string;

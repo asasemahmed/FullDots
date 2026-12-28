@@ -9,9 +9,11 @@ import {
 } from './gallery-parts';
 import { RegistryDiscover } from './RegistryDiscover';
 import type { ConnectorDraft } from './ConnectorSheet';
-import type {
-  ConnectorPreset,
-  ConnectorPresetCategory,
+import {
+  connectorTitle,
+  prettyName,
+  type ConnectorPreset,
+  type ConnectorPresetCategory,
 } from '../shared/connector-presets';
 import type { ConnectorStatus, ConnectorView } from '../shared/types';
 
@@ -19,39 +21,6 @@ export const STDIO_OFF_NOTE =
   'Local program connectors are off. Set CONNECTORS_ALLOW_STDIO=true on the server to allow them.';
 
 // ---- Names and captions ----------------------------------------------------
-
-const PRETTY: Record<string, string> = {
-  github: 'GitHub',
-  paypal: 'PayPal',
-  huggingface: 'Hugging Face',
-  'google-drive': 'Google Drive',
-  'google-calendar': 'Google Calendar',
-  gmail: 'Gmail',
-  monday: 'monday.com',
-  deepwiki: 'DeepWiki',
-  'cloudflare-docs': 'Cloudflare Docs',
-  filesystem: 'Files',
-  fetch: 'Web pages',
-};
-
-/** "github" -> "GitHub", "my-tool" -> "My Tool". */
-export function prettyName(id: string): string {
-  return (
-    PRETTY[id] ??
-    id
-      .split(/[-_\s]+/)
-      .filter(Boolean)
-      .map((word) => word[0]!.toUpperCase() + word.slice(1))
-      .join(' ')
-  );
-}
-
-/** Presets show their friendly name; a connector keeps its own name unless it is the preset's default. */
-export function connectorTitle(connector: ConnectorView): string {
-  return connector.presetId && connector.name === connector.presetId
-    ? prettyName(connector.presetId)
-    : connector.name;
-}
 
 /** One muted line: the URL without its scheme, or the command. */
 export function connectorSubtitle(connector: {

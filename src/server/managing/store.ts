@@ -109,6 +109,17 @@ export class ManagedChangeStore {
     ).length;
   }
 
+  /** How many things Dots made in one part, undone or not. */
+  madeSince(area: ManageArea, since: number): number {
+    return Number(
+      this.db
+        .prepare(
+          "SELECT count(*) AS n FROM managed_changes WHERE area=? AND before='null' AND changedAt>=?",
+        )
+        .get(area, since)!.n,
+    );
+  }
+
   setUndone(id: string) {
     this.db
       .prepare('UPDATE managed_changes SET undoneAt=? WHERE id=?')

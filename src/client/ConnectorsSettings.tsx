@@ -45,7 +45,10 @@ const RUNNING = ['starting', 'waiting', 'finishing'];
 export function ConnectorsSettings({
   initial,
   dots = [],
+  link,
 }: {
+  /** What brought the owner here. Each one opens its connector once. */
+  link?: { connector?: string };
   /** The Dots that can be given a connector on its own page. */
   dots?: Dot[];
   /** Data for the first render (tests, or a parent that already fetched it). */
@@ -72,15 +75,26 @@ export function ConnectorsSettings({
     try {
       setData(await api<ConnectorsData>('/connectors'));
       setLoadError('');
+      return true;
     } catch (error) {
       setLoadError(
         error instanceof Error ? error.message : 'Could not load connectors.',
       );
+      return false;
     }
   }, []);
   useEffect(() => {
-    void load();
+    // A link loads it as well, below.
+    if (!link?.connector) void load();
   }, [load]);
+  const followed = useRef<typeof link>(undefined);
+  useEffect(() => {
+    if (!link?.connector || followed.current === link) return;
+    followed.current = link;
+    const id = link.connector;
+    // It can be newer than the list.
+    void load().then((loaded) => loaded && setSheet({ kind: 'connector', id }));
+  }, [link, load]);
 
   /** Replace a connector in the list, or add it when it is new. */
   const upsert = useCallback((view: ConnectorView) => {

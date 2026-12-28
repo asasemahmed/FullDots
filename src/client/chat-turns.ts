@@ -25,6 +25,7 @@ import {
 import type { FileKind } from '../shared/space-files';
 import type { Receipt } from '../shared/receipt';
 import { ASK_FOR_TRY } from '../shared/first-try';
+import { ADD_CONNECTOR, addedConnector } from '../shared/managing';
 import { pageReviewTool } from '../shared/page-review';
 import {
   PICTURE_ID,
@@ -62,7 +63,8 @@ export function hasResultCard(name: string): boolean {
     PAGE_TOOLS.includes(name) ||
     name === 'list_assumptions' ||
     name === ASK_FOR_TRY ||
-    name === PROPOSE_SCHEDULE
+    name === PROPOSE_SCHEDULE ||
+    name === ADD_CONNECTOR
   );
 }
 
@@ -299,6 +301,13 @@ export function turnSource(message: Message): TurnSource | undefined {
   return TURN_SOURCES.find((known) => known === metadata.source);
 }
 
+/** Cards that stand under the whole turn. */
+const BELOW: ReadonlySet<TranscriptItem['kind']> = new Set([
+  'assumptions',
+  'schedule',
+  'connect',
+]);
+
 export type TurnStep = { id: string; thought: string } | { call: ToolCall };
 
 export type TranscriptItem =
@@ -350,6 +359,8 @@ export type TranscriptItem =
     }
   /** A schedule the Dot filled in, for the owner to turn on. */
   | { kind: 'schedule'; key: string; proposal: ScheduleProposal }
+  /** A connector the Dot added, which the owner may still have to sign in to. */
+  | { kind: 'connect'; key: string; connector: { id: string; name: string } }
   /** Room for the owner's own try, under the question of the Dot. */
   | { kind: 'try'; key: string; topic: string };
 
@@ -437,6 +448,9 @@ function assistantItems(
     const proposal = parseProposal(call.function.name, results.get(call.id));
     if (proposal)
       actions.push({ kind: 'schedule', key: `schedule:${call.id}`, proposal });
+    const connector = addedConnector(call.function.name, results.get(call.id));
+    if (connector)
+      actions.push({ kind: 'connect', key: `connect:${call.id}`, connector });
     const topic = parseFirstTry(call.function.name, results.get(call.id));
     if (topic) actions.push({ kind: 'try', key: `try:${call.id}`, topic });
   }
@@ -554,7 +568,7 @@ export function buildTranscriptItems(
             ]
           : [];
     for (const item of incoming) {
-      if (item.kind === 'assumptions' || item.kind === 'schedule') {
+      if (BELOW.has(item.kind)) {
         below.push(item);
         continue;
       }

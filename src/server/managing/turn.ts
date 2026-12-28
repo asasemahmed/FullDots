@@ -104,11 +104,16 @@ export class ManagingTurn {
     // The gate comes first; without its word nothing is changed, whatever called this.
     if (!this.allowed.delete(hashOf(tool, plan))) throw new Error(NOT_AGREED);
     const area = this.options.areas.find(({ id }) => id === changedArea(tool))!;
-    const done = this.options.managing.make(area, plan, this.options.by);
+    const { text, more } = this.options.managing.make(
+      area,
+      plan,
+      this.options.by,
+    );
     return {
       status: 'changed' as const,
-      done,
+      done: text,
       note: 'It is done. Tell the owner in one short sentence, and do not call it again.',
+      ...more,
     };
   }
 }

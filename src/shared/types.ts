@@ -408,7 +408,9 @@ export type TurnSource =
   | 'relay'
   | 'question'
   /** The owner signed held actions, and this turn does them. */
-  | 'signing';
+  | 'signing'
+  /** A connector the Dot asked for is connected, and this turn goes on with it. */
+  | 'connector';
 export const TURN_SOURCES: readonly TurnSource[] = [
   'task',
   'approval',
@@ -419,6 +421,7 @@ export const TURN_SOURCES: readonly TurnSource[] = [
   'relay',
   'question',
   'signing',
+  'connector',
 ];
 /** What a Dot gets in place of the older messages of a long chat. The chat itself keeps them all. */
 export interface ChatSummary {
@@ -544,6 +547,16 @@ export interface ConnectorView extends Omit<Connector, 'headers' | 'env'> {
   headers: Record<string, ConnectorValueView>;
   env: Record<string, ConnectorValueView>;
   status: ConnectorStatus;
+}
+/** A connector a Dot asked for, as the card under its reply shows it. */
+export interface AskedConnector {
+  presetId: string | null;
+  state: ConnectorState;
+  error?: string;
+  /** The Dot goes on by itself once it is connected. */
+  waiting: boolean;
+  /** The Dot has what only reads, and the server says that of none of its tools. */
+  noneRead: boolean;
 }
 export type ToolOverride = 'allow' | 'ask' | 'deny';
 export interface DotConnectorGrant {

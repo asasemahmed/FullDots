@@ -69,6 +69,7 @@ import { readFlag, writeFlag } from './sidebar/hooks';
 import { latestChat } from './sidebar/chat-groups';
 import { ComputerPanel } from './ComputerPanel';
 import { ResultPane } from './ResultPane';
+import { ConnectorsContext } from './managing/ConnectCard';
 import {
   SchedulesContext,
   type ChatSchedules,
@@ -178,6 +179,13 @@ export function App() {
           rawSetView('chat');
         } else {
           if (target.view === 'inbox') setInboxFocus(target.section);
+          if (target.view === 'store' && target.connectorId)
+            setStore({
+              type: 'settings',
+              tab: 'connectors',
+              store: true,
+              connector: target.connectorId,
+            });
           rawSetView(target.view);
         }
         acceptedHash = target.view === 'thread' ? '' : PAGE_HASHES[target.view];
@@ -880,40 +888,53 @@ export function App() {
                 />
               )}
               {thread && configured ? (
-                <SchedulesContext.Provider value={schedulesOf(thread.id)}>
-                  <Chat
-                    key={thread.id}
-                    thread={thread}
-                    dot={dot}
-                    dots={workspace.dots}
-                    initialPrompt={pendingPrompts.get(thread.id)}
-                    onConsumed={() => forgetPrompt(thread.id)}
-                    voiceReady={workspace.setup.voice}
-                    calls={workspace.calls.filter(
-                      (call) => call.threadId === thread.id,
-                    )}
-                    paused={state.settings.paused || !!dot.paused}
-                    onSaved={refresh}
-                    onComputer={openComputer}
-                    onOpenItem={(item) => {
-                      setChatItem(item);
-                      setSide('item');
-                    }}
-                    onOpenThread={(id) =>
-                      void refresh().then(() => selectThread(id))
-                    }
-                    onShow={() => setView('chat')}
-                    onSchedule={() =>
-                      setDialog({ type: 'schedule', threadId: thread.id })
-                    }
-                    onTrigger={() =>
-                      setTriggerFor({
-                        threadId: thread.id,
-                        dotId: thread.dotId,
-                      })
-                    }
-                  />
-                </SchedulesContext.Provider>
+                <ConnectorsContext.Provider
+                  value={{
+                    dotId: dot.id,
+                    chooseTools: () =>
+                      setDialog({
+                        type: 'dot',
+                        dot,
+                        spaceId: dot.spaceId,
+                        section: 'connectors',
+                      }),
+                  }}
+                >
+                  <SchedulesContext.Provider value={schedulesOf(thread.id)}>
+                    <Chat
+                      key={thread.id}
+                      thread={thread}
+                      dot={dot}
+                      dots={workspace.dots}
+                      initialPrompt={pendingPrompts.get(thread.id)}
+                      onConsumed={() => forgetPrompt(thread.id)}
+                      voiceReady={workspace.setup.voice}
+                      calls={workspace.calls.filter(
+                        (call) => call.threadId === thread.id,
+                      )}
+                      paused={state.settings.paused || !!dot.paused}
+                      onSaved={refresh}
+                      onComputer={openComputer}
+                      onOpenItem={(item) => {
+                        setChatItem(item);
+                        setSide('item');
+                      }}
+                      onOpenThread={(id) =>
+                        void refresh().then(() => selectThread(id))
+                      }
+                      onShow={() => setView('chat')}
+                      onSchedule={() =>
+                        setDialog({ type: 'schedule', threadId: thread.id })
+                      }
+                      onTrigger={() =>
+                        setTriggerFor({
+                          threadId: thread.id,
+                          dotId: thread.dotId,
+                        })
+                      }
+                    />
+                  </SchedulesContext.Provider>
+                </ConnectorsContext.Provider>
               ) : !configured ? (
                 <div className="new-conversation">
                   {view === 'chat' && (

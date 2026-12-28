@@ -48,6 +48,41 @@
 .change-rows + .approval-final {
   margin-top: 12px;
 }
+.connect-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin: 4px 0 18px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+}
+.connect-card > div {
+  display: grid;
+  flex: 1 1 200px;
+  gap: 2px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.connect-card > div > span {
+  color: var(--muted);
+  font-size: var(--text-md);
+}
+.connect-card > :is(a, button) {
+  padding: 8px 16px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--solid-1);
+  color: var(--on-solid);
+  font-size: var(--text-md);
+  font-weight: 600;
+  text-decoration: none;
+}
+.connect-card > :is(a, button):hover {
+  background: var(--solid-2);
+}
 .managed-details {
   margin-top: var(--space-2);
 }

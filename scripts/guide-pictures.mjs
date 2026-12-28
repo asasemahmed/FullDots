@@ -363,7 +363,9 @@ try {
       await wait(2500);
 
       // A Dot makes another Dot
-      await api(`/dots/${scout.id}`, 'PUT', { manages: ['dots'] });
+      await api(`/dots/${scout.id}`, 'PUT', {
+        manages: ['dots', 'connectors'],
+      });
       await newChat();
       await say('Make me a Dot that reads the press for our studio.', [
         use('change_dot', {
@@ -376,6 +378,21 @@ try {
       await page.waitForSelector('text=It starts when');
       await page.getByText('Needs your approval').scrollIntoViewIfNeeded();
       await take('dot-card');
+      await page.getByRole('button', { name: 'Deny' }).click();
+      await page.waitForSelector('text=Done.');
+      await wait(2500);
+
+      // A Dot adds a connector
+      await newChat();
+      await say('Connect my Linear and tell me what is due this week.', [
+        use('add_connector', { preset: 'linear' }),
+        {
+          job: 'Linear signs in with your browser. Have a look and approve it.',
+        },
+      ]);
+      await page.waitForSelector('text=Have a look');
+      await page.getByText('Needs your approval').scrollIntoViewIfNeeded();
+      await take('connector-card');
       await page.getByRole('button', { name: 'Deny' }).click();
       await page.waitForSelector('text=Done.');
       await wait(2500);
