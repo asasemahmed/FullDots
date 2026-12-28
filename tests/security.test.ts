@@ -6,6 +6,7 @@ import { DotAgent } from '../src/server/dot-agent.js';
 import { runThreadTurn } from '../src/server/headless.js';
 import { Platform } from '../src/server/platform.js';
 import type { PlatformConfig } from '../src/server/platform-config.js';
+import { keyTarget } from '../src/shared/connector-config.js';
 import { Runner } from '../src/server/runner.js';
 import { Store } from '../src/server/store.js';
 import { WorkspaceStore } from '../src/server/workspace.js';
@@ -52,6 +53,7 @@ const PLANTED = {
   supervisor: 'supervisor-secret-QQQ',
   master: 'master-secret-RRR',
   connector: 'connector-secret-ABC',
+  pasted: 'pasted-secret-DDD',
   webhook: 'webhook-secret-SSS',
   trigger: 'trigger-secret-TTT',
   signing: 'signing-secret-UUU',
@@ -164,11 +166,14 @@ describe('planted secrets', () => {
       config: research,
       platform,
     });
-    const fixture = createMcpFixture({ secret: PLANTED.connector });
+    const fixture = createMcpFixture({
+      secret: `${PLANTED.connector} ${PLANTED.pasted}`,
+    });
     // A registry that reaches the in-process MCP server, reading the same stored connector row.
     const registry = new ConnectorRegistry(workspace.connectors, {
       allowStdio: false,
       resultMaxChars: 20_000,
+      keys: workspace.connectorKeys,
       transport: (connector) => fixture.transport(connector),
     });
     cleanups.push(async () => {
@@ -184,8 +189,18 @@ describe('planted secrets', () => {
       name: 'github',
       transport: 'http',
       url: 'https://mcp.example.test/mcp',
-      headers: { Authorization: { env: 'T' } },
+      headers: {
+        Authorization: { env: 'T' },
+        'X-Second-Key': { env: 'KEY_X_SECOND_KEY' },
+      },
     });
+    // The second one was pasted in the app and is sealed in the database.
+    workspace.connectorKeys.set(
+      connector.id,
+      'KEY_X_SECOND_KEY',
+      PLANTED.pasted,
+      keyTarget(connector),
+    );
     workspace.connectors.setGrant(dot.id, connector.id, '*');
     expect((await registry.status(connector.id)).state).toBe('connected');
     workspace.bindThread('thread', dot.id, 'Secrets');
@@ -315,7 +330,14 @@ describe('planted secrets', () => {
     // The routes really returned what the secrets belong to.
     expect(
       JSON.parse(observed['/api/connectors']).connectors[0].headers,
-    ).toEqual({ Authorization: { env: 'T', set: true } });
+    ).toEqual({
+      Authorization: { env: 'T', set: true },
+      'X-Second-Key': {
+        env: 'KEY_X_SECOND_KEY',
+        set: true,
+        pasted: { last4: '-DDD' },
+      },
+    });
     // The provider routes really described the stored provider (masked) and listed its models.
     expect(JSON.parse(observed['/api/model-providers']).providers).toEqual(
       expect.arrayContaining([

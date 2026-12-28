@@ -242,6 +242,7 @@ export function createApp({
         registry: platform.connectors,
         workspace: platform.workspace,
         connectorAuth: platform.workspace.connectorAuth,
+        connectorKeys: platform.workspace.connectorKeys,
         allowStdio: !!platform.config.connectorsAllowStdio,
         registrySearch: !!platform.config.connectorsRegistrySearch,
       }),

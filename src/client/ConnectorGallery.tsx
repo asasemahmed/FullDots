@@ -174,17 +174,23 @@ export function StatusPill({
 export function StatusDetail({ status }: { status: ConnectorStatus }) {
   if (status.state === 'error' && status.error)
     return <span className="cn-detail cn-detail-bad">{status.error}</span>;
+  if (status.pasteAgain)
+    return (
+      <span className="cn-detail cn-detail-warn">
+        Needs its key again: open it and paste it
+      </span>
+    );
   if (status.state === 'missing_env')
     return (
       <span className="cn-detail cn-detail-warn">
-        Set{' '}
+        Needs a key: paste it, or set{' '}
         {(status.missing ?? []).map((name, index) => (
           <span key={name}>
             {index > 0 && ', '}
             <code>{name}</code>
           </span>
         ))}{' '}
-        on the server
+        in .env
       </span>
     );
   return null;
@@ -196,7 +202,8 @@ export function knownEnv(connectors: ConnectorView[]): Map<string, boolean> {
   for (const connector of connectors)
     for (const record of [connector.headers, connector.env])
       for (const value of Object.values(record ?? {}))
-        if ('env' in value) known.set(value.env, value.set);
+        // A pasted key is for one connector and says nothing about .env.
+        if ('env' in value && !value.pasted) known.set(value.env, value.set);
   return known;
 }
 

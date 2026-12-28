@@ -217,7 +217,7 @@ docker compose up --build -d
 
 Open http://localhost:4310. The app port binds to loopback. The browser service is optional: set a 24+ character `BROWSER_SECRET` and run `docker compose --profile browser up --build` to enable it; it has no published port. Application data lives in the `opendots-data` volume, mounted at `/data`: the SQLite database (conversations, pages, workspace) and, unless you set `CONNECTOR_SECRET_KEY`, the generated `connector.key` that encrypts saved model keys and connector sign-ins. Keep both together when you back up. Set `APP_ORIGIN` if you open FullDots at an address other than `http://localhost:4310`; browser sign-in for connectors redirects there.
 
-`compose.yml` passes through the variables listed in `.env.example` (model, voice, search, connector, approval, and limit settings). A connector's own secret, such as `GITHUB_TOKEN`, is passed through only if you add a line for it under `environment:` in `compose.yml`.
+`compose.yml` passes through the variables listed in `.env.example` (model, voice, search, connector, approval, and limit settings). A connector's own secret, such as `GITHUB_TOKEN`, is not among them. [Paste it in the app](CONNECTORS.md#paste-a-key), or add a line for it under `environment:` in `compose.yml`.
 
 Inside a container, `localhost` is the container itself. To use Ollama or LM Studio running on the host, set the provider's base URL to `http://host.docker.internal:11434/v1` (or the LM Studio port) and set `MODEL_PROVIDERS_ALLOW_LAN=true` in `.env`.
 

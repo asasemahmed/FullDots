@@ -1,6 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { createHash, randomUUID } from 'node:crypto';
 import { CONNECTOR_AUTH_SCHEMA } from './connector-auth-store.js';
+import { CONNECTOR_KEYS_SCHEMA } from './connector-key-store.js';
 import type {
   Connector,
   ConnectorConfig,
@@ -97,6 +98,7 @@ CREATE TABLE IF NOT EXISTS dot_connectors(dotId TEXT NOT NULL, connectorId TEXT 
         "ALTER TABLE dot_connectors ADD COLUMN categories TEXT NOT NULL DEFAULT '{}'",
       );
     db.exec(CONNECTOR_AUTH_SCHEMA);
+    db.exec(CONNECTOR_KEYS_SCHEMA);
   }
 
   list(): Connector[] {
@@ -193,6 +195,7 @@ CREATE TABLE IF NOT EXISTS dot_connectors(dotId TEXT NOT NULL, connectorId TEXT 
 
   delete(id: string): boolean {
     this.db.prepare('DELETE FROM connector_auth WHERE connectorId=?').run(id);
+    this.db.prepare('DELETE FROM connector_keys WHERE connectorId=?').run(id);
     this.db.prepare('DELETE FROM dot_connectors WHERE connectorId=?').run(id);
     return (
       Number(

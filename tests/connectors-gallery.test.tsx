@@ -478,10 +478,13 @@ describe('ConnectorSheet', () => {
     expect(html).toContain('only allows localhost or 127.0.0.1');
   });
 
-  it('a token preset shows the .env line and a Copy button', () => {
+  it('a token preset asks to paste the token, and says who gets it', () => {
     const html = renderSheet({ kind: 'preset', preset: preset('github') });
-    expect(html).toContain('GITHUB_TOKEN=');
-    expect(html).toContain('Copy');
+    expect(html).toContain('type="password"');
+    expect(html).toContain('Paste it here');
+    expect(html).toContain('<strong>api.githubcopilot.com</strong>');
+    expect(html).toContain('Use a variable from .env instead');
+    expect(html).not.toContain('GITHUB_TOKEN=');
     expect(html).toContain('<ol');
     expect(html).toContain('Create a token');
     expect(html).toContain('Save and test');
@@ -499,15 +502,37 @@ describe('ConnectorSheet', () => {
       },
     );
     const html = renderSheet({ kind: 'connector', id: gh.id }, [gh]);
+    expect(html).toContain('GITHUB_TOKEN=');
+    expect(html).toContain('Copy');
     expect(html).toContain('cn-set');
-    expect(html).toContain(' Set</span>');
+    expect(html).toContain('Paste the token here instead');
     const unset = {
       ...gh,
       headers: { Authorization: { env: 'GITHUB_TOKEN', set: false } },
     };
     expect(renderSheet({ kind: 'connector', id: gh.id }, [unset])).toContain(
-      'Not set',
+      'Paste it here',
     );
+    const pasted = (value: { last4?: string; lost?: true }) =>
+      renderSheet({ kind: 'connector', id: gh.id }, [
+        {
+          ...gh,
+          status: {
+            state: value.lost ? 'missing_env' : 'connected',
+            tools: [],
+          },
+          headers: {
+            Authorization: {
+              env: 'GITHUB_TOKEN',
+              set: !value.lost,
+              pasted: value,
+            },
+          },
+        },
+      ]);
+    expect(pasted({ last4: '1a2b' })).toContain('Saved, ends in 1a2b');
+    expect(pasted({ last4: '1a2b' })).toContain('with the token you pasted');
+    expect(pasted({ lost: true })).toContain('can no longer read it');
   });
 
   it('a connected connector groups its tools and offers the management actions', () => {

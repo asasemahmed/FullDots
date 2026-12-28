@@ -4,7 +4,7 @@
 
 A connector gives a Dot tools that live outside FullDots, such as issues in GitHub or pages in Notion. FullDots loads each connector's tool list and offers those tools only to the Dots you grant them to. Approvals for connector actions are described in [Approvals](APPROVALS.md).
 
-A connector can sign in with the browser (OAuth) or use a token from `.env` on the server. Some connectors need no sign-in. See [Browser sign-in](#browser-sign-in) and [Presets](#presets).
+A connector can sign in with the browser (OAuth) or use a token that you paste. Some connectors need no sign-in. See [Browser sign-in](#browser-sign-in), [Paste a key](#paste-a-key) and [Presets](#presets).
 
 ## What a connector is
 
@@ -19,7 +19,7 @@ A Dot sees each connector tool as `mcp__<connector>__<tool>`. The name uses only
 
 1. Open **Store** and choose **Connectors**.
 2. Under **Add a connector**, pick a preset (see [Presets](#presets)). Or choose **Custom connector** and fill in the form: a name, a transport, and either a URL (Streamable HTTP) or a command, arguments and working directory (stdio).
-3. For each header or environment row, choose **env** to name an environment variable, or **literal** to type a value that is not a secret. See [Environment references](#environment-references-and-secrets).
+3. For each header or environment row, choose **Key** to paste a secret, **Variable** to name one in `.env`, or **Value** for text that is not secret. See [Keys and variables](#environment-references-and-secrets).
 4. Save. Names can be up to 40 characters: letters, digits, spaces, `_` and `-`, starting with a letter or digit. Each name is unique.
 
 A connector shows one of these states:
@@ -29,7 +29,7 @@ A connector shows one of these states:
 | `connecting`  | FullDots is connecting. Its tools are not offered to Dots yet.                                                                                                   |
 | `connected`   | Its tools are loaded and can be granted.                                                                                                                         |
 | `needs_auth`  | Not connected. A browser sign-in connector has no tokens yet, or the service revoked access. Its tools are not offered. See [Browser sign-in](#browser-sign-in). |
-| `missing_env` | An environment variable it needs is not set. The missing names are listed.                                                                                       |
+| `missing_env` | It needs a key: paste it, or set the variable that is named.                                                                                                     |
 | `error`       | Connecting or validation failed. The message is shown with secrets removed.                                                                                      |
 | `disabled`    | The connector is turned off. Its tools are not offered.                                                                                                          |
 
@@ -44,11 +44,11 @@ Presets fill in the URL or command, the headers and the environment variables. V
 The **How it signs in** column says how the preset connects:
 
 - **Browser sign-in**: choose **Connect with browser**. See [Browser sign-in](#browser-sign-in).
-- **Token in .env**: put the token in `.env` on the server and restart the server.
+- **Token**: paste a token from the service. It can also be in `.env`. See [Paste a key](#paste-a-key).
 - **No sign-in**: the endpoint needs no credentials.
 - **Local program**: FullDots starts a program on this machine. This needs `CONNECTORS_ALLOW_STDIO=true`.
 
-The **Token alternative** column names the environment variable for a token. For a browser sign-in preset, it is the option under **Use a token instead**. For a token preset, it is the variable the connector reads.
+The **Token alternative** column names the variable for a token that you keep in `.env`. For a browser sign-in preset, it is the option under **Use a token instead**. For a token preset, it is the variable the connector reads.
 
 ## Which Dots may use it
 
@@ -63,7 +63,7 @@ The page of a connected connector lists your Dots. Turn one on, and it can read 
 - **The registry matches server names, not descriptions.** A search for "weather" finds `io.github.example/weather`, but not a server whose only mention of weather is in its description.
 - **Add opens a form to review. Nothing else happens.** A result with a hosted endpoint, or a local npm or PyPI package, has an **Add** button. It opens the connector form already filled in. Nothing is saved, connected or run until you press **Save** in that form. Saving uses the same route as a connector you make by hand, so sign-in, encryption and tool grants work the same way.
 - **Hosted servers.** The form gets the name (the server's title, else the last part of its registry name), the address, and a Streamable HTTP connector. Only `https` addresses can be added from here. An address is refused when it has credentials in it, or when it points at this machine or a private network: `localhost`, a loopback, private, link-local or shared (CGNAT) IP address, a single-word name, or a name ending in `.local` or `.internal`. The check reads the address as written. It does not look up where a public name points, so a public name that resolves to a private address is not caught. The form still lets you change the address by hand after you press Add, so read it before you press Save. An address with a placeholder in braces, such as `{region}`, needs a value, so add that one by hand with **Custom connector**.
-- **Local programs.** The Add button needs `CONNECTORS_ALLOW_STDIO=true`. While it is off, the button is disabled and says why, with a link to [Local programs](#local-programs-stdio-and-host-trust). With it on, the form shows the exact command, pinned to the version the registry gives: `npx -y <package>@<version>` for npm, and `uvx <package>==<version>` for PyPI. It never uses `latest`. The form also lists each environment variable the package declares, with an empty value. Enter the name of a variable in the server's `.env` that holds its value, as for any local program. Save stays blocked until every one has a value. The line "This program will run on this machine when a Dot uses the connector" is shown above Save.
+- **Local programs.** The Add button needs `CONNECTORS_ALLOW_STDIO=true`. While it is off, the button is disabled and says why, with a link to [Local programs](#local-programs-stdio-and-host-trust). With it on, the form shows the exact command, pinned to the version the registry gives: `npx -y <package>@<version>` for npm, and `uvx <package>==<version>` for PyPI. It never uses `latest`. The form also lists each environment variable the package declares. Paste a key, name a variable in the server's `.env`, or type a value that is not secret. Save stays blocked until every key and variable is filled in. The line "This program will run on this machine when a Dot uses the connector" is shown above Save.
 - **Not supported yet.** Packages from other registries (for example OCI images or NuGet), packages that run their own web server, and packages whose version is not a plain number such as `1.2.3`. A version of `latest` or a range such as `^1.2` is never pinned, so those packages are added by hand. The form does not fill in the package's own required arguments, such as a folder for a filesystem server. Add those under **Arguments** before you save.
 - **The badges say how a server runs.** **Remote** is a hosted endpoint. **Local program** is a program FullDots would start on this machine.
 - **Results are cached for 24 hours** on the server, per search and page, so repeat searches do not query the registry again. The cache holds up to 200 searches and is cleared when FullDots restarts.
@@ -71,8 +71,8 @@ The page of a connected connector lists your Dots. Turn one on, and it can read 
 
 | Service           | How it signs in | Endpoint                                         | Token alternative       |
 | ----------------- | --------------- | ------------------------------------------------ | ----------------------- |
-| `github`          | Token in .env   | `https://api.githubcopilot.com/mcp/`             | `GITHUB_TOKEN`          |
-| `paypal`          | Token in .env   | `https://mcp.paypal.com/http`                    | `PAYPAL_ACCESS_TOKEN`   |
+| `github`          | Token           | `https://api.githubcopilot.com/mcp/`             | `GITHUB_TOKEN`          |
+| `paypal`          | Token           | `https://mcp.paypal.com/http`                    | `PAYPAL_ACCESS_TOKEN`   |
 | `notion`          | Browser sign-in | `https://mcp.notion.com/mcp`                     | —                       |
 | `linear`          | Browser sign-in | `https://mcp.linear.app/mcp`                     | `LINEAR_API_KEY`        |
 | `atlassian`       | Browser sign-in | `https://mcp.atlassian.com/v2/mcp`               | —                       |
@@ -101,7 +101,7 @@ The page of a connected connector lists your Dots. Turn one on, and it can read 
 
 Notes on specific presets:
 
-- `sentry`: the token variable must hold the whole value `Sentry-Bearer <token>`. FullDots sends it as given.
+- `sentry`: paste the token as it is. FullDots puts `Sentry-Bearer` in front of it, also when it comes from `.env`.
 - `stripe`: use a restricted API key. Stripe asks for its own confirmation before write actions.
 - `monday`: your monday.com account admin may need to approve FullDots and its redirect address before you can connect.
 - `deepwiki`: public GitHub repositories only. Private repositories need a Devin account and the Devin MCP server.
@@ -155,20 +155,31 @@ Tokens are never shown in the app, never sent to the browser and never logged. T
 
 ### Not supported yet
 
-- **GitHub**: use a token (`GITHUB_TOKEN`).
+- **GitHub**: use a token.
 - **Google Workspace**: needs your own Google Cloud OAuth client. Use the `google-drive` or `gmail` local program presets for now.
 - **Figma** and **Vercel**: these services accept only approved clients.
 
+## Paste a key
+
+Many services give you a token or an API key instead of a sign-in page. Paste it on the page of the connector and choose **Save and test**. Nothing has to be added to `.env`, and FullDots does not have to restart.
+
+- **Encrypted.** The key is stored like the tokens of a [browser sign-in](#what-fulldots-stores), with AES-256-GCM. The page never shows it again, only the last four characters of a key that has 16 or more. To replace it, paste another one.
+- **For one connector at one address.** Another connector with the same variable name does not get it. When you change the connector to another host, port or program, the key does not go along, and FullDots asks for it again. If the server redirects to another address, FullDots stops there and says so. This is also true for a key from `.env`.
+- **Never for a Dot.** No Dot, chat, approval or log gets the key. If a server repeats it in a result, FullDots removes it.
+- **If the encryption key is lost**, FullDots cannot read the pasted key any more and asks you to paste it again.
+- **It comes before `.env`.** While a key is pasted, the variable of the same name is not read for this connector. To go back to the variable, choose **Use a variable from .env instead** and save. That deletes the pasted key.
+
+A key has 8 to 4,000 characters: letters, digits, spaces and the usual symbols, on one line. Through the API it goes beside the connector: `"keys": { "GITHUB_TOKEN": "…" }` in `POST /api/connectors` or `PATCH /api/connectors/:id`, where `null` deletes it. The name has to be one that a header or variable of the connector refers to.
+
 ## Environment references and secrets
 
-- FullDots does not store the values of secrets from `.env`. They are not kept in the database, in saved settings, in API responses or in the UI. The exception is tokens from [browser sign-in](#browser-sign-in). Those are stored encrypted.
-- Put secret values in environment variables, in `.env` on the server, for example `GITHUB_TOKEN=`. Restart the server after you change them.
-- A connector refers to a variable by name, for example `{ env: "GITHUB_TOKEN" }`. Settings shows the name and whether the variable is set. It never shows the value.
+- A secret can also stay in `.env` on the server, for example `GITHUB_TOKEN=`. Restart the server after you change it. FullDots does not copy such values into the database, into saved settings, API responses or the app.
+- A connector refers to a variable by name, for example `{ env: "GITHUB_TOKEN" }`. Its page shows the name and whether the variable is set. It never shows the value.
 - Variable names use uppercase letters, digits and `_`, and start with a letter or `_`.
-- A header or environment name that looks like a secret must be a reference. A name is treated as secret when it contains `authorization`, `key`, `token`, `secret`, `password` or `cookie`, in any letter case. A literal value for such a name is refused.
-- A literal value that looks like a credential draws a warning. It is a string of 24 or more letters and digits (with a few symbols) and no spaces. Move it into an environment variable.
+- A header or environment name that looks like a secret needs a key or a variable. A name is treated as secret when it contains `authorization`, `key`, `token`, `secret`, `password` or `cookie`, in any letter case. A literal value for such a name is refused.
+- A literal value that looks like a credential draws a warning. It is a string of 24 or more letters and digits (with a few symbols) and no spaces. Paste it as a key instead.
 - Names that are not secret, such as `Notion-Version`, can take a literal value.
-- For the `Authorization` header: if the value has no auth scheme, FullDots puts `Bearer ` in front of it. So `GITHUB_TOKEN` can hold the bare token. If the value already starts with a scheme such as `Bearer `, it is sent unchanged.
+- For the `Authorization` header: if the value has no auth scheme, FullDots puts `Bearer ` in front of it, or what the preset of the service asks for. So a pasted key or `GITHUB_TOKEN` can be the bare token. If the value already starts with a scheme such as `Bearer `, it is sent unchanged.
 - Known secret values of 8 characters or more are removed from tool results and error messages before the Dot sees them.
 
 ## Local programs (stdio) and host trust
