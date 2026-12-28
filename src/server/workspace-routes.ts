@@ -73,6 +73,8 @@ const dotSchema = z
     historySearch: z.boolean().optional(),
     // The list of guesses under finished work. On until the owner says otherwise.
     showGuesses: z.boolean().optional(),
+    // Tables and charts in replies. null leaves it to the model.
+    richReplies: z.boolean().nullable().optional(),
     manages: z.array(z.enum(MANAGE_AREAS)).optional(),
     composioAllowed: z.boolean().optional(),
     composioToolkits: z
@@ -390,6 +392,8 @@ export function workspaceRoutes(platform: Platform, voice: VoiceService) {
       platform.workspace.setHistorySearch(created.id, true);
     if (data.data.showGuesses === false)
       platform.workspace.setShowGuesses(created.id, false);
+    if (data.data.richReplies !== undefined)
+      platform.workspace.setRichReplies(created.id, data.data.richReplies);
     if (data.data.manages)
       platform.workspace.setManages(created.id, data.data.manages);
     if (!('unchanged' in endpointError))
@@ -431,6 +435,7 @@ export function workspaceRoutes(platform: Platform, voice: VoiceService) {
       agentAuthSet,
       historySearch,
       showGuesses,
+      richReplies,
       manages,
       fallbackModel,
       fallbackProviderId,
@@ -455,6 +460,8 @@ export function workspaceRoutes(platform: Platform, voice: VoiceService) {
       platform.workspace.setHistorySearch(updated.id, historySearch);
     if (showGuesses !== undefined)
       platform.workspace.setShowGuesses(updated.id, showGuesses);
+    if (richReplies !== undefined)
+      platform.workspace.setRichReplies(updated.id, richReplies);
     if (manages !== undefined) {
       platform.workspace.setManages(updated.id, manages);
       // What still waits for a yes can no longer be done.

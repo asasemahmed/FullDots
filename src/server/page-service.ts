@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { PageError } from './pages.js';
 import { readableAttachments } from '../shared/attachments.js';
+import { replyAsMarkdown } from '../shared/reply-parts/as-text.js';
 import type { WorkspaceStore } from './workspace.js';
 export interface PageThreads {
   getOrCreateThread(input: {
@@ -127,7 +128,7 @@ export class PageService {
       }
       if (text.trim())
         chunks.push(
-          `## ${message.role === 'user' ? 'You' : 'Dot'}\n\n${readableAttachments(text)}`,
+          `## ${message.role === 'user' ? 'You' : 'Dot'}\n\n${message.role === 'user' ? readableAttachments(text) : replyAsMarkdown(text)}`,
         );
     }
     const content = chunks.join('\n\n');

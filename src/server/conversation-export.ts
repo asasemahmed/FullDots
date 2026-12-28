@@ -8,6 +8,7 @@ import type { Message } from '@ag-ui/core';
 import { TURN_SOURCES, type TurnSource } from '../shared/types.js';
 import { TURN_SOURCE_LABELS, toolStepLabel } from '../shared/step-label.js';
 import { readableAttachments } from '../shared/attachments.js';
+import { replyAsMarkdown } from '../shared/reply-parts/as-text.js';
 import { isVoiceReceiptPrompt } from '../shared/voice-receipt.js';
 
 export interface ExportConversation {
@@ -201,18 +202,20 @@ export function exportConversationMarkdown(input: ExportInput): ExportResult {
       });
     else {
       const tools = message.tools.map((label) => `- ${label}`);
+      // The JSON export keeps a drawing as the Dot wrote it.
+      const text = replyAsMarkdown(message.text);
       const previous = entries.at(-1);
       // One heading per run of consecutive messages a Dot wrote: a reply that arrives as
       // several stored messages is still one section.
       if (previous?.kind === 'dot' && previous.author === message.name) {
         previous.tools.push(...tools);
-        if (message.text) previous.text.push(message.text);
+        if (text) previous.text.push(text);
       } else
         entries.push({
           kind: 'dot',
           author: message.name,
           tools,
-          text: message.text ? [message.text] : [],
+          text: text ? [text] : [],
         });
     }
   }

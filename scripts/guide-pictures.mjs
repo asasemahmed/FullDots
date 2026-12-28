@@ -309,10 +309,32 @@ try {
       };
       await newChat();
       await say('Compare these two quotes for our new website.', [
-        'I would take **Studio North**. It costs 300 more, but the texts are included and it is ready two weeks earlier.\n\n| | Studio North | Weber & Sons |\n| --- | --- | --- |\n| Price | 4,800 | 4,500 |\n| Ready in | 4 weeks | 6 weeks |\n| Texts | Included | 600 extra |\n| Changes later | 12 months free | 80 an hour |\n\nNeither of them says who pays for the photos. Shall I write a mail that asks both?',
+        `I would take **Studio North**. It costs 300 more, but the texts are included and it is ready two weeks earlier.
+
+\`\`\`openui-lang
+root = Compare(["Price", "Ready in", "Texts", "Changes later"], [Option("Studio North", ["4,800 €", "4 weeks", "Included", "12 months free"]), Option("Weber & Sons", ["4,500 €", "6 weeks", "600 € extra", "80 € an hour"])], "Studio North")
+\`\`\`
+
+Neither of them says who pays for the photos. Shall I write a mail that asks both?`,
       ]);
       await page.waitForSelector('text=Shall I write a mail');
       await take('first-chat');
+
+      // Drawings
+      await newChat();
+      await say('How did our website do this year?', [
+        `It was a good year: almost twice as many people came as in 2025, and most of the growth began with the blog in May.
+
+\`\`\`openui-lang
+root = Figures([Figure("Visitors in 2026", "35,800", "+87 % on 2025"), Figure("Best month", "4,300", "December"), Figure("From search", "60 %", "21,400 visitors")])
+\`\`\`
+
+\`\`\`openui-lang
+root = LineChart(["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"], [Series("2026", [1900, 2050, 2010, 2200, 2650, 3000, 2940, 3100, 3600, 3900, 4150, 4300]), Series("2025", [1400, 1450, 1500, 1480, 1550, 1600, 1520, 1580, 1700, 1750, 1800, 1850])], "", "Visitors a month")
+\`\`\``,
+      ]);
+      await page.waitForSelector('text=Show numbers');
+      await take('drawing');
 
       // Flows
       await newChat();

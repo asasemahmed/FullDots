@@ -14,6 +14,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { SEARCH_IMAGES } from '../../shared/pictures';
+import { replyAsMarkdown } from '../../shared/reply-parts/as-text';
 import { toolStepLabel } from '../../shared/step-label';
 import type { TurnStep } from '../chat-turns';
 import { formatDuration } from '../ComputerActivity';
@@ -188,7 +189,7 @@ export function TurnSteps({
                   <div className="chat-step-text">
                     {row.title && <strong>{row.title}</strong>}
                     {row.thought ? (
-                      <Markdown content={row.body} />
+                      <Markdown content={replyAsMarkdown(row.body)} />
                     ) : (
                       row.body && <p>{row.body}</p>
                     )}

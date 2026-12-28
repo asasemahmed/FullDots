@@ -10,6 +10,7 @@ import { ApprovalCard, type DecideApproval } from './ApprovalCard';
 import { ConnectCard } from './managing/ConnectCard';
 import { FileCard, PageCard } from './FileCard';
 import { Markdown } from './Markdown';
+import { ReplyState } from './reply-parts/ReplyDrawing';
 import { TurnSteps } from './thinking/TurnSteps';
 import { PictureGallery } from './pictures/PictureGallery';
 import { turnActivity } from './turn-activity';
@@ -85,7 +86,9 @@ function Bubble({
       {role === 'user' ? (
         <OwnerMessage content={content} />
       ) : (
-        <Markdown content={content} />
+        <ReplyState value={state === 'is-streaming' ? 'writing' : 'done'}>
+          <Markdown content={content} />
+        </ReplyState>
       )}
       {actions}
     </div>

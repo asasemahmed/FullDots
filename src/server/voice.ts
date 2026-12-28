@@ -1,4 +1,5 @@
 import type { Platform } from './platform.js';
+import { SPOKEN } from './drawn-replies.js';
 export class VoiceService {
   private jobs = new Map<
     string,
@@ -199,6 +200,7 @@ export class VoiceService {
         job.controller.signal,
         AbortSignal.timeout(this.platform.config.limits?.agentTurnMs ?? 90_000),
       ]),
+      SPOKEN,
     );
     job.calls.set(toolCallId, pending);
     try {

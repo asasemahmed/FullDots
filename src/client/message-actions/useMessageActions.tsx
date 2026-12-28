@@ -14,6 +14,7 @@ import { PinnedBar, type PinnedItem } from './PinnedBar';
 import { branchPointBefore, lastOwnerMessageId, ownerText } from './retries';
 import { setBranchDraft, takeBranchFocus } from '../chat-drafts';
 import { readableAttachments } from '../../shared/attachments';
+import { replyAsMarkdown } from '../../shared/reply-parts/as-text';
 
 /** What a transcript bubble tells its actions. */
 export interface BubbleInfo {
@@ -135,7 +136,9 @@ export function useMessageActions({
           )?.id
       : undefined;
   const textOf = (bubble: BubbleInfo) =>
-    bubble.role === 'user' ? ownerText(bubble.content) : bubble.content;
+    bubble.role === 'user'
+      ? ownerText(bubble.content)
+      : replyAsMarkdown(bubble.content);
   const bubbleActions = (bubble: BubbleInfo): ReactNode => (
     <MessageActions
       role={bubble.role}
@@ -154,7 +157,7 @@ export function useMessageActions({
       }}
       onBranch={() => void branch(bubble.messageId)}
       onPin={() => void togglePin(bubble.messageId)}
-      onRead={aloud && (() => aloud.toggle(bubble.messageId, bubble.content))}
+      onRead={aloud && (() => aloud.toggle(bubble.messageId, textOf(bubble)))}
       reading={aloud?.reading === bubble.messageId}
       onCopy={() =>
         navigator.clipboard.writeText(readableAttachments(textOf(bubble)))
@@ -171,7 +174,7 @@ export function useMessageActions({
         text: snippet(
           message.role === 'user'
             ? readableAttachments(ownerText(message.content))
-            : message.content,
+            : replyAsMarkdown(message.content),
         ),
       },
     ];
