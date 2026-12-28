@@ -1169,7 +1169,7 @@ export function WorkspaceDialog({
                     under the reply says so.
                   </p>
                   <label className="dlg-label" htmlFor="dot-rich-replies">
-                    Tables and charts in replies
+                    Tables, charts and forms in replies
                   </label>
                   <select
                     id="dot-rich-replies"
@@ -1185,9 +1185,10 @@ export function WorkspaceDialog({
                     <option value="false">Off</option>
                   </select>
                   <p className="dlg-hint" id="dot-rich-replies-help">
-                    The Dot can draw a table, a comparison, key numbers or a
-                    chart inside a reply. Automatic is on, except for a model on
-                    your own computer: a small one may not write them correctly.
+                    The Dot can draw tables and charts inside a reply, and ask
+                    with buttons or a form. Automatic is on, except for a model
+                    on your own computer: a small one may not write them
+                    correctly.
                   </p>
                 </DotSection>
                 <DotSection

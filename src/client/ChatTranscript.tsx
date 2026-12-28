@@ -36,6 +36,8 @@ import { BandItem } from './lanes/BandItem';
 import { BuiltFrom, DelegatedWork } from './lanes/DelegatedResults';
 import { splitAttachments } from '../shared/attachments';
 import { MessageAttachments } from './attachments/MessageAttachments';
+import { AnsweringContext, type Answering } from './reply-parts/answering';
+import { framed } from '../shared/reply-parts/as-text';
 // These markers only control rendering; they do not confer trust or permissions.
 export function isInternalVoiceReceipt(message: Message): boolean {
   return isVoiceReceiptPrompt(message);
@@ -70,6 +72,7 @@ function Bubble({
   content,
   messageId,
   actions,
+  answering,
   state = '',
 }: {
   role: string;
@@ -79,6 +82,8 @@ function Bubble({
   state?: 'is-streaming' | 'is-latest' | '';
   /** The message actions toolbar, shown on hover or keyboard focus. */
   actions?: ReactNode;
+  /** How a question in it is answered. */
+  answering?: Answering;
 }) {
   return (
     <div
@@ -89,7 +94,9 @@ function Bubble({
         <OwnerMessage content={content} />
       ) : (
         <ReplyState value={state === 'is-streaming' ? 'writing' : 'done'}>
-          <Markdown content={content} />
+          <AnsweringContext value={answering}>
+            <Markdown content={framed(content)} />
+          </AnsweringContext>
         </ReplyState>
       )}
       {actions}
@@ -117,6 +124,7 @@ export function ChatTranscript({
   approvals,
   onDecide,
   onTry,
+  answering,
   group,
   bubbleActions,
   times,
@@ -149,6 +157,8 @@ export function ChatTranscript({
   onDecide?: DecideApproval;
   /** Sends the owner's own try to the Dot that asked for it. */
   onTry?: (text: string) => boolean;
+  /** How the questions in a reply are answered. */
+  answering?: (messageId: string, reply: string) => Answering;
   /** Group chat attribution: who wrote a reply, and the Dots owner messages were addressed to. */
   group?: {
     authorOf(messageId: string): Dot | undefined;
@@ -223,6 +233,11 @@ export function ChatTranscript({
             role={item.role}
             content={item.content}
             messageId={item.messageId}
+            answering={
+              item.role === 'assistant' && !past
+                ? answering?.(item.messageId, item.content)
+                : undefined
+            }
             actions={
               state === 'is-streaming' ? undefined : bubbleActions?.(item)
             }

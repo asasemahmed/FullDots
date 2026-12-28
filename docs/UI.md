@@ -19,6 +19,7 @@ The app is laid out as three surfaces: a frame, the rail of places that sits dir
 - **Messages.** Yours are in the colour of the Dot, its replies are cards. A line with the date and time stands above the first message, after a quiet hour and on a new day. Chats from other apps have no times.
 - **Steps.** While a Dot works, its steps show in order above the reply: what it thinks, when the model shares that, and each tool it uses, with a check or what went wrong. The list folds when the reply starts; click it to open it again. Work on the computer keeps its own block.
 - **Tables and charts.** A Dot can draw a table, a comparison, key numbers or a chart inside its reply. See [Tables and charts in replies](#tables-and-charts-in-replies).
+- **Questions.** When a Dot needs something from you, it can ask with buttons or a short form. See [Answer with a click](#answer-with-a-click).
 - **Pictures.** Ask a Dot to show you pictures and up to three appear in the chat. Click one to see them all, with the arrow keys to move and a link to the page each is on. See [picture search](SETUP.md#picture-search) for where they come from. A picture address a model writes itself is still not loaded.
 - **Group chat.** Several Dots can answer in one chat; each reply carries its Dot's character and colour, and `@Name` addresses one Dot. See [TEAMS.md](TEAMS.md#group-chats).
 - **Attached files.** The paperclip in the message box attaches images and text files; you can also paste them or drop them anywhere on the page. They are uploaded when you send, and wait with your draft until then. Pictures show in the chat (choose one to enlarge it) and a text file downloads from there. See [Attached files](#attached-files) for limits and what the model gets.
@@ -48,10 +49,25 @@ Ask "compare these three hosts" or "how did our sales go this year?", and the Do
 - **Everywhere else it is a table or a list.** Copy, read aloud, search, a Markdown export and a page made from the chat get the same facts as text. The JSON export keeps what the Dot wrote.
 - **Which chats.** Your own chats in FullDots, group chats too. In Slack and Telegram, on a call, in scheduled work and in the work a Dot does for another one, it writes ordinary Markdown.
 - **The numbers come from the Dot.** It is told to draw only numbers that you gave it or that it looked up. A model can still be wrong, so check what you decide on.
-- **Which model.** The setting **Tables and charts in replies** is under **Model** in a Dot's form. **Automatic** is on for a model from a provider and off for one on your own computer, because a small model may not write drawings correctly. If yours does it well, choose **On**. The instructions add about 500 tokens to each turn; **Off** saves them.
+- **Which model.** The setting **Tables, charts and forms in replies** is under **Model** in a Dot's form. **Automatic** is on for a model from a provider and off for one on your own computer, because a small model may not write drawings correctly. If yours does it well, choose **On**. The instructions add about 650 tokens to each turn; **Off** saves them.
 - **Nothing is loaded from outside.** A drawing holds only text and numbers: no links, pictures or code. A part FullDots cannot draw shows as **Could not draw this part**, with its text one click away.
 
 The Dot writes drawings in [OpenUI Lang](https://github.com/thesysdev/openui), an open language for this. FullDots reads it with its own code. The packages of that project are not used, because by default they [report each install](https://github.com/thesysdev/openui/blob/main/packages/lang-core/README.md#telemetry) to their maker.
+
+## Answer with a click
+
+When a Dot cannot go on without an answer, it can put the question at the end of its reply: as buttons, or as a form when it needs a few facts at once.
+
+![Scout needs three facts for an offer and asks for them in a form](screenshots/guide-asking.png)
+
+- **A click sends a message.** The button's words go out as your message, and the Dot goes on. A form sends your answers as a list. You see both in the chat, as if you had typed them.
+- **You can always type instead.** Then the buttons go away. Only the newest reply can be answered; earlier questions stay in the chat with what you chose.
+- **While the Dot works** you cannot answer yet; the buttons and the form open when it is done. While work is paused, your answer waits above the message box like any other message: **Remove** takes it back and **Edit** puts it into the message box.
+- **An answer is not an approval.** A Dot that wants to send, buy or delete something still asks with its [own card](APPROVALS.md). An address that stood in the question, and that you only clicked, does not count as one that you gave the Dot: the card marks it when nothing else shows where it comes from. An answer that you put into the message box and send from there counts as your own words.
+- **Never write a password here.** A Dot is told not to ask for one, and a field with a name such as "Password" or "API key" cannot be filled in. FullDots knows these fields by their names, so it can miss one. Passwords belong into the [computer](COMPUTERS.md), and keys into the Store or Settings.
+- **In a group chat** the answer goes to the Dot that asked. In a team chat that works as **Direct**, write your answer: it goes to all members.
+
+Slack and Telegram get the question as a text. The setting is the same as for [tables and charts](#tables-and-charts-in-replies).
 
 ## Attached files
 

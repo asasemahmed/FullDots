@@ -25,7 +25,7 @@
   margin: 0;
 }
 /* A message is as wide as its text; these need the room. */
-.chat-bubble:has(> :is(.drawing-chart, .drawing-figures)) {
+.chat-bubble:has(> :is(.drawing-chart, .drawing-figures, form.drawing-ask)) {
   width: 100%;
 }
 .drawing figcaption {
@@ -401,4 +401,115 @@
 .drawing-failed pre {
   max-height: 260px;
   overflow: auto;
+}
+
+/* Questions that are answered with a click, and forms. */
+.drawing-ask > p {
+  margin: 0 0 8px;
+  font-weight: 600;
+}
+.drawing.drawing-ask ul.drawing-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.drawing-choices li {
+  display: inline-flex;
+  max-width: 100%;
+  margin: 0;
+}
+.drawing-choices button,
+.drawing-choices li:not(:has(button)) {
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  max-width: 100%;
+  padding: 8px 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+.drawing-choices button {
+  cursor: pointer;
+}
+.drawing-choices button:hover:not([aria-disabled='true']) {
+  border-color: var(--accent);
+}
+.drawing-choices button[aria-disabled='true'] {
+  cursor: default;
+  opacity: 0.6;
+}
+.drawing-choices li:not(:has(button)) {
+  border-color: var(--line);
+  color: var(--text-muted);
+}
+.drawing-choices li.is-chosen {
+  border-color: var(--accent);
+  color: var(--text);
+}
+.drawing-choices small {
+  display: block;
+  margin-top: 2px;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+.drawing-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 12px;
+}
+.drawing-fields label {
+  display: grid;
+  align-content: start;
+  gap: 5px;
+  min-width: 0;
+}
+.drawing-fields .is-long {
+  grid-column: 1 / -1;
+}
+.drawing-fields label > span {
+  color: var(--text-muted);
+  font-size: 12.5px;
+}
+.drawing-fields :is(input, select, textarea) {
+  border-color: var(--line-strong);
+  width: 100%;
+  min-height: 40px;
+  margin: 0;
+}
+.drawing .drawing-send {
+  margin-top: 12px;
+}
+.drawing .drawing-asked {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin: 0;
+  color: var(--text-muted);
+  font-weight: 400;
+}
+.drawing-asked span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.drawing-problem {
+  margin: 8px 0 0;
+  color: var(--danger);
+  font-size: 12.5px;
+}
+@media (max-width: 520px) {
+  .drawing-choices li {
+    width: 100%;
+  }
+  .drawing-choices button {
+    width: 100%;
+  }
 }

@@ -366,7 +366,15 @@ describe('what models wrote', () => {
 });
 
 it('the instructions name every part, and their example can be drawn', () => {
-  for (const part of ['Table', 'Compare', 'Figures', 'BarChart', 'LineChart'])
+  for (const part of [
+    'Table',
+    'Compare',
+    'Figures',
+    'BarChart',
+    'LineChart',
+    'Choices',
+    'Form',
+  ])
     expect(drawingPrompt).toContain(`\n- ${part}(`);
   const [, language, code] =
     /```([\w-]+)\n([\s\S]*?)\n```/.exec(drawingPrompt) ?? [];
@@ -376,5 +384,5 @@ it('the instructions name every part, and their example can be drawn', () => {
     options: [{ name: 'Basic' }, { name: 'Plus', best: true }],
   });
   // They go with every turn of a chat.
-  expect(drawingPrompt.length).toBeLessThan(2000);
+  expect(drawingPrompt.length).toBeLessThan(2600);
 });

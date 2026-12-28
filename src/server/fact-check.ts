@@ -3,6 +3,7 @@
 // files, its instructions and notes, and tool results. What the Dot wrote itself does not, also when
 // it comes back from a page or a form. The owner sees a mark on the approval; nothing is blocked.
 import { changedArea, LIST_TOOLS } from '../shared/managing.js';
+import { replyAsMarkdown } from '../shared/reply-parts/as-text.js';
 import type { UnseenFact } from '../shared/types.js';
 
 /** More would hide the action below them. */
@@ -110,6 +111,16 @@ export class FactLog {
     for (const link of linksIn(value)) this.addLink(link);
   }
 
+  /** An answer by a click. Its words are those of the reply, except for what the owner filled in. */
+  readAnswer(value: unknown, reply: unknown) {
+    const emails = new Set(emailsIn(reply));
+    const links = new Set(linksIn(reply).map(plainLink));
+    for (const email of emailsIn(value))
+      if (!emails.has(email)) this.add(email, this.emails);
+    for (const link of linksIn(value))
+      if (!links.has(plainLink(link))) this.addLink(link);
+  }
+
   /** A finished tool call: its result counts, except for what the Dot put in. */
   result(tool: string, args: unknown, output: unknown, ok = true) {
     // Its routines hold what it wrote itself, maybe in another chat.
@@ -154,6 +165,7 @@ export class FactLog {
 }
 
 interface StoredMessage {
+  id?: string;
   role: string;
   content?: unknown;
   metadata?: unknown;
@@ -177,15 +189,33 @@ export function factsOf(
   const log = new FactLog();
   for (const item of known) log.read(item);
   const calls = new Map<string, { name: string; args: unknown }>();
-  for (const message of messages) {
+  for (const [index, message] of messages.entries()) {
     if (message.role === 'user') {
-      const { source, dotWrote } = (message.metadata ?? {}) as {
+      const { source, dotWrote, pressed } = (message.metadata ?? {}) as {
         source?: unknown;
         dotWrote?: unknown;
+        pressed?: unknown;
       };
       // These are the Dot's own words: the summary of its action, a routine it wrote, and its question
       // before the answer.
       if (source === 'approval' || dotWrote) continue;
+      if (pressed) {
+        const replies = messages
+          .slice(0, index)
+          .filter(({ role }) => role === 'assistant');
+        const reply = replies.find(({ id }) => id === pressed);
+        // Its reply is not here any more: any of them can have held these words.
+        log.readAnswer(
+          message.content,
+          (reply ? [reply] : replies).flatMap(({ content }) =>
+            // As the Dot wrote it, and as the owner saw it: a block can write an @ in other ways.
+            typeof content === 'string'
+              ? [content, replyAsMarkdown(content)]
+              : [content],
+          ),
+        );
+        continue;
+      }
       log.read(
         source === 'question' && typeof message.content === 'string'
           ? message.content.replace(

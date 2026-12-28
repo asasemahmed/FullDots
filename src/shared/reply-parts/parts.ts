@@ -39,19 +39,51 @@ export interface ChartPart {
   labels: string[];
   series: { name: string; points: Point[] }[];
 }
+/** One question that is answered with a click. */
+export interface ChoicesPart {
+  kind: 'choices';
+  question: string;
+  options: { label: string; note: string }[];
+}
+export interface FormField {
+  label: string;
+  kind: 'text' | 'long' | 'number' | 'date' | 'choice';
+  /** Only for a choice. */
+  options: string[];
+  /** What the Dot suggests. */
+  value: string;
+}
+/** A few facts that are asked for at once. */
+export interface FormPart {
+  kind: 'form';
+  title: string;
+  fields: FormField[];
+}
 /** Words that belong to no part we know. */
 export interface WordsPart {
   kind: 'words';
   text: string;
 }
 export type ReplyPart =
-  TablePart | ComparePart | FiguresPart | ChartPart | WordsPart;
+  | TablePart
+  | ComparePart
+  | FiguresPart
+  | ChartPart
+  | WordsPart
+  | ChoicesPart
+  | FormPart;
 
 export interface Drawing {
   parts: ReplyPart[];
   /** Something is still missing: the reply is being written, or it was cut off. */
   open: boolean;
+  /** It ends in the middle of something. */
+  cut: boolean;
 }
+
+/** A part that the owner answers. */
+export const isQuestion = ({ kind }: ReplyPart) =>
+  kind === 'choices' || kind === 'form';
 
 /** The language after the fence that makes a block a drawing. */
 export const isDrawing = (language: string) =>
@@ -321,15 +353,109 @@ export function chartTable({
   };
 }
 
+/** A question and its answers, or a title and its fields. Either the question or the list can be forgotten. */
+function questionOf(
+  call: Call,
+  names: readonly string[],
+  more: string[],
+): [string, Value[]] {
+  const [first, list] = fieldsOf(call, names);
+  // Choices(["Basic", "Plus"]), perhaps with the question behind it.
+  if (Array.isArray(first)) return [textOf(list), first];
+  if (isCall(first)) return ['', call.args];
+  if (list && !Array.isArray(list) && !call.named.size)
+    return [textOf(first), call.args.slice(1)];
+  more.push(...beyond(call, names));
+  return [textOf(first), listOf(list)];
+}
+
+const choices: ReadPart = (call, more) => {
+  const [question, items] = questionOf(call, ['question', 'options'], more);
+  const options = items.flatMap((item) => {
+    const names = ['label', 'note'];
+    const [label, note] = fieldsOf(item, names);
+    return textOf(label)
+      ? {
+          label: textOf(label),
+          note: textOf([note ?? null, ...beyond(item, names).map(written)]),
+        }
+      : [];
+  });
+  return options.length ? { kind: 'choices', question, options } : undefined;
+};
+
+const FIELD_KINDS = new Map<string, FormField['kind']>([
+  ['long', 'long'],
+  ['textarea', 'long'],
+  ['number', 'number'],
+  ['date', 'date'],
+]);
+/** Longer than this, a field cannot show what the owner is about to send. */
+const SUGGESTED_MAX = 200;
+const OPTION_MAX = 80;
+/** What a field of one line shows for certain. */
+const LINE = 30;
+/** The length of a text on the screen: Chinese, Japanese and Korean letters are twice as wide. */
+export const lengthOf = (text: string) =>
+  text.length +
+  (text.match(/[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}\p{sc=Hangul}]/gu)
+    ?.length ?? 0);
+const form: ReadPart = (call, more) => {
+  const [title, items] = questionOf(call, ['title', 'fields'], more);
+  const fits = (max: number) => (text: string) => {
+    if (text.length > max) more.push(text);
+    return text.length <= max;
+  };
+  const fields = items.flatMap((item): FormField[] => {
+    const names = ['label', 'kind', 'options', 'value'];
+    const [label, second, third, fourth] = fieldsOf(item, names);
+    if (!textOf(label)) return [];
+    more.push(...beyond(item, names));
+    // Field("Plan", ["Basic", "Plus"]) and Field("Budget", "number", "500"): one of them was left out.
+    const options = [second, third].find(Array.isArray) ?? [];
+    const suggested = textOf(
+      fourth ?? (third && isWritten(third) ? third : undefined),
+    );
+    const value = fits(SUGGESTED_MAX)(suggested) ? suggested : '';
+    const listed = options.map(textOf).filter(Boolean).filter(fits(OPTION_MAX));
+    if (listed.length)
+      return [
+        {
+          label: textOf(label),
+          kind: 'choice',
+          options: listed,
+          // A closed list shows about one line of what is chosen.
+          value: listed.includes(value) && lengthOf(value) <= LINE ? value : '',
+        },
+      ];
+    let kind =
+      (second && isWritten(second)
+        ? FIELD_KINDS.get(textOf(second).toLowerCase())
+        : undefined) ?? 'text';
+    // "Next Monday" is no date that a calendar can show.
+    if (kind === 'date' && value && !/^\d{4}-\d\d-\d\d$/.test(value))
+      kind = 'text';
+    // One line would cut it off.
+    if (lengthOf(value) > LINE) kind = 'long';
+    return [{ label: textOf(label), kind, options: [], value }];
+  });
+  return fields.length ? { kind: 'form', title, fields } : undefined;
+};
+
 const PARTS: Record<string, ReadPart> = {
   table,
   compare,
   figures,
   barchart: chart('bars'),
   linechart: chart('line'),
+  choices,
+  form,
 };
+/** How a drawing begins. */
+export const BEGINS =
+  /^root\s*=\s*(?:Table|Compare|Figures|BarChart|LineChart|Choices|Form)\(/;
 /** Parts that only stand inside another one. */
-const INNER = ['option', 'figure', 'series'];
+const INNER = ['option', 'figure', 'series', 'choice', 'field'];
 
 function partsOf(value: Value): ReplyPart[] {
   if (!value) return [];
@@ -361,6 +487,6 @@ function partsOf(value: Value): ReplyPart[] {
 /** Never throws, whatever the block says. */
 export function readDrawing(code: string): Drawing {
   // The first signs of its closing fence can arrive alone.
-  const { values, open } = readBlock(code.replace(/\n[`~]{1,2}$/, ''));
-  return { parts: values.flatMap(partsOf), open };
+  const { values, ...state } = readBlock(code.replace(/\n[`~]{1,2}$/, ''));
+  return { parts: values.flatMap(partsOf), ...state };
 }

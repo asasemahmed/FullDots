@@ -9,6 +9,7 @@ import {
   takeQueued,
   useQueued,
   QUEUE_MAX,
+  type AnsweredReply,
   type QueuedMessage,
 } from './queued-messages';
 import './queue.css';
@@ -48,7 +49,7 @@ export function useQueue({
   resuming: boolean;
   /** The text is for other Dots. */
   mentions(text: string): boolean;
-  deliver(text: string): Promise<void>;
+  deliver(text: string, reply?: AnsweredReply): Promise<void>;
   /** Ends the running turn. */
   stop(): Promise<void>;
   /** Puts a text back into the message box. */
@@ -71,7 +72,7 @@ export function useQueue({
       if (!taken.length) return;
       setDelivering(true);
       void latest.current
-        .deliver(taken.map((item) => item.text).join('\n\n'))
+        .deliver(taken.map((item) => item.text).join('\n\n'), taken[0]!.reply)
         .finally(() => setDelivering(false));
     }, delay);
     return () => clearTimeout(timer);
@@ -95,8 +96,10 @@ export function useQueue({
             ? 'Not sent yet. Press Send now when you are ready.'
             : 'Sending…';
   return {
+    items,
     full: items.length >= QUEUE_MAX,
-    enqueue: (text: string) => queueMessage(threadId, text),
+    enqueue: (text: string, reply?: AnsweredReply) =>
+      queueMessage(threadId, text, reply),
     /** The owner pressed Stop, or started something new. */
     hold: (hold: boolean) => holdQueue(threadId, hold),
     list: (

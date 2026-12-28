@@ -31,6 +31,9 @@ const server = vi.hoisted(() => ({
   approvals: [] as { id: string; status: string; decidedAt: number | null }[],
   /** What a group chat asked of a named Dot. */
   asked: [] as unknown[],
+  /** The other Dots of a group chat, and who wrote which reply. */
+  guests: [] as string[],
+  authors: {} as Record<string, string>,
   /** A turn that ran before the chat was opened: connecting ends with it. */
   before: undefined as Promise<void> | undefined,
   stops: 0,
@@ -56,10 +59,10 @@ vi.mock('../src/client/api', () => ({
     if (path.endsWith('/stop')) return void server.stops++;
     if (path.endsWith('/participants'))
       return {
-        participants: [],
+        participants: server.guests.map((dotId) => ({ dotId })),
         running: server.before ? { dotId: 'dot' } : null,
       };
-    if (path.endsWith('/authors')) return { authors: {} };
+    if (path.endsWith('/authors')) return { authors: server.authors };
     if (path.endsWith('/pins')) return { pins: [] };
     if (path.endsWith('/times')) return { times: {} };
     if (path.endsWith('/receipts')) return { receipts: await server.receipts };
@@ -699,6 +702,15 @@ describe('the queue', () => {
     ]);
   });
 
+  it('sends an answer to a question by itself', () => {
+    fill('a');
+    queueMessage('q', 'Plus', { id: 'reply' });
+    queueMessage('q', 'b');
+    expect(texts(nextQueued(queued('q'), false, mentions))).toEqual(['a']);
+    takeQueued('q', [queued('q')[0]!.id]);
+    expect(texts(nextQueued(queued('q'), false, mentions))).toEqual(['Plus']);
+  });
+
   it('holds while something waits for the owner, except for Send now', () => {
     const items = fill('a', 'b', 'c');
     expect(nextQueued(items, true, mentions)).toEqual([]);
@@ -828,6 +840,111 @@ it('asks the Dot a message was for again on Retry, not the host of the chat', as
   ]);
   // Nothing was sent to the host.
   expect(transcript()).toBe('@Bob compare these | Bob compared them.');
+});
+
+describe('an answer to a question in a reply', () => {
+  const stored = (id: string, role: string, content: string) =>
+    ({ id, role, content }) as Message;
+  const answering = (id = 'a') =>
+    view.root.findByType(ChatTranscript).props.answering!(id, '');
+  const press = async (text: string) => {
+    let taken: boolean | undefined;
+    await act(async () => (taken = answering().send(text)));
+    await settle();
+    return taken;
+  };
+  const written = () =>
+    (server.threads.get('second') as Message[])
+      .filter(({ role }) => role === 'user')
+      .map(({ content, metadata }) => [content, metadata]);
+  beforeEach(async () => {
+    server.asked = [];
+    server.authors = {};
+    server.guests = [];
+    server.threads.set('second', [
+      stored('q', 'user', 'Which plan?'),
+      stored('a', 'assistant', 'One of these.'),
+    ]);
+  });
+
+  it('is sent at once and stays with its question', async () => {
+    await open('second');
+    await type('Half a thought');
+    expect(answering().state).toBe('open');
+    // A name with an @ in an answer calls nobody.
+    expect(await press('@Dot decides')).toBe(true);
+    expect(written().at(-1)).toEqual(['@Dot decides', { pressed: 'a' }]);
+    expect(answering()).toMatchObject({
+      state: 'past',
+      answer: '@Dot decides',
+    });
+    expect(composer().value).toBe('Half a thought');
+  });
+
+  it('is closed once the owner wrote something else', async () => {
+    await open('second');
+    await type('Neither');
+    await send();
+    expect(answering().state).toBe('past');
+    expect(answering().answer).toBeUndefined();
+  });
+
+  it('goes to the Dot that asked', async () => {
+    server.authors = { a: 'bob' };
+    server.guests = ['bob'];
+    await open('second');
+    await press('Plus');
+    expect(server.asked).toEqual([
+      { text: 'Plus', dotId: 'bob', pressed: 'a' },
+    ]);
+    expect(answering().answer).toBe('Plus');
+    expect(written()).toHaveLength(1);
+  });
+
+  it('waits until it is known who asked, and is closed when that Dot has left', async () => {
+    server.guests = ['bob'];
+    await open('second');
+    expect(answering().state).toBe('soon');
+    await open(undefined);
+    server.authors = { a: 'eve' };
+    await open('second');
+    expect(answering().state).toBe('past');
+    await open(undefined);
+    server.authors = { a: 'dot' };
+    await open('second');
+    expect(answering().state).toBe('open');
+  });
+
+  it('goes back into the message box when something newer was written meanwhile', async () => {
+    queueMessage('second', 'Plus', { id: 'older' });
+    await open('second');
+    await act(
+      async () =>
+        void (await new Promise((resolve) => setTimeout(resolve, 400))),
+    );
+    expect(written()).toHaveLength(1);
+    expect(queued('second')).toHaveLength(0);
+    expect(composer().value).toBe('Plus');
+  });
+
+  it('can be sent again with Retry', async () => {
+    await open('second');
+    await press('Plus');
+    const reply = (server.threads.get('second') as Message[]).at(-1)!;
+    const { props } = view.root.findByType(ChatTranscript).props.bubbleActions!(
+      {
+        messageId: reply.id,
+        role: 'assistant',
+        content: 'Ok',
+      },
+    ) as unknown as { props: { onRetry(): void } };
+    await act(async () => props.onRetry());
+    await settle();
+    expect(written().at(-1)).toEqual([
+      'Plus',
+      { retryOf: expect.any(String), pressed: 'a' },
+    ]);
+  });
 });
 
 it('shows a turn that was already running when the chat was opened, and can stop it', async () => {

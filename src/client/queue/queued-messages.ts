@@ -8,6 +8,13 @@ export interface QueuedMessage {
   text: string;
   /** Send now was pressed: it goes first, alone, as soon as the stopped turn has ended. */
   now?: boolean;
+  /** It answers this reply by a click: it goes alone, to the Dot that wrote the reply. */
+  reply?: AnsweredReply;
+}
+export interface AnsweredReply {
+  id: string;
+  /** Not the Dot whose chat it is, but another one in it. */
+  dotId?: string;
 }
 
 export const QUEUE_MAX = 10;
@@ -32,10 +39,17 @@ export const queued = (threadId: string) => queues.get(threadId) ?? none;
 export const isHeld = (threadId: string) => held.has(threadId);
 
 /** False when the queue is full; the text stays in the message box then. */
-export function queueMessage(threadId: string, text: string): boolean {
+export function queueMessage(
+  threadId: string,
+  text: string,
+  reply?: AnsweredReply,
+): boolean {
   const items = queued(threadId);
   if (!text.trim() || items.length >= QUEUE_MAX) return false;
-  put(threadId, [...items, { id: crypto.randomUUID(), text }]);
+  put(threadId, [
+    ...items,
+    { id: crypto.randomUUID(), text, ...(reply ? { reply } : {}) },
+  ]);
   return true;
 }
 
@@ -75,7 +89,7 @@ export function holdQueue(threadId: string, hold: boolean) {
 /**
  * What to send next: one chosen message alone, or else everything in one message, because one turn
  * that knows all of it is better than a turn for each. A message that mentions another Dot goes by
- * itself, or the others would go to that Dot too.
+ * itself, or the others would go to that Dot too, and so does the answer to a question.
  */
 export function nextQueued(
   items: readonly QueuedMessage[],
@@ -84,8 +98,9 @@ export function nextQueued(
 ): readonly QueuedMessage[] {
   const first = items[0];
   if (!first || (waits && !first.now)) return none;
-  if (first.now || mentions(first.text)) return [first];
-  const other = items.findIndex((item) => mentions(item.text));
+  const alone = (item: QueuedMessage) => !!item.reply || mentions(item.text);
+  if (first.now || alone(first)) return [first];
+  const other = items.findIndex(alone);
   return other < 0 ? items : items.slice(0, other);
 }
 
