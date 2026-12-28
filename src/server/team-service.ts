@@ -50,7 +50,7 @@ const firstLine = (text: string) =>
  * nothing towards each other.
  */
 export function effectiveDelegates(
-  workspace: Pick<WorkspaceStore, 'team' | 'teams'>,
+  workspace: Pick<WorkspaceStore, 'team' | 'teams' | 'isDeleted'>,
   dotId: string,
 ): string[] {
   return [
@@ -58,7 +58,7 @@ export function effectiveDelegates(
       ...workspace.team.delegates(dotId),
       ...workspace.teams.impliedDelegates(dotId).keys(),
     ]),
-  ].filter((id) => id !== dotId);
+  ].filter((id) => id !== dotId && !workspace.isDeleted(id));
 }
 
 /** The key that groups a team run's steps and its one result marker (see Delegation.batchKey). */
@@ -217,6 +217,7 @@ export class TeamService {
     );
     // The brief can hold what this chat read outside, and the result what the teammate read.
     workspace.outsideText.carry(input.threadId, child.id);
+    workspace.outsideText.wasRead(child.id, from.wroteAfter ?? []);
     const intro = input.intro ?? `${from.name} handed you this work.`;
     const context = input.context ? `\n\n${input.context}` : '';
     const prompt = `${intro}\n\nBrief: ${input.brief}${context}\n\nWhat to deliver: ${input.deliverable}\n\nDo the work, then reply with the deliverable only: no preamble, no plan, no "I am ready", no notes about what you are about to do. Your final reply goes to ${from.name} exactly as you write it.`;
@@ -403,13 +404,13 @@ export class TeamService {
   }
 
   /** The teammate's conversation is deleted: its work ends, and the Dot that asked is told. */
-  chatDeleted(threadId: string) {
+  chatDeleted(
+    threadId: string,
+    why = 'The owner deleted the conversation it was working in.',
+  ) {
     const delegation = this.deps.workspace.team.byChildThread(threadId);
     if (delegation?.status !== 'running') return;
-    this.failed(
-      delegation.taskId,
-      'The owner deleted the conversation it was working in.',
-    );
+    this.failed(delegation.taskId, why);
     this.deps.store.action(delegation.taskId, 'cancel');
   }
 

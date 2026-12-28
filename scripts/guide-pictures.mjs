@@ -362,6 +362,24 @@ try {
       // Long enough that the answer counts as read.
       await wait(2500);
 
+      // A Dot makes another Dot
+      await api(`/dots/${scout.id}`, 'PUT', { manages: ['dots'] });
+      await newChat();
+      await say('Make me a Dot that reads the press for our studio.', [
+        use('change_dot', {
+          action: 'create',
+          name: 'Press reader',
+          role: 'You read the press for a small design studio. Every morning you pick at most five pieces that matter to us: new tenders, prizes, and what other studios do. For each you write two sentences and give the link. You leave out rumours and advertising.',
+        }),
+        { job: 'I wrote a role for it. It starts when you approve.' },
+      ]);
+      await page.waitForSelector('text=It starts when');
+      await page.getByText('Needs your approval').scrollIntoViewIfNeeded();
+      await take('dot-card');
+      await page.getByRole('button', { name: 'Deny' }).click();
+      await page.waitForSelector('text=Done.');
+      await wait(2500);
+
       // Approvals and the Inbox
       await newChat();
       await say('Tell anna@example.com that Thursday at ten works.', [

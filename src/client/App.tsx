@@ -73,7 +73,13 @@ import {
   SchedulesContext,
   type ChatSchedules,
 } from './schedule/ScheduleProposalCard';
-import { WorkspaceDialog, isStore, type Dialog } from './WorkspaceDialog';
+import {
+  WorkspaceDialog,
+  isStore,
+  type DeleteDialog,
+  type Dialog,
+} from './WorkspaceDialog';
+import { DeleteDot } from './dots/DeleteDot';
 import { TriggerDialog } from './TriggerDialog';
 import { Composer } from './composer/Composer';
 import { useLiveRefresh } from './live-refresh';
@@ -206,13 +212,13 @@ export function App() {
     );
   const [auth, setAuth] = useState('');
   const [needsAuth, setNeedsAuth] = useState(false);
-  const [dialog, showDialog] = useState<Dialog>();
+  const [dialog, showDialog] = useState<Dialog | DeleteDialog>();
   // Settings and the Store are pages; everything that opened them as a dialog still can.
   const [settings, setSettings] = useState<Dialog>({ type: 'settings' });
   const [store, setStore] = useState<Dialog>({ type: 'settings', store: true });
   /** The workspace the server sent last, also before it is on screen. */
   const latest = useRef<WorkspaceState>(undefined);
-  const setDialog = (next?: Dialog) => {
+  const setDialog = (next?: Dialog | DeleteDialog) => {
     // The form keeps what it opened with: it starts from the Dot as it was saved a moment ago.
     if (next?.type === 'dot' && next.dot) {
       const { id } = next.dot;
@@ -950,6 +956,7 @@ export function App() {
               <DotPanel
                 key={dot.id}
                 dot={dot}
+                dots={workspace.dots}
                 live={dotLive.get(dot.id)}
                 tasks={state.tasks.filter((task) =>
                   workspace.conversations.some(
@@ -1188,7 +1195,14 @@ export function App() {
           </main>
         )}
       </div>
-      {dialog && (
+      {dialog?.type === 'delete-dot' && (
+        <DeleteDot
+          dot={dialog.dot}
+          onDeleted={() => void refresh()}
+          onClose={() => setDialog(undefined)}
+        />
+      )}
+      {dialog && dialog.type !== 'delete-dot' && (
         <WorkspaceDialog
           key={dialog.type}
           dialog={dialog}

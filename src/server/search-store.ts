@@ -1,4 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
+import { NOT_DELETED } from './dots/not-deleted.js';
 
 /** Escapes `\`, `%` and `_` so a LIKE pattern matches the typed text literally. */
 export const escapeLike = (text: string) => text.replace(/[\\%_]/g, '\\$&');
@@ -59,7 +60,7 @@ export class SearchStore {
   chats(query: string): ChatRow[] {
     return this.db
       .prepare(
-        `SELECT id, dotId, title FROM thread_bindings WHERE ownerId=? AND title ${LIKE} LIMIT 500`,
+        `SELECT id, dotId, title FROM thread_bindings WHERE ownerId=? AND dotId ${NOT_DELETED} AND title ${LIKE} LIMIT 500`,
       )
       .all(this.ownerId, contains(query))
       .map((row) => ({
@@ -92,7 +93,7 @@ export class SearchStore {
     return this.db
       .prepare(
         `SELECT id, name, instructions, createdAt, (name ${LIKE}) AS nameHit FROM dots
-         WHERE name ${LIKE} OR instructions ${LIKE} ORDER BY nameHit DESC, createdAt DESC, id LIMIT ?`,
+         WHERE deletedAt IS NULL AND (name ${LIKE} OR instructions ${LIKE}) ORDER BY nameHit DESC, createdAt DESC, id LIMIT ?`,
       )
       .all(pattern, pattern, pattern, limit)
       .map((row) => ({

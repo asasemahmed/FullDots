@@ -186,6 +186,9 @@ export class TeamRunService {
   }): { prompt: string; tools: ToolDefinition[] } | undefined {
     const team = this.teamOf(input.threadId);
     if (!team || team.leadDotId !== input.dotId) return undefined;
+    const { outsideText, teams } = this.deps.workspace;
+    // A Dot can have written what the lead is told about the team.
+    outsideText.wasRead(input.threadId, teams.wroteAfter(team.id));
     const tools =
       team.mode === 'lead' &&
       team.members.length > 0 &&
@@ -381,6 +384,11 @@ export class TeamRunService {
         : team.members.find((member) => member.dotId === step.dotId)?.role;
     try {
       if (!lead || !target) throw new Error('This Dot no longer exists.');
+      // The member is told its role, which a Dot can have written.
+      workspace.outsideText.wasRead(
+        run.threadId,
+        workspace.teams.wroteAfter(team.id),
+      );
       const context = [
         role ? `Your role on the team: ${role}.` : '',
         options.previous

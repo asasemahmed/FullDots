@@ -37,4 +37,12 @@ Good first jobs:
 | Know how you like things done         | A [skill](../SKILLS.md), or its [note about you](../SETUP.md#dot-notes)                   |
 | Keep pages and files                  | [Spaces](../SPACES.md)                                                                    |
 
+## Delete a Dot
+
+Choose **Delete Dot…** in its **…** menu. FullDots says what goes along with it. You can bring it back for 30 days in **Settings → Deleted Dots**. See [Delete a Dot](../UI.md#delete-a-dot).
+
+You can also ask one Dot to look after the others: "Make me a Dot that reads the press for our studio." Turn on **Other Dots and teams** under **Managing FullDots** in its form first. You approve each change. See [Let a Dot manage your Dots](../TEAMS.md#let-a-dot-manage-your-dots).
+
+![Scout asks to create a Dot named Press reader, with its whole role and what it may do](../screenshots/guide-dot-card.png)
+
 **Next:** [Work that runs by itself](routines.md)

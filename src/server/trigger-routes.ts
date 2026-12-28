@@ -124,10 +124,13 @@ export function triggerRoutes(deps: {
     new URL(`/api/hooks/${id}`, deps.publicOrigin).toString();
   app.get('/triggers', (c) =>
     c.json({
-      triggers: deps.triggers.views().map((trigger) => ({
-        ...trigger,
-        url: trigger.kind === 'webhook' ? hookUrl(trigger.id) : null,
-      })),
+      triggers: deps.triggers
+        .views()
+        .filter(({ dotId }) => !deps.workspace.isDeleted(dotId))
+        .map((trigger) => ({
+          ...trigger,
+          url: trigger.kind === 'webhook' ? hookUrl(trigger.id) : null,
+        })),
     }),
   );
   app.post('/triggers', async (c) => {

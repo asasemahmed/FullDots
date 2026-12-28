@@ -157,6 +157,23 @@ export class ChannelService {
     if (this.started && parsed.enabled) void this.connect(provider);
     return this.settings().find((item) => item.provider === provider)!;
   }
+  /** A Dot that is deleted no longer answers here. The tokens stay, for another Dot. */
+  release(dotId: string) {
+    for (const provider of ['slack', 'telegram'] as const) {
+      const { workspaceId, ownerUserIds, chatId, ...setting } =
+        this.store.settings(provider);
+      if (setting.dotId !== dotId) continue;
+      this.store.configure(provider, {
+        enabled: false,
+        dotId: '',
+        workspaceId,
+        ownerUserIds,
+        chatId,
+      });
+      this.failures.delete(provider);
+      void this.disconnect(provider);
+    }
+  }
   async start() {
     if (this.started) return;
     this.started = true;

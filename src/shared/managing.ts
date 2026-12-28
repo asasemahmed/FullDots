@@ -2,14 +2,21 @@
 // sees on a card how it is now and how it will be.
 
 /** The parts of FullDots a Dot can be allowed to change. Each is off until the owner turns it on. */
-export const MANAGE_AREAS = ['routines'] as const;
+export const MANAGE_AREAS = ['routines', 'dots'] as const;
 export type ManageArea = (typeof MANAGE_AREAS)[number];
 
 export const LIST_ROUTINES = 'list_routines';
 export const CHANGE_ROUTINE = 'change_routine';
+export const LIST_DOTS = 'list_dots';
+export const CHANGE_DOT = 'change_dot';
+export const CHANGE_TEAM = 'change_team';
+/** The tools a Dot looks with before it changes something. Their results are FullDots' own. */
+export const LIST_TOOLS: readonly string[] = [LIST_ROUTINES, LIST_DOTS];
 
 const CHANGE_TOOLS: Readonly<Record<string, ManageArea>> = {
   [CHANGE_ROUTINE]: 'routines',
+  [CHANGE_DOT]: 'dots',
+  [CHANGE_TEAM]: 'dots',
 };
 /** The part of FullDots a tool changes; undefined for every other tool. */
 export const changedArea = (

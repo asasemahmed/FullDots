@@ -38,6 +38,7 @@ import {
   Search,
   Settings2,
   SquarePen,
+  Trash2,
   UserPlus,
   Users,
   Workflow,
@@ -52,7 +53,7 @@ import type {
 import { Mascot, dotLook } from '../Mascot';
 import { ThreadList } from '../ThreadList';
 import type { ExportAction } from '../conversation-export';
-import type { Dialog } from '../WorkspaceDialog';
+import type { DeleteDialog, Dialog } from '../WorkspaceDialog';
 import {
   chatRecency,
   chatWhen,
@@ -138,7 +139,7 @@ export interface SidebarProps {
   onView: (view: 'chat' | PageName) => void;
   /** Where the pages put their own column; nothing keeps the chats there. */
   onSlot?: (view: ColumnView, element: HTMLElement | null) => void;
-  onDialog: (dialog: Dialog) => void;
+  onDialog: (dialog: Dialog | DeleteDialog) => void;
   /** Opens the Ctrl+K palette. */
   onOpenPalette?: (query?: string) => void;
   /** Opens everything about the open Dot, beside its chat. */
@@ -196,6 +197,7 @@ function DotRow({
   onInfo,
   onNewChat,
   onEdit,
+  onDelete,
   onTogglePause,
   onSelectThread,
   onRenameThread,
@@ -219,6 +221,8 @@ function DotRow({
   onInfo?: () => void;
   onNewChat: () => void;
   onEdit: () => void;
+  /** Missing for the last Dot. */
+  onDelete?: () => void;
   onTogglePause?: () => void;
   onSelectThread: (id: string) => void;
   onRenameThread: (id: string, title: string) => Promise<boolean>;
@@ -383,6 +387,16 @@ function DotRow({
               ),
               onSelect: onHide,
             },
+            ...(onDelete
+              ? [
+                  {
+                    id: 'delete',
+                    label: 'Delete Dot…',
+                    icon: <Trash2 size={14} aria-hidden />,
+                    onSelect: onDelete,
+                  },
+                ]
+              : []),
           ]}
         />
       </div>
@@ -618,6 +632,9 @@ export function Sidebar({
       }
       onNewChat={() => onNewChat(item)}
       onEdit={() => onDialog({ type: 'dot', dot: item, spaceId: item.spaceId })}
+      {...(workspace.dots.length > 1
+        ? { onDelete: () => onDialog({ type: 'delete-dot', dot: item }) }
+        : {})}
       onTogglePause={() => onTogglePause?.(item)}
       onSelectThread={onSelectThread}
       onRenameThread={onRenameThread}

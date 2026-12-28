@@ -2,6 +2,9 @@
 // anything, so that the owner can see what would happen; it makes the change; and it can put it back.
 import type { ToolDefinition } from '@copilotkit/runtime/v2';
 import type { ManageArea, ProposedChange } from '../../shared/managing.js';
+import type { OutsideSource } from '../../shared/outside-text.js';
+import { distinctSources } from '../outside-text/store.js';
+import type { WorkspaceStore } from '../workspace.js';
 
 /** Why a change cannot be undone, in a sentence for the owner. */
 export class UndoError extends Error {}
@@ -12,6 +15,25 @@ export interface Author {
   threadId: string;
   turnId: string;
 }
+
+/** The outside text a Dot had in front of it when it wrote something; an empty list when there was none. */
+export const readBefore = (
+  workspace: Pick<WorkspaceStore, 'outsideText' | 'dot'>,
+  { dotId, threadId }: Pick<Author, 'dotId' | 'threadId'>,
+): OutsideSource[] =>
+  distinctSources([
+    ...workspace.outsideText.all(threadId),
+    // Its own role can come from a Dot that had read something.
+    ...(workspace.dot(dotId)?.wroteAfter ?? []),
+  ]);
+
+/** The start of a text on one line, for names in a sentence. */
+export const clip = (text: string, max: number) => {
+  const chars = Array.from(text.replace(/\s+/g, ' ').trim());
+  return chars.length > max
+    ? `${chars.slice(0, max - 1).join('')}…`
+    : chars.join('');
+};
 
 /** The stamp of a thing that is not there. */
 export const GONE = 'gone';

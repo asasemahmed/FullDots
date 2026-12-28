@@ -1,0 +1,52 @@
+.role-author {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  align-items: center;
+  margin: 10px 0 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+.role-author-error {
+  margin: 8px 0 0;
+  color: var(--danger);
+  font-size: var(--text-sm);
+}
+.fd-add-dot.delete-dot {
+  width: min(400px, 100%);
+}
+.delete-dot .fd-add-dot-actions button {
+  font-size: var(--text-md);
+}
+.delete-dot > div:not(.fd-add-dot-actions) {
+  display: grid;
+  gap: var(--space-2);
+}
+.delete-dot > div p {
+  font-size: var(--text-md);
+  line-height: 1.5;
+  text-wrap: balance;
+}
+.delete-dot .fd-add-dot-actions .is-danger {
+  border-color: var(--danger);
+  background: var(--danger);
+  color: var(--surface);
+}
+.deleted-dots .mascot {
+  flex: none;
+  width: 40px;
+  height: 40px;
+}
+.deleted-dots .link-button {
+  padding: 0 6px;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: var(--text-sm);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.deleted-dots .is-danger {
+  border-color: var(--danger);
+  color: var(--danger);
+}

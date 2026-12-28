@@ -33,6 +33,12 @@ export class ComputerStore {
         `INSERT INTO action_audit(id,dotId,threadId,tool,actor,outcome,createdAt) SELECT id,dotId,NULL,action,actor,outcome,createdAt FROM computer_audit`,
       );
   }
+  /** True once the owner has set up a computer for this Dot, also when it is off now. */
+  has(id: string): boolean {
+    return !!this.db
+      .prepare('SELECT 1 FROM computer_permissions WHERE dotId=?')
+      .get(id);
+  }
   permissions(id: string): ComputerPermissions {
     const row = this.db
       .prepare('SELECT value, kind FROM computer_permissions WHERE dotId=?')

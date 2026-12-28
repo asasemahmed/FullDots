@@ -4,6 +4,24 @@
 
 All notable changes to FullDots are listed here. The project follows [Semantic Versioning](https://semver.org), and releases before 1.0 may have changed without notice.
 
+## 2.11.0 (2026-12-28)
+
+You can delete a Dot, and a Dot can manage your other Dots when you ask it to.
+
+### Upgrading from 2.10.0
+
+Nothing to set. On a server, pull `v2.11.0`, then run `npm ci` (from source), or rebuild or pull the images. The Dot computer images have not changed.
+
+### Added
+
+- **Delete a Dot.** **Delete Dot…** is in the menu of each Dot and in its form. It says what goes along first. For 30 days the Dot waits in **Settings → Deleted Dots**, and **Restore** brings it back with its chats, routines and teams; then it goes for good. Pages stay. See [Delete a Dot](UI.md#delete-a-dot).
+- **A Dot can manage your other Dots** when you ask it to: make one, change its role or name, pause, resume or delete it, and put Dots in teams. Turn it on in the form of the Dot under **Managing FullDots → Other Dots and teams**. You approve every change on a card that shows the whole role and what that Dot may do, and **Undo** works for 30 days. A Dot can never give a Dot a connector, a computer or a freer approval mode, or anything it does not have itself. See [Let a Dot manage your Dots](TEAMS.md#let-a-dot-manage-your-dots).
+- **Who wrote a role.** The form and the panel of a Dot say when another Dot wrote its role, and which text from outside that Dot had read before.
+
+### Good to know
+
+- FullDots 2.10.0 does not know about deleted Dots. If you go back to it, they are in the list again and their routines run, so restore or delete them for good first. **Changed by Dots** does not open there while it lists a change of a Dot or a team.
+
 ## 2.10.0 (2026-12-28)
 
 A Dot can change its own routines when you ask it to, and you can undo it.

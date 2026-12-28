@@ -315,6 +315,15 @@ export interface Dot {
   showGuesses?: boolean;
   /** Empty by default: the parts of FullDots this Dot may change, each time after its owner agrees. */
   manages?: ManageArea[];
+  /** The Dot that made this one; missing or null when the owner did. */
+  createdBy?: string | null;
+  /** The Dot that wrote the role, while `wroteAfter` is set. */
+  roleBy?: string | null;
+  /**
+   * Null: the role is the owner's own text, or they have read it. A list: a Dot wrote it, and had read
+   * this outside text before; the list can be empty.
+   */
+  wroteAfter?: OutsideSource[] | null;
   /** Off by default. Also needs the workspace switch and COMPOSIO_API_KEY. */
   composioAllowed?: boolean;
   /** Toolkit slugs such as `gmail`. Empty means every toolkit in the Composio project. */

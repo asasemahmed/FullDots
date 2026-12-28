@@ -2,7 +2,7 @@
 // one that looks right. Only what came from outside the Dot counts as read: the owner's messages and
 // files, its instructions and notes, and tool results. What the Dot wrote itself does not, also when
 // it comes back from a page or a form. The owner sees a mark on the approval; nothing is blocked.
-import { changedArea, LIST_ROUTINES } from '../shared/managing.js';
+import { changedArea, LIST_TOOLS } from '../shared/managing.js';
 import type { UnseenFact } from '../shared/types.js';
 
 /** More would hide the action below them. */
@@ -113,7 +113,7 @@ export class FactLog {
   /** A finished tool call: its result counts, except for what the Dot put in. */
   result(tool: string, args: unknown, output: unknown, ok = true) {
     // Its routines hold what it wrote itself, maybe in another chat.
-    if (tool === LIST_ROUTINES || changedArea(tool)) return;
+    if (LIST_TOOLS.includes(tool) || changedArea(tool)) return;
     const result = parsed(output);
     const written = this.unseen(tool, args, false);
     if (OPENS.has(tool) && ok) {

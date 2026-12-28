@@ -75,7 +75,7 @@ export interface ResumeQueueDeps {
   /** A marker older than this is given up on (default 7 days). */
   maxAgeMs?: number;
   /** A paused Dot, or one in a paused workspace, gets no resume turns until it is resumed. */
-  isPaused?: (dotId: string) => boolean;
+  isPaused?: (dotId: string, threadId: string) => boolean;
   /**
    * False when the marker's Dot may no longer act in its thread (a participant removed from a group
    * chat): the marker is given up instead of retried.
@@ -176,7 +176,7 @@ export class ResumeQueue {
       if (dotId === marker.dotId) return 'deferred';
     if (registry.isThreadRunning(marker.threadId)) return 'deferred';
     if (registry.isDotBusy(marker.dotId)) return 'deferred';
-    if (this.deps.isPaused?.(marker.dotId)) return 'deferred';
+    if (this.deps.isPaused?.(marker.dotId, marker.threadId)) return 'deferred';
     if (this.deps.belongs && !this.deps.belongs(marker))
       return this.giveUp(
         [marker],

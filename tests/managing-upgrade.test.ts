@@ -26,6 +26,12 @@ it('opens a database from before', () => {
   old.exec(`ALTER TABLE tasks DROP COLUMN createdBy;
     ALTER TABLE tasks DROP COLUMN wroteAfter;
     ALTER TABLE dots DROP COLUMN manages;
+    ALTER TABLE dots DROP COLUMN createdBy;
+    ALTER TABLE dots DROP COLUMN roleBy;
+    ALTER TABLE dots DROP COLUMN wroteAfter;
+    ALTER TABLE dots DROP COLUMN deletedAt;
+    ALTER TABLE dots DROP COLUMN leftBehind;
+    ALTER TABLE teams DROP COLUMN wroteAfter;
     ALTER TABLE approvals DROP COLUMN change;
     ALTER TABLE approvals DROP COLUMN args;
     DROP TABLE managed_changes;`);
@@ -37,7 +43,12 @@ it('opens a database from before', () => {
     createdBy: null,
     wroteAfter: null,
   });
-  expect(workspace.dot(dot!.id)!.manages).toEqual([]);
+  expect(workspace.dot(dot!.id)).toMatchObject({
+    manages: [],
+    createdBy: null,
+    wroteAfter: null,
+  });
+  expect(workspace.deletedDots()).toEqual([]);
   expect(workspace.approvals.list()).toEqual([]);
   expect(workspace.managedChanges.list()).toEqual([]);
   store.close();

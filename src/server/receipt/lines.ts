@@ -5,7 +5,7 @@ import { ASK_SPACE_FILE } from '../../shared/file-reader.js';
 import { ASK_FOR_TRY } from '../../shared/first-try.js';
 import { PROPOSE_SCHEDULE } from '../../shared/schedule-proposal.js';
 import type { ReceiptLine } from '../../shared/receipt.js';
-import { LIST_ROUTINES, changedArea } from '../../shared/managing.js';
+import { LIST_TOOLS, changedArea } from '../../shared/managing.js';
 import { mcpToolName } from '../../shared/step-label.js';
 import { NOTHING_TO_TELL } from '../checks/tools.js';
 import { TAKE_BACK_TOOLS } from '../../shared/take-back.js';
@@ -54,7 +54,7 @@ const SILENT = new Set([
   PROPOSE_SCHEDULE,
   'remember_preference',
   'list_reminders',
-  LIST_ROUTINES,
+  ...LIST_TOOLS,
   'check_delegation',
   NOTHING_TO_TELL,
   'request_approval',

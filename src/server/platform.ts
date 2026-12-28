@@ -11,6 +11,9 @@ import { inboxSnapshot } from './inbox-routes.js';
 import { ByHeart } from './by-heart/service.js';
 import { Checks } from './checks/checks.js';
 import { Managing } from './managing/service.js';
+import { DotDeleting } from './dots/deleting.js';
+import { OtherDots } from './dots/other-dots.js';
+import { interruptRuns } from './dots/stop-work.js';
 import { Routines } from './routines/routines.js';
 import { SigningService } from './signing/service.js';
 import { ChatSummaries } from './chat-summary.js';
@@ -99,6 +102,8 @@ export class Platform {
   readonly checks: Checks;
   /** What Dots may change in FullDots itself. */
   readonly managing: Managing;
+  /** Deleting a Dot, and bringing it back. */
+  readonly deleting: DotDeleting;
   /** What the runs of a task cost, and the most one may use. */
   readonly runCosts: RunCosts;
   readonly signing: SigningService;
@@ -158,8 +163,12 @@ export class Platform {
       relayMax: config.teamRelayMax ?? 4,
     });
     // A pause of the whole workspace holds background work back just like a pause of one Dot.
-    const isPaused = (dotId: string) =>
-      store.settings().paused || !!workspace.dot(dotId)?.paused;
+    const isPaused = (dotId: string, threadId?: string) =>
+      store.settings().paused ||
+      !!workspace.dot(dotId)?.paused ||
+      // What a deleted Dot had to go on with waits, in case it comes back.
+      workspace.isDeleted(dotId) ||
+      (!!threadId && workspace.isDeletedChat(threadId));
     this.resumes = new ResumeQueue({
       store: workspace.resumes,
       registry: turns,
@@ -260,7 +269,10 @@ export class Platform {
       records: () => ({
         unread: workspace.inbox
           .list('result')
-          .filter(({ readAt }) => readAt === null),
+          .filter(
+            ({ readAt, dotId }) =>
+              readAt === null && !workspace.isDeleted(dotId),
+          ),
         tasks: store
           .tasks()
           .map((task) => ({
@@ -409,6 +421,28 @@ export class Platform {
           workspace,
           timeZone: () => ownerTimeZone(store),
         }),
+        new OtherDots({
+          workspace,
+          deleting: () => this.deleting,
+          connectors: (dotId) =>
+            workspace.connectors.grants(dotId).flatMap((grant) => {
+              const name = workspace.connectors.get(grant.connectorId)?.name;
+              const known = this.connectors.toolsCached(grant.connectorId);
+              const tools = known.filter((tool) => included(grant, tool));
+              // While it is not connected, nobody knows its tools: then it may be more, not less.
+              return name && (tools.length || !known.length)
+                ? [
+                    {
+                      name,
+                      writes:
+                        !known.length || tools.some((tool) => !tool.readOnly),
+                    },
+                  ]
+                : [];
+            }),
+          pause: (dotId, paused) => this.pauseDot(dotId, paused),
+          changed: () => this.events.emit('workspace.changed', {}),
+        }),
       ],
       changes: workspace.managedChanges,
       approvals: workspace.approvals,
@@ -436,6 +470,7 @@ export class Platform {
       },
       connectors: this.connectors,
       isPaused,
+      isDeleted: (dotId) => workspace.isDeleted(dotId),
       grantAllows: (dotId, connectorId, tool) => {
         const grant = workspace.connectors.grant(dotId, connectorId);
         return !!grant && included(grant, tool);
@@ -474,6 +509,21 @@ export class Platform {
     this.team.setRunHook((delegation) =>
       this.teamRuns.stepFinished(delegation),
     );
+    this.deleting = new DotDeleting({
+      workspace,
+      store,
+      runner: this.runner,
+      turns,
+      computers: this.computers,
+      team: this.team,
+      teamRuns: this.teamRuns,
+      channels: () => this.channels,
+      changed: () => {
+        this.events.emit('workspace.changed', {});
+        this.events.emit('inbox.changed', {});
+        this.resumes.wake();
+      },
+    });
     this.pages = new PageService(workspace, () => {
       this.requireReady();
       return {
@@ -651,6 +701,16 @@ export class Platform {
     this.triggers.start();
     this.reminders.start();
     this.brief.start();
+    this.deleting.start();
+  }
+  /** A paused Dot stops what it does and starts nothing; resumed, it goes on with what waited. */
+  pauseDot(dotId: string, paused: boolean) {
+    const dot = this.workspace.setDotPaused(dotId, paused);
+    if (paused) {
+      this.turns.stop(dotId);
+      interruptRuns(this.store, this.workspace, dotId, 'the Dot was paused');
+    } else this.resumes.wake();
+    return dot;
   }
   /** Why a connector tool cannot be polled for this Dot; undefined when it can. */
   pollProblem(dotId: string, connectorId: string, toolName: string) {
@@ -672,6 +732,7 @@ export class Platform {
     this.computers.remoteComputers?.stop();
     this.reminders.stop();
     this.brief.stop();
+    this.deleting.stop();
     await this.channels.stop();
     // Open event streams first: they would otherwise hold the HTTP server's close.
     this.events.close();

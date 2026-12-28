@@ -42,6 +42,7 @@ async function show(dot: Dot = base, tasks: Task[] = []) {
   const panel = (
     <DotPanel
       dot={dot}
+      dots={[dot]}
       tasks={tasks}
       defaultModel={null}
       onSave={onSave}

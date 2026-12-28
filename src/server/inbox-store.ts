@@ -123,16 +123,21 @@ export class InboxStore {
       .map(toItem);
   }
 
-  counts(): { questions: number; results: number; unread: number } {
+  /** `except`: the Dots whose items do not count. */
+  counts(except: readonly string[] = []): {
+    questions: number;
+    results: number;
+    unread: number;
+  } {
     const row = this.db
       .prepare(
         `SELECT
           SUM(CASE WHEN ${OPEN} THEN 1 ELSE 0 END) AS questions,
           SUM(CASE WHEN kind='result' AND archivedAt IS NULL THEN 1 ELSE 0 END) AS results,
           SUM(CASE WHEN kind='result' AND archivedAt IS NULL AND readAt IS NULL THEN 1 ELSE 0 END) AS unread
-         FROM inbox_items`,
+         FROM inbox_items WHERE dotId NOT IN (${except.map(() => '?').join(', ')})`,
       )
-      .get();
+      .get(...except);
     return {
       questions: Number(row?.questions ?? 0),
       results: Number(row?.results ?? 0),

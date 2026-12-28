@@ -235,22 +235,6 @@
 .flow-delete-ask .task-controls {
   margin: 10px 0 0;
 }
-.task-text-note {
-  margin-top: 12px;
-  padding: 10px 12px;
-  border-radius: 10px;
-  background: var(--amber-50);
-  font-size: var(--text-sm);
-  line-height: 1.5;
-}
-.task-text-note strong {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-.task-text-note p {
-  margin: 4px 0 8px;
-}
 .flow-delete {
   margin-left: auto;
 }
