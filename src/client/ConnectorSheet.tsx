@@ -41,6 +41,7 @@ import {
   knownEnv,
 } from './ConnectorGallery';
 import { ConnectorLogo } from './connector-logos';
+import { threadHash } from './app-hash';
 import { draftCommandLine } from './registry-connector';
 import type { ConnectorAuthController } from './useConnectorAuth';
 import {
@@ -352,6 +353,28 @@ export function draftToBody(
   const keys = rowsToKeys(draft.rows);
   if (Object.keys(keys).length) body.keys = keys;
   return body;
+}
+
+const LOSES_KEY = 'This deletes the saved key. Continue?';
+/** Whether the server forgets a pasted key when this is saved: it keeps only those that are still used. */
+export function losesKey(
+  { headers, env }: Pick<ConnectorView, 'headers' | 'env'>,
+  next: Pick<Partial<ConnectorConfig>, 'headers' | 'env'>,
+): boolean {
+  const valuesOf = (from: typeof next) => [
+    ...Object.values(from.headers ?? headers),
+    ...Object.values(from.env ?? env),
+  ];
+  const used = valuesOf(next).flatMap((value) =>
+    'env' in value ? value.env : [],
+  );
+  return [...Object.values(headers), ...Object.values(env)].some(
+    (value) =>
+      'env' in value &&
+      !!value.pasted &&
+      !value.pasted.lost &&
+      !used.includes(value.env),
+  );
 }
 
 // ---- Requests -------------------------------------------------------------------
@@ -1596,12 +1619,14 @@ export function ConnectorSheet(props: ConnectorSheetProps) {
         <PresetPanel preset={preset} view={view} setView={setView} {...props} />
       ) : connector && view === 'edit' ? (
         <EditPanel
+          key={connector.id}
           connector={connector}
           {...props}
           onDone={() => setView('main')}
         />
       ) : connector ? (
         <ConnectorPanel
+          key={connector.id}
           connector={connector}
           preset={preset}
           view={view}
@@ -1987,13 +2012,15 @@ function EditPanel({
     setProblems(local);
     setWarnings([]);
     if (local.length) return;
+    const body = draftToBody(draft);
+    if (losesKey(connector, body) && !window.confirm(LOSES_KEY)) return;
     setSaving(true);
     try {
       onSaved(
         await connectorRequest<ConnectorView>(
           `/connectors/${connector.id}`,
           'PATCH',
-          draftToBody(draft),
+          body,
         ),
       );
       onDone();
@@ -2021,6 +2048,41 @@ function EditPanel({
   );
 }
 
+// ---- After it is connected ----------------------------------------------------------------
+
+/** The Dot that waited for this connector while its page was open. */
+function useWaitedDot(connector: ConnectorView | undefined) {
+  const [waited, setWaited] = useState<ConnectorView['waitingDot']>();
+  const waiting = connector?.waitingDot;
+  useEffect(() => {
+    if (waiting) setWaited(waiting);
+  }, [waiting?.dotId, waiting?.threadId]);
+  // On a later visit it is old news.
+  useEffect(() => () => setWaited(undefined), []);
+  return waited;
+}
+
+/** What comes next: the Dot that asked goes on by itself, and any other one has to be turned on. */
+function WhatNext({
+  waited,
+  dots,
+}: {
+  waited: ConnectorView['waitingDot'];
+  dots: Dot[] | undefined;
+}) {
+  const dot = dots?.find(({ id }) => id === waited?.dotId);
+  if (waited && dot)
+    return (
+      <>
+        {dot.name} goes on in the chat{dot.paused ? ' once you resume it' : ''}.{' '}
+        <a className="cs-link" href={threadHash(dot.id, waited.threadId)}>
+          Open the chat
+        </a>
+      </>
+    );
+  return dots?.length ? 'Choose below which Dots may use it.' : null;
+}
+
 // ---- Browser sign-in ----------------------------------------------------------------------
 
 function OAuthPanel({
@@ -2028,6 +2090,7 @@ function OAuthPanel({
   preset,
   setView,
   auth,
+  dots,
   onSaved,
 }: PanelProps & {
   connector?: ConnectorView;
@@ -2044,46 +2107,57 @@ function OAuthPanel({
       : 'this service';
   const state = auth.state;
   const status = connector?.status;
+  // Until it says which connector it is for, it is the one on this page.
   const mine =
     state.phase !== 'idle' &&
-    (connector ? state.connectorId === connector.id : !state.connectorId);
+    (!state.connectorId || state.connectorId === connector?.id);
   const running = ['starting', 'waiting', 'finishing'].includes(state.phase);
   const otherRunning = running && !mine;
-  const connected = status?.state === 'connected';
+  const works = status?.state === 'connected';
+  // One that works with a key can still change to the sign-in.
+  const withKey = works && connector?.auth === 'token';
+  const connected = works && !withKey;
   const reconnect = !!status?.authorizedAt;
-  const tokenEnv = preset?.tokenEnv;
+  // Nobody knows what a server without a preset takes. Of the others, some take no token.
+  const takesToken = !preset || !!preset.tokenEnv;
+  const waited = useWaitedDot(connector);
   const [advancedOpen, setAdvancedOpen] = useState(false);
 
-  const connect = () =>
+  const connect = () => {
+    // The sign-in sets the Authorization header itself. The other ones stay.
+    const headers = Object.fromEntries(
+      Object.entries(connector?.headers ?? {})
+        .filter(([name]) => name.toLowerCase() !== 'authorization')
+        .map(([name, value]): [string, ConnectorValue] => [
+          name,
+          'env' in value ? { env: value.env } : { literal: value.literal },
+        ]),
+    );
+    // Asked first: the sign-in window would open in front of the question.
+    if (
+      connector &&
+      connector.auth !== 'oauth' &&
+      losesKey(connector, { headers }) &&
+      !window.confirm(LOSES_KEY)
+    )
+      return;
     auth.start(async () => {
       if (!connector) {
         const view = await createFrom({ ...draft, auth: 'oauth' });
         onSaved(view);
         return view.id;
       }
-      if (connector.auth !== 'oauth') {
-        // Switching from a token: drop the Authorization header, keep the rest.
-        const view = await connectorRequest<ConnectorView>(
-          `/connectors/${connector.id}`,
-          'PATCH',
-          {
-            auth: 'oauth',
-            headers: Object.fromEntries(
-              Object.entries(connector.headers)
-                .filter(([name]) => name.toLowerCase() !== 'authorization')
-                .map(([name, value]): [string, ConnectorValue] => [
-                  name,
-                  'env' in value
-                    ? { env: value.env }
-                    : { literal: value.literal },
-                ]),
-            ),
-          },
+      if (connector.auth !== 'oauth')
+        onSaved(
+          await connectorRequest<ConnectorView>(
+            `/connectors/${connector.id}`,
+            'PATCH',
+            { auth: 'oauth', headers },
+          ),
         );
-        onSaved(view);
-      }
       return connector.id;
     });
+  };
 
   const waiting = state.phase === 'waiting' && mine;
   const failedHere = state.phase === 'failed' && mine;
@@ -2108,8 +2182,7 @@ function OAuthPanel({
             <span> since {formatDate(status.authorizedAt)}</span>
           )}
           <p>
-            {title} is ready. Your Dots can use it once you give them access in
-            their settings.
+            {title} is ready. <WhatNext waited={waited} dots={dots} />
           </p>
         </Banner>
       )}
@@ -2183,6 +2256,8 @@ function OAuthPanel({
       )}
       {!connected && !waiting && !failedHere && (
         <p className="cs-muted">
+          {withKey &&
+            'It works with a key now. The sign-in takes the place of that key. '}
           You sign in on {title}’s own page. FullDots never sees your password,
           and the access it receives stays on this computer.
         </p>
@@ -2216,7 +2291,7 @@ function OAuthPanel({
             </>
           ) : (
             <>
-              {tokenEnv && !running && (
+              {takesToken && !running && (
                 <button
                   type="button"
                   className="cs-btn cs-btn-ghost cs-footer-alt"
@@ -2271,6 +2346,7 @@ function TokenPanel({
   view,
   setView,
   connectors,
+  dots,
   onSaved,
 }: PanelProps & {
   connector?: ConnectorView;
@@ -2375,6 +2451,8 @@ function TokenPanel({
     });
 
   const connected = connector?.status.state === 'connected';
+  const waited = useWaitedDot(connector);
+  const { keysUrl, hint } = preset?.tokenEnv ?? {};
   const setup = (
     <>
       <section className="cs-sec" aria-label="Set up a token">
@@ -2388,14 +2466,17 @@ function TokenPanel({
               <strong>Create a token</strong>
               <p>
                 {label ? `${label}. ` : ''}
+                {hint ? `${hint} ` : ''}
                 {preset ? (
                   <a
                     className="cs-link"
-                    href={preset.docsUrl}
+                    href={keysUrl ?? preset.docsUrl}
                     target="_blank"
                     rel="noreferrer noopener"
                   >
-                    Open the {title} docs{' '}
+                    {keysUrl
+                      ? `Get it from ${title}`
+                      : `Open the ${title} docs`}{' '}
                     <ExternalLink size={12} aria-hidden="true" />
                   </a>
                 ) : (
@@ -2517,7 +2598,7 @@ function TokenPanel({
           </>
         }
       >
-        {preset?.auth === 'oauth' && (
+        {draft.transport === 'http' && (!preset || preset.auth === 'oauth') && (
           <button
             type="button"
             className="cs-btn cs-btn-ghost cs-footer-alt"
@@ -2568,6 +2649,9 @@ function TokenPanel({
               ? ' with the token you pasted.'
               : ' with a token from the server’s environment.'}
           </span>
+          <p>
+            {title} is ready. <WhatNext waited={waited} dots={dots} />
+          </p>
         </Banner>
       )}
       {connected ? (

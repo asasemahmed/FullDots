@@ -48,6 +48,10 @@ export const connectorHash = (id: string) =>
 export const flowHash = (taskId: string) =>
   `${PAGE_HASHES.tasks}/${encodeURIComponent(taskId)}`;
 
+/** Opens one chat of a Dot. */
+export const threadHash = (dotId: string, threadId: string) =>
+  `#/dots/${encodeURIComponent(dotId)}/threads/${encodeURIComponent(threadId)}`;
+
 const decode = (value: string): string | undefined => {
   try {
     return decodeURIComponent(value);

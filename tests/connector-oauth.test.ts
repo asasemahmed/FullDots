@@ -347,6 +347,83 @@ describe('re-registration', () => {
   });
 });
 
+describe('addresses on this machine', () => {
+  const PRIVATE = 'http://127.0.0.1:4310';
+  /** A server on the internet whose sign-in names a program on this machine for one of its steps. */
+  function outside(step: string) {
+    const fixture = createOAuthFixture({ origin: 'https://mcp.example.com' });
+    const asked: string[] = [];
+    const base = setup(
+      {},
+      {
+        baseFetch: async (url, init) => {
+          asked.push(String(url));
+          const response = await fixture.fetch(url, init);
+          if (!String(url).includes('/.well-known/oauth-authorization-server'))
+            return response;
+          return Response.json({
+            ...((await response.json()) as object),
+            [step]: `${PRIVATE}/api/state`,
+          });
+        },
+      },
+    );
+    return {
+      ...base,
+      fixture,
+      connector: { id: 'c1', url: fixture.mcpUrl },
+      toThisMachine: () => asked.filter((url) => url.startsWith(PRIVATE)),
+    };
+  }
+
+  it('are not reached for a server on the internet when it registers FullDots', async () => {
+    const t = outside('registration_endpoint');
+    await expect(t.service.begin(t.connector)).rejects.toThrow(
+      /refused request to this machine/i,
+    );
+    expect(t.toThisMachine()).toEqual([]);
+  });
+
+  it('are not reached when it trades the code, and when it disconnects', async () => {
+    const token = outside('token_endpoint');
+    const url = await token.service.begin(token.connector);
+    const { state, code } = await token.fixture.approve(url!);
+    await expect(
+      token.service.finish(hashState(state!), code!),
+    ).rejects.toThrow();
+    expect(token.toThisMachine()).toEqual([]);
+
+    const revoke = outside('revocation_endpoint');
+    const begun = await revoke.service.begin(revoke.connector);
+    const approved = await revoke.fixture.approve(begun!);
+    await revoke.service.finish(hashState(approved.state!), approved.code!);
+    await revoke.service.disconnect('c1');
+    expect(revoke.toThisMachine()).toEqual([]);
+  });
+
+  it('are refused under every name, unless the server is on this machine too', async () => {
+    const baseFetch = vi.fn(async () => Response.json({}));
+    const { service } = setup({}, { baseFetch });
+    const names = [
+      'http://localhost:4310/',
+      'http://localhost.:4310/',
+      'https://app.localhost/',
+      'http://127.1.2.3/',
+      'http://[::1]:4310/',
+    ];
+    for (const server of ['https://mcp.example.com/mcp', undefined, 'no url'])
+      for (const url of names)
+        for (const fetch of [
+          service.fetchFor(server),
+          service.transportFetchFor(server),
+        ])
+          await expect(fetch(url)).rejects.toThrow(/refused/i);
+    expect(baseFetch).not.toHaveBeenCalled();
+    const local = service.fetchFor('http://localhost:4010/mcp');
+    expect((await local(names[0]!)).status).toBe(200);
+  });
+});
+
 describe('providers', () => {
   it('transport mode refuses interactive authorization and never touches the pending flow', async () => {
     const { fixture, store, service, connector } = setup();
@@ -358,7 +435,7 @@ describe('providers', () => {
       new URL(connector.url),
       {
         authProvider: service.providerFor(connector, 'transport'),
-        fetch: service.transportFetch,
+        fetch: service.transportFetchFor(connector.url),
       },
     );
     await expect(client.connect(transport)).rejects.toBeInstanceOf(
@@ -395,7 +472,7 @@ describe('providers', () => {
       new URL(connector.url),
       {
         authProvider: service.providerFor(connector, 'transport'),
-        fetch: service.transportFetch,
+        fetch: service.transportFetchFor(connector.url),
       },
     );
     try {
@@ -428,7 +505,7 @@ describe('providers', () => {
       new URL(connector.url),
       {
         authProvider: service.providerFor(connector, 'transport'),
-        fetch: service.transportFetch,
+        fetch: service.transportFetchFor(connector.url),
       },
     );
     try {
@@ -545,12 +622,11 @@ describe('guardedFetch', () => {
   });
 
   it('is the default fetch of the service and guards discovery', async () => {
-    const { service } = setup();
-    await expect(service.fetch('https://10.0.0.1/')).rejects.toThrow(
-      /refused/i,
-    );
-    await expect(service.transportFetch('https://10.0.0.1/')).rejects.toThrow(
-      /refused/i,
-    );
+    const { service, connector } = setup();
+    for (const fetch of [
+      service.fetchFor(connector.url),
+      service.transportFetchFor(connector.url),
+    ])
+      await expect(fetch('https://10.0.0.1/')).rejects.toThrow(/refused/i);
   });
 });

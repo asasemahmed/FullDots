@@ -485,6 +485,8 @@ export class Platform {
             ? { search: (service: string) => searchRegistry(service) }
             : {}),
           inEnv: (name) => !!process.env[name]?.trim(),
+          allowStdio: !!config.connectorsAllowStdio,
+          connectedApps: !!config.composioApiKey,
           goOnWhenConnected: (connectorId, by) =>
             workspace.connectorAsks.add({
               connectorId,

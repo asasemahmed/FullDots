@@ -555,6 +555,8 @@ export interface ConnectorView extends Omit<Connector, 'headers' | 'env'> {
   headers: Record<string, ConnectorValueView>;
   env: Record<string, ConnectorValueView>;
   status: ConnectorStatus;
+  /** The Dot that asked for it, and goes on in this chat once it is connected. */
+  waitingDot?: { dotId: string; threadId: string };
 }
 /** A connector a Dot asked for, as the card under its reply shows it. */
 export interface AskedConnector {

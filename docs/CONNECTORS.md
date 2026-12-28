@@ -30,12 +30,12 @@ A connector shows one of these states:
 | `connected`   | Its tools are loaded and can be granted.                                                                                                                         |
 | `needs_auth`  | Not connected. A browser sign-in connector has no tokens yet, or the service revoked access. Its tools are not offered. See [Browser sign-in](#browser-sign-in). |
 | `missing_env` | It needs a key: paste it, or set the variable that is named.                                                                                                     |
-| `error`       | Connecting or validation failed. The message is shown with secrets removed.                                                                                      |
+| `error`       | Connecting or validation failed. A short message says why, with secrets removed.                                                                                 |
 | `disabled`    | The connector is turned off. Its tools are not offered.                                                                                                          |
 
 Use **Test** to check a connector and **Reload** to reconnect and reload its tool list.
 
-Connectors start in the background when the server starts. If a connector is still connecting when a turn starts, that turn gets no tools from it. A dropped connection is retried after 1, 2, 5, 15 and then 60 seconds. Each tool call times out after 30 seconds by default (`callTimeoutMs`, between 1 second and 10 minutes).
+Connectors start in the background when the server starts. If a connector is still connecting when a turn starts, that turn gets no tools from it. A dropped connection is retried after 1, 2, 5, 15 and then 60 seconds. When the server refuses the key or asks for a sign-in, FullDots waits an hour before it tries again, so that the service does not block you. **Save and test**, **Test** and **Reload** try at once. Each tool call times out after 30 seconds by default (`callTimeoutMs`, between 1 second and 10 minutes).
 
 ## Presets
 
@@ -52,23 +52,26 @@ The **Token alternative** column names the variable for a token that you keep in
 
 ## Which Dots may use it
 
-The page of a connected connector lists your Dots. Turn one on, and it can read with the connector. Tools that change something are chosen in the settings of the Dot. If a server asks for a sign-in that you did not set up, its page says so and offers **Sign in with the browser** or **Use a token**.
+The page of a connected connector lists your Dots. Turn one on, and it can read with the connector. Tools that change something are chosen in the settings of the Dot. If a server asks for a sign-in that you did not set up, its page says so and offers **Sign in with the browser** or **Use a token**. For a server FullDots does not know, you can change between the two on its page.
+
+A Dot is told which of its connectors work and why another one does not, for example because nobody signed in. It tells you so when your work needs that connector.
 
 ## Let a Dot add a connector
 
 Turn on **Managing FullDots → Connectors** in the form of a Dot, and you can ask it in a chat to connect a service. "Connect my Linear and tell me what is due this week." It is off for every Dot until you turn it on.
 
-1. The Dot looks for the service among your connectors and the [presets](#presets), and in the public registry if you turned on [Discover](#discover-servers).
+1. The Dot looks for the service among your connectors and the [presets](#presets), and in the public registry if you turned on [Discover](#discover-servers). It does not ask the registry about a service that FullDots knows by its name.
 2. You get a card with the name, the full address, whether FullDots knows the service, and how it signs in. FullDots connects to the address only after you approve.
 3. If the service needs a sign-in or a key, a button under the reply opens the page of the connector. You do that part there. The Dot never asks for a password or a key in the chat, and never sees one.
-4. Once it is connected, the Dot goes on in the same chat by itself. It waits for seven days.
+4. Once it is connected, the Dot goes on in the same chat by itself, and the page of the connector has a link back to that chat. It waits for seven days.
 
 ![Scout asks to add the connector Linear, with its address and how it signs in](screenshots/guide-connector-card.png)
 
 - **You approve every connector**, in every approval mode. If the chat had read text from outside, such as an entry of the registry, the card names it. An address that nobody showed the Dot is marked too. See [Changes in FullDots](APPROVALS.md#changes-in-fulldots).
 - **Check the address of a server FullDots does not know.** Everything the Dot asks that server goes there, and its answers are text from outside.
 - **Only that Dot gets it, and only what reads.** The server itself says which of its tools only read. If it does not say so for any tool, a button in the chat opens the place where you choose. You choose any other tool, and any other Dot, yourself. See [Grants for each Dot](#grants-for-each-dot).
-- **Only servers on the internet**, over `https`. A Dot cannot add a [local program](#local-programs-stdio-and-host-trust), an address in your own network, or a second connector for the same address. FullDots checks the address as it is written, and does not look up where a public name points. Dots can add five connectors a day, all of them together.
+- **Gmail and Google Drive** need a [local program](#local-programs-stdio-and-host-trust) and some setup by hand, so only you can add them. The Dot says so. If [Connected apps](#connected-apps-composio) is set up, it names that way first.
+- **Only servers on the internet**, over `https`. A Dot cannot add a local program, an address in your own network, or a second connector for the same address. FullDots checks the address as it is written, and does not look up where a public name points. Dots can add five connectors a day, all of them together.
 - **Undo** is under the reply and for 30 days in **Settings → Changed by Dots**. It deletes the connector with its sign-in or key, for every Dot that uses it.
 
 ## Discover servers
@@ -135,9 +138,13 @@ To connect a service with your browser:
 2. Choose **Connect with browser**.
 3. Sign in on the service's page in the pop-up. The pop-up closes when sign-in finishes, and the connector shows **Connected**.
 
+Changing a connector from a pasted key to the browser sign-in deletes that key. FullDots asks you first.
+
 If the browser blocks the pop-up, choose **Open the sign-in page** in the connector sheet. Use that link to open the sign-in page in a new tab.
 
-FullDots registers itself with the service automatically (dynamic client registration). You do not create an OAuth app or enter a client ID.
+FullDots registers itself with the service automatically (dynamic client registration). You do not create an OAuth app or enter a client ID. If a service does not allow that, the page says so, and offers a token where one can work.
+
+The service names the addresses of its sign-in itself. A server on the internet cannot name an address on the computer that runs FullDots: such a request is refused. Only a server that runs on that computer can. Headers that you add to a connector, such as an extra key, go to the address of the connector only, not to a sign-in at another address.
 
 ### Redirect address
 
@@ -166,7 +173,7 @@ Tokens are never shown in the app, never sent to the browser and never logged. T
 ### Refresh, disconnect and delete
 
 - Tokens refresh automatically when the connection needs them.
-- If a service revokes access, the connector shows **Not connected**. A Dot that uses the connector gets a message that it needs to be connected in Settings.
+- If a service revokes access, the connector shows **Not connected**. A Dot that uses the connector is told that you sign in again on its page in **Store → Connectors**.
 - **Disconnect** removes the stored tokens. FullDots also asks the service to revoke them, when the service supports that. Dots keep their grants, but they get no tools from the connector until you connect again.
 - **Delete** removes the connector, its stored tokens and its registration.
 
@@ -178,7 +185,7 @@ Tokens are never shown in the app, never sent to the browser and never logged. T
 
 ## Paste a key
 
-Many services give you a token or an API key instead of a sign-in page. Paste it on the page of the connector and choose **Save and test**. Nothing has to be added to `.env`, and FullDots does not have to restart.
+Many services give you a token or an API key instead of a sign-in page. For most services that FullDots knows, the page links to the place where you make the key and says what to choose there. Paste it on the page of the connector and choose **Save and test**. Nothing has to be added to `.env`, and FullDots does not have to restart.
 
 - **Encrypted.** The key is stored like the tokens of a [browser sign-in](#what-fulldots-stores), with AES-256-GCM. The page never shows it again, only the last four characters of a key that has 16 or more. To replace it, paste another one.
 - **For one connector at one address.** Another connector with the same variable name does not get it. When you change the connector to another host, port or program, the key does not go along, and FullDots asks for it again. If the server redirects to another address, FullDots stops there and says so. This is also true for a key from `.env`.
@@ -227,6 +234,7 @@ A connector does nothing for a Dot until you grant it. Grants are set per Dot in
 - A result longer than `CONNECTOR_RESULT_MAX_CHARS` (default 20000) is cut. The end of the text says how many characters were removed.
 - Results are marked untrusted (`untrusted: true`). The tool description tells the Dot that results are data. A page, issue or message can still contain text that tries to give instructions. The Dot is told to treat that text as data, but a model can still be misled. Grant only the tools a Dot needs.
 - A failed call returns an error result to the Dot. It does not fail the whole turn.
+- When a server answers with an error page, you and the Dot get one short sentence, such as "The server has a problem right now (502)."
 
 ## Audit log
 
