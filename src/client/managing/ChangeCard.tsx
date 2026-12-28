@@ -1,0 +1,139 @@
+// What a Dot wants to change in FullDots, for the owner to decide: every line, and for a whole set-up a tick
+// for each piece. What they untick is not made.
+import {
+  CHANGES_KEPT_DAYS,
+  keptParts,
+  type ChangePart,
+  type ProposedChange,
+  type TryableRole,
+} from '../../shared/managing';
+import type { Approval } from '../../shared/types';
+import { escapePreviewText } from '../visible-text';
+import { ChangeRows } from './ChangeRows';
+import { TryRole } from './TryRole';
+
+/** The pieces that the owner unticked, while they can still decide. */
+export interface LeaveOut {
+  ids: readonly string[];
+  set: (ids: string[]) => void;
+}
+
+function Piece({
+  part,
+  parts,
+  keptIds,
+  leaveOut,
+  children,
+}: {
+  part: ChangePart;
+  parts: readonly ChangePart[];
+  keptIds: ReadonlySet<string>;
+  leaveOut?: LeaveOut;
+  children?: React.ReactNode;
+}) {
+  const kept = keptIds.has(part.id);
+  // Out because of another piece, not because of its own tick.
+  const lost = !kept && !leaveOut?.ids.includes(part.id);
+  const missing =
+    parts.find(({ id }) => part.needs?.includes(id) && !keptIds.has(id))
+      ?.title ??
+    part.needsOne?.find(({ of }) => !of.some((id) => keptIds.has(id)))?.what;
+  const title = escapePreviewText(part.title);
+  return (
+    <li data-out={!kept || undefined}>
+      {leaveOut ? (
+        <label>
+          <input
+            type="checkbox"
+            checked={kept}
+            disabled={lost}
+            onChange={() =>
+              leaveOut.set(
+                kept
+                  ? [...leaveOut.ids, part.id]
+                  : leaveOut.ids.filter((id) => id !== part.id),
+              )
+            }
+          />
+          <strong>{title}</strong>
+          {lost && missing && (
+            <span>{`Not without ${escapePreviewText(missing)}`}</span>
+          )}
+        </label>
+      ) : (
+        <p>
+          <strong>{title}</strong>
+          {!kept && <span>Left out</span>}
+        </p>
+      )}
+      {kept && <ChangeRows rows={part.rows} />}
+      {kept && children}
+    </li>
+  );
+}
+
+export function ChangeCard({
+  summary,
+  change,
+  approval,
+  leaveOut,
+}: {
+  summary: string;
+  change: ProposedChange;
+  /** Missing until it is loaded, and in lists that only tell. */
+  approval?: Approval;
+  leaveOut?: LeaveOut;
+}) {
+  const { parts, common, rows, note, later, undo, tryable = [] } = change;
+  const kept =
+    parts && keptParts(parts, leaveOut ? leaveOut.ids : (change.leftOut ?? []));
+  const tryIt = (role: TryableRole | undefined) =>
+    role && approval?.status === 'pending' ? (
+      <TryRole key={role.id} approval={approval} role={role} />
+    ) : null;
+  return (
+    <>
+      <p className="approval-summary">{summary}</p>
+      {parts && kept ? (
+        <>
+          <ul className="change-parts">
+            {parts.map((part) => (
+              <Piece
+                key={part.id}
+                part={part}
+                parts={parts}
+                keptIds={kept}
+                leaveOut={leaveOut}
+              >
+                {tryIt(tryable.find(({ id }) => id === part.id))}
+              </Piece>
+            ))}
+          </ul>
+          {common && <ChangeRows rows={common} />}
+        </>
+      ) : (
+        <>
+          <ChangeRows rows={rows} />
+          {tryIt(tryable[0])}
+        </>
+      )}
+      {note && <p className="approval-final">{note}</p>}
+      {!!later?.length && (
+        <div className="change-later">
+          <strong>Then it is your turn</strong>
+          <ul>
+            {later.map((step) => (
+              <li key={step}>{escapePreviewText(step)}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {undo && (
+        <p className="approval-final">
+          You can undo it for {CHANGES_KEPT_DAYS} days, in Settings under
+          Changed by Dots.
+        </p>
+      )}
+    </>
+  );
+}

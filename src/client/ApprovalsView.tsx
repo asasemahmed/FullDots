@@ -69,6 +69,70 @@ function Meta({ where, at }: { where: string; at: number }) {
   );
 }
 
+/** One request, with the pieces of it that the owner unticked. */
+function Waiting({
+  approval,
+  card,
+  dotName,
+  where,
+  onDecide,
+  onOpenThread,
+}: {
+  approval: Approval;
+  card: (element: HTMLElement | null) => void;
+  dotName: string;
+  where: string;
+  onDecide: DecideApproval;
+  onOpenThread: () => void;
+}) {
+  const [leftOut, setLeftOut] = useState<string[]>([]);
+  return (
+    <li ref={card} className="approval-card is-pending" tabIndex={-1}>
+      <header className="approval-head">
+        <ApprovalTile tone="pending" icon={statusIcon('pending')} />
+        <div className="approval-title">
+          <strong>{dotName}</strong>
+          <Meta where={where} at={approval.createdAt} />
+        </div>
+        {approval.argsHash === null && <AdvisoryChip />}
+        <ApprovalBadge status="pending" />
+      </header>
+      <ApprovalParts
+        summary={approval.summary}
+        exact={approval.argsRedacted}
+        tool={approval.tool}
+        change={approval.change}
+        approval={approval}
+        leaveOut={{ ids: leftOut, set: setLeftOut }}
+      />
+      <OutsideNote
+        sources={approval.outside}
+        dotId={approval.dotId}
+        canTrust={!approval.change}
+      />
+      <UnseenFacts facts={approval.unseen} />
+      <DesktopTypePreview approval={approval} />
+      <ApprovalDecision
+        id={approval.id}
+        onDecide={onDecide}
+        change={approval.change}
+        leaveOut={leftOut}
+        idPrefix="approvals-view"
+        leading={
+          <button
+            type="button"
+            className="approval-link has-icon"
+            onClick={onOpenThread}
+          >
+            <MessageSquare size={13} aria-hidden="true" />
+            Open conversation
+          </button>
+        }
+      />
+    </li>
+  );
+}
+
 function DismissButton({ onDismiss }: { onDismiss: () => Promise<void> }) {
   const [busy, setBusy] = useState(false);
   return (
@@ -206,53 +270,15 @@ export function ApprovalsView({
         <Section label="Waiting for approval" count={waiting.length}>
           <ul className="approvals-list">
             {waiting.map((approval) => (
-              <li
+              <Waiting
                 key={approval.id}
-                ref={cardRef(`a:${approval.id}`)}
-                className="approval-card is-pending"
-                tabIndex={-1}
-              >
-                <header className="approval-head">
-                  <ApprovalTile tone="pending" icon={statusIcon('pending')} />
-                  <div className="approval-title">
-                    <strong>{dotName(approval.dotId)}</strong>
-                    <Meta
-                      where={threadTitle(approval.threadId)}
-                      at={approval.createdAt}
-                    />
-                  </div>
-                  {approval.argsHash === null && <AdvisoryChip />}
-                  <ApprovalBadge status="pending" />
-                </header>
-                <ApprovalParts
-                  summary={approval.summary}
-                  exact={approval.argsRedacted}
-                  tool={approval.tool}
-                  change={approval.change}
-                />
-                <OutsideNote
-                  sources={approval.outside}
-                  dotId={approval.dotId}
-                  canTrust={!approval.change}
-                />
-                <UnseenFacts facts={approval.unseen} />
-                <DesktopTypePreview approval={approval} />
-                <ApprovalDecision
-                  id={approval.id}
-                  onDecide={onDecide}
-                  idPrefix="approvals-view"
-                  leading={
-                    <button
-                      type="button"
-                      className="approval-link has-icon"
-                      onClick={() => onOpenThread(approval.threadId)}
-                    >
-                      <MessageSquare size={13} aria-hidden="true" />
-                      Open conversation
-                    </button>
-                  }
-                />
-              </li>
+                approval={approval}
+                card={cardRef(`a:${approval.id}`)}
+                dotName={dotName(approval.dotId)}
+                where={threadTitle(approval.threadId)}
+                onDecide={onDecide}
+                onOpenThread={() => onOpenThread(approval.threadId)}
+              />
             ))}
           </ul>
         </Section>

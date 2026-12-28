@@ -56,7 +56,13 @@ export function managedDot({
     store.close();
     workspace.close();
   });
-  const requests: { tools: string[]; system: string; last: string }[] = [];
+  const requests: {
+    tools: string[];
+    /** How long the definition of each tool is, as the model gets it. */
+    sizes: Record<string, number>;
+    system: string;
+    last: string;
+  }[] = [];
   const replies: Reply[] = [];
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (_url, init) => {
     const { tools = [], messages } = JSON.parse(String(init?.body)) as {
@@ -65,6 +71,9 @@ export function managedDot({
     };
     requests.push({
       tools: tools.map((tool) => tool.function.name),
+      sizes: Object.fromEntries(
+        tools.map((tool) => [tool.function.name, JSON.stringify(tool).length]),
+      ),
       system: String(messages[0]!.content),
       last: `${messages.at(-1)!.role}: ${JSON.stringify(messages.at(-1)!.content)}`,
     });
@@ -89,7 +98,9 @@ export function managedDot({
   const dot = workspace.dots()[0]!;
   workspace.setManages(dot.id, areas);
   workspace.updateDot(dot.id, { ...dot, approvalMode: mode });
-  workspace.bindThread('chat', dot.id, 'Our host');
+  // With a file, this can be the second start on the same data.
+  if (!workspace.conversations().some(({ id }) => id === 'chat'))
+    workspace.bindThread('chat', dot.id, 'Our host');
   const say = (metadata: Args = {}, text = 'Watch our host') =>
     platform.turn('chat', text, new AbortController().signal, metadata);
   const waiting = () => workspace.approvals.list({ status: 'pending' });

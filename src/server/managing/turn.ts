@@ -118,5 +118,6 @@ export class ManagingTurn {
   }
 }
 
-const hashOf = (tool: string, { input, from }: Plan) =>
+/** Stands for a call on what is there now. */
+export const hashOf = (tool: string, { input, from }: Plan) =>
   intentHash({ tool, args: { input, from } });

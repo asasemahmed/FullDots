@@ -1,8 +1,13 @@
 // One part of FullDots that a Dot may change, such as its routines. An area works a call out without doing
 // anything, so that the owner can see what would happen; it makes the change; and it can put it back.
 import type { ToolDefinition } from '@copilotkit/runtime/v2';
-import type { ManageArea, ProposedChange } from '../../shared/managing.js';
+import type {
+  ChangePart,
+  ManageArea,
+  ProposedChange,
+} from '../../shared/managing.js';
 import type { OutsideSource } from '../../shared/outside-text.js';
+import type { DotModels } from '../../shared/types.js';
 import { distinctSources } from '../outside-text/store.js';
 import type { WorkspaceStore } from '../workspace.js';
 
@@ -66,6 +71,15 @@ export type ChangeTool = Pick<
   'name' | 'description' | 'parameters'
 >;
 
+/** A role that a change would give to a Dot. */
+export interface Role {
+  name: string;
+  text: string;
+  /** The Dot that has another role now, and whose model answers. */
+  like: DotModels | undefined;
+  research: boolean;
+}
+
 export interface Area {
   readonly id: ManageArea;
   /** What the model is told about it, in a few words. */
@@ -77,6 +91,20 @@ export interface Area {
     args: Record<string, unknown>,
     by: Author,
   ): Plan | { error: string };
+  /** The same call without the pieces that the owner left out. */
+  without?(
+    tool: string,
+    args: Record<string, unknown>,
+    parts: readonly ChangePart[],
+    leftOut: readonly string[],
+  ): Record<string, unknown> | { error: string };
+  /** The new role in a piece of a change, so that the owner can try it first. */
+  roleIn?(
+    tool: string,
+    args: Record<string, unknown>,
+    id: string,
+    by: Author,
+  ): Role | undefined;
   /** How it is now, in a form that can be compared; GONE when it is not there. */
   stampOf(targetId: string): string;
   /** Back to `before`, or away when that is null. Throws an UndoError when it cannot. */

@@ -10,6 +10,7 @@ export const CHANGE_ROUTINE = 'change_routine';
 export const LIST_DOTS = 'list_dots';
 export const CHANGE_DOT = 'change_dot';
 export const CHANGE_TEAM = 'change_team';
+export const SET_UP = 'set_up_dots';
 /** It finds what other people wrote as well, such as entries of the MCP registry. */
 export const FIND_CONNECTOR = 'find_connector';
 export const ADD_CONNECTOR = 'add_connector';
@@ -20,6 +21,7 @@ const CHANGE_TOOLS: Readonly<Record<string, ManageArea>> = {
   [CHANGE_ROUTINE]: 'routines',
   [CHANGE_DOT]: 'dots',
   [CHANGE_TEAM]: 'dots',
+  [SET_UP]: 'dots',
   [ADD_CONNECTOR]: 'connectors',
 };
 /** The part of FullDots a tool changes; undefined for every other tool. */
@@ -71,11 +73,54 @@ export interface ChangeRow {
   after?: string;
 }
 
+/** A piece of a change that the owner can leave out, such as one Dot of a new team. */
+export interface ChangePart {
+  id: string;
+  /** "New Dot Press reader" */
+  title: string;
+  rows: ChangeRow[];
+  /** The pieces it cannot do without. */
+  needs?: string[];
+  /** Of each of these groups it needs one or more. `what` stands after "Not without". */
+  needsOne?: { of: string[]; what: string }[];
+}
+
+/** A role that the owner can see at work before they agree. */
+export interface TryableRole {
+  /** The piece it is in, or the change itself. */
+  id: string;
+  name: string;
+  /** A small job to try it on, from the Dot that asks. */
+  job: string;
+}
+
+/** What a role did with a small job, before the owner agreed to it. */
+export interface RoleTry {
+  /** The id of the TryableRole. */
+  id: string;
+  job: string;
+  status: 'running' | 'done' | 'failed';
+  /** The answer, or why there is none. */
+  text: string;
+  startedAt: number;
+}
+/** Tries for one approval, all together. */
+export const TRIES_MAX = 10;
+
 /** What the owner decides about. */
 export interface ProposedChange {
   /** What stands after "<Dot> wants to". */
   what: string;
   rows: ChangeRow[];
+  /** What `rows` says, in pieces that can be left out one by one. */
+  parts?: ChangePart[];
+  /** What holds for all of the pieces. */
+  common?: ChangeRow[];
+  /** The pieces that the owner left out when they agreed. */
+  leftOut?: string[];
+  tryable?: TryableRole[];
+  /** What stays for the owner to do afterwards, such as connecting an app. */
+  later?: string[];
   /** What goes with it, or cannot come back. */
   note?: string;
   /** It can be put back for `CHANGES_KEPT_DAYS` days. */
@@ -83,11 +128,31 @@ export interface ProposedChange {
 }
 export const CHANGES_KEPT_DAYS = 30;
 
+/** The pieces that are left without the ones in `leftOut`, and without what cannot do without those. */
+export function keptParts(
+  parts: readonly ChangePart[],
+  leftOut: readonly string[],
+): Set<string> {
+  const kept = new Set(
+    parts.map(({ id }) => id).filter((id) => !leftOut.includes(id)),
+  );
+  for (;;) {
+    const lost = parts.filter(
+      ({ id, needs = [], needsOne = [] }) =>
+        kept.has(id) &&
+        (needs.some((other) => !kept.has(other)) ||
+          needsOne.some(({ of }) => !of.some((other) => kept.has(other)))),
+    );
+    if (!lost.length) return kept;
+    for (const { id } of lost) kept.delete(id);
+  }
+}
+
 export const isMoved = ({ before, after }: ChangeRow) =>
   before !== undefined && after !== undefined && before !== after;
 
 /** The change as plain text, for places without the card. */
-export const changeText = ({ rows, note }: ProposedChange): string =>
+export const changeText = ({ rows, note, later }: ProposedChange): string =>
   [
     ...rows.flatMap((row) =>
       isMoved(row)
@@ -98,6 +163,7 @@ export const changeText = ({ rows, note }: ProposedChange): string =>
         : [`${row.label}: ${row.after ?? row.before}`],
     ),
     ...(note ? [note] : []),
+    ...(later?.length ? [`Left for you: ${later.join('; ')}`] : []),
   ].join('\n');
 
 /** A change that a Dot made and its owner had approved, in the list "Changed by Dots". */

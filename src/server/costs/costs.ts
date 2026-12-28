@@ -29,6 +29,11 @@ export class Costs {
     };
   }
 
+  /** What a Dot cost in the last days, today with them. */
+  lastDays(dotId: string, days: number, now = Date.now()): Cost {
+    return this.since(dotId, usageDay(now - (days - 1) * 86_400_000));
+  }
+
   /** Every model used in the last 30 days, the most used first. */
   models(now = Date.now()): ModelSpend[] {
     const first = usageDay(now - (SPEND_DAYS - 1) * 86_400_000);

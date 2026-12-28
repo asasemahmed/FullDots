@@ -3,7 +3,7 @@
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { describe, expect, it, vi } from 'vitest';
 import { factsOf } from '../src/server/fact-check.js';
-import { NEW_DOTS_MAX } from '../src/server/dots/other-dots.js';
+import { NEW_DOTS_MAX } from '../src/server/dots/new-dots.js';
 import {
   CHANGE_DOT,
   CHANGE_ROUTINE,

@@ -198,6 +198,31 @@ Turn on **Managing FullDots → Other Dots and teams** in the form of a Dot, and
 - **Who wrote the role.** When a Dot wrote the role of a Dot, its form and its panel say so. If the writer had read a web page or a mail before, they name it, and FullDots does not count an email address or a link in that role as yours until you choose **I have read it, keep it** or write the role yourself.
 - **Undo** is under the reply and for 30 days in **Settings → Changed by Dots**. A Dot made by mistake goes to **Deleted Dots**; a deleted one comes back with its chats.
 
+### Set up a whole team at once
+
+"Set up a team for my newsletter" gives you one card with the new Dots, the routines they do by themselves, and the team.
+
+![Scout asks to set up the team Newsletter, with a tick for each Dot, the routine and the team](screenshots/guide-set-up-card.png)
+
+- **Untick what you do not want.** The button then says how much is left, such as **Approve 3 of 5**. A routine goes with its Dot, and a team needs its lead, one more Dot, and at least one that is new. When you approve, what was meant for a Dot you left out goes from the list at the end too. The Dot that asked is told what you left out.
+- **All of it, or nothing.** What you approve is made in one step. When a part of it fails, FullDots takes the rest away again. One **Undo** removes the whole set-up.
+- **What is left for you** is listed at the end of the card, such as connecting an app. A Dot cannot do that for another Dot.
+- Each routine runs in a chat of its own, in the Dot it belongs to. A Dot you have already can join the team; it keeps its role and its settings.
+
+### Try a role before you agree
+
+The card for a new Dot has a button **Try it first**, and so has the card for another role. Give it a small job, or take the one that the Dot suggests, and read the answer on the card. Then decide.
+
+The try has the role, the job and a web search, and nothing else: no pages, no memories, no apps, no computer. The web search is there only if both the Dot that asks and the Dot with the role may search the web. It saves and sends nothing. Only you see the answer; the Dot that asked does not. The tokens count for the Dot that asked, and there are ten tries for each card. After a restart of FullDots, the answers on a card are gone.
+
+### A Dot for one job
+
+"Make me a Dot that compares these offers this week." A Dot can ask for one that stays only for some days, or until it has used so many tokens. The card says how long. At the end FullDots pauses it and tells you, and its chat asks you to **Keep it for good** or **Delete it**. Nothing is deleted by itself. A Dot that is at work when its days are over has one more hour to finish. A model provider that reports no tokens leaves only the days.
+
+### Ask how a Dot is doing
+
+"How did Scout do this month? Give it a better role if it needs one." The Dot sees for each of your Dots the last 30 days: runs that went well and runs that failed, with the last problem, what you did not approve and the note you wrote, the tokens, and the cost for models with a price. It does not see the chats. For a Dot in a Space that it cannot use, it sees only the numbers. If it proposes another role, you see the old and the new one side by side, and can try the new one first.
+
 ## Share a Dot
 
 A Dot pack is a small JSON file that holds a Dot's role, look, approval mode, rules and saved prompts. Use one to copy a Dot to another FullDots install, or to keep a backup of a Dot's setup.

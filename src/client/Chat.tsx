@@ -83,6 +83,8 @@ import {
 } from './assumptions/useAssumptions';
 import { useReceipts } from './receipt/useReceipts';
 import { StopEverything } from './lanes/StopEverything';
+import { answerBody } from './ApprovalCard';
+import { TemporaryNote } from './dots/TemporaryNote';
 import { isOwnAgentError } from './lanes/lane-model';
 import { LiveComputer } from './live-computer/LiveComputer';
 import { laneWork, screenWork } from './live-computer/live-work';
@@ -108,6 +110,7 @@ export function Chat({
   dots,
   onOpenThread,
   onShow,
+  onDeleteDot,
 }: {
   thread: Conversation;
   dot: Dot;
@@ -130,6 +133,7 @@ export function Chat({
   onOpenThread?: (id: string) => void;
   /** Brings this chat back from behind another page. */
   onShow?: () => void;
+  onDeleteDot?: () => void;
 }) {
   const { agent, isReady } = useAgent({
     agentId: `chat-${thread.id}`,
@@ -503,12 +507,14 @@ export function Chat({
     id: string,
     decision: 'approve' | 'deny',
     note?: string,
+    leaveOut?: readonly string[],
   ) => {
     try {
-      await api(`/approvals/${id}`, 'POST', {
-        decision,
-        ...(note ? { note } : {}),
-      });
+      await api(
+        `/approvals/${id}`,
+        'POST',
+        answerBody(decision, note, leaveOut),
+      );
       // The server resumes the Dot in this conversation; reconnecting streams that turn live.
       // With the live feed open, its turn.started attaches instead.
       if (live !== 'open') {
@@ -738,7 +744,9 @@ export function Chat({
           <span>
             {paused
               ? dot.paused
-                ? 'Paused. Resume it from its menu in the sidebar.'
+                ? dot.temporary?.endedAt
+                  ? 'Its job is over'
+                  : 'Paused. Resume it from its menu in the sidebar.'
                 : 'Paused'
               : working
                 ? activityText(activity)
@@ -857,6 +865,9 @@ export function Chat({
               Your conversation stays with this Dot, across text and calls.
             </p>
           </div>
+        )}
+        {dot.temporary?.endedAt && (
+          <TemporaryNote dot={dot} onDelete={onDeleteDot} onChanged={onSaved} />
         )}
         {paused &&
           (initialPrompt || attachments.files.length > 0) &&

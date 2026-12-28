@@ -287,6 +287,7 @@ export function createApp({
         approvalStore: platform.workspace.approvals,
         handoffs: platform.handoffs,
         handoffStore: platform.workspace.handoffs,
+        roleTries: platform.roleTries,
         isDeleted: (dotId) => platform.workspace.isDeleted(dotId),
       }),
     );
@@ -376,7 +377,13 @@ export function createApp({
   if (platform) app.route('/api', skillRoutes(platform.workspace));
   if (platform) {
     app.route('/api', dotPackRoutes(platform.workspace));
-    app.route('/api', dotRoutes(platform.deleting, platform.workspace));
+    app.route(
+      '/api',
+      dotRoutes(platform.deleting, platform.workspace, {
+        resume: (dotId) => void platform.pauseDot(dotId, false),
+        changed: () => platform.events.emit('workspace.changed', {}),
+      }),
+    );
   }
   if (platform)
     app.route('/api', dotDraftRoutes(platform.workspace, platform.write));

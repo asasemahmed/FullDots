@@ -2,10 +2,11 @@ import { Hono, type Context } from 'hono';
 import type { WorkspaceStore } from '../workspace.js';
 import { DotDeletingError, type DotDeleting } from './deleting.js';
 
-/** Deleting a Dot and bringing it back, and "I have read its role". */
+/** Deleting a Dot and bringing it back, "I have read its role", and keeping one that was there for a job. */
 export function dotRoutes(
   deleting: DotDeleting,
-  workspace: Pick<WorkspaceStore, 'dot' | 'setRoleAuthor'>,
+  workspace: Pick<WorkspaceStore, 'dot' | 'setRoleAuthor' | 'temporary'>,
+  { resume, changed }: { resume: (dotId: string) => void; changed: () => void },
 ) {
   const app = new Hono();
   const answer = (c: Context, run: () => unknown) => {
@@ -34,6 +35,13 @@ export function dotRoutes(
     const id = c.req.param('id');
     if (!workspace.dot(id)) return c.json({ error: 'Dot not found.' }, 404);
     workspace.setRoleAuthor(id, null);
+    return c.json(workspace.dot(id));
+  });
+  app.post('/dots/:id/keep', (c) => {
+    const id = c.req.param('id');
+    if (!workspace.dot(id)) return c.json({ error: 'Dot not found.' }, 404);
+    if (workspace.temporary.keep(id)) resume(id);
+    changed();
     return c.json(workspace.dot(id));
   });
   return app;

@@ -382,6 +382,39 @@ try {
       await page.waitForSelector('text=Done.');
       await wait(2500);
 
+      // A Dot sets up a whole team
+      await newChat();
+      await say('Set up a team for my newsletter.', [
+        use('set_up_dots', {
+          dots: [
+            {
+              name: 'Editor',
+              role: 'You plan our newsletter: one topic an issue, three short parts, and a clear ending.',
+              does: 'Plans each issue',
+            },
+            {
+              name: 'Press reader',
+              role: 'You find the news that matters to a small design studio, and give the link.',
+              does: 'Finds the news',
+              routine: {
+                kind: 'repeat',
+                task: 'Pick at most five pieces of the last week for the newsletter.',
+                time: '08:00',
+                days: [1],
+              },
+            },
+          ],
+          team: { name: 'Newsletter', lead: 'Editor' },
+        }),
+        { job: 'This is the team. Untick what you do not want.' },
+      ]);
+      await page.waitForSelector('text=This is the team');
+      await page.getByText('Needs your approval').scrollIntoViewIfNeeded();
+      await take('set-up-card');
+      await page.getByRole('button', { name: 'Deny' }).click();
+      await page.waitForSelector('text=Done.');
+      await wait(2500);
+
       // A Dot adds a connector
       await newChat();
       await say('Connect my Linear and tell me what is due this week.', [

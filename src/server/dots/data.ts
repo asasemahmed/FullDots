@@ -65,6 +65,7 @@ export const DOT_COLUMNS: Readonly<Record<string, Fate>> = {
   'team_space_grants.dotId': 'goes',
   'teams.leadDotId': { stays: 'The team is archived, and can be read.' },
   'teams.reviewerDotId': 'forgets',
+  'temporary_dots.dotId': 'goes',
   'thread_authors.agentId': { stays: OTHER_CHAT },
   'thread_bindings.dotId': 'goes',
   'thread_participants.dotId': 'goes',

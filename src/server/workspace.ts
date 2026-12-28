@@ -10,6 +10,7 @@ import { ModelProviderStore } from './model-provider-store.js';
 import { HandoffStore } from './handoff-store.js';
 import { ResumeStore } from './resume-store.js';
 import { UsageStore } from './usage-store.js';
+import { TemporaryStore } from './dots/temporary.js';
 import { Costs } from './costs/costs.js';
 import { DismissedStore } from './handover/service.js';
 import { PriceStore } from './costs/price-store.js';
@@ -122,6 +123,8 @@ export class WorkspaceStore {
   readonly handoffs: HandoffStore;
   readonly resumes: ResumeStore;
   readonly usage: UsageStore;
+  /** Dots that are there for one job. */
+  readonly temporary: TemporaryStore;
   readonly prices: PriceStore;
   readonly costs: Costs;
   readonly runUsage: RunUsageStore;
@@ -269,6 +272,7 @@ export class WorkspaceStore {
     this.usage = new UsageStore(this.db);
     this.prices = new PriceStore(this.db);
     this.costs = new Costs(this.usage, this.prices);
+    this.temporary = new TemporaryStore(this.db);
     this.runUsage = new RunUsageStore(this.db);
     this.triggers = new TriggerStore(this.db, connectorKey);
     this.team = new TeamStore(this.db);
@@ -385,6 +389,9 @@ export class WorkspaceStore {
     return space;
   }
   dots(): Dot[] {
+    const forAWhile = new Map(
+      this.temporary.list().map(({ dotId, ...stay }) => [dotId, stay]),
+    );
     return (
       this.db
         .prepare(
@@ -410,6 +417,9 @@ export class WorkspaceStore {
               : {}),
             ...(typeof agentAuth === 'string' && agentAuth
               ? { agentAuthSet: true }
+              : {}),
+            ...(forAWhile.has(String(row.id))
+              ? { temporary: forAWhile.get(String(row.id)) }
               : {}),
             spaceIds: this.db
               .prepare(
@@ -794,6 +804,8 @@ export class WorkspaceStore {
   setDotPaused(id: string, paused: boolean): Dot {
     if (!this.dot(id)) throw new Error('Dot not found.');
     this.db.prepare('UPDATE dots SET paused=? WHERE id=?').run(+paused, id);
+    // Whoever resumes a Dot that was there for one job, after its end, wants it to stay.
+    if (!paused && this.temporary.get(id)?.endedAt) this.temporary.keep(id);
     return this.dot(id)!;
   }
   /** The Dots whose work waits: paused ones, and deleted ones. */

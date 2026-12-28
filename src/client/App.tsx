@@ -81,6 +81,7 @@ import {
   type Dialog,
 } from './WorkspaceDialog';
 import { DeleteDot } from './dots/DeleteDot';
+import { answerBody } from './ApprovalCard';
 import { TriggerDialog } from './TriggerDialog';
 import { Composer } from './composer/Composer';
 import { useLiveRefresh } from './live-refresh';
@@ -561,12 +562,14 @@ export function App() {
     id: string,
     decision: 'approve' | 'deny',
     note?: string,
+    leaveOut?: readonly string[],
   ) => {
     try {
-      await api(`/approvals/${id}`, 'POST', {
-        decision,
-        ...(note ? { note } : {}),
-      });
+      await api(
+        `/approvals/${id}`,
+        'POST',
+        answerBody(decision, note, leaveOut),
+      );
     } finally {
       await refresh();
     }
@@ -923,6 +926,7 @@ export function App() {
                         void refresh().then(() => selectThread(id))
                       }
                       onShow={() => setView('chat')}
+                      onDeleteDot={() => setDialog({ type: 'delete-dot', dot })}
                       onSchedule={() =>
                         setDialog({ type: 'schedule', threadId: thread.id })
                       }
