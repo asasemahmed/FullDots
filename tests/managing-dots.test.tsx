@@ -10,6 +10,7 @@ import {
   CHANGE_TEAM,
   LIST_DOTS,
 } from '../src/shared/managing.js';
+import { emptyRules } from '../src/shared/rules.js';
 import type { ApprovalMode, Dot } from '../src/shared/types.js';
 import { DeletedDots } from '../src/client/dots/DeletedDots';
 import { DeleteDot } from '../src/client/dots/DeleteDot';
@@ -156,6 +157,32 @@ describe('a new Dot', () => {
     },
   );
 
+  it('keeps to the limits of the Dot that asked, and the card says so', async () => {
+    const t = install();
+    const plain = await t.ask(...(CREATE as [string, Args]));
+    expect(row(plain.approval!, 'Keeps to')).toBeUndefined();
+    await t.answer('deny');
+    t.workspace.rules.set(t.dot.id, {
+      edit_pages: 'never',
+      create_pages: 'ask',
+      send_messages: 'allow',
+    });
+    t.workspace.usage.setBudget(t.dot.id, 50_000);
+    const { approval } = await t.ask(...(CREATE as [string, Args]));
+    expect(row(approval!, 'Keeps to')!.after).toBe(
+      `The same rules and daily budget as ${t.dot.name}`,
+    );
+    await t.answer();
+    const { id } = t.named('Press reader')!;
+    // What the owner lets one Dot do without asking is not for another one.
+    expect(t.workspace.rules.get(id)).toEqual({
+      ...emptyRules(),
+      edit_pages: 'never',
+      create_pages: 'ask',
+    });
+    expect(t.workspace.usage.budget(id)).toBe(50_000);
+  });
+
   it('needs a free name and a role, and there is a limit a day', async () => {
     const t = install();
     const told = async (args: Args) => {
@@ -232,6 +259,37 @@ describe('another Dot', () => {
     });
   });
 
+  it('is shown with what a rule lets it do without asking', async () => {
+    const t = install();
+    t.workspace.rules.set(t.scout.id, {
+      send_messages: 'allow',
+      run_shell: 'allow',
+      publish: 'ask',
+      // Its approval mode does not ask about this anyway.
+      edit_pages: 'allow',
+    });
+    const rename = { action: 'change', id: t.scout.id, name: 'Finder' };
+    const alone = 'end messages and run shell commands without asking you';
+    const first = (await t.ask(CHANGE_DOT, rename)).approval!;
+    expect(row(first, 'May')!.after).toMatch(new RegExp(`^S${alone}, search`));
+    expect(first.change!.note).toContain(
+      `may do more than ${t.dot.name}, who asks for this: s${alone}. Read`,
+    );
+    await t.answer('deny');
+    // The one that asks may do half of it alone too, and then all of it.
+    t.workspace.rules.set(t.dot.id, { send_messages: 'allow' });
+    const second = (await t.ask(CHANGE_DOT, rename)).approval!;
+    expect(second.change!.note).toContain(': run shell commands without');
+    await t.answer('deny');
+    t.workspace.updateDot(t.dot.id, { ...t.dot, approvalMode: 'off' });
+    const third = (await t.ask(CHANGE_DOT, rename)).approval!;
+    expect(third.change!.note).toBeUndefined();
+    await t.answer('deny');
+    t.workspace.rules.set(t.dot.id, { run_shell: 'never' });
+    const last = (await t.ask(CHANGE_DOT, rename)).approval!;
+    expect(last.change!.note).toContain(': run shell commands without');
+  });
+
   it('can be paused, resumed and deleted, each with a way back', async () => {
     const t = install();
     const at = () => t.workspace.dot(t.scout.id);
@@ -248,6 +306,18 @@ describe('another Dot', () => {
     expect(at()).toBeUndefined();
     expect((await t.undo(deleted.id)).status).toBe(200);
     expect(at()).toMatchObject({ name: 'Scout', paused: false });
+  });
+
+  it('has no way back once it is gone for good', async () => {
+    const t = install();
+    const { id } = await t.agreed(CHANGE_DOT, {
+      action: 'delete',
+      id: t.scout.id,
+    });
+    expect(t.changes()[0]).toMatchObject({ canUndo: true, gone: false });
+    t.platform.deleting.erase(t.scout.id);
+    expect(t.changes()[0]).toMatchObject({ canUndo: false, gone: true });
+    expect((await t.undo(id)).status).toBe(409);
   });
 
   it('is deleted with all it has, which the card names', async () => {
@@ -271,6 +341,11 @@ describe('another Dot', () => {
     expect(row(approval!, 'Goes with it')!.before).toBe('1 chat and 1 routine');
     expect(row(approval!, 'Archived teams')!.before).toBe('Launch');
     expect(approval!.change!.note).toContain('You can bring it back until');
+    expect(approval!.change!.note).toMatch(/Its pages stay\.$/);
+    await t.answer('deny');
+    t.workspace.computers.patch(t.scout.id, { enabled: true });
+    const again = await t.ask(CHANGE_DOT, { action: 'delete', id: t.scout.id });
+    expect(again.approval!.change!.note).toContain('website sign-ins');
   });
 
   it('cannot be the Dot itself, or the owner’s last one', async () => {
@@ -423,6 +498,22 @@ describe('a team', () => {
     });
     expect(approval!.change!.note).toContain(
       'Scout may act without asking you',
+    );
+    await t.answer('deny');
+    t.workspace.updateDot(t.scout.id, { ...t.scout, approvalMode: 'writes' });
+    t.workspace.rules.set(t.scout.id, {
+      publish: 'allow',
+      // Its lead writes files without asking too.
+      write_files: 'allow',
+    });
+    const byRule = await t.ask(CHANGE_TEAM, {
+      action: 'create',
+      name: 'Launch',
+      lead: t.dot.id,
+      members: members(t),
+    });
+    expect(byRule.approval!.change!.note).toMatch(
+      /: Scout may publish without asking you\.$/,
     );
   });
 
@@ -648,6 +739,7 @@ describe('what the owner sees', () => {
       leads: ['Launch'],
       channels: ['Telegram'],
       working: true,
+      computer: true,
     }));
     const onDeleted = vi.fn();
     const tree = await render(
@@ -658,6 +750,7 @@ describe('what the owner sees', () => {
     expect(shown).toContain('Launch');
     expect(shown).toContain('Telegram');
     expect(shown).toContain('working now');
+    expect(shown).toContain('website sign-ins on its computer');
     await press(tree, 'Delete');
     expect(calls).toEqual([
       'GET /api/dots/d1/belongings',
@@ -667,7 +760,9 @@ describe('what the owner sees', () => {
   });
 
   it('is a list of deleted Dots, with two steps to the end', async () => {
-    let dots = [{ ...dot, deletedAt: Date.now() - 86_400_000, chats: 2 }];
+    let dots = [
+      { ...dot, deletedAt: Date.now() - 86_400_000, chats: 2, computer: true },
+    ];
     const calls = answers((call) => {
       if (call.startsWith('DELETE')) dots = [];
       return { dots };
@@ -676,9 +771,29 @@ describe('what the owner sees', () => {
     expect(text(tree)).toContain('Goes for good in 29 days');
     await press(tree, 'Delete Scout now');
     expect(calls).toHaveLength(1);
+    expect(text(tree)).toContain('sign-ins there are not deleted');
     await press(tree, 'Delete for good');
     expect(calls[1]).toBe('DELETE /api/deleted-dots/d1');
     expect(text(tree)).toContain('Nothing here.');
+  });
+
+  it('is what Restore could not bring back', async () => {
+    let dots = [{ ...dot, deletedAt: Date.now(), chats: 0 }];
+    let stillOff: string[] = [];
+    answers((call) => {
+      if (!call.startsWith('POST')) return { dots };
+      dots = [];
+      return { stillOff };
+    });
+    const well = await render(<DeletedDots />);
+    await press(well, 'Restore Scout');
+    expect(text(well)).toContain('Nothing here.');
+    expect(text(well)).not.toContain('is back');
+    dots = [{ ...dot, deletedAt: Date.now(), chats: 0 }];
+    stillOff = ['Telegram'];
+    const tree = await render(<DeletedDots />);
+    await press(tree, 'Restore Scout');
+    expect(text(tree)).toContain('does not answer in Telegram any more');
   });
 
   it('is who wrote a role, and a warning when it had read something', async () => {

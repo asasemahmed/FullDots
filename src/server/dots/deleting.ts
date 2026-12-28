@@ -5,6 +5,7 @@ import {
   DELETED_KEPT_DAYS,
   type DeletedDot,
   type DotBelongings,
+  type RestoredDot,
 } from '../../shared/deleted-dots.js';
 import { isRoutineKind } from '../../shared/routine.js';
 import type { ChannelService } from '../channels/service.js';
@@ -36,10 +37,10 @@ export interface DotDeletingDeps {
   store: Store;
   runner: Pick<SqliteAgentRunner, 'deleteThread'>;
   turns: Pick<TurnRegistry, 'running' | 'stop'>;
-  computers: Pick<ComputerService, 'stop'>;
+  computers: Pick<ComputerService, 'configuredFor' | 'halt'>;
   team: Pick<TeamService, 'cancelFrom' | 'chatDeleted'>;
   teamRuns: Pick<TeamRunService, 'cancelThread'>;
-  channels: () => Pick<ChannelService, 'settings' | 'release'>;
+  channels: () => Pick<ChannelService, 'settings' | 'release' | 'takeBack'>;
   changed: () => void;
   now?: () => number;
 }
@@ -53,7 +54,7 @@ export class DotDeleting {
   private now = () => (this.deps.now ?? Date.now)();
 
   belongings(id: string): DotBelongings {
-    const { workspace, store, turns, channels } = this.deps;
+    const { workspace, store, turns } = this.deps;
     this.known(id);
     return {
       chats: workspace.threadsOf(id).length,
@@ -68,13 +69,18 @@ export class DotDeleting {
       triggers: workspace.triggers.list().filter(({ dotId }) => dotId === id)
         .length,
       leads: workspace.teams.ledBy(id).map(({ name }) => name),
-      channels: channels()
-        .settings()
-        .filter(({ enabled, dotId }) => enabled && dotId === id)
-        .map(({ provider }) => CHANNEL_NAMES[provider]),
+      channels: this.answersIn(id).map((channel) => CHANNEL_NAMES[channel]),
       working: turns.running().some(({ dotId }) => dotId === id),
+      computer: workspace.computers.has(id),
     };
   }
+
+  private answersIn = (id: string) =>
+    this.deps
+      .channels()
+      .settings()
+      .filter(({ enabled, dotId }) => enabled && dotId === id)
+      .map(({ provider }) => provider);
 
   /** Why it cannot be deleted now; undefined when it can. */
   problem(id: string): string | undefined {
@@ -93,8 +99,8 @@ export class DotDeleting {
     const problem = this.problem(id);
     if (problem) throw new DotDeletingError(problem);
     // Before it is out of sight, while the computer service still knows it.
-    if (workspace.computers.has(id))
-      void computers.stop(id).catch((error: unknown) => {
+    if (workspace.computers.has(id) && computers.configuredFor(id))
+      void computers.halt(id).catch((error: unknown) => {
         console.error(
           'The computer of a deleted Dot is still running:',
           error instanceof Error ? error.message : 'unknown error',
@@ -113,23 +119,35 @@ export class DotDeleting {
     }
     const places = workspace.teams.placesOf(id);
     workspace.teams.dotRemoved(id);
-    workspace.hideDot(id, { places }, this.now());
+    const left = { places, channels: this.answersIn(id) };
+    workspace.hideDot(id, left, this.now());
     channels().release(id);
     this.deps.changed();
   }
 
-  /** With its chats, its work and its place in the teams. What came due meanwhile runs once. */
-  restore(id: string) {
-    const { workspace } = this.deps;
+  /**
+   * With its chats, its work, its place in the teams and its Slack or Telegram link. What came due meanwhile
+   * runs once.
+   */
+  restore(id: string): RestoredDot {
+    const { workspace, channels } = this.deps;
     const left = workspace.showDot(id);
     if (!left)
       throw new DotDeletingError('This Dot is not here any more.', 404);
     workspace.teams.takeBack(id, left.places);
+    const stillOff = (left.channels ?? []).filter(
+      (channel) => !channels().takeBack(id, channel),
+    );
     this.deps.changed();
+    return { stillOff: stillOff.map((channel) => CHANNEL_NAMES[channel]) };
   }
 
   list(): DeletedDot[] {
-    return this.deps.workspace.deletedDots();
+    const { workspace } = this.deps;
+    return workspace.deletedDots().map((dot) => ({
+      ...dot,
+      computer: workspace.computers.has(dot.id),
+    }));
   }
 
   /** Removes a deleted Dot with its chats, its work and everything else it had. */

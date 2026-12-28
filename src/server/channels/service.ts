@@ -99,6 +99,8 @@ export class ChannelService {
   private runtimes = new Map<ChannelProvider, RunningChannel>();
   private failures = new Map<ChannelProvider, string>();
   private queues = new Map<ChannelProvider, Promise<void>>();
+  /** Connections that are being closed. */
+  private closing = new Map<ChannelProvider, Promise<void>>();
   private controllers = new Map<
     string,
     { provider: ChannelProvider; abort: AbortController }
@@ -152,10 +154,12 @@ export class ChannelService {
       throw new Error(
         'Choose a Dot, set the tokens and list the owner accounts. A Telegram chat without a user list must be a private owner chat.',
       );
-    this.store.configure(provider, parsed);
+    const { revision } = this.store.configure(provider, parsed);
     this.failures.delete(provider);
     await this.disconnect(provider);
-    if (this.started && parsed.enabled) void this.connect(provider);
+    // What was changed again while the old connection was closing connects by itself, or is off by now.
+    const latest = this.store.settings(provider).revision === revision;
+    if (this.started && parsed.enabled && latest) void this.connect(provider);
     return this.settings().find((item) => item.provider === provider)!;
   }
   /** A Dot that is deleted no longer answers here. The tokens stay, for another Dot. */
@@ -173,6 +177,28 @@ export class ChannelService {
       });
       this.failures.delete(provider);
       void this.disconnect(provider);
+    }
+  }
+  /**
+   * A Dot that is back answers here again. False when it cannot: another Dot does by now, or a token is
+   * gone. Never throws, and does not wait for the connection.
+   */
+  takeBack(dotId: string, provider: ChannelProvider): boolean {
+    try {
+      const { workspaceId, ownerUserIds, chatId, ...setting } =
+        this.store.settings(provider);
+      if (setting.dotId) return false;
+      // It checks and saves before it waits for anything, so the setting tells whether it worked.
+      void this.configure(provider, {
+        enabled: true,
+        dotId,
+        workspaceId,
+        ownerUserIds,
+        chatId,
+      }).catch(() => {});
+      return this.store.settings(provider).dotId === dotId;
+    } catch {
+      return false;
     }
   }
   async start() {
@@ -788,11 +814,16 @@ export class ChannelService {
     for (const entry of this.controllers.values())
       if (entry.provider === provider) entry.abort.abort();
     if (runtime)
-      await runtime.adapter
-        .stop()
-        .catch((error) =>
-          console.error(`Channel stop failed: ${safeFailure(error)}`),
-        );
+      this.closing.set(
+        provider,
+        runtime.adapter
+          .stop()
+          .catch((error) =>
+            console.error(`Channel stop failed: ${safeFailure(error)}`),
+          ),
+      );
+    // Also one that was released a moment ago: Telegram refuses two connections of one bot.
+    await this.closing.get(provider);
   }
   async stop() {
     if (this.closed) return;

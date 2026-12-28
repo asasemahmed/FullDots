@@ -266,6 +266,7 @@ export function createApp({
             ? ['default model']
             : []),
         ],
+        deletedUsage: (id) => platform.workspace.deletedDotsOn(id),
         onForget: (id) => modelSignIn.forget(id),
       }),
     );

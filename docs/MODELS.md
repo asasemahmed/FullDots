@@ -45,7 +45,7 @@ The test is a model-list request. It shows a result such as `Connected · 42 mod
 - **Refresh** reloads the model list. Lists are cached for 10 minutes.
 - **Enabled** turns a provider off without deleting it. A disabled provider serves no Dot and no default. A Dot that uses it shows the disabled message in its conversation.
 - **New API key** replaces a stored key. After saving, the key field shows only the last four characters.
-- **Delete provider** erases the saved key from this computer. It is refused while a Dot or the default model uses the provider. The message names the Dots. Switch those Dots to another provider, or set another default, and then delete.
+- **Delete provider** erases the saved key from this computer. It is refused while a Dot or the default model uses the provider. The message names the Dots. Switch those Dots to another provider, or set another default, and then delete. A Dot under **Settings → Deleted Dots** counts too, because it would send its chats to another provider when you restore it: delete it for good, or restore it and switch it.
 
 The built-in provider from `.env` is read-only in the UI. Edit `.env` and restart the server to change it.
 

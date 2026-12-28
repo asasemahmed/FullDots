@@ -34,6 +34,7 @@ import {
   stays,
   type NewDots,
 } from './new-dots.js';
+import { powersText } from './without-asking.js';
 
 /** Stands before the ids of what one set-up made, where the change log names what was changed. */
 export const SETUP = 'setup:';
@@ -120,7 +121,7 @@ export function strongerNote(
 ): string | undefined {
   const stronger = members.flatMap(({ name, powers }) => {
     const more = powers.filter((power) => !lead.powers.includes(power));
-    return more.length ? [`${name} may ${more.join(', ')}`] : [];
+    return more.length ? [`${name} may ${powersText(more)}`] : [];
   });
   return stronger.length
     ? `${lead.name} can give them work, and some may do more than ${lead.name}: ${stronger.join('; ')}.`
@@ -131,7 +132,8 @@ export interface SetUpDeps {
   workspace: WorkspaceStore;
   newDots: NewDots;
   routines: Pick<Routines, 'forNewDot' | 'delete'>;
-  powers: (dot: Dot) => string[];
+  /** See `NewDots.powers`. */
+  powers: (dot: Dot, all?: boolean) => string[];
   stampOf: (targetId: string) => string;
   /** The name under which the change log knows a team. */
   teamTarget: (teamId: string) => string;
@@ -166,7 +168,7 @@ export class SetUp {
     const fresh = members.filter(({ there }) => !there);
     const parts = this.parts(input, members);
     const common = newDots.standard(asker).map(({ label, after }) => ({
-      label: `Each new Dot ${label === 'May' ? 'may' : 'asks you'}`,
+      label: `Each new Dot ${label.charAt(0).toLowerCase()}${label.slice(1)}`,
       after,
     }));
     const routines = fresh.filter(({ routine }) => routine).length;
@@ -384,12 +386,17 @@ export class SetUp {
 
   private stronger(lead: string, members: Member[], asker: Dot) {
     const { newDots, powers } = this.deps;
-    const all = members.map((member) => ({
+    const leadAt = this.leadAt(lead, members);
+    const [leader, ...others] = [
+      members[leadAt]!,
+      ...members.filter((_, at) => at !== leadAt),
+    ].map((member, at) => ({
       name: nameOf(member),
-      powers: member.there ? powers(member.there) : newDots.powers(asker),
+      powers: member.there
+        ? powers(member.there, at === 0)
+        : newDots.powers(asker, at === 0),
     }));
-    const [leader] = all.splice(this.leadAt(lead, members), 1);
-    return strongerNote(leader!, all);
+    return strongerNote(leader!, others);
   }
 
   /** Everything, or nothing: what was made before something failed is taken away again. */

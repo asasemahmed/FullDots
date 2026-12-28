@@ -204,9 +204,13 @@ export class Managing {
   private shown(change: StoredChange): ManagedChange {
     const { id, dotId, dotName, area, text, rows, changedAt } = change;
     const undone = change.undoneAt !== null;
-    const now = this.area(area).stampOf(change.targetId);
-    // Only the change that deleted a thing brings it back.
-    const gone = now === GONE && change.stamp !== GONE;
+    const { targetId } = change;
+    const now = this.area(area).stampOf(targetId);
+    // Only the change that deleted a thing brings it back, and only while that is kept.
+    const gone =
+      now === GONE &&
+      (change.stamp !== GONE ||
+        this.area(area).comesBack?.(targetId) === false);
     return {
       id,
       dotId,

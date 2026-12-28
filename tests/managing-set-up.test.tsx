@@ -161,6 +161,24 @@ describe('a whole set-up', () => {
     expect(t.requests.at(-1)!.last).toContain('Connect Mailchimp');
   });
 
+  it('holds the new Dots to the limits of the Dot that asked', async () => {
+    const t = install();
+    t.workspace.rules.set(t.dot.id, { edit_pages: 'never' });
+    t.workspace.usage.setBudget(t.dot.id, 50_000);
+    const { approval } = await t.ask();
+    expect(approval.change!.common).toContainEqual({
+      label: 'Each new Dot keeps to',
+      after: `The same rules and daily budget as ${t.dot.name}`,
+    });
+    await t.decide(approval);
+    await t.goOn(approval);
+    for (const { name } of NEWSLETTER.dots) {
+      const { id } = t.named(name)!;
+      expect(t.workspace.rules.get(id).edit_pages).toBe('never');
+      expect(t.workspace.usage.budget(id)).toBe(50_000);
+    }
+  });
+
   it('leaves out what the owner unticks, also when the approval is used again', async () => {
     const t = install();
     const { approval } = await t.ask();

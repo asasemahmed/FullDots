@@ -613,6 +613,92 @@ it('aborts active channel work when the owner disables the channel', async () =>
   await work;
   expect(active!.aborted).toBe(true);
 });
+it('connects again for a Dot that is back, not before the old connection is closed', async () => {
+  const f = fixture();
+  await f.enable('telegram');
+  const { channels, deleting } = f.platform;
+  const other = f.workspace.createDot(
+    f.workspace.spaces()[0]!.id,
+    'Scout',
+    'Finds things.',
+    true,
+    true,
+  );
+  await channels.configure('telegram', {
+    ...f.input,
+    dotId: other.id,
+    ownerUserIds: ['111'],
+  });
+  const status = () =>
+    channels.settings().find(({ provider }) => provider === 'telegram')!.status;
+  await vi.waitFor(() => expect(status()).toBe('connected'));
+  let closed = () => {};
+  f.transport.stop.mockImplementationOnce(
+    () => new Promise<void>((resolve) => (closed = resolve)),
+  );
+  deleting.delete(other.id);
+  expect(deleting.restore(other.id)).toEqual({ stillOff: [] });
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(status()).toBe('disabled');
+  closed();
+  await vi.waitFor(() => expect(status()).toBe('connected'));
+  await f.receive('telegram');
+  expect(f.workspace.conversations()).toMatchObject([{ dotId: other.id }]);
+});
+it('opens one connection when a Dot is deleted and restored twice meanwhile', async () => {
+  const f = fixture();
+  await f.enable('telegram');
+  const { channels, deleting } = f.platform;
+  f.workspace.createDot(
+    f.workspace.spaces()[0]!.id,
+    'Scout',
+    'Finds things.',
+    true,
+    true,
+  );
+  const made = vi.fn(f.transport.factory);
+  Object.assign(channels, { factory: made });
+  let closed = () => {};
+  f.transport.stop.mockImplementationOnce(
+    () => new Promise<void>((resolve) => (closed = resolve)),
+  );
+  for (let time = 0; time < 2; time++) {
+    deleting.delete(f.dotId);
+    expect(deleting.restore(f.dotId)).toEqual({ stillOff: [] });
+  }
+  closed();
+  await vi.waitFor(() =>
+    expect(
+      channels.settings().find(({ provider }) => provider === 'telegram')!
+        .status,
+    ).toBe('connected'),
+  );
+  expect(made).toHaveBeenCalledOnce();
+});
+it('is on again without a network, and says what is wrong in its settings', async () => {
+  const f = fixture();
+  await f.enable('telegram');
+  const { channels, deleting } = f.platform;
+  f.workspace.createDot(
+    f.workspace.spaces()[0]!.id,
+    'Scout',
+    'Finds things.',
+    true,
+    true,
+  );
+  deleting.delete(f.dotId);
+  Object.assign(channels, {
+    factory: async () => {
+      throw new Error('offline');
+    },
+  });
+  expect(deleting.restore(f.dotId)).toEqual({ stillOff: [] });
+  await vi.waitFor(() =>
+    expect(
+      channels.settings().find(({ provider }) => provider === 'telegram'),
+    ).toMatchObject({ enabled: true, dotId: f.dotId, status: 'failed' }),
+  );
+});
 it.each(['global', 'dot'] as const)(
   'blocks turns while %s pause is active',
   async (kind) => {

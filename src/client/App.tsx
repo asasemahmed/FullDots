@@ -52,6 +52,7 @@ import {
   applyCaptureResult,
   applyRefreshResult,
   dismissNotice,
+  isGone,
   visibleNotice,
   type Notices,
 } from './poll-notice';
@@ -82,6 +83,7 @@ import {
   type Dialog,
 } from './WorkspaceDialog';
 import { DeleteDot } from './dots/DeleteDot';
+import { JustDeleted } from './dots/JustDeleted';
 import { answerBody } from './ApprovalCard';
 import { TriggerDialog } from './TriggerDialog';
 import { Composer } from './composer/Composer';
@@ -231,6 +233,7 @@ export function App() {
   const [auth, setAuth] = useState('');
   const [needsAuth, setNeedsAuth] = useState(false);
   const [dialog, showDialog] = useState<Dialog | DeleteDialog>();
+  const [justDeleted, setJustDeleted] = useState<{ dot: Dot; at: number }>();
   // Settings and the Store are pages; everything that opened them as a dialog still can.
   const [settings, setSettings] = useState<Dialog>({ type: 'settings' });
   const [store, setStore] = useState<Dialog>({ type: 'settings', store: true });
@@ -383,12 +386,16 @@ export function App() {
         })
         .catch((e) => {
           if (!active) return;
-          setNotices((current) =>
-            applyCaptureResult(
-              current,
-              describeFailure(e, 'Could not connect to the server.'),
-            ),
+          const failure = describeFailure(
+            e,
+            'Could not connect to the server.',
           );
+          // The chat was deleted in another window, or with its Dot.
+          if (isGone(failure))
+            return setSelectedThread((id) =>
+              id === selectedThread ? undefined : id,
+            );
+          setNotices((current) => applyCaptureResult(current, failure));
         });
     load();
     const timer = setInterval(load, 3000);
@@ -876,6 +883,17 @@ export function App() {
             </button>
           </div>
         )}
+        {justDeleted && (
+          <JustDeleted
+            key={justDeleted.at}
+            dot={justDeleted.dot}
+            there={workspace.dots.some(({ id }) => id === justDeleted.dot.id)}
+            onRestored={() => void refresh()}
+            onClose={() =>
+              setJustDeleted((now) => (now === justDeleted ? undefined : now))
+            }
+          />
+        )}
         {state.settings.paused && (
           <div className="notice">
             All Dots are paused. Active compute stops and scheduled tasks wait.
@@ -1234,7 +1252,12 @@ export function App() {
       {dialog?.type === 'delete-dot' && (
         <DeleteDot
           dot={dialog.dot}
-          onDeleted={() => void refresh()}
+          onDeleted={() => {
+            // Its chat would be looked for once more before the list is new.
+            if (dialog.dot.id === dot.id) setSelectedThread(undefined);
+            setJustDeleted({ dot: dialog.dot, at: Date.now() });
+            void refresh();
+          }}
           onClose={() => setDialog(undefined)}
         />
       )}
