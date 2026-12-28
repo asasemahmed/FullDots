@@ -20,7 +20,9 @@ You can leave everything else in the form as it is. A new Dot starts careful: it
 
 Write what you need, as you would to a person. The paperclip adds pictures and text files.
 
-![A chat with Scout, who compared two quotes in a table](../screenshots/guide-first-chat.png)
+![A chat with Scout, who compared two quotes and recommends one](../screenshots/guide-first-chat.png)
+
+A Dot can draw comparisons, tables and charts in its reply. See [Tables and charts in replies](../UI.md#tables-and-charts-in-replies).
 
 Good first jobs:
 

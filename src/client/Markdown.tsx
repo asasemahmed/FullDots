@@ -1,6 +1,7 @@
 // Text a Dot wrote. Pictures show as their description: loading one would tell its server that the text was read.
 import {
   memo,
+  use,
   useEffect,
   useState,
   type ComponentProps,
@@ -11,6 +12,9 @@ import remarkGfm from 'remark-gfm';
 import { openPageLink } from './page-navigation';
 import { CodeBlock } from './rich-text/CodeBlock';
 import { hasMath, mathText } from './rich-text/math-text';
+import { isDrawing } from '../shared/reply-parts/parts';
+import { ReplyDrawing, ReplyState } from './reply-parts/ReplyDrawing';
+import { textDirection } from './reply-parts/direction';
 
 type MathPlugins = typeof import('./rich-text/math-plugins');
 /** Kept once loaded, so that the next message has its formulas at once. */
@@ -34,9 +38,7 @@ const textOf = ({ value, children = [] }: TextNode): string =>
   value ?? children.map((child) => textOf(child as TextNode)).join('');
 /** For what holds parts with a direction of their own: the browser does not look into those. */
 const directionOf = (node: TextNode | undefined) =>
-  /^\P{L}*[\p{Script=Arabic}\p{Script=Hebrew}]/u.test(node ? textOf(node) : '')
-    ? 'rtl'
-    : 'ltr';
+  textDirection(node ? textOf(node) : '');
 
 const components: Components = {
   p: auto('p'),
@@ -58,17 +60,19 @@ const components: Components = {
         Picture
       </a>
     ),
-  pre: ({ children }) => {
+  pre: function Pre({ children }) {
+    const writing = use(ReplyState) === 'writing';
     const { className, children: code } = (
       children as { props?: { className?: string; children?: ReactNode } }
     )?.props ?? { children };
+    const language =
+      /language-([^\s]+)/.exec(className ?? '')?.[1]?.toLowerCase() ?? '';
+    // Its name can arrive in pieces, too.
+    const begins =
+      writing && !!language && !code && 'openui-lang'.startsWith(language);
+    const Block = begins || isDrawing(language) ? ReplyDrawing : CodeBlock;
     return (
-      <CodeBlock
-        code={String(code ?? '').replace(/\n$/, '')}
-        language={
-          /language-([^\s]+)/.exec(className ?? '')?.[1]?.toLowerCase() ?? ''
-        }
-      />
+      <Block code={String(code ?? '').replace(/\n$/, '')} language={language} />
     );
   },
   a: ({ node: _node, href, children, ...props }) => {

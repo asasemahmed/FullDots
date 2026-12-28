@@ -314,6 +314,11 @@ export interface Dot {
   historySearch?: boolean;
   /** On by default: the Dot lists what it had to guess under its finished work. */
   showGuesses?: boolean;
+  /**
+   * Whether the Dot may draw tables and charts in its replies. Missing or null: yes, unless its model runs
+   * on the owner's own computer.
+   */
+  richReplies?: boolean | null;
   /** Set for a Dot that another one made for one job: FullDots pauses it at the end. */
   temporary?: Temporary;
   /** Empty by default: the parts of FullDots this Dot may change, each time after its owner agrees. */

@@ -37,6 +37,7 @@ import { isDotBusy } from '../turn-registry.js';
 import { unseenText } from '../fact-check.js';
 import { WHATS_NEW_TITLE, factText } from '../../shared/whats-new.js';
 import { sourcesText } from '../../shared/outside-text.js';
+import { replyAsMarkdown } from '../../shared/reply-parts/as-text.js';
 type IngressEventBase = Pick<
   IncomingTurn,
   'actor' | 'identityContext' | 'replyTarget' | 'conversationKey'
@@ -206,7 +207,7 @@ export class ChannelService {
               item.role === 'assistant' &&
               typeof item.content === 'string',
           )
-          .map((item) => item.content)
+          .map((item) => replyAsMarkdown(item.content as string))
           .join('\n\n');
         if (event.status === 'stopped')
           text +=

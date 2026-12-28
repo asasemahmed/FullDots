@@ -24,6 +24,7 @@ import { createApp } from '../src/server/app.js';
 import { Platform } from '../src/server/platform.js';
 import { withPrivateNames } from '../src/server/private-names/fetch.js';
 import { hiddenLines } from '../src/server/private-names/receipt.js';
+import { withRealNames } from '../src/server/private-names/reply.js';
 import {
   hideInRequest,
   type HiddenFromModel,
@@ -33,6 +34,7 @@ import { Runner } from '../src/server/runner.js';
 import { Store } from '../src/server/store.js';
 import { VoiceService } from '../src/server/voice.js';
 import { WorkspaceStore } from '../src/server/workspace.js';
+import { replyAsMarkdown } from '../src/shared/reply-parts/as-text.js';
 import { completion } from './fixtures/model-stream.js';
 
 const cleanups: (() => unknown)[] = [];
@@ -340,6 +342,39 @@ describe('a reply', () => {
         leftOut: 0,
       },
     ]);
+  });
+
+  it('puts a name with quotes into a drawing without breaking it', async () => {
+    const pieces = [
+      'About CompanyR7D:\n\n```openui-lang\nroot = Table(["Who"], [["Comp',
+      'anyR7D", 3]])\n```\n\nCompanyR7D again',
+    ];
+    const quoted = new StandIns([{ ...ACME, text: 'Haddad "Sons", Inc.' }]);
+    const events = await eventsOf(
+      await withRealNames(
+        stream(...pieces.map((content) => event({ content }))),
+        quoted,
+      ),
+    );
+    // Its first line can arrive letter by letter.
+    const slow = await eventsOf(
+      await withRealNames(
+        stream(
+          ...[...pieces.join('').replaceAll('```', '~~~')].map((content) =>
+            event({ content }),
+          ),
+        ),
+        quoted,
+      ),
+    );
+    const textOf = (all: typeof events) =>
+      all
+        .map(({ delta }) => (delta as { content?: string }).content ?? '')
+        .join('');
+    expect(replyAsMarkdown(textOf(slow))).toBe(replyAsMarkdown(textOf(events)));
+    expect(replyAsMarkdown(textOf(events))).toBe(
+      'About Haddad "Sons", Inc.:\n\n| Who |  |\n| --- | --- |\n| Haddad "Sons", Inc. | 3 |\n\nHaddad "Sons", Inc. again',
+    );
   });
 
   it('keeps thinking, answer and tool calls apart', async () => {

@@ -8,6 +8,7 @@ import {
 import { TURN_SOURCES } from '../shared/types.js';
 import { isVoiceReceiptPrompt } from '../shared/voice-receipt.js';
 import { readableAttachments } from '../shared/attachments.js';
+import { replyAsMarkdown } from '../shared/reply-parts/as-text.js';
 import type { SearchStore } from './search-store.js';
 
 const SNIPPET_WIDTH = 120;
@@ -80,7 +81,12 @@ export function visibleMessageText(message: unknown): string | undefined {
             )
             .join('\n')
         : '';
-  return readableAttachments(text).trim() || undefined;
+  return (
+    (role === 'user'
+      ? readableAttachments(text)
+      : replyAsMarkdown(text)
+    ).trim() || undefined
+  );
 }
 
 /** A hit plus which ranking group it belongs to: title matches come before content matches. */

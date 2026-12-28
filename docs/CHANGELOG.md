@@ -4,6 +4,25 @@
 
 All notable changes to FullDots are listed here. The project follows [Semantic Versioning](https://semver.org), and releases before 1.0 may have changed without notice.
 
+## 2.14.0 (2026-12-28)
+
+A Dot can draw tables, comparisons, key numbers and charts in its reply.
+
+### Upgrading from 2.13.0
+
+Nothing to set. On a server, pull `v2.14.0`, then run `npm ci` (from source), or rebuild or pull the images. The Dot computer images have not changed.
+
+### Added
+
+- **Tables and charts in replies.** Ask a Dot to compare three offers or to show how a year went, and it draws the answer in the chat while it writes: a table you can sort, a comparison with its recommendation marked, key numbers, bars or a line. They fit light and dark, a phone, and Arabic and Hebrew. See [Tables and charts in replies](UI.md#tables-and-charts-in-replies).
+- **The same facts as text everywhere else.** Copy, read aloud, search, a Markdown export, a page from the chat, Slack and Telegram get a table or a list in place of a drawing.
+- **A setting for each Dot.** **Tables and charts in replies**, under **Model** in the form of a Dot. It is on for models from a provider, and off for a model on your own computer until you turn it on.
+
+### Good to know
+
+- The instructions for drawings add about 500 tokens to each turn in a chat. Choose **Off** for a Dot that never needs them.
+- FullDots 2.13.0 does not know drawings. If you go back to it, a reply that holds one shows it as code.
+
 ## 2.13.0 (2026-12-28)
 
 A Dot can set up a whole team for you, and you can try a new Dot before you agree to it.

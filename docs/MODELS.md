@@ -77,6 +77,10 @@ Many models think before they answer. **Thinking effort** in a Dot's settings sa
 - **Room for the answer.** Thinking counts as output, in its price and in the limit `AGENT_MAX_TOKENS`. If answers end too early with **High**, raise that limit.
 - **The second model** below always decides itself, because the level was chosen for the first one.
 
+### Tables and charts in replies
+
+A Dot can draw [tables and charts in its replies](UI.md#tables-and-charts-in-replies). **Automatic** in its form turns that on for a model from a provider, and off for one on your own computer. Ollama's cloud models count as models from a provider.
+
 ### A second model for outages
 
 Under **When it does not answer, use**, choose another model for the Dot, best from another provider. It is off until you do, and FullDots never picks one by itself, because the second provider then gets the conversation, including the instructions of the Dot and what its tools returned.

@@ -19,6 +19,7 @@ import {
 import { withoutBinary } from './computer-agent.js';
 import type { Writer } from './practice-writer.js';
 import { redactForStorage } from './redaction.js';
+import { replyAsMarkdown } from '../shared/reply-parts/as-text.js';
 import { visibleMessageText } from './search.js';
 
 type Messages = RunAgentInput['messages'];
@@ -111,7 +112,7 @@ function describe(message: Item, nameOf: (id: string) => string): string {
   if (message.role !== 'assistant') return '';
   const name = nameOf(message.id);
   return [
-    text && `${name}: ${clip(text, MESSAGE_CHARS)}`,
+    text && `${name}: ${clip(replyAsMarkdown(text), MESSAGE_CHARS)}`,
     ...callsOf(message).map(
       (call) =>
         `${name} used ${call.function.name}: ${clip(call.function.arguments, ARGUMENT_CHARS)}`,

@@ -1,0 +1,58 @@
+[
+  {
+    "wrote": "```openui-lang\nroot = LineChart([\"Jan\", \"Feb\", \"Mar\", \"Apr\", \"May\", \"Jun\"], [Series(\"Sales\", [4200, 3900, 5100, 6100, 5800, 7200])], \"€\", \"Monthly sales, first half of 2026\")\n```",
+    "reads": "**Monthly sales, first half of 2026 (€)**\n\n|  | Sales |\n| --- | --- |\n| Jan | 4200 |\n| Feb | 3900 |\n| Mar | 5100 |\n| Apr | 6100 |\n| May | 5800 |\n| Jun | 7200 |"
+  },
+  {
+    "wrote": "```openui-lang\nroot = Compare([\"Price per month\", \"CPU\", \"RAM\", \"Disk\"], [Option(\"Hetzner CX22\", [\"4 €\", \"2 cores\", \"4 GB\", \"40 GB\"]), Option(\"DigitalOcean Basic\", [\"12 $\", \"1 core\", \"2 GB\", \"50 GB\"]), Option(\"Fly.io\", [\"about 11 $\", \"1 shared core\", \"2 GB\", \"20 GB\"])], \"Hetzner CX22\")\n```",
+    "reads": "|  | Hetzner CX22 (recommended) | DigitalOcean Basic | Fly.io |\n| --- | --- | --- | --- |\n| Price per month | 4 € | 12 $ | about 11 $ |\n| CPU | 2 cores | 1 core | 1 shared core |\n| RAM | 4 GB | 2 GB | 2 GB |\n| Disk | 40 GB | 50 GB | 20 GB |"
+  },
+  {
+    "wrote": "```openui-lang\nroot = BarChart([\"Rent\", \"Tools\", \"Travel\", \"Freelancers\", \"Food\"], [Series(\"Spending\", [1200, 340, 610, 2300, 180])], \"€\", \"Spending by category\")\n```",
+    "reads": "**Spending by category (€)**\n\n|  | Spending |\n| --- | --- |\n| Rent | 1200 |\n| Tools | 340 |\n| Travel | 610 |\n| Freelancers | 2300 |\n| Food | 180 |"
+  },
+  {
+    "wrote": "```openui-lang\nroot = Figures([Figure(\"Revenue\", \"48,200 €\", \"Up 12 %\"), Figure(\"Costs\", \"31,000 €\", \"Up 3 %\"), Figure(\"Profit\", \"17,200 €\", \"About 36 % margin\"), Figure(\"Open invoices\", \"5,400 €\"), Figure(\"New customers\", 7)])\n```",
+    "reads": "- **Revenue:** 48,200 € (Up 12 %)\n- **Costs:** 31,000 € (Up 3 %)\n- **Profit:** 17,200 € (About 36 % margin)\n- **Open invoices:** 5,400 €\n- **New customers:** 7"
+  },
+  {
+    "wrote": "```openui-lang\nroot = LineChart([\"Jan\", \"Feb\", \"Mar\", \"Apr\"], [Series(\"Website visitors\", [1200, 1500, 1400, 2100]), Series(\"Newsletter readers\", [300, 420, 510, 640])], \"people per month\", \"Visitors and newsletter readers, Jan–Apr\")\n```",
+    "reads": "**Visitors and newsletter readers, Jan–Apr (people per month)**\n\n|  | Website visitors | Newsletter readers |\n| --- | --- | --- |\n| Jan | 1200 | 300 |\n| Feb | 1500 | 420 |\n| Mar | 1400 | 510 |\n| Apr | 2100 | 640 |"
+  },
+  {
+    "wrote": "```openui-lang\nroot = Compare([\"Preis\", \"Speicherort\", \"Plattformen\", \"Sync\", \"Teamarbeit\", \"Eignung allein\"], [Option(\"Notion\", [\"10 € pro Monat\", \"Online (Cloud)\", \"Web, Desktop, Mobil\", \"Automatisch online\", \"Stark\", \"Gut, für dich oft mehr als nötig\"]), Option(\"Obsidian\", [\"Kostenlos, Sync 5 €\", \"Lokale Markdown-Dateien\", \"Windows, macOS, Linux, Android, iOS\", \"Optional, 5 €\", \"Schwach\", \"Sehr gut\"]), Option(\"Apple Notes\", [\"Kostenlos\", \"Apple-Konto / iCloud\", \"Nur Apple\", \"Automatisch über iCloud\", \"Eingeschränkt\", \"Gut, wenn du nur Apple nutzt\"])], \"Obsidian\")\n```",
+    "reads": "|  | Notion | Obsidian (recommended) | Apple Notes |\n| --- | --- | --- | --- |\n| Preis | 10 € pro Monat | Kostenlos, Sync 5 € | Kostenlos |\n| Speicherort | Online (Cloud) | Lokale Markdown-Dateien | Apple-Konto / iCloud |\n| Plattformen | Web, Desktop, Mobil | Windows, macOS, Linux, Android, iOS | Nur Apple |\n| Sync | Automatisch online | Optional, 5 € | Automatisch über iCloud |\n| Teamarbeit | Stark | Schwach | Eingeschränkt |\n| Eignung allein | Gut, für dich oft mehr als nötig | Sehr gut | Gut, wenn du nur Apple nutzt |"
+  },
+  {
+    "wrote": "```openui-lang\nroot = Compare([\"Price\", \"Delivery time\", \"Drafts\", \"Brand guide\"], [Option(\"Anna\", [\"900 €\", \"2 weeks\", 3, \"Not stated\"], \"Designer you can talk to\"), Option(\"Studio Oda\", [\"2400 €\", \"4 weeks\", 5, \"Included\"], \"Studio with a full brand guide\"), Option(\"Platform\", [\"300 €\", \"3 days\", 10, \"Not stated\"], \"No talk with a designer\")], \"Anna\")\n```",
+    "reads": "|  | Anna (recommended) | Studio Oda | Platform |\n| --- | --- | --- | --- |\n| Price | 900 € | 2400 € | 300 € |\n| Delivery time | 2 weeks | 4 weeks | 3 days |\n| Drafts | 3 | 5 | 10 |\n| Brand guide | Not stated | Included | Not stated |\n\n- **Anna:** Designer you can talk to\n- **Studio Oda:** Studio with a full brand guide\n- **Platform:** No talk with a designer"
+  },
+  {
+    "wrote": "```openui-lang\nroot = Compare([\"السعر بالدولار\", \"الدقة بالميجابكسل\", \"الوزن بالجرام\"], [Option(\"Sony A7 IV\", [2500, 33, 658], \"حساس فل فريم\"), Option(\"Canon R6 II\", [2300, 24, 670], \"حساس فل فريم بدقة أقل\"), Option(\"Fuji X-T5\", [1700, 40, 557], \"حساس APS-C أصغر\")], \"Fuji X-T5\")\n```",
+    "reads": "|  | Sony A7 IV | Canon R6 II | Fuji X-T5 (recommended) |\n| --- | --- | --- | --- |\n| السعر بالدولار | 2500 | 2300 | 1700 |\n| الدقة بالميجابكسل | 33 | 24 | 40 |\n| الوزن بالجرام | 658 | 670 | 557 |\n\n- **Sony A7 IV:** حساس فل فريم\n- **Canon R6 II:** حساس فل فريم بدقة أقل\n- **Fuji X-T5:** حساس APS-C أصغر"
+  },
+  {
+    "wrote": "```openui-lang\nroot = LineChart([\"Mon 12/4\", \"Tue 14/6\", \"Wed 11/5\", \"Thu 9/1\", \"Fri 8/-1\", \"Sat 10/2\", \"Sun 13/3\"], [Series(\"High\", [12, 14, 11, 9, 8, 10, 13]), Series(\"Low\", [4, 6, 5, 1, -1, 2, 3])], \"°C\", \"Temperature last week\")\n```",
+    "reads": "**Temperature last week (°C)**\n\n|  | High | Low |\n| --- | --- | --- |\n| Mon 12/4 | 12 | 4 |\n| Tue 14/6 | 14 | 6 |\n| Wed 11/5 | 11 | 5 |\n| Thu 9/1 | 9 | 1 |\n| Fri 8/-1 | 8 | -1 |\n| Sat 10/2 | 10 | 2 |\n| Sun 13/3 | 13 | 3 |"
+  },
+  {
+    "wrote": "```openui-lang\nroot = Compare([\"Total time\", \"Cost\", \"Working on the way\", \"Main drawback\"], [Option(\"Train\", [\"4 h 10\", \"79 €\", \"Good: table, power, Wi-Fi\", \"One change\"], \"Book a seat with a table\"), Option(\"Fly\", [\"3 h 15\", \"140 €\", \"Limited: airport and cabin\", \"Airport and security time\"]), Option(\"Drive\", [\"5 h 30\", \"about 65 €\", \"None while driving\", \"Long time at the wheel\"])], \"Train\")\n```",
+    "reads": "|  | Train (recommended) | Fly | Drive |\n| --- | --- | --- | --- |\n| Total time | 4 h 10 | 3 h 15 | 5 h 30 |\n| Cost | 79 € | 140 € | about 65 € |\n| Working on the way | Good: table, power, Wi-Fi | Limited: airport and cabin | None while driving |\n| Main drawback | One change | Airport and security time | Long time at the wheel |\n\n- **Train:** Book a seat with a table"
+  },
+  {
+    "wrote": "```openui-lang\nroot = Figures([Figure(\"Answers\", 214, \"Last year: 180\"), Figure(\"Very happy\", \"62 %\", \"Last year: 51 %\"), Figure(\"Happy\", \"25 %\"), Figure(\"Neutral\", \"9 %\"), Figure(\"Unhappy\", \"4 %\")])\n```",
+    "reads": "- **Answers:** 214 (Last year: 180)\n- **Very happy:** 62 % (Last year: 51 %)\n- **Happy:** 25 %\n- **Neutral:** 9 %\n- **Unhappy:** 4 %"
+  },
+  {
+    "wrote": "```openui-lang\nroot = Table([\"Planet\", \"Diameter (km)\", \"Length of a day\"], [[\"Mercury\", 4879, \"176 Earth days\"], [\"Venus\", 12104, \"117 Earth days\"], [\"Earth\", 12742, \"24 h\"], [\"Mars\", 6779, \"24 h 37 min\"]], \"Inner planets\")\n```",
+    "reads": "**Inner planets**\n\n| Planet | Diameter (km) | Length of a day |\n| --- | --- | --- |\n| Mercury | 4879 | 176 Earth days |\n| Venus | 12104 | 117 Earth days |\n| Earth | 12742 | 24 h |\n| Mars | 6779 | 24 h 37 min |"
+  },
+  {
+    "wrote": "```openui-lang\nroot = BarChart([\"Design\", \"Build\", \"Tests\"], [Series(\"Planned\", [40, 80, 20]), Series(\"Used\", [52, 71, 35])], \"h\", \"Planned vs used hours\")\n```",
+    "reads": "**Planned vs used hours (h)**\n\n|  | Planned | Used |\n| --- | --- | --- |\n| Design | 40 | 52 |\n| Build | 80 | 71 |\n| Tests | 20 | 35 |"
+  },
+  {
+    "wrote": "```openui-lang\nroot = Table([\"Name\", \"Role\", \"Start date\"], [[\"Mia Berg\", \"\\\"lead\\\" designer\", \"3 May 2021\"], [\"Tom O'Neil\", \"developer\", \"12 January 2023\"], [\"Ana López\", \"intern\", \"1 September 2026\"]])\n```",
+    "reads": "| Name | Role | Start date |\n| --- | --- | --- |\n| Mia Berg | \"lead\" designer | 3 May 2021 |\n| Tom O'Neil | developer | 12 January 2023 |\n| Ana López | intern | 1 September 2026 |"
+  }
+]

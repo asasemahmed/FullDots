@@ -508,6 +508,9 @@ export function WorkspaceDialog({
   const [guesses, setGuesses] = useState(
     dialog.type !== 'dot' || (dialog.dot?.showGuesses ?? true),
   );
+  const [richReplies, setRichReplies] = useState(
+    (dialog.type === 'dot' && dialog.dot?.richReplies) ?? null,
+  );
   const [manages, setManages] = useState(
     (dialog.type === 'dot' && dialog.dot?.manages) || [],
   );
@@ -912,6 +915,7 @@ export function WorkspaceDialog({
                 memoryAllowed: memory,
                 historySearch: pastChats,
                 showGuesses: guesses,
+                richReplies,
                 manages,
                 ...modelFields(modelChoice),
                 fallbackModel: fallbackChoice.model.trim() || null,
@@ -1163,6 +1167,27 @@ export function WorkspaceDialog({
                     Only when its provider is down, busy or silent. The
                     conversation then goes to the other provider too, and a line
                     under the reply says so.
+                  </p>
+                  <label className="dlg-label" htmlFor="dot-rich-replies">
+                    Tables and charts in replies
+                  </label>
+                  <select
+                    id="dot-rich-replies"
+                    className="dlg-input dlg-select"
+                    value={richReplies === null ? '' : String(richReplies)}
+                    onChange={({ target: { value } }) =>
+                      setRichReplies(value ? value === 'true' : null)
+                    }
+                    aria-describedby="dot-rich-replies-help"
+                  >
+                    <option value="">Automatic</option>
+                    <option value="true">On</option>
+                    <option value="false">Off</option>
+                  </select>
+                  <p className="dlg-hint" id="dot-rich-replies-help">
+                    The Dot can draw a table, a comparison, key numbers or a
+                    chart inside a reply. Automatic is on, except for a model on
+                    your own computer: a small one may not write them correctly.
                   </p>
                 </DotSection>
                 <DotSection

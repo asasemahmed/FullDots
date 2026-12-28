@@ -310,7 +310,8 @@
 .chat-bubble.is-streaming > * {
   animation: chat-block-in 0.32s ease-out;
 }
-.chat-bubble.is-streaming > :last-child:not(ul, ol, .code-block, table)::after,
+.chat-bubble.is-streaming
+  > :last-child:not(ul, ol, .code-block, table, .drawing)::after,
 .chat-bubble.is-streaming > :is(ul, ol):last-child > li:last-child::after,
 .chat-bubble.is-streaming > .code-block:last-child code::after {
   content: '';

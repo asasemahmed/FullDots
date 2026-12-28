@@ -211,6 +211,8 @@ export class WorkspaceStore {
       ['dots', 'notesProposals', 'INTEGER NOT NULL DEFAULT 0'],
       ['dots', 'historySearch', 'INTEGER NOT NULL DEFAULT 0'],
       ['dots', 'showGuesses', 'INTEGER NOT NULL DEFAULT 1'],
+      // NULL: FullDots decides by the model.
+      ['dots', 'richReplies', 'INTEGER'],
       // The parts of FullDots the Dot may change, as a JSON list.
       ['dots', 'manages', "TEXT NOT NULL DEFAULT '[]'"],
       // The Dot that made this one, the Dot that wrote its role, and what that one had read before.
@@ -435,6 +437,7 @@ export class WorkspaceStore {
             notesProposals: !!row.notesProposals,
             historySearch: !!row.historySearch,
             showGuesses: !!row.showGuesses,
+            richReplies: row.richReplies === null ? null : !!row.richReplies,
             manages: readAreas(row.manages),
             wroteAfter:
               typeof row.wroteAfter === 'string'
@@ -479,6 +482,7 @@ export class WorkspaceStore {
       notesProposals: false,
       historySearch: false,
       showGuesses: true,
+      richReplies: null,
       manages: [],
       ...(color ? { color } : {}),
       ...(species ? { species } : {}),
@@ -519,6 +523,11 @@ export class WorkspaceStore {
     this.db
       .prepare('UPDATE dots SET showGuesses=? WHERE id=?')
       .run(+show, dotId);
+  }
+  setRichReplies(dotId: string, rich: boolean | null) {
+    this.db
+      .prepare('UPDATE dots SET richReplies=? WHERE id=?')
+      .run(rich === null ? null : +rich, dotId);
   }
   setManages(dotId: string, areas: readonly ManageArea[]) {
     this.db

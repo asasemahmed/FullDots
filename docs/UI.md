@@ -18,6 +18,7 @@ The app is laid out as three surfaces: a frame, the rail of places that sits dir
 
 - **Messages.** Yours are in the colour of the Dot, its replies are cards. A line with the date and time stands above the first message, after a quiet hour and on a new day. Chats from other apps have no times.
 - **Steps.** While a Dot works, its steps show in order above the reply: what it thinks, when the model shares that, and each tool it uses, with a check or what went wrong. The list folds when the reply starts; click it to open it again. Work on the computer keeps its own block.
+- **Tables and charts.** A Dot can draw a table, a comparison, key numbers or a chart inside its reply. See [Tables and charts in replies](#tables-and-charts-in-replies).
 - **Pictures.** Ask a Dot to show you pictures and up to three appear in the chat. Click one to see them all, with the arrow keys to move and a link to the page each is on. See [picture search](SETUP.md#picture-search) for where they come from. A picture address a model writes itself is still not loaded.
 - **Group chat.** Several Dots can answer in one chat; each reply carries its Dot's character and colour, and `@Name` addresses one Dot. See [TEAMS.md](TEAMS.md#group-chats).
 - **Attached files.** The paperclip in the message box attaches images and text files; you can also paste them or drop them anywhere on the page. They are uploaded when you send, and wait with your draft until then. Pictures show in the chat (choose one to enlarge it) and a text file downloads from there. See [Attached files](#attached-files) for limits and what the model gets.
@@ -29,6 +30,28 @@ The app is laid out as three surfaces: a frame, the rail of places that sits dir
 - **Work band.** Where a Dot handed work to teammates, one lane per teammate shows its state, step, latest lines, time and tokens, live. Lanes fold into result chips when the work comes back; the teammates' results show as cards, and the lead's answer says what it was built from. See [TEAMS.md](TEAMS.md#watching-teammates-work).
 - **Owner cards.** Approvals and computer takeovers show as cards where the Dot asked. See [APPROVALS.md](APPROVALS.md).
 - **Computer activity.** A turn's computer and connector steps fold into one compact block before the reply. While the screen is used, a small live window shows it beside the chat; the computer page has the full view. See [COMPUTERS.md](COMPUTERS.md).
+
+## Tables and charts in replies
+
+Ask "compare these three hosts" or "how did our sales go this year?", and the Dot draws the answer in its reply while it writes. It decides itself when a drawing says more than a sentence. You can also ask for one.
+
+![Scout shows three key numbers of a website, and its visitors in two years as lines](screenshots/guide-drawing.png)
+
+| Drawing         | What you can do with it                                                                          |
+| --------------- | ------------------------------------------------------------------------------------------------ |
+| **Table**       | From three rows on, click the name of a column to sort by it, and again to turn the order around |
+| **Comparison**  | Two to five options side by side. The one the Dot recommends is marked                           |
+| **Key numbers** | Two to six figures that matter, each with a short note                                           |
+| **Bar chart**   | Every bar has its value beside it                                                                |
+| **Line chart**  | Point at it to read the values there. **Show numbers** makes it a table                          |
+
+- **Everywhere else it is a table or a list.** Copy, read aloud, search, a Markdown export and a page made from the chat get the same facts as text. The JSON export keeps what the Dot wrote.
+- **Which chats.** Your own chats in FullDots, group chats too. In Slack and Telegram, on a call, in scheduled work and in the work a Dot does for another one, it writes ordinary Markdown.
+- **The numbers come from the Dot.** It is told to draw only numbers that you gave it or that it looked up. A model can still be wrong, so check what you decide on.
+- **Which model.** The setting **Tables and charts in replies** is under **Model** in a Dot's form. **Automatic** is on for a model from a provider and off for one on your own computer, because a small model may not write drawings correctly. If yours does it well, choose **On**. The instructions add about 500 tokens to each turn; **Off** saves them.
+- **Nothing is loaded from outside.** A drawing holds only text and numbers: no links, pictures or code. A part FullDots cannot draw shows as **Could not draw this part**, with its text one click away.
+
+The Dot writes drawings in [OpenUI Lang](https://github.com/thesysdev/openui), an open language for this. FullDots reads it with its own code. The packages of that project are not used, because by default they [report each install](https://github.com/thesysdev/openui/blob/main/packages/lang-core/README.md#telemetry) to their maker.
 
 ## Attached files
 
