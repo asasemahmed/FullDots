@@ -1,0 +1,28 @@
+// Under the reply of a Dot that set up a team or new Dots: the way to them, for their first job.
+import type { SetUpStart } from '../../shared/managing';
+import './managing.css';
+
+export function SetUpCard({
+  start: { is, name },
+  onOpen,
+}: {
+  start: SetUpStart;
+  onOpen: () => void;
+}) {
+  const label = is === 'team' ? 'Open the team' : `Open ${name}`;
+  return (
+    <section className="connect-card" aria-label={label}>
+      <div>
+        <strong>{name}</strong>
+        <span>
+          {is === 'team'
+            ? 'Your team is ready. Give it its first job.'
+            : 'Your new Dot is ready. Give it its first job.'}
+        </span>
+      </div>
+      <button type="button" onClick={onOpen}>
+        {label}
+      </button>
+    </section>
+  );
+}

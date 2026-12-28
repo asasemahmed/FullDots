@@ -19,7 +19,7 @@ import { OtherDots } from './dots/other-dots.js';
 import { TemporaryDots } from './dots/temporary.js';
 import { trackRecord } from './dots/track-record.js';
 import { RoleTries } from './managing/role-tries.js';
-import { interruptRuns } from './dots/stop-work.js';
+import { hasRun, interruptRuns } from './dots/stop-work.js';
 import { Routines } from './routines/routines.js';
 import { SigningService } from './signing/service.js';
 import { ChatSummaries } from './chat-summary.js';
@@ -468,6 +468,14 @@ export class Platform {
             }),
           pause: (dotId, paused) => this.pauseDot(dotId, paused),
           routines,
+          hasChats: (dotId) => {
+            const chats = workspace.threadsOf(dotId);
+            // A chat is stored when its turn is over, and the first one can take long.
+            return (
+              turns.isDotBusy(dotId) ||
+              this.runner.listThreads().some(({ id }) => chats.includes(id))
+            );
+          },
           record: (dot, askerId) =>
             trackRecord({ store, workspace }, dot, askerId),
           changed: () => this.events.emit('workspace.changed', {}),
@@ -505,12 +513,19 @@ export class Platform {
     this.temporaryDots = new TemporaryDots({
       workspace,
       turns: this.turns,
+      hasRun: (dotId) => hasRun(store, workspace, dotId),
       pause: (dotId) => void this.pauseDot(dotId, true),
       notify: this.notify,
+      inbox: this.inbox,
       changed: () => this.events.emit('workspace.changed', {}),
     });
-    // Its tokens are counted when a turn ends.
-    this.events.subscribe('turn.finished', () => this.temporaryDots.look());
+    // Its tokens are counted when a turn ends. At once, before the next work of that Dot can begin.
+    turns.onRelease(() => this.temporaryDots.look());
+    this.events.subscribe('task.changed', ({ status }) => {
+      // A run that a crash cut off is noted in the middle of a claim. A pause there comes too late for
+      // the task that is claimed next, which would then fail.
+      if (status !== 'interrupted') this.temporaryDots.look();
+    });
     this.handoffs = new HandoffService({
       handoffs: workspace.handoffs,
       computers: this.computers,

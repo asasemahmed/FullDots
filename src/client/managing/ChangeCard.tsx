@@ -23,12 +23,14 @@ function Piece({
   parts,
   keptIds,
   leaveOut,
+  fold,
   children,
 }: {
   part: ChangePart;
   parts: readonly ChangePart[];
   keptIds: ReadonlySet<string>;
   leaveOut?: LeaveOut;
+  fold: boolean;
   children?: React.ReactNode;
 }) {
   const kept = keptIds.has(part.id);
@@ -66,7 +68,7 @@ function Piece({
           {!kept && <span>Left out</span>}
         </p>
       )}
-      {kept && <ChangeRows rows={part.rows} />}
+      {kept && <ChangeRows rows={part.rows} fold={fold} />}
       {kept && children}
     </li>
   );
@@ -104,6 +106,8 @@ export function ChangeCard({
                 parts={parts}
                 keptIds={kept}
                 leaveOut={leaveOut}
+                // After text from outside, the owner has every word in front of them.
+                fold={!!approval && !approval.outside?.length}
               >
                 {tryIt(tryable.find(({ id }) => id === part.id))}
               </Piece>

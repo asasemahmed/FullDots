@@ -173,7 +173,11 @@ export function dotStatus(
   dot: Dot,
   live?: DotLive,
 ): { text: string; tone: 'paused' | 'needs' | 'busy' | 'idle' } {
-  if (dot.paused) return { text: 'Paused', tone: 'paused' };
+  if (dot.paused)
+    return {
+      text: dot.temporary?.endedAt ? 'Its job is over' : 'Paused',
+      tone: 'paused',
+    };
   if (live?.state === 'needs-input')
     return { text: 'Needs you', tone: 'needs' };
   if (live?.state === 'working')

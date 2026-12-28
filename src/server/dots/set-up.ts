@@ -7,6 +7,7 @@ import {
   keptParts,
   type ChangePart,
   type ChangeRow,
+  type SetUpStart,
   type TryableRole,
 } from '../../shared/managing.js';
 import {
@@ -203,20 +204,21 @@ export class SetUp {
         members.map(({ there }) => there && this.deps.stampOf(there.id)),
       ]),
       make: () => {
-        const made = this.make(input, members, by);
+        const { targets, start } = this.make(input, members, by);
         changed();
         return {
-          targetId: `${SETUP}${made.join(',')}`,
+          targetId: `${SETUP}${targets.join(',')}`,
           text: `Set up ${title}`,
           before: null,
-          ...(input.later?.length
-            ? {
-                more: {
+          more: {
+            ...(input.later?.length
+              ? {
                   note: 'It is done. Tell the owner so in one short sentence, and then what is left for them to do. Do not call it again.',
                   leftForTheOwner: input.later,
-                },
-              }
-            : {}),
+                }
+              : {}),
+            start,
+          },
         };
       },
     };
@@ -393,7 +395,11 @@ export class SetUp {
   }
 
   /** Everything, or nothing: what was made before something failed is taken away again. */
-  private make(input: SetUpInput, members: Member[], by: Author): string[] {
+  private make(
+    input: SetUpInput,
+    members: Member[],
+    by: Author,
+  ): { targets: string[]; start: SetUpStart } {
     const { workspace, newDots, routines, teamTarget } = this.deps;
     const dots: string[] = [];
     const tasks: string[] = [];
@@ -408,7 +414,13 @@ export class SetUp {
       members.forEach(({ routine }, at) => {
         if (routine) tasks.push(routine.make(ids[at]!));
       });
-      if (!input.team) return dots;
+      if (!input.team) {
+        const first = members.findIndex(({ there }) => !there);
+        return {
+          targets: dots,
+          start: { is: 'dot', id: ids[first]!, name: nameOf(members[first]!) },
+        };
+      }
       // The last one, because it is the only piece that cannot be erased.
       const { name, about = '', lead } = input.team;
       const leadAt = this.leadAt(lead, members);
@@ -426,7 +438,10 @@ export class SetUp {
       });
       teams.push(team.id);
       workspace.teams.setWroteAfter(team.id, readBefore(workspace, by));
-      return [...dots, teamTarget(team.id)];
+      return {
+        targets: [...dots, teamTarget(team.id)],
+        start: { is: 'team', id: team.id, name },
+      };
     } catch (error) {
       each(teams, (id) => workspace.teams.archive(id));
       each(tasks, (id) => routines.delete(id));

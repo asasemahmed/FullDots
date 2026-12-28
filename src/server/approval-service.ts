@@ -108,6 +108,11 @@ export class ApprovalService {
     const without = (change?.parts ?? [])
       .filter((part) => change?.leftOut?.includes(part.id))
       .map(({ title }) => title);
+    const noted = note ? ` Owner's note: ${JSON.stringify(note)}.` : '';
+    // The approval counts only for exactly what was asked, so a note cannot change that any more.
+    const forLater = noted
+      ? `${noted} It does not change what was approved: follow it in what you do after that.`
+      : '';
     this.guarded('audit', () =>
       this.deps.audit.record({
         dotId: approval.dotId,
@@ -133,11 +138,11 @@ export class ApprovalService {
       source: 'approval',
       prompt: approved
         ? approval.argsHash === null
-          ? `Approval ${approval.id} granted for: ${approval.summary}. This grant is advisory: actions that need confirmation will still ask.`
+          ? `Approval ${approval.id} granted for: ${approval.summary}. This grant is advisory: actions that need confirmation will still ask.${noted}`
           : approval.change
-            ? `Approval ${approval.id} granted for: ${approval.summary}. FullDots makes this change itself now; the result follows. If there is none, it was not made.${without.length ? ` The owner left out: ${without.join('; ')}. That is their decision: do not make it in another way.` : ''}`
-            : `Approval ${approval.id} granted for: ${approval.summary}. Perform exactly that action now.`
-        : `Approval ${approval.id} was denied${note ? `. Owner's note: ${JSON.stringify(note)}` : ''}. Do not perform that action. Acknowledge the decision and continue with anything else you can do, or stop.`,
+            ? `Approval ${approval.id} granted for: ${approval.summary}. FullDots makes this change itself now; the result follows. If there is none, it was not made.${without.length ? ` The owner left out: ${without.join('; ')}. That is their decision: do not make it in another way.` : ''}${forLater}`
+            : `Approval ${approval.id} granted for: ${approval.summary}. Perform exactly that action now.${forLater}`
+        : `Approval ${approval.id} was denied.${noted} Do not perform that action. Acknowledge the decision and continue with anything else you can do, or stop.`,
     });
     return approval;
   }

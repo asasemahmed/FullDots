@@ -2,7 +2,11 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import type { Approval, Handoff } from '../shared/types.js';
 import { LeaveOutError, type ApprovalService } from './approval-service.js';
-import { RoleTryError, type RoleTries } from './managing/role-tries.js';
+import {
+  RoleTryError,
+  withTries,
+  type RoleTries,
+} from './managing/role-tries.js';
 import { TRY_MAX } from './dots/new-dots.js';
 import type { ApprovalStore } from './approval-store.js';
 import type { HandoffStore } from './handoff-store.js';
@@ -14,7 +18,7 @@ export interface ApprovalRoutesDeps {
   handoffs: { dismiss(id: string): Promise<Handoff> };
   handoffStore: HandoffStore;
   /** The owner tries a new role before they agree to it. */
-  roleTries?: Pick<RoleTries, 'start' | 'of'>;
+  roleTries?: Pick<RoleTries, 'start' | 'stop' | 'of'>;
   /** What a deleted Dot left waiting is not listed. */
   isDeleted?: (dotId: string) => boolean;
 }
@@ -65,13 +69,8 @@ const invalidMessage = (error: z.ZodError) =>
 export function approvalRoutes(deps: ApprovalRoutesDeps) {
   const { approvals, approvalStore, handoffs, handoffStore, roleTries } = deps;
   const here = ({ dotId }: { dotId: string }) => !deps.isDeleted?.(dotId);
-  const forOwner = (approval: Approval): Approval => {
-    const tries = approval.change?.tryable && roleTries?.of(approval.id);
-    return {
-      ...approvalStore.forOwner(approval),
-      ...(tries?.length ? { tries } : {}),
-    };
-  };
+  const forOwner = (approval: Approval): Approval =>
+    withTries(approvalStore.forOwner(approval), roleTries);
   const app = new Hono();
 
   app.onError((error, c) => {
@@ -116,6 +115,13 @@ export function approvalRoutes(deps: ApprovalRoutesDeps) {
       throw error;
     }
     return c.json(forOwner(approval), 202);
+  });
+
+  app.delete('/approvals/:id/tries', (c) => {
+    const approval = approvalStore.get(c.req.param('id'));
+    if (!approval) return c.json({ error: 'Approval not found.' }, 404);
+    roleTries?.stop(approval.id);
+    return c.json(forOwner(approval));
   });
 
   app.post('/approvals/:id', async (c) => {

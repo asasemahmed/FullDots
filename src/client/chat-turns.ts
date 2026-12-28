@@ -25,7 +25,13 @@ import {
 import type { FileKind } from '../shared/space-files';
 import type { Receipt } from '../shared/receipt';
 import { ASK_FOR_TRY } from '../shared/first-try';
-import { ADD_CONNECTOR, addedConnector } from '../shared/managing';
+import {
+  ADD_CONNECTOR,
+  addedConnector,
+  SET_UP,
+  setUpStart,
+  type SetUpStart,
+} from '../shared/managing';
 import { pageReviewTool } from '../shared/page-review';
 import {
   PICTURE_ID,
@@ -64,7 +70,8 @@ export function hasResultCard(name: string): boolean {
     name === 'list_assumptions' ||
     name === ASK_FOR_TRY ||
     name === PROPOSE_SCHEDULE ||
-    name === ADD_CONNECTOR
+    name === ADD_CONNECTOR ||
+    name === SET_UP
   );
 }
 
@@ -306,6 +313,7 @@ const BELOW: ReadonlySet<TranscriptItem['kind']> = new Set([
   'assumptions',
   'schedule',
   'connect',
+  'set-up',
 ]);
 
 export type TurnStep = { id: string; thought: string } | { call: ToolCall };
@@ -361,6 +369,8 @@ export type TranscriptItem =
   | { kind: 'schedule'; key: string; proposal: ScheduleProposal }
   /** A connector the Dot added, which the owner may still have to sign in to. */
   | { kind: 'connect'; key: string; connector: { id: string; name: string } }
+  /** The team or the Dots that were set up: a card that opens them. */
+  | { kind: 'set-up'; key: string; start: SetUpStart }
   /** Room for the owner's own try, under the question of the Dot. */
   | { kind: 'try'; key: string; topic: string };
 
@@ -451,6 +461,9 @@ function assistantItems(
     const connector = addedConnector(call.function.name, results.get(call.id));
     if (connector)
       actions.push({ kind: 'connect', key: `connect:${call.id}`, connector });
+    const start = setUpStart(call.function.name, results.get(call.id));
+    if (start)
+      actions.push({ kind: 'set-up', key: `set-up:${call.id}`, start });
     const topic = parseFirstTry(call.function.name, results.get(call.id));
     if (topic) actions.push({ kind: 'try', key: `try:${call.id}`, topic });
   }

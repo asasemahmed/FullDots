@@ -237,6 +237,22 @@ export class InboxService {
     }
   }
 
+  /** Something about a Dot that the owner should hear now, from FullDots itself. */
+  news(input: {
+    dotId: string;
+    threadId: string;
+    title: string;
+    text: string;
+  }): InboxItem {
+    const item = this.deps.inbox.create({
+      kind: 'result',
+      ...input,
+      news: true,
+    });
+    this.changed();
+    return item;
+  }
+
   /**
    * Tells the owner that a repeating task failed: what went wrong, and when it runs again or that
    * its schedule is off. The notification names neither the task nor the error.
