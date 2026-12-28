@@ -2,20 +2,25 @@
 
 All notable changes to FullDots are listed here. The project follows [Semantic Versioning](https://semver.org), and releases before 1.0 may have changed without notice.
 
-## Unreleased
+## 2.9.1 (2026-12-28)
+
+Real company logos, shorter Models and Connectors pages, and no more empty space below a chat.
+
+### Upgrading from 2.9.0
+
+Nothing to set. On a server, pull `v2.9.1`, then run `npm ci` (from source), or rebuild or pull the images. The Dot computer images have not changed.
 
 ### Changed
 
-- **Settings → Models** and **Store → Connectors** are about half as long. What you have is one list with its state and next step on the right; what you can add stands below it. Models sorts the providers by what you need for them: an account, an API key, or your own computer.
+- **Settings → Models** and **Store → Connectors** are much shorter. What you have is one list with its state and next step on the right; what you can add stands below it. Models sorts the providers by what you need for them: an account, an API key, or your own computer.
 - **Real logos** of OpenAI, OpenCode, Groq, xAI, OpenRouter and every other company, in both themes. They also show in the model picker, on a provider's page, in Model prices, Channels and Import. Where a provider serves the models of many companies, each model has the logo of who made it.
 
 ### Fixed
 
-- A connector of your own took the logo of a service whose name was only part of its address: Dropbox looked like Box.
-- **Images** stood below its own checkbox in a provider's list of models.
-
 - **Empty space below a chat**: once a Dot had done something, you could scroll the chat away into an empty panel, further with every message. An open list of computer steps did the same.
 - **What a Dot did**, listed under its reply, came up half hidden behind the message box, with **Take it back** out of sight. The chat now goes on to it.
+- A connector of your own took the logo of a service whose name was only part of its address: Dropbox looked like Box.
+- **Images** stood below its own checkbox in a provider's list of models.
 
 ## 2.9.0 (2026-12-26)
 
