@@ -4,13 +4,19 @@ import {
   UnauthorizedError,
   type OAuthClientProvider,
 } from '@modelcontextprotocol/sdk/client/auth.js';
-import { SSEClientTransport } from '@modelcontextprotocol/sdk/client/sse.js';
+import {
+  SSEClientTransport,
+  SseError,
+} from '@modelcontextprotocol/sdk/client/sse.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import {
   StreamableHTTPClientTransport,
   StreamableHTTPError,
 } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
-import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
+import type {
+  FetchLike,
+  Transport,
+} from '@modelcontextprotocol/sdk/shared/transport.js';
 import { ErrorCode, McpError } from '@modelcontextprotocol/sdk/types.js';
 import { connectorValueView, keyTarget } from '../shared/connector-config.js';
 import { connectorPresets } from '../shared/connector-presets.js';
@@ -52,7 +58,7 @@ export interface ConnectorRegistryOptions {
   /** Browser-authorization service (OAuth connectors). Without it an oauth connector stays `needs_auth`. */
   oauth?: Pick<
     ConnectorOAuthService,
-    'providerFor' | 'hasTokens' | 'secrets' | 'transportFetch'
+    'providerFor' | 'hasTokens' | 'secrets' | 'transportFetchFor'
   >;
   /** When the tokens of an OAuth connector were stored and the account they belong to (display only). */
   authInfo?: (
@@ -76,6 +82,8 @@ export interface McpCallOutcome {
 }
 
 const BACKOFF_SECONDS = [1, 2, 5, 15, 60];
+/** A key that was refused will be refused again, and a service can block who keeps trying. */
+const REFUSED_SECONDS = 3600;
 const INHERITED_ENV = [
   'PATH',
   'HOME',
@@ -89,6 +97,19 @@ const MIN_SECRET_LENGTH = 8;
 const STDIO_OFF = 'stdio connectors are off on this server.';
 const MAX_TOOL_NAME = 64;
 const HASH_CHARS = 6;
+/** Of an error, for the owner and for the Dot. */
+const ERROR_MAX = 300;
+/** What a tool says about a call that failed: the Dot needs it to correct what it sent. */
+const TOOL_ERROR_MAX = 1000;
+/** Of an error that is looked through for markup: a server can answer with a whole page. */
+const MARKUP_MAX = 10_000;
+const MARKUP =
+  /<!--[\s\S]*?-->|<(script|style)\b[\s\S]*?<\/\1>|<[/!]?[a-z][^<>]*>/gi;
+const HTTP_ERRORS: Record<number, string> = {
+  403: 'The server does not allow this (403).',
+  404: 'The server found nothing at this address (404).',
+  429: 'The server gets too many requests (429). Try again later.',
+};
 
 /**
  * `name` unless another tool of the connector already took it (`get.issue` and `get_issue` both sanitize
@@ -125,6 +146,8 @@ interface Entry {
   refreshing?: Promise<void>;
   timer?: NodeJS.Timeout;
   attempt: number;
+  /** The last attempt ended because the server did not accept the key, or asked for one. */
+  refused?: boolean;
   dead: boolean;
   /** `sse` once a server answered 404/405 to the Streamable HTTP probe; reconnects skip the probe. */
   flavor?: TransportFlavor;
@@ -132,6 +155,36 @@ interface Entry {
 
 const messageOf = (error: unknown) =>
   error instanceof Error ? error.message : String(error);
+
+/** The HTTP status that a server answered with, when that is what went wrong. */
+function httpStatus(error: unknown): number | undefined {
+  if (error instanceof StreamableHTTPError || error instanceof SseError)
+    return error.code;
+  // For a message to an SSE server the status is only in the text.
+  const posted = /^Error POSTing to endpoint \(HTTP (\d{3})\)/.exec(
+    messageOf(error),
+  );
+  return posted ? Number(posted[1]) : undefined;
+}
+
+/**
+ * The connector's own headers go to its own address only. The sign-in uses the same fetch, and its server can
+ * belong to somebody else.
+ */
+function withOwnHeaders(
+  base: FetchLike,
+  url: string,
+  own: Record<string, string>,
+): FetchLike {
+  const { origin } = new URL(url);
+  return (input, init) => {
+    if (new URL(String(input)).origin !== origin) return base(input, init);
+    const headers = new Headers(init?.headers);
+    for (const [name, value] of Object.entries(own))
+      if (!headers.has(name)) headers.set(name, value);
+    return base(input, { ...init, headers });
+  };
+}
 
 export class ConnectorRegistry {
   private entries = new Map<string, Entry>();
@@ -254,8 +307,14 @@ export class ConnectorRegistry {
         return failed(this.unavailable(connector, this.statusOf(connector)));
       }
       // A failure that is not an MCP error means the connection itself is suspect: reconnect in the background.
-      if (!(error instanceof McpError)) this.broken(connector, error);
-      return failed(messageOf(error));
+      const byTool = error instanceof McpError;
+      if (!byTool) this.broken(connector, error);
+      // The address worked until now: a server that was started again has forgotten this connection.
+      if (httpStatus(error) === 404)
+        return failed('The server ended the connection. Try again.');
+      return failed(
+        this.errorText(connector, error, byTool ? TOOL_ERROR_MAX : ERROR_MAX),
+      );
     }
   }
 
@@ -299,6 +358,32 @@ export class ConnectorRegistry {
       (all, secret) => all.split(secret).join('[redacted]'),
       text,
     );
+  }
+
+  /** What went wrong in a few words. What the server wrote about it is text from outside, and can be a page. */
+  private errorText(
+    connector: Connector,
+    error: unknown,
+    max = ERROR_MAX,
+  ): string {
+    const status = httpStatus(error) ?? 0;
+    if (status === 401)
+      return connector.auth === 'token'
+        ? 'The server did not accept the token.'
+        : 'This server asks you to sign in.';
+    if (status >= 500) return `The server has a problem right now (${status}).`;
+    if (HTTP_ERRORS[status]) return HTTP_ERRORS[status];
+    // Redacted before it is cut, so that no half of a secret stays.
+    const text = this.redact(messageOf(error));
+    const plain =
+      error instanceof McpError
+        ? text
+        : text
+            .slice(0, MARKUP_MAX)
+            .replace(MARKUP, ' ')
+            .replace(/\s+/g, ' ')
+            .trim();
+    return plain.length > max ? `${plain.slice(0, max)}…` : plain;
   }
 
   // --- views and status -------------------------------------------------------------------------
@@ -365,14 +450,28 @@ export class ConnectorRegistry {
     return undefined;
   }
 
+  /** Why a connector gives no tools now, for the prompt of a Dot; undefined while it is connected. */
+  whyNoTools(id: string): string | undefined {
+    const connector = this.store.get(id);
+    if (!connector) return undefined;
+    const status = this.statusOf(connector);
+    if (status.state === 'connected') return undefined;
+    // The words of the server are text from outside, and have no place in a prompt.
+    if (status.state === 'error')
+      return `The ${connector.name} connector could not connect. The owner sees why on its page in Store → Connectors.`;
+    return this.unavailable(connector, status);
+  }
+
   private unavailable(connector: Connector, status: ConnectorStatus): string {
     if (status.state === 'needs_auth')
-      return `The ${connector.name} connector needs to be connected in Settings.`;
+      return `The ${connector.name} connector is not signed in. The owner signs in on its page in Store → Connectors.`;
     if (status.error) return status.error;
     if (status.pasteAgain)
       return `The ${connector.name} connector needs its key again. The owner pastes it on the connector's page in the Store.`;
     if (status.state === 'missing_env')
       return `The ${connector.name} connector needs a key. The owner adds it on the connector's page in the Store, or sets ${(status.missing ?? []).join(', ')} in .env on the server.`;
+    if (status.state === 'connecting')
+      return `The ${connector.name} connector is still connecting.`;
     return `The ${connector.name} connector is ${status.state === 'disabled' ? 'disabled' : 'not connected'}.`;
   }
 
@@ -473,12 +572,16 @@ export class ConnectorRegistry {
   ): Transport {
     if (connector.transport === 'http') {
       if (!connector.url) throw new Error('This connector has no URL.');
-      const options = {
-        requestInit: { headers: resolved.headers },
-        ...(authProvider
-          ? { authProvider, fetch: this.options.oauth?.transportFetch }
-          : {}),
-      };
+      const options = authProvider
+        ? {
+            authProvider,
+            fetch: withOwnHeaders(
+              this.options.oauth?.transportFetchFor(connector.url) ?? fetch,
+              connector.url,
+              resolved.headers,
+            ),
+          }
+        : { requestInit: { headers: resolved.headers } };
       const url = new URL(connector.url);
       return flavor === 'sse'
         ? new SSEClientTransport(url, options)
@@ -536,7 +639,8 @@ export class ConnectorRegistry {
 
   /** Resolves when the attempt is over; failures are recorded in the status, never thrown. */
   private async connect(connector: Connector, entry: Entry): Promise<void> {
-    entry.status = { state: 'connecting', tools: [] };
+    // After a refusal the owner still has to act, also while it is tried again.
+    if (!entry.refused) entry.status = { state: 'connecting', tools: [] };
     let client: Client | undefined;
     try {
       const resolved = this.resolve(connector);
@@ -576,6 +680,7 @@ export class ConnectorRegistry {
       entry.client = connected;
       if (this.reject(connector, entry, tools)) return;
       entry.attempt = 0;
+      entry.refused = false;
       entry.cache = { tools, at: Date.now() };
       entry.status = { state: 'connected', tools, connectedAt: Date.now() };
       try {
@@ -596,15 +701,10 @@ export class ConnectorRegistry {
         this.needsAuth(connector);
         return;
       }
-      const refused =
-        error instanceof StreamableHTTPError && error.code === 401;
+      entry.refused = httpStatus(error) === 401;
       entry.status = {
         state: 'error',
-        error: !refused
-          ? this.redact(messageOf(error))
-          : connector.auth === 'token'
-            ? 'The server did not accept the token.'
-            : 'This server asks you to sign in.',
+        error: this.errorText(connector, error),
         tools: [],
       };
       this.log(`connector ${connector.name} failed: ${entry.status.error}`);
@@ -625,7 +725,7 @@ export class ConnectorRegistry {
     );
   }
 
-  /** The server wants a (new) authorization: no reconnect loop, the owner has to act in Settings. */
+  /** The server wants a (new) authorization: no reconnect loop, the owner has to act in the Store. */
   private needsAuth(connector: Connector) {
     const entry = this.entries.get(connector.id);
     if (!entry || entry.dead) return;
@@ -747,7 +847,7 @@ export class ConnectorRegistry {
     entry.cache = undefined;
     entry.status = {
       state: 'error',
-      error: this.redact(messageOf(error)),
+      error: this.errorText(connector, error),
       tools: [],
     };
     this.log(`connector ${connector.name} lost: ${entry.status.error}`);
@@ -756,8 +856,9 @@ export class ConnectorRegistry {
 
   private scheduleReconnect(id: string, entry: Entry) {
     if (this.stopped || entry.dead || entry.timer) return;
-    const seconds =
-      BACKOFF_SECONDS[Math.min(entry.attempt, BACKOFF_SECONDS.length - 1)];
+    const seconds = entry.refused
+      ? REFUSED_SECONDS
+      : BACKOFF_SECONDS[Math.min(entry.attempt, BACKOFF_SECONDS.length - 1)];
     entry.attempt++;
     entry.timer = setTimeout(() => {
       entry.timer = undefined;

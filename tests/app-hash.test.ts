@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { parseAppHash } from '../src/client/app-hash';
+import { parseAppHash, threadHash } from '../src/client/app-hash';
 
 it('parses the inbox, mission, thread and space hashes', () => {
   expect(parseAppHash('#/inbox')).toEqual({ view: 'inbox' });
@@ -9,6 +9,7 @@ it('parses the inbox, mission, thread and space hashes', () => {
     dotId: 'dot-1',
     threadId: 'th-9',
   });
+  expect(threadHash('a b', 'c/d')).toBe('#/dots/a%20b/threads/c%2Fd');
   expect(parseAppHash('#/dots/a%20b/threads/c%2Fd')).toEqual({
     view: 'thread',
     dotId: 'a b',

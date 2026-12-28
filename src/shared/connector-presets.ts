@@ -28,7 +28,16 @@ export interface ConnectorPreset {
    * env variable, the header it is sent in (default `Authorization`) and the
    * scheme that the server puts before a bare token (default `Bearer`).
    */
-  tokenEnv?: { name: string; label: string; header?: string; scheme?: string };
+  tokenEnv?: {
+    name: string;
+    label: string;
+    header?: string;
+    scheme?: string;
+    /** Where to create the token. Without it the page leads to `docsUrl`. */
+    keysUrl?: string;
+    /** One sentence on how to make it, or what to tick. */
+    hint?: string;
+  };
   /** Provider-specific caveat shown next to the authorization button. */
   authNote?: string;
   note?: string;
@@ -49,7 +58,12 @@ export const connectorPresets: ConnectorPreset[] = [
     requiredEnv: [
       { name: 'GITHUB_TOKEN', label: 'GitHub personal access token' },
     ],
-    tokenEnv: { name: 'GITHUB_TOKEN', label: 'GitHub personal access token' },
+    tokenEnv: {
+      name: 'GITHUB_TOKEN',
+      label: 'GitHub personal access token',
+      keysUrl: 'https://github.com/settings/personal-access-tokens/new',
+      hint: 'Choose the repositories, and read access for contents, issues and pull requests.',
+    },
     docsUrl: 'https://github.com/github/github-mcp-server',
     note: 'A token that can only read is enough for Dots that only read.',
   },
@@ -65,7 +79,13 @@ export const connectorPresets: ConnectorPreset[] = [
     requiredEnv: [
       { name: 'PAYPAL_ACCESS_TOKEN', label: 'PayPal access token' },
     ],
-    tokenEnv: { name: 'PAYPAL_ACCESS_TOKEN', label: 'PayPal access token' },
+    tokenEnv: {
+      name: 'PAYPAL_ACCESS_TOKEN',
+      label: 'PayPal access token',
+      keysUrl:
+        'https://github.com/paypal/agent-toolkit/tree/main?tab=readme-ov-file#generating-an-access-token',
+      hint: 'You make it from the client ID and secret of an app at PayPal, and it works for about 8 hours.',
+    },
     docsUrl: 'https://developer.paypal.com/tools/mcp-server/',
     note: 'Use a client-credentials access token. For the sandbox, change the URL to https://mcp.sandbox.paypal.com/http.',
   },
@@ -92,6 +112,8 @@ export const connectorPresets: ConnectorPreset[] = [
     tokenEnv: {
       name: 'LINEAR_API_KEY',
       label: 'Linear API key',
+      keysUrl: 'https://linear.app/settings/account/security',
+      hint: 'The permission Read is enough for Dots that only read.',
     },
     docsUrl: 'https://linear.app/docs/mcp',
     note: 'For a read-only connection, change the URL to https://mcp.linear.app/mcp/readonly.',
@@ -132,6 +154,8 @@ export const connectorPresets: ConnectorPreset[] = [
     tokenEnv: {
       name: 'INTERCOM_ACCESS_TOKEN',
       label: 'Intercom access token',
+      keysUrl: 'https://app.intercom.io/a/apps/_/developer-hub/app-packages',
+      hint: 'Create an app there. Its token is under Configure, then Authentication.',
     },
     docsUrl: 'https://developers.intercom.com/docs/guides/mcp',
     authNote:
@@ -149,6 +173,8 @@ export const connectorPresets: ConnectorPreset[] = [
     tokenEnv: {
       name: 'SENTRY_ACCESS_TOKEN',
       label: 'Sentry user auth token',
+      keysUrl: 'https://sentry.io/settings/account/api/auth-tokens/',
+      hint: 'Sentry asks for read and write access to projects, teams and events, and read access to the organization.',
       scheme: 'Sentry-Bearer',
     },
     docsUrl: 'https://mcp.sentry.dev/',
@@ -165,6 +191,8 @@ export const connectorPresets: ConnectorPreset[] = [
     tokenEnv: {
       name: 'HF_TOKEN',
       label: 'Hugging Face access token',
+      keysUrl: 'https://huggingface.co/settings/tokens',
+      hint: 'The type Read is enough for Dots that only read.',
     },
     docsUrl: 'https://huggingface.co/docs/hub/en/hf-mcp-server',
     note: 'Some tools work without signing in.',
@@ -181,6 +209,8 @@ export const connectorPresets: ConnectorPreset[] = [
     tokenEnv: {
       name: 'CLOUDFLARE_API_TOKEN',
       label: 'Cloudflare API token',
+      keysUrl: 'https://dash.cloudflare.com/profile/api-tokens',
+      hint: 'Choose only the permissions your Dots need.',
     },
     docsUrl:
       'https://developers.cloudflare.com/agents/model-context-protocol/mcp-servers-for-cloudflare/',
@@ -209,6 +239,8 @@ export const connectorPresets: ConnectorPreset[] = [
     tokenEnv: {
       name: 'SUPABASE_ACCESS_TOKEN',
       label: 'Supabase personal access token',
+      keysUrl: 'https://supabase.com/dashboard/account/tokens',
+      hint: 'Choose only the project and the permissions your Dots need.',
     },
     docsUrl: 'https://supabase.com/docs/guides/getting-started/mcp',
     note: 'Append ?read_only=true to the URL to block writes.',
@@ -225,6 +257,8 @@ export const connectorPresets: ConnectorPreset[] = [
     tokenEnv: {
       name: 'NEON_API_KEY',
       label: 'Neon API key',
+      keysUrl: 'https://console.neon.tech',
+      hint: 'There, open Account settings, then API keys.',
     },
     docsUrl: 'https://neon.com/docs/ai/neon-mcp-server',
   },
@@ -240,6 +274,8 @@ export const connectorPresets: ConnectorPreset[] = [
     tokenEnv: {
       name: 'STRIPE_AGENT_API_KEY',
       label: 'Stripe restricted API key',
+      keysUrl: 'https://dashboard.stripe.com/apikeys',
+      hint: 'Choose only the permissions your Dots need.',
     },
     docsUrl: 'https://docs.stripe.com/mcp',
     note: 'Stripe asks for its own confirmation before write actions.',
@@ -256,6 +292,7 @@ export const connectorPresets: ConnectorPreset[] = [
     tokenEnv: {
       name: 'MONDAY_API_TOKEN',
       label: 'monday.com personal API token',
+      hint: 'In monday.com, click your picture, then Developers, then API token.',
     },
     docsUrl:
       'https://developer.monday.com/api-reference/docs/integrate-with-monday-mcp',

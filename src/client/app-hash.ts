@@ -44,6 +44,10 @@ export type AppHashTarget =
 export const connectorHash = (id: string) =>
   `${PAGE_HASHES.store}/connectors/${encodeURIComponent(id)}`;
 
+/** Opens one chat of a Dot. */
+export const threadHash = (dotId: string, threadId: string) =>
+  `#/dots/${encodeURIComponent(dotId)}/threads/${encodeURIComponent(threadId)}`;
+
 const decode = (value: string): string | undefined => {
   try {
     return decodeURIComponent(value);

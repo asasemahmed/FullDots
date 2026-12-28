@@ -83,17 +83,23 @@ export function ConnectorsSettings({
       return false;
     }
   }, []);
-  useEffect(() => {
-    // A link loads it as well, below.
-    if (!link?.connector) void load();
-  }, [load]);
   const followed = useRef<typeof link>(undefined);
+  // Each time the page is shown: a Dot can have added one since.
+  useEffect(() => {
+    // A new link loads it as well, below. One that was followed stays, and does nothing.
+    if (!link?.connector || followed.current === link) void load();
+  }, [load]);
   useEffect(() => {
     if (!link?.connector || followed.current === link) return;
     followed.current = link;
     const id = link.connector;
     // It can be newer than the list.
-    void load().then((loaded) => loaded && setSheet({ kind: 'connector', id }));
+    void load().then((loaded) => {
+      if (!loaded) return;
+      // Why the last sign-in failed is not about this one.
+      auth.reset();
+      setSheet({ kind: 'connector', id });
+    });
   }, [link, load]);
 
   /** Replace a connector in the list, or add it when it is new. */

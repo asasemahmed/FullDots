@@ -95,6 +95,15 @@ const STATES: Record<ConnectorState, string> = {
 const services = connectorPresets.filter(
   ({ transport }) => transport === 'http',
 );
+/** Programs that stand for a service: they sign in there. The others read files and pages. */
+const programs = connectorPresets.filter(
+  ({ transport, env }) => transport === 'stdio' && env,
+);
+const wordsOf = (text: string) =>
+  text
+    .toLowerCase()
+    .split(/[^a-z0-9.]+/)
+    .filter(Boolean);
 const addressOf = (url: string | null | undefined) => {
   try {
     const { origin, pathname, search } = new URL(url ?? '');
@@ -130,6 +139,10 @@ export interface NewConnectorsDeps {
   search?: (service: string) => Promise<RegistrySearchResult>;
   /** Whether `.env` has this variable. */
   inEnv: (name: string) => boolean;
+  /** The server may start local programs. */
+  allowStdio?: boolean;
+  /** Composio is set up on the server. */
+  connectedApps?: boolean;
   /** The Dot goes on in this chat once the connector is connected. */
   goOnWhenConnected: (connectorId: string, by: Author) => void;
   /** The lists on the screen are no longer right. */
@@ -159,8 +172,11 @@ export class NewConnectors implements Area {
         parameters: findInput,
         execute: async ({ service }) => {
           check();
-          const found = this.known(service);
-          const registry = await this.inRegistry(service);
+          const { presets, named } = this.known(service);
+          const found = presets.filter(({ transport }) => transport === 'http');
+          const local = presets.filter(({ transport }) => transport !== 'http');
+          // Strangers can offer the same service under its name.
+          const registry = named ? undefined : await this.inRegistry(service);
           check();
           if (Array.isArray(registry) && registry.length)
             this.deps.workspace.outsideText.wasRead(by.threadId, [
@@ -174,7 +190,15 @@ export class NewConnectors implements Area {
               about: preset.description,
               signIn: SIGN_IN[preset.auth],
             })),
-            ...(found.length
+            ...(local.length && {
+              onlyTheOwnerCanAdd: local.map(({ id, description, note }) => ({
+                name: prettyName(id),
+                about: description,
+                setUp: note,
+              })),
+              howTheOwnerAddsIt: this.byHand(),
+            }),
+            ...(presets.length
               ? {}
               : { otherServices: services.map(({ id }) => id).join(', ') }),
             ...(registry && {
@@ -197,22 +221,46 @@ export class NewConnectors implements Area {
     }));
   }
 
-  private known(service: string): ConnectorPreset[] {
-    const words = service
-      .toLowerCase()
-      .split(/[^a-z0-9.]+/)
-      .filter(Boolean);
-    const named = services.filter(({ id }) =>
-      words.some((word) => [id, prettyName(id).toLowerCase()].includes(word)),
+  /** What the Dot tells the owner about a program that FullDots knows. */
+  private byHand(): string {
+    const { allowStdio, connectedApps } = this.deps;
+    return [
+      ...(connectedApps
+        ? [
+            'Name this way first: Connected apps cover many services with a normal sign-in. They have to be on in Settings → General and in your settings.',
+          ]
+        : []),
+      'It needs a program on the computer that runs FullDots, and some setup by hand.',
+      allowStdio
+        ? 'The owner adds it in Store → Connectors.'
+        : 'Such programs are off here: the owner first sets CONNECTORS_ALLOW_STDIO=true on the server, then adds it in Store → Connectors.',
+      'Say this in plain words.',
+    ].join(' ');
+  }
+
+  /** The presets of a service. `named`: the owner said its name, not only a word that fits. */
+  private known(service: string): {
+    presets: ConnectorPreset[];
+    named: boolean;
+  } {
+    const all = [...services, ...programs];
+    const words = wordsOf(service);
+    const asked = ` ${words.join(' ')} `;
+    const named = all.filter(({ id }) =>
+      [id, prettyName(id)].some((name) =>
+        asked.includes(` ${wordsOf(name).join(' ')} `),
+      ),
     );
-    return named.length
-      ? named
-      : services
-          .filter(({ id, description }) => {
-            const text = `${id} ${prettyName(id)} ${description}`.toLowerCase();
-            return words.every((word) => text.includes(word));
-          })
-          .slice(0, FOUND_MAX);
+    if (named.length) return { presets: named, named: true };
+    return {
+      presets: all
+        .filter(({ id, description }) => {
+          const text = `${id} ${prettyName(id)} ${description}`.toLowerCase();
+          return words.every((word) => text.includes(word));
+        })
+        .slice(0, FOUND_MAX),
+      named: false,
+    };
   }
 
   /** Servers with an address that can be added as it is. */

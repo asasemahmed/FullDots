@@ -493,6 +493,29 @@ describe('ConnectorSheet', () => {
     expect(html).not.toContain('Connect with browser');
   });
 
+  it('leads to the place where the token is made, and says what to choose there', () => {
+    const github = renderSheet({ kind: 'preset', preset: preset('github') });
+    expect(github).toContain(
+      'href="https://github.com/settings/personal-access-tokens/new"',
+    );
+    expect(github).toContain('Get it from GitHub');
+    expect(github).toContain('Choose the repositories');
+    for (const { tokenEnv } of connectorPresets) {
+      if (tokenEnv?.keysUrl)
+        expect(new URL(tokenEnv.keysUrl).protocol).toBe('https:');
+      if (tokenEnv?.hint) expect(tokenEnv.hint).toMatch(/^[A-Z].*\.$/);
+    }
+    // Without such a place the link leads to the docs.
+    const { tokenEnv, ...rest } = preset('github');
+    const plain = { name: tokenEnv!.name, label: tokenEnv!.label };
+    const without = renderSheet({
+      kind: 'preset',
+      preset: { ...rest, tokenEnv: plain },
+    });
+    expect(without).toContain('Open the GitHub docs');
+    expect(without).not.toContain('Get it from');
+  });
+
   it('token set status comes from an existing connector reference', () => {
     const gh = connector(
       'github',

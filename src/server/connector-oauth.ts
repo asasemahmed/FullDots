@@ -48,10 +48,13 @@ export interface GuardedFetchOptions {
   timeoutMs?: number | false;
   /** Largest response body; `false` disables it (MCP tool results are not capped here). */
   maxBodyBytes?: number | false;
+  /** `false` refuses addresses on this machine as well (default: allowed). */
+  loopback?: boolean;
 }
 
 function bareHost(url: URL): string {
-  return url.hostname.replace(/^\[|\]$/g, '').toLowerCase();
+  // A name can end with a dot and still be the same name.
+  return url.hostname.replace(/^\[|\]$|\.+$/g, '').toLowerCase();
 }
 
 /** Dotted quad for an IPv4 literal, or an IPv4-mapped IPv6 literal (`::ffff:a00:1`); else undefined. */
@@ -93,9 +96,12 @@ export function isPrivateLiteral(host: string): boolean {
 }
 
 /** Throws unless the URL may be fetched on behalf of an OAuth connector. */
-export function assertAllowedUrl(url: URL): void {
+export function assertAllowedUrl(url: URL, allowLoopback = true): void {
   const host = bareHost(url);
   const loopback = isLoopbackHost(host);
+  if (loopback && !allowLoopback) {
+    throw new Error(`Refused request to this machine (${url.origin})`);
+  }
   if (url.protocol === 'https:') {
     if (!loopback && isPrivateLiteral(host)) {
       throw new Error(`Refused request to a private address (${url.origin})`);
@@ -168,7 +174,7 @@ export function guardedFetch(options: GuardedFetchOptions = {}): FetchLike {
       : options.maxBodyBytes;
   return async (input, init) => {
     const url = new URL(String(input));
-    assertAllowedUrl(url);
+    assertAllowedUrl(url, options.loopback);
     const signals: AbortSignal[] = [];
     if (timeoutMs !== false) signals.push(AbortSignal.timeout(timeoutMs));
     if (init?.signal) signals.push(init.signal);
@@ -220,7 +226,7 @@ export interface ConnectorOAuthOptions {
   store: ConnectorAuthStoreLike;
   /** `PlatformConfig.publicOrigin`; the redirect URL is built from it, never from a hardcoded port. */
   publicOrigin: string;
-  /** Replaces the default guarded fetch for both `fetch` and `transportFetch` (test seam; unguarded). */
+  /** Replaces the default guarded fetch of `fetchFor` and `transportFetchFor` (test seam; unguarded). */
   fetch?: FetchLike;
   /** The underlying fetch the default guarded fetches wrap (tests inject an in-process app here). */
   baseFetch?: FetchLike;
@@ -340,11 +346,18 @@ class ConnectorOAuthProvider implements InteractiveOAuthProvider {
   }
 }
 
+/** Whether a connector's own server runs on this machine. */
+function isLocalServer(serverUrl: string | null | undefined): boolean {
+  try {
+    return isLoopbackHost(bareHost(new URL(serverUrl ?? '')));
+  } catch {
+    return false;
+  }
+}
+
 export class ConnectorOAuthService {
-  /** Strict: 20 s total, 1 MB body. For discovery, registration, token and revocation requests. */
-  readonly fetch: FetchLike;
-  /** Same URL and redirect rules, but no total timeout or body cap: MCP responses can be long streams. */
-  readonly transportFetch: FetchLike;
+  private readonly ownFetch: FetchLike | undefined;
+  private readonly baseFetch: FetchLike | undefined;
   private readonly store: ConnectorAuthStoreLike;
   private readonly origin: string;
   private readonly pendingTtlMs: number;
@@ -358,14 +371,36 @@ export class ConnectorOAuthService {
     this.pendingTtlMs = options.pendingTtlMs ?? PENDING_TTL_MS;
     this.softwareVersion = options.softwareVersion;
     this.serverUrlFor = options.serverUrlFor;
-    this.fetch = options.fetch ?? guardedFetch({ fetch: options.baseFetch });
-    this.transportFetch =
-      options.fetch ??
+    this.ownFetch = options.fetch;
+    this.baseFetch = options.baseFetch;
+  }
+
+  /** Strict: 20 s total, 1 MB body. For discovery, registration, token and revocation requests. */
+  fetchFor(serverUrl: string | null | undefined): FetchLike {
+    return this.guard(serverUrl);
+  }
+
+  /** Same URL and redirect rules, but no total timeout or body cap: MCP responses can be long streams. */
+  transportFetchFor(serverUrl: string | null | undefined): FetchLike {
+    return this.guard(serverUrl, { timeoutMs: false, maxBodyBytes: false });
+  }
+
+  /**
+   * The server names the addresses of its sign-in itself. Only one on this machine may name others on this
+   * machine: any other could have FullDots call its own API, or another program here.
+   */
+  private guard(
+    serverUrl: string | null | undefined,
+    options: GuardedFetchOptions = {},
+  ): FetchLike {
+    return (
+      this.ownFetch ??
       guardedFetch({
-        fetch: options.baseFetch,
-        timeoutMs: false,
-        maxBodyBytes: false,
-      });
+        fetch: this.baseFetch,
+        loopback: isLocalServer(serverUrl),
+        ...options,
+      })
+    );
   }
 
   redirectUrl(): string {
@@ -424,7 +459,10 @@ export class ConnectorOAuthService {
       }
     }
     const provider = this.buildProvider(connector.id, serverUrl, 'interactive');
-    const result = await auth(provider, { serverUrl, fetchFn: this.fetch });
+    const result = await auth(provider, {
+      serverUrl,
+      fetchFn: this.fetchFor(serverUrl),
+    });
     if (result === 'AUTHORIZED') return undefined;
     if (!provider.authorizationUrl) {
       throw new Error('The authorization server did not provide a sign-in URL');
@@ -443,10 +481,7 @@ export class ConnectorOAuthService {
     }
     const record = this.store.get(pending.connectorId);
     const discovery = record?.discovery as StoredDiscovery | undefined;
-    const serverUrl =
-      this.serverUrlFor?.(pending.connectorId) ??
-      discovery?.serverUrl ??
-      discovery?.resourceMetadata?.resource;
+    const serverUrl = this.serverUrlOf(pending.connectorId, discovery);
     if (!serverUrl) {
       throw new OAuthCallbackError(
         'failed',
@@ -465,7 +500,7 @@ export class ConnectorOAuthService {
       result = await auth(provider, {
         serverUrl,
         authorizationCode: code,
-        fetchFn: this.fetch,
+        fetchFn: this.fetchFor(serverUrl),
       });
     } catch (error) {
       throw new OAuthCallbackError(
@@ -487,7 +522,7 @@ export class ConnectorOAuthService {
   /** Best-effort revoke (RFC 7009) then forget the tokens. The client registration is kept. */
   async disconnect(id: string): Promise<void> {
     const record = this.store.get(id);
-    const discovery = record?.discovery as OAuthDiscoveryState | undefined;
+    const discovery = record?.discovery as StoredDiscovery | undefined;
     const endpoint = (
       discovery?.authorizationServerMetadata as
         { revocation_endpoint?: string } | undefined
@@ -497,13 +532,14 @@ export class ConnectorOAuthService {
       OAuthClientInformationMixed | undefined;
     if (endpoint && tokens && clientInfo) {
       this.remember(id, tokens);
+      const fetchFn = this.fetchFor(this.serverUrlOf(id, discovery));
       const attempts: Array<[string, string]> = [];
       if (tokens.refresh_token) {
         attempts.push([tokens.refresh_token, 'refresh_token']);
       }
       attempts.push([tokens.access_token, 'access_token']);
       for (const [token, hint] of attempts) {
-        await this.revoke(endpoint, clientInfo, token, hint).catch(
+        await this.revoke(fetchFn, endpoint, clientInfo, token, hint).catch(
           () => undefined,
         );
       }
@@ -519,6 +555,17 @@ export class ConnectorOAuthService {
   /** Plaintext access and refresh tokens seen so far, for `redact()`. */
   secrets(): string[] {
     return [...this.secretCache.values()].flat();
+  }
+
+  private serverUrlOf(
+    connectorId: string,
+    discovery: StoredDiscovery | undefined,
+  ): string | undefined {
+    return (
+      this.serverUrlFor?.(connectorId) ??
+      discovery?.serverUrl ??
+      discovery?.resourceMetadata?.resource
+    );
   }
 
   private buildProvider(
@@ -553,6 +600,7 @@ export class ConnectorOAuthService {
   }
 
   private async revoke(
+    fetchFn: FetchLike,
     endpoint: string,
     client: OAuthClientInformationMixed,
     token: string,
@@ -572,7 +620,7 @@ export class ConnectorOAuthService {
     } else {
       body.set('client_id', client.client_id);
     }
-    const response = await this.fetch(endpoint, {
+    const response = await fetchFn(endpoint, {
       method: 'POST',
       headers,
       body,
