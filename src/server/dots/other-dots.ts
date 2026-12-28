@@ -119,6 +119,8 @@ export interface OtherDotsDeps {
   connectors: (dotId: string) => { name: string; writes: boolean }[];
   pause: (dotId: string, paused: boolean) => void;
   routines: SetUpDeps['routines'];
+  /** Something was said in one of its chats. */
+  hasChats: (dotId: string) => boolean;
   /** How the work of a Dot went lately, and the outside text that is in it. */
   record: (
     dot: Dot,
@@ -127,6 +129,10 @@ export interface OtherDotsDeps {
   /** The lists on the screen are no longer right. */
   changed: () => void;
 }
+
+/** While the owner has not turned this part on, a Dot that is asked for a team can at least say where. */
+export const otherDotsOffPrompt =
+  'You cannot make or change other Dots or teams yet. If the owner asks for that, tell them how to turn it on: open the menu next to your name in the sidebar, choose Edit Dot, and turn on Other Dots and teams under Managing FullDots. Then they can ask you again.';
 
 const stamp = (value: unknown) =>
   createHash('sha256').update(JSON.stringify(value)).digest('hex');
@@ -733,6 +739,13 @@ export class OtherDots implements Area {
       targetId.startsWith(TEAM) ||
       targetId.startsWith(SETUP) ||
       this.deps.workspace.deletedDots().some(({ id }) => id === targetId)
+    );
+  }
+  inUse(targetId: string): boolean {
+    const pieces = targetId.startsWith(SETUP) ? piecesOf(targetId) : [targetId];
+    // The chats of a team stay when it goes; those of a Dot go with it.
+    return pieces.some(
+      (piece) => !piece.startsWith(TEAM) && this.deps.hasChats(piece),
     );
   }
 

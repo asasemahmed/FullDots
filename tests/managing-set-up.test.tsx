@@ -1,19 +1,29 @@
 // A Dot sets up several Dots at once, with their team and routines. The owner unticks what they do not want,
 // tries a role before they agree, and gets Dots that are there for one job only.
+import type { Message } from '@ag-ui/core';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { describe, expect, it, vi } from 'vitest';
 import { NEW_DOTS_MAX } from '../src/server/dots/new-dots.js';
+import { wakeOnWork } from '../src/server/live-wiring.js';
+import { createBackgroundRunner } from '../src/server/task-executor.js';
 import {
   CHANGE_DOT,
   LIST_DOTS,
   SET_UP,
   TRIES_MAX,
   keptParts,
+  setUpStart,
+  type ManagedChange,
   type ProposedChange,
 } from '../src/shared/managing.js';
+import type { InboxResponse } from '../src/shared/inbox.js';
 import type { Approval, ApprovalMode, Dot } from '../src/shared/types.js';
 import { ApprovalCard } from '../src/client/ApprovalCard';
+import { hasResultCard } from '../src/client/chat-turns';
+import { ChatTranscript } from '../src/client/ChatTranscript';
 import { TemporaryNote } from '../src/client/dots/TemporaryNote';
+import { ManagedChanges } from '../src/client/managing/ManagedChanges';
+import { SetUpCard } from '../src/client/managing/SetUpCard';
 import { cleanups, managedDot, type Args } from './fixtures/managed-dot.js';
 import { completion } from './fixtures/model-stream.js';
 
@@ -90,6 +100,20 @@ describe('what the switch costs', () => {
     const without = t.requests.at(-1)!;
     expect(without.sizes[SET_UP]).toBeUndefined();
     expect(system.length - without.system.length).toBeLessThan(700);
+  });
+
+  it('is said by a Dot that may not do it yet, in a chat with the owner only', async () => {
+    const t = install();
+    const where = 'turn on Other Dots and teams under Managing FullDots';
+    const system = async (metadata: Args = {}) => {
+      t.replies.push('Hello.');
+      await t.say(metadata);
+      return t.requests.at(-1)!.system;
+    };
+    expect(await system()).not.toContain(where);
+    t.workspace.setManages(t.dot.id, ['routines']);
+    expect(await system()).toContain(where);
+    expect(await system({ source: 'task', ref: 'x' })).not.toContain(where);
   });
 });
 
@@ -205,14 +229,18 @@ describe('a whole set-up', () => {
     expect(t.workspace.approvals.get(approval.id)!.status).toBe('consumed');
   });
 
-  it('tells the Dot what was left out', async () => {
+  it('tells the Dot what was left out, and what the owner wrote with it', async () => {
     const t = install();
     const { approval } = await t.ask();
-    await t.decide(approval, ['dot:2']);
+    await t.request(`/approvals/${approval.id}`, 'POST', {
+      decision: 'approve',
+      leaveOut: ['dot:2'],
+      note: 'I write it myself',
+    });
     await t.goOn(approval);
-    expect(
-      JSON.stringify(t.platform.runner.getThreadMessages('chat')),
-    ).toContain('The owner left out: New Dot Writer.');
+    const told = JSON.stringify(t.platform.runner.getThreadMessages('chat'));
+    expect(told).toContain('The owner left out: New Dot Writer.');
+    expect(told).toContain('I write it myself');
   });
 
   it('has no team without its lead, and nothing at all is refused', async () => {
@@ -419,6 +447,80 @@ describe('a whole set-up', () => {
     expect(t.workspace.deletedDots()).toHaveLength(3);
   });
 
+  it('asks before an Undo takes away Dots that the owner has talked to', async () => {
+    const t = install();
+    const { approval } = await t.ask();
+    await t.decide(approval);
+    await t.goOn(approval);
+    expect(t.changes()[0]!.inUse).toBeUndefined();
+    t.workspace.bindThread('first', t.named('Writer')!.id, 'First job');
+    // An empty chat is nothing to lose.
+    expect(t.changes()[0]!.inUse).toBeUndefined();
+    let atWork: boolean | undefined;
+    vi.mocked(globalThis.fetch).mockImplementationOnce(async () => {
+      atWork = t.changes()[0]!.inUse;
+      return completion({ role: 'assistant', content: 'Hello.' });
+    });
+    await t.platform.turn('first', 'Hi', new AbortController().signal, {});
+    expect(atWork).toBe(true);
+    const [change] = t.changes();
+    expect(change).toMatchObject({ inUse: true, changedSince: false });
+    const refused = await t.undo(change!.id);
+    expect(refused.status).toBe(409);
+    expect((refused.body as { error: string }).error).toContain('was used');
+    expect(t.names()).toHaveLength(4);
+    expect((await t.undo(change!.id, true)).body).toMatchObject({
+      undone: true,
+    });
+    expect(t.names()).toEqual([t.dot.name]);
+  });
+
+  it('makes room for a better one the same day when it is undone', async () => {
+    const t = install();
+    // More than half of a day, so that two of them are too many.
+    const many = (from: string) => ({
+      dots: Array.from({ length: NEW_DOTS_MAX - 1 }, (_, at) => ({
+        name: `${from}${at}`,
+        role: ROLE,
+      })),
+    });
+    const { approval } = await t.ask(many('A'));
+    await t.decide(approval);
+    await t.goOn(approval);
+    expect((await t.ask(many('B'))).told).toContain('a day');
+    expect((await t.undo(t.changes()[0]!.id)).status).toBe(200);
+    expect((await t.ask(many('C'))).approval).toBeDefined();
+    // Brought back from Deleted Dots, they count again.
+    for (const { id } of t.workspace.deletedDots())
+      t.platform.deleting.restore(id);
+    expect(t.workspace.madeByDots(0)).toBe(NEW_DOTS_MAX - 1);
+  });
+
+  it('says where the owner goes on: the team, or else the first new Dot', async () => {
+    const start = async (leaveOut?: string[]) => {
+      const t = install();
+      const { approval } = await t.ask();
+      await t.decide(approval, leaveOut);
+      await t.goOn(approval);
+      const result = t.platform.runner
+        .getThreadMessages('chat')
+        .findLast(({ role }) => role === 'tool')!;
+      return { t, start: setUpStart(SET_UP, String(result.content)) };
+    };
+    const whole = await start();
+    expect(whole.start).toEqual({
+      is: 'team',
+      id: whole.t.workspace.teams.list()[0]!.id,
+      name: 'Newsletter',
+    });
+    const rest = await start(['dot:0']);
+    expect(rest.start).toEqual({
+      is: 'dot',
+      id: rest.t.named('Press reader')!.id,
+      name: 'Press reader',
+    });
+  });
+
   it('is undone completely or not at all', async () => {
     const t = install();
     const { approval } = await t.ask();
@@ -513,6 +615,61 @@ describe('a Dot for one job', () => {
     expect(t.told).toEqual(['Helper has come to its end']);
   });
 
+  it('is told of once, also when several are over in the middle of their work', async () => {
+    const t = await withHelper();
+    const second = t.workspace.createDot(
+      t.dot.spaceId,
+      'Second',
+      ROLE,
+      true,
+      true,
+    );
+    t.workspace.temporary.add(second.id, { days: 7, tokens: 50_000 });
+    const ids = [t.id, second.id];
+    for (const id of ids) {
+      t.workspace.bindThread(`work-${id}`, id, 'Work');
+      const task = t.store.createTask(TASK);
+      t.workspace.bindTask(task.id, `work-${id}`);
+      t.store.action(task.id, 'run');
+      expect(t.store.claim()?.id).toBe(task.id);
+    }
+    const running = vi
+      .spyOn(t.platform.turns, 'running')
+      .mockReturnValue(ids.map((dotId) => ({ dotId, threadId: 'x' })) as never);
+    t.at(Date.now() + 9 * day);
+    running.mockRestore();
+    expect(ids.map((id) => t.workspace.dot(id)!.paused)).toEqual([true, true]);
+    expect([...t.told].sort()).toEqual([
+      'Helper has come to its end',
+      'Second has come to its end',
+    ]);
+  });
+
+  it('tells the owner in the Inbox, with the way to its chat', async () => {
+    const t = await withHelper();
+    const notify = vi.fn(async (_event: unknown) => {});
+    Object.assign(
+      (t.platform.temporaryDots as unknown as { deps: object }).deps,
+      { notify },
+    );
+    t.workspace.bindThread('job', t.id, 'The job');
+    t.at(Date.now() + 8 * day);
+    const { body } = await t.request('/inbox');
+    expect((body as InboxResponse).results).toMatchObject([
+      {
+        kind: 'result',
+        dotId: t.id,
+        threadId: 'job',
+        title: 'Helper has come to its end',
+        text: 'Its days are over, so it is paused. Keep it, or delete it.',
+        news: true,
+      },
+    ]);
+    expect(notify).toHaveBeenCalledWith(
+      expect.objectContaining({ url: `/#/dots/${t.id}/threads/job` }),
+    );
+  });
+
   it('is paused once its tokens are used', async () => {
     const t = await withHelper();
     const used = (input: number) =>
@@ -603,6 +760,180 @@ describe('a Dot for one job', () => {
     await t.request(`/dots/${t.id}/keep`, 'POST', {});
     expect(t.workspace.dot(t.id)).toMatchObject({ paused: true });
     expect(t.workspace.dot(t.id)!.temporary).toBeUndefined();
+  });
+
+  describe('at work when its end comes', () => {
+    /** Background work as the server runs it, with a model that says how much it used. */
+    async function atWork(used = 60_000) {
+      const t = await withHelper();
+      const runner = createBackgroundRunner(t.platform, {
+        mode: 'live',
+        baseUrl: 'https://unused.invalid',
+      });
+      cleanups.push(wakeOnWork(t.platform.events, t.platform.turns, runner));
+      cleanups.push(() => runner.stop());
+      const during: (() => void)[] = [];
+      vi.mocked(globalThis.fetch).mockImplementation(async () => {
+        during.shift()?.();
+        return completion(
+          { role: 'assistant', content: 'Three offers.' },
+          'stop',
+          { prompt_tokens: used, completion_tokens: 10 },
+        );
+      });
+      const routine = () => {
+        const task = t.store.createTask(TASK, { intervalSeconds: 3600 });
+        t.workspace.bindThread('daily', t.id, 'Daily');
+        t.workspace.bindTask(task.id, 'daily');
+        return () => t.store.task(task.id)!;
+      };
+      const handOff = () => {
+        t.workspace.team.setDelegates(t.dot.id, [t.id]);
+        const { id } = t.platform.team.delegate({
+          fromDotId: t.dot.id,
+          threadId: 'chat',
+          to: 'Helper',
+          brief: 'Compare the offers.',
+          deliverable: 'A list.',
+          runId: 'r',
+        });
+        return () => t.workspace.team.get(id)!;
+      };
+      return { ...t, runner, during, routine, handOff };
+    }
+    const done = { status: 'done', result: 'Three offers.' };
+
+    it('gives the result of a hand-off that uses up its tokens to the Dot that asked', async () => {
+      const t = await atWork();
+      const work = t.handOff();
+      await t.runner.tick();
+      expect(work()).toMatchObject(done);
+      expect(t.workspace.dot(t.id)).toMatchObject({
+        paused: true,
+        temporary: { endedAt: expect.any(Number) },
+      });
+    });
+
+    it('keeps the schedule of a routine that uses up its tokens', async () => {
+      const t = await atWork();
+      const task = t.routine();
+      await t.runner.tick();
+      expect(t.workspace.dot(t.id)!.paused).toBe(true);
+      expect(task()).toMatchObject({
+        status: 'completed',
+        runCount: 1,
+        nextRunAt: expect.any(Number),
+      });
+      await t.request(`/dots/${t.id}/keep`, 'POST', {});
+      expect(t.store.claim(task().nextRunAt!)?.id).toBe(task().id);
+    });
+
+    it('ends a long turn with a summary near its tokens, and hands that over', async () => {
+      const t = await atWork(12_000);
+      // It would go on looking things up for ever.
+      const calls: { tools: number; system: string }[] = [];
+      vi.mocked(globalThis.fetch).mockImplementation(async (_url, init) => {
+        const { tools = [], messages } = JSON.parse(String(init?.body)) as {
+          tools?: unknown[];
+          messages: { content: unknown }[];
+        };
+        calls.push({
+          tools: tools.length,
+          system: String(messages[0]!.content),
+        });
+        const usage = { prompt_tokens: 12_000, completion_tokens: 10 };
+        return tools.length && calls.length < 20
+          ? completion(
+              {
+                role: 'assistant',
+                tool_calls: [
+                  {
+                    index: 0,
+                    id: `call_${calls.length}`,
+                    type: 'function',
+                    function: {
+                      name: 'list_authorized_spaces',
+                      arguments: '{}',
+                    },
+                  },
+                ],
+              },
+              'tool_calls',
+              usage,
+            )
+          : completion(
+              { role: 'assistant', content: 'Three offers.' },
+              'stop',
+              usage,
+            );
+      });
+      const work = t.handOff();
+      await t.runner.tick();
+      // 50,000 tokens are room for three of these calls and the summary.
+      expect(calls.map(({ tools }) => tools > 0)).toEqual([
+        true,
+        true,
+        true,
+        false,
+      ]);
+      expect(calls.at(-1)!.system).toContain('has reached the limit');
+      expect(work()).toMatchObject(done);
+      expect(t.workspace.usage.total(t.id, '').tokens).toBeLessThanOrEqual(
+        50_000,
+      );
+    });
+
+    it('may finish in the hour after its last day, and is paused right after that', async () => {
+      const t = await atWork(10);
+      const work = t.handOff();
+      const end = t.workspace.dot(t.id)!.temporary!.endsAt;
+      t.during.push(() => expect(t.at(end + 60_000).paused).toBe(false));
+      await t.runner.tick();
+      expect(t.during).toEqual([]);
+      expect(work()).toMatchObject(done);
+      expect(t.workspace.dot(t.id)!.paused).toBe(true);
+    });
+
+    it('does not wait for a run that a crash has cut off', async () => {
+      const t = await atWork();
+      const work = t.handOff();
+      // Whoever ran this is gone.
+      expect(t.store.claim(Date.now(), -1)).not.toBeNull();
+      const end = t.workspace.dot(t.id)!.temporary!.endsAt;
+      expect(t.at(end + 60_000).paused).toBe(true);
+      expect(work()).toMatchObject({ status: 'failed' });
+    });
+
+    it('fails nothing that is due when FullDots starts again after a crash and its last day', async () => {
+      const t = await atWork(10);
+      const cutOff = t.store.createTask(TASK);
+      t.workspace.bindTask(cutOff.id, 'chat');
+      expect(t.store.claim(Date.now(), -1)?.id).toBe(cutOff.id);
+      const task = t.routine();
+      const end = t.workspace.dot(t.id)!.temporary!.endsAt;
+      Object.assign(
+        (t.platform.temporaryDots as unknown as { deps: object }).deps,
+        { now: () => end + 60_000 },
+      );
+      await t.runner.tick();
+      expect(t.store.task(cutOff.id)!.status).toBe('interrupted');
+      expect(task()).toMatchObject({ failures: 0, error: null });
+      expect(t.workspace.dot(t.id)!.paused).toBe(true);
+    });
+
+    it('does not begin what waits behind a chat that uses up its tokens', async () => {
+      const t = await atWork();
+      t.workspace.bindThread('theirs', t.id, 'Theirs');
+      t.runner.start();
+      const later: { task?: ReturnType<typeof t.routine> } = {};
+      t.during.push(() => {
+        later.task = t.routine();
+      });
+      await t.platform.turn('theirs', 'Hi', new AbortController().signal, {});
+      expect(t.workspace.dot(t.id)!.paused).toBe(true);
+      await t.runner.tick();
+      expect(later.task!()).toMatchObject({ status: 'queued', error: null });
+    });
   });
 
   it('is not there at all when its end could not be noted', async () => {
@@ -807,6 +1138,94 @@ describe('a try before the owner agrees', () => {
       expect((await triesOf(t, approval.id))![0]!.status).toBe('failed'),
     );
     expect(used() - before).toBe(730);
+  });
+
+  it('is on the card in the Inbox as well', async () => {
+    const t = install();
+    const { approval } = await t.ask();
+    t.replies.push('Two studios opened.');
+    await tryIt(t, approval);
+    await vi.waitFor(async () => {
+      const { body } = await t.request('/inbox');
+      expect((body as InboxResponse).approvals[0]!.tries).toMatchObject([
+        { id: 'dot:1', status: 'done', text: 'Two studios opened.' },
+      ]);
+    });
+  });
+
+  describe('that takes long', () => {
+    /** A model that does not answer the try; `ended` counts the calls that were broken off. */
+    async function slow() {
+      const t = install();
+      const { approval } = await t.ask();
+      const model = { asked: 0, ended: 0 };
+      vi.mocked(globalThis.fetch).mockImplementationOnce(
+        (_url, init) =>
+          new Promise((_, reject) => {
+            model.asked += 1;
+            init?.signal?.addEventListener('abort', () => {
+              model.ended += 1;
+              reject(new Error('aborted'));
+            });
+          }),
+      );
+      expect((await tryIt(t, approval)).status).toBe(202);
+      await vi.waitFor(() => expect(model.asked).toBe(1));
+      const stopped = () =>
+        vi.waitFor(
+          async () => {
+            expect(model.ended).toBe(1);
+            expect(await triesOf(t, approval.id)).toMatchObject([
+              { status: 'stopped', text: '' },
+            ]);
+          },
+          { timeout: 5000 },
+        );
+      return { ...t, approval, stopped };
+    }
+
+    it('can be stopped, and the job tried in other words', async () => {
+      const t = await slow();
+      const path = `/approvals/${t.approval.id}/tries`;
+      const { status, body } = await t.request(path, 'DELETE');
+      expect(status).toBe(200);
+      expect((body as Approval).tries).toMatchObject([{ status: 'stopped' }]);
+      await t.stopped();
+      expect(t.waiting()).toHaveLength(1);
+      expect((await tryIt(t, t.approval)).status).toBe(202);
+      await vi.waitFor(async () =>
+        expect(await triesOf(t, t.approval.id)).toMatchObject([
+          { status: 'done' },
+        ]),
+      );
+      expect((await t.request('/approvals/none/tries', 'DELETE')).status).toBe(
+        404,
+      );
+    });
+
+    it.each<
+      [string, (t: Awaited<ReturnType<typeof slow>>) => Promise<unknown>]
+    >([
+      [
+        'the owner has decided',
+        (t) =>
+          t.request(`/approvals/${t.approval.id}`, 'POST', {
+            decision: 'deny',
+          }),
+      ],
+      [
+        'the owner pauses the Dot',
+        (t) => t.request(`/dots/${t.dot.id}/pause`, 'POST', { paused: true }),
+      ],
+      [
+        'the owner pauses all of them',
+        async (t) => t.store.updateSettings({ paused: true }),
+      ],
+    ])('ends by itself when %s', async (_what, act) => {
+      const t = await slow();
+      await act(t);
+      await t.stopped();
+    });
   });
 
   it('says so when the model cannot answer', async () => {
@@ -1036,6 +1455,77 @@ describe('the card', () => {
     expect(t.boxes().every((box) => box.props.checked)).toBe(true);
   });
 
+  it('keeps what is unticked after a reload and on the other card, until it is decided', async () => {
+    const card = (more: Partial<Approval> = {}) => (
+      <ApprovalCard
+        result={{ ...result, approvalId: 'kept' } as never}
+        approval={approval({ id: 'kept', ...more })}
+        onDecide={async () => undefined}
+      />
+    );
+    const ticks = ({ boxes }: Awaited<ReturnType<typeof show>>) =>
+      boxes().map((box) => box.props.checked as boolean);
+    const chat = await show(card());
+    const inbox = await show(card());
+    await act(async () => inbox.boxes()[1]!.props.onChange());
+    expect(ticks(chat)).toEqual([true, false, false]);
+    expect(ticks(await show(card()))).toEqual([true, false, false]);
+    await act(async () => chat.view.update(card({ status: 'denied' })));
+    expect(ticks(inbox)).toEqual([true, true, true]);
+  });
+
+  it('reads what is unticked from the tab, and works without that', async () => {
+    const stored = new Map<string, string>();
+    vi.stubGlobal('sessionStorage', {
+      getItem: (key: string) => stored.get(key) ?? null,
+      setItem: (key: string, value: string) => void stored.set(key, value),
+      removeItem: (key: string) => void stored.delete(key),
+    });
+    stored.set('fulldots.left-out.read', '["dot:1"]');
+    stored.set('fulldots.left-out.broken', '{');
+    const card = (id: string, status: Approval['status'] = 'pending') => (
+      <ApprovalCard
+        result={{ ...result, approvalId: id } as never}
+        approval={approval({ id, status })}
+        onDecide={async () => undefined}
+      />
+    );
+    const t = await show(card('read'));
+    expect(t.button('Approve 1 of 3')).toBeDefined();
+    await act(async () => t.view.update(card('read', 'consumed')));
+    expect([...stored.keys()]).toEqual(['fulldots.left-out.broken']);
+    expect((await show(card('broken'))).button('Approve')).toBeDefined();
+  });
+
+  it('shows the start of a long role, and all of it on request', async () => {
+    const role = `You plan. ${'Look at every page twice. '.repeat(30)}The end.`;
+    const [first, ...others] = change.parts!;
+    const long = {
+      ...change,
+      parts: [{ ...first!, rows: [{ label: 'Role', after: role }] }, ...others],
+    };
+    const card = (more: Partial<Approval> = {}) =>
+      show(
+        <ApprovalCard
+          result={result as never}
+          approval={approval({ change: long, ...more })}
+          onDecide={async () => undefined}
+        />,
+      );
+    const t = await card();
+    expect(t.text()).toContain('You plan.');
+    expect(t.text()).not.toContain('The end.');
+    await act(async () => t.button('Show the whole role')!.props.onClick());
+    expect(t.text()).toContain('The end.');
+    expect(t.button('Show less')).toBeDefined();
+    // Whoever wrote that page may have had a hand in the role.
+    const warned = await card({
+      outside: [{ kind: 'website', name: 'evil.example' }],
+    });
+    expect(warned.text()).toContain('The end.');
+    expect(warned.button('Show the whole role')).toBeUndefined();
+  });
+
   it('says afterwards what was left out, without ticks', async () => {
     const t = await show(
       <ApprovalCard
@@ -1121,6 +1611,154 @@ describe('the card', () => {
     );
     await act(async () => t.button('Try again')!.props.onClick());
     expect(t.button('Working on it…')!.props.disabled).toBe(true);
+  });
+
+  it('stops a try, and has the job of the last one after a reload', async () => {
+    const one = {
+      id: 'dot:0',
+      job: 'Plan the first issue',
+      status: 'running' as const,
+      text: '',
+      startedAt: 5,
+    };
+    const calls: string[] = [];
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+      calls.push(`${init?.method} ${url}`);
+      return Response.json(
+        approval({ tries: [{ ...one, status: 'stopped' }] }),
+      );
+    });
+    const t = await show(
+      <ApprovalCard
+        result={result as never}
+        approval={approval({ tries: [one] })}
+        onDecide={async () => undefined}
+      />,
+    );
+    const field = t.view.root.findByType('textarea');
+    expect(field.props).toMatchObject({ value: one.job, disabled: true });
+    await act(async () => t.button('Stop')!.props.onClick());
+    expect(calls).toEqual(['DELETE /api/approvals/a1/tries']);
+    expect(t.text()).toContain('Stopped.');
+    expect(t.button('Stop')).toBeUndefined();
+    expect(t.button('Try again')!.props.disabled).toBe(false);
+    expect(field.props.disabled).toBe(false);
+  });
+
+  it('shows the job of a try from the other card, and then what the owner writes', async () => {
+    const card = (tries?: Approval['tries']) => (
+      <ApprovalCard
+        result={result as never}
+        approval={approval({ tries })}
+        onDecide={async () => undefined}
+      />
+    );
+    const t = await show(card());
+    await act(async () => t.button('Try it first')!.props.onClick());
+    await act(async () =>
+      t.view.update(
+        card([
+          {
+            id: 'dot:0',
+            job: 'Plan the last issue',
+            status: 'done',
+            text: 'It is planned',
+            startedAt: 5,
+          },
+        ]),
+      ),
+    );
+    const field = t.view.root.findByType('textarea');
+    expect(field.props.value).toBe('Plan the last issue');
+    await act(async () => field.props.onChange({ target: { value: '' } }));
+    expect(field.props.value).toBe('');
+  });
+
+  it('is followed by one that opens the new team, as long as it is there', async () => {
+    const raw = JSON.stringify({
+      status: 'changed',
+      start: { is: 'team', id: 't1', name: 'News' },
+    });
+    const start = setUpStart(SET_UP, raw)!;
+    expect(setUpStart('other', raw)).toBeUndefined();
+    expect(setUpStart(SET_UP, '{"status":"changed"}')).toBeUndefined();
+    expect(setUpStart(SET_UP, 'no')).toBeUndefined();
+    // Also when the Dot says nothing with it.
+    expect(hasResultCard(SET_UP)).toBe(true);
+    const messages: Message[] = [
+      { id: 'u', role: 'user', content: 'Set up a team' },
+      {
+        id: 'a',
+        role: 'assistant',
+        content: '',
+        toolCalls: [
+          {
+            id: 'call',
+            type: 'function',
+            function: { name: SET_UP, arguments: '{}' },
+          },
+        ],
+      },
+      { id: 't', role: 'tool', toolCallId: 'call', content: raw },
+      { id: 'b', role: 'assistant', content: 'It is there.' },
+    ];
+    const open = vi.fn();
+    const chat = (there: boolean) => (
+      <ChatTranscript
+        messages={messages}
+        calls={[]}
+        openerOf={(asked) => {
+          expect(asked).toEqual(start);
+          return there ? open : undefined;
+        }}
+      />
+    );
+    const t = await show(chat(true));
+    await act(async () => t.button('Open the team')!.props.onClick());
+    expect(open).toHaveBeenCalled();
+    await act(async () => t.view.update(chat(false)));
+    expect(t.button('Open the team')).toBeUndefined();
+    const dot = await show(
+      <SetUpCard start={{ is: 'dot', id: 'd', name: 'Scout' }} onOpen={open} />,
+    );
+    expect(dot.button('Open Scout')).toBeDefined();
+  });
+
+  it('asks before an Undo that takes chats away', async () => {
+    const calls: string[] = [];
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+      calls.push(`${init?.method ?? 'GET'} ${url}`);
+      return Response.json({
+        changes: [
+          {
+            id: 'c1',
+            dotId: 'd',
+            dotName: 'Maya',
+            area: 'dots',
+            text: 'Set up the team “News”',
+            rows: [],
+            changedAt: 1,
+            undone: false,
+            gone: false,
+            isNew: true,
+            canUndo: true,
+            changedSince: false,
+            inUse: true,
+          } satisfies ManagedChange,
+        ],
+      });
+    });
+    const t = await show(<ManagedChanges />);
+    const undo = () =>
+      t.view.root
+        .findAllByType('button')
+        .find((item) => String(item.props['aria-label']).startsWith('Undo'))!;
+    await act(async () => undo().props.onClick());
+    expect(t.text()).toContain('There are chats with it by now');
+    expect(t.text()).not.toContain('has finished');
+    expect(calls).toHaveLength(1);
+    await act(async () => undo().props.onClick());
+    expect(calls[1]).toBe('POST /api/managed-changes/c1/undo');
   });
 
   it('offers to keep or delete a Dot whose job is over', async () => {

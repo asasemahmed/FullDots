@@ -6,6 +6,8 @@ import {
   type Stay,
   type Temporary,
 } from '../../shared/temporary-dots.js';
+import type { Dot } from '../../shared/types.js';
+import type { InboxService } from '../inbox-service.js';
 import type { Notify } from '../notify.js';
 import type { TurnRegistry } from '../turn-registry.js';
 import type { WorkspaceStore } from '../workspace.js';
@@ -63,10 +65,16 @@ export class TemporaryStore {
 }
 
 export interface TemporaryDotsDeps {
-  workspace: Pick<WorkspaceStore, 'dot' | 'usage' | 'temporary'>;
+  workspace: Pick<
+    WorkspaceStore,
+    'conversations' | 'dot' | 'usage' | 'temporary'
+  >;
   turns: Pick<TurnRegistry, 'running'>;
+  /** It has a run whose result is not kept yet. */
+  hasRun: (dotId: string) => boolean;
   pause: (dotId: string) => void;
   notify: Notify;
+  inbox: Pick<InboxService, 'news'>;
   changed: () => void;
   now?: () => number;
 }
@@ -74,10 +82,26 @@ export interface TemporaryDotsDeps {
 export class TemporaryDots {
   private timer?: ReturnType<typeof setInterval>;
 
+  private looking = false;
+
   constructor(private deps: TemporaryDotsDeps) {}
 
-  /** Pauses every Dot that has come to its end. */
+  /**
+   * Pauses every Dot that has come to its end. Called when a turn ends, when a task changes, and now and
+   * then for the days.
+   */
   look() {
+    // A pause ends a run, which is a task that changes: this look goes on with the other Dots itself.
+    if (this.looking) return;
+    this.looking = true;
+    try {
+      this.pauseEnded();
+    } finally {
+      this.looking = false;
+    }
+  }
+
+  private pauseEnded() {
     const { workspace, turns } = this.deps;
     const now = (this.deps.now ?? Date.now)();
     for (const {
@@ -93,20 +117,39 @@ export class TemporaryDots {
         if (!dot.paused) workspace.temporary.keep(dotId);
         continue;
       }
-      const usedUp = workspace.usage.total(dotId, '').tokens >= tokens;
       const working = turns.running().some((turn) => turn.dotId === dotId);
+      // A turn that is at work ends itself before it uses more than is left.
+      const usedUp =
+        !working && workspace.usage.total(dotId, '').tokens >= tokens;
       const over = now >= endsAt + (working ? FINISH_MS : 0);
       if (!usedUp && !over) continue;
+      // Its turn is over, but a pause now would throw the result away. The task changes once that is kept.
+      if (!working && this.deps.hasRun(dotId)) continue;
       // First, so that pausing it, which ends its turns, does not come back here.
       workspace.temporary.end(dotId, now, !dot.paused);
       this.deps.pause(dotId);
       this.deps.changed();
-      void this.deps.notify({
-        title: `${dot.name} has come to its end`,
-        text: `${usedUp ? 'It has used all its tokens' : 'Its days are over'}, so it is paused. Keep it, or delete it.`,
-        url: '/',
-      });
+      this.tell(
+        dot,
+        `${usedUp ? 'It has used all its tokens' : 'Its days are over'}, so it is paused. Keep it, or delete it.`,
+      );
     }
+  }
+
+  /** In the Inbox and by webhook. Both lead to its newest chat, which has the buttons. */
+  private tell({ id: dotId, name }: Dot, text: string) {
+    const title = `${name} has come to its end`;
+    const chat = this.deps.workspace
+      .conversations()
+      .find((item) => item.dotId === dotId);
+    if (chat) this.deps.inbox.news({ dotId, threadId: chat.id, title, text });
+    void this.deps.notify({
+      title,
+      text,
+      url: chat
+        ? `/#/dots/${encodeURIComponent(dotId)}/threads/${encodeURIComponent(chat.id)}`
+        : '/',
+    });
   }
 
   start() {

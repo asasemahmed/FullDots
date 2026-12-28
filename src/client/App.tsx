@@ -950,6 +950,16 @@ export function App() {
                         setChatItem(item);
                         setSide('item');
                       }}
+                      openerOf={({ is, id }) => {
+                        if (is === 'team')
+                          return teams.teams.some((team) => team.id === id)
+                            ? () => teams.open(id)
+                            : undefined;
+                        const made = workspace.dots.find(
+                          (item) => item.id === id,
+                        );
+                        return made && (() => chooseDot(made));
+                      }}
                       onOpenThread={(id) =>
                         void refresh().then(() => selectThread(id))
                       }

@@ -194,9 +194,9 @@ Turn on **Managing FullDots → Other Dots and teams** in the form of a Dot, and
 - **You approve every change**, in every approval mode. The card shows the whole role before and after, and what that Dot may do and see, such as act without asking, through its approval mode or a rule you set to **Allow**, or use its computer, a connector or a Space. When it may do more than the Dot that asks, the card says so, because a new role could make use of that. The same goes for a team whose lead gets members that may do more. See [Changes in FullDots](APPROVALS.md#changes-in-fulldots).
 - **A new Dot starts small.** It gets the standard settings: the default model, the Space of the Dot that made it, no connector, no computer, no teammates, and an approval mode that asks. Web search and saved memories are on only if the Dot that made it has them. What that Dot may never do, or has to ask you first, holds for the new one too, and so does its daily budget; the card then says **Keeps to**. The rest is yours to give, in its form.
 - **A Dot can never change what a Dot may do**: no approval mode, rule, budget, connector, Space, computer, or switch under Managing FullDots. It can ask you to.
-- **Limits.** Dots can make five new Dots a day, all of them together. A Dot cannot pause or delete itself, and the last Dot stays. A member can only join a team that has a Space of its own when it can use that Space already.
+- **Limits.** Dots can make five new Dots a day, all of them together. A Dot you deleted still counts for that day; one that you took back with **Undo** does not. A Dot cannot pause or delete itself, and the last Dot stays. A member can only join a team that has a Space of its own when it can use that Space already.
 - **Who wrote the role.** When a Dot wrote the role of a Dot, its form and its panel say so. If the writer had read a web page or a mail before, they name it, and FullDots does not count an email address or a link in that role as yours until you choose **I have read it, keep it** or write the role yourself.
-- **Undo** is under the reply and for 30 days in **Settings → Changed by Dots**. A Dot made by mistake goes to **Deleted Dots**; a deleted one comes back with its chats, until it is gone for good.
+- **Undo** is under the reply and for 30 days in **Settings → Changed by Dots**. A Dot made by mistake goes to **Deleted Dots**; a deleted one comes back with its chats, until it is gone for good. When you have already used a new Dot, FullDots asks once more, because its chats go with it.
 
 ### Set up a whole team at once
 
@@ -207,17 +207,20 @@ Turn on **Managing FullDots → Other Dots and teams** in the form of a Dot, and
 - **Untick what you do not want.** The button then says how much is left, such as **Approve 3 of 5**. A routine goes with its Dot, and a team needs its lead, one more Dot, and at least one that is new. When you approve, what was meant for a Dot you left out goes from the list at the end too. The Dot that asked is told what you left out.
 - **All of it, or nothing.** What you approve is made in one step. When a part of it fails, FullDots takes the rest away again. One **Undo** removes the whole set-up.
 - **What is left for you** is listed at the end of the card, such as connecting an app. A Dot cannot do that for another Dot.
+- **Open the team** is under the reply once it is made, so that you can give it its first job. Without a team, the button opens the first new Dot.
+- A long role shows its start first. **Show the whole role** opens the rest. When the Dot had read text from outside in this chat, every role is there in full.
+- What you untick stays that way while you look at something else, also after a reload of the page.
 - Each routine runs in a chat of its own, in the Dot it belongs to. A Dot you have already can join the team; it keeps its role and its settings.
 
 ### Try a role before you agree
 
 The card for a new Dot has a button **Try it first**, and so has the card for another role. Give it a small job, or take the one that the Dot suggests, and read the answer on the card. Then decide.
 
-The try has the role, the job and a web search, and nothing else: no pages, no memories, no apps, no computer. The web search is there only if both the Dot that asks and the Dot with the role may search the web. It saves and sends nothing. Only you see the answer; the Dot that asked does not. The tokens count for the Dot that asked, and there are ten tries for each card. After a restart of FullDots, the answers on a card are gone.
+The try has the role, the job and a web search, and nothing else: no pages, no memories, no apps, no computer. The web search is there only if both the Dot that asks and the Dot with the role may search the web. It saves and sends nothing. Only you see the answer; the Dot that asked does not. The tokens count for the Dot that asked, and there are ten tries for each card. **Stop** ends a try that takes too long, for example to put the job in other words. It ends by itself when you decide, or when you pause the Dot that asked. The card in the Inbox shows the same answers. After a restart of FullDots, they are gone.
 
 ### A Dot for one job
 
-"Make me a Dot that compares these offers this week." A Dot can ask for one that stays only for some days, or until it has used so many tokens. The card says how long. At the end FullDots pauses it and tells you, and its chat asks you to **Keep it for good** or **Delete it**. Nothing is deleted by itself. A Dot that is at work when its days are over has one more hour to finish. A model provider that reports no tokens leaves only the days.
+"Make me a Dot that compares these offers this week." A Dot can ask for one that stays only for some days, or until it has used so many tokens. The card says how long. At the end FullDots pauses it and tells you in the Inbox, and its chat asks you to **Keep it for good** or **Delete it**. Nothing is deleted by itself. A Dot that is at work when its days are over has one more hour to finish. When its tokens run low during a long job, it stops there and sums up what it has. In both cases you, or the Dot that gave it the work, still get the result. A model provider that reports no tokens leaves only the days.
 
 ### Ask how a Dot is doing
 

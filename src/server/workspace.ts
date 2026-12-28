@@ -555,12 +555,17 @@ export class WorkspaceStore {
       .prepare('UPDATE dots SET createdBy=? WHERE id=?')
       .run(author, dotId);
   }
-  /** How many Dots were made by Dots since then, also those deleted again. */
+  /**
+   * How many Dots were made by Dots since then, also those deleted again. One that went away with an Undo
+   * was not wanted, and the owner can ask for a better one the same day.
+   */
   madeByDots(since: number): number {
     return Number(
       this.db
         .prepare(
-          'SELECT count(*) AS n FROM dots WHERE createdBy IS NOT NULL AND createdAt>=?',
+          `SELECT count(*) AS n FROM dots WHERE createdBy IS NOT NULL AND createdAt>=?
+           AND NOT (deletedAt IS NOT NULL AND EXISTS (SELECT 1 FROM managed_changes
+             WHERE before='null' AND undoneAt IS NOT NULL AND instr(targetId, dots.id)))`,
         )
         .get(since)!.n,
     );

@@ -20,7 +20,7 @@ Some jobs need more than one role: one looks things up, one writes, one checks. 
 
 You can also build one from your own Dots: drag them onto the stage or press **Add**. The first one leads.
 
-Or ask a Dot: "Set up a team for my newsletter." You get one card with the Dots, their work and the team, and untick what you do not want. See [Set up a whole team at once](../TEAMS.md#set-up-a-whole-team-at-once).
+Or ask a Dot: "Set up a team for my newsletter." You get one card with the Dots, their work and the team, and untick what you do not want. A Dot may do this once you allow it: open its menu in the side column, choose **Edit Dot**, and turn on **Other Dots and teams** under **Managing FullDots**. See [Set up a whole team at once](../TEAMS.md#set-up-a-whole-team-at-once).
 
 ## Give it work
 

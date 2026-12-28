@@ -430,6 +430,26 @@ describe('ApprovalService', () => {
     );
   });
 
+  it('hands on the note of an approval, which does not change what was approved', async () => {
+    const svc = services();
+    const exact = svc.service.request(input);
+    const advice = svc.service.request({
+      ...input,
+      toolCallId: 'call-2',
+      argsHash: null,
+    });
+    svc.service.decide(exact.id, 'approve', NOTE);
+    svc.service.decide(advice.id, 'approve', NOTE);
+    await vi.waitFor(() => expect(svc.turn).toHaveBeenCalledTimes(2));
+    const [first, second] = svc.turn.mock.calls.map((call) => String(call[1]));
+    expect(first).toBe(
+      `Approval ${exact.id} granted for: ${input.summary}. Perform exactly that action now. Owner's note: ${JSON.stringify(NOTE)}. It does not change what was approved: follow it in what you do after that.`,
+    );
+    expect(second).toBe(
+      `Approval ${advice.id} granted for: ${input.summary}. This grant is advisory: actions that need confirmation will still ask. Owner's note: ${JSON.stringify(NOTE)}.`,
+    );
+  });
+
   it('puts the owner note in the denial prompt, and nothing when there is none', async () => {
     const svc = services();
     const a = svc.service.request(input);

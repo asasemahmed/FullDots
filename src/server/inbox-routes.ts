@@ -9,6 +9,7 @@ import {
   InboxError,
   type InboxService,
 } from './inbox-service.js';
+import { withTries, type RoleTries } from './managing/role-tries.js';
 import { withChanges } from './receipt/routes.js';
 import { signingFolders } from './signing/folders.js';
 import type { WorkspaceStore } from './workspace.js';
@@ -99,6 +100,8 @@ export function inboxSnapshot(workspace: WorkspaceStore): InboxResponse {
 export function inboxRoutes(deps: {
   workspace: WorkspaceStore;
   inbox: Pick<InboxService, 'answer' | 'archive' | 'choose' | 'read'>;
+  /** The owner tries a new role on the card here as well. */
+  roleTries?: Pick<RoleTries, 'of'>;
 }) {
   const app = new Hono();
   const act = (run: () => unknown) => {
@@ -111,7 +114,15 @@ export function inboxRoutes(deps: {
     }
   };
 
-  app.get('/inbox', (c) => c.json(inboxSnapshot(deps.workspace)));
+  app.get('/inbox', (c) => {
+    const inbox = inboxSnapshot(deps.workspace);
+    return c.json({
+      ...inbox,
+      approvals: inbox.approvals.map((approval) =>
+        withTries(approval, deps.roleTries),
+      ),
+    });
+  });
 
   app.post('/inbox/:id/read', (c) => {
     const done = act(() => deps.inbox.read(c.req.param('id')));

@@ -2,12 +2,14 @@ import { momentText, turnMoments } from './chat-moments';
 import { Fragment, type ReactNode } from 'react';
 import { PhoneOff } from 'lucide-react';
 import type { AssistantMessage, Message } from '@ag-ui/core';
+import type { SetUpStart } from '../shared/managing';
 import type { Approval, CallReceipt, Dot } from '../shared/types';
 import { isVoiceReceiptPrompt } from '../shared/voice-receipt';
 import { TURN_SOURCE_LABELS } from '../shared/step-label';
 import { ComputerActivity } from './ComputerActivity';
 import { ApprovalCard, type DecideApproval } from './ApprovalCard';
 import { ConnectCard } from './managing/ConnectCard';
+import { SetUpCard } from './managing/SetUpCard';
 import { FileCard, PageCard } from './FileCard';
 import { Markdown } from './Markdown';
 import { ReplyState } from './reply-parts/ReplyDrawing';
@@ -109,6 +111,7 @@ export function ChatTranscript({
   dotName = 'Your Dot',
   onViewComputer,
   onOpenItem,
+  openerOf,
   onTakeOver,
   approvals,
   onDecide,
@@ -133,6 +136,8 @@ export function ChatTranscript({
   onViewComputer?: () => void;
   /** Shows a file or page a Dot saved beside the chat. */
   onOpenItem?: (item: PaneItem) => void;
+  /** Opens a team or a Dot that was set up; undefined once it is gone. */
+  openerOf?: (start: SetUpStart) => (() => void) | undefined;
   /** Opens the computer side panel and takes control, from a handoff card. */
   onTakeOver?: () => Promise<void>;
   /** Live approval rows by id, for the status of each approval card. */
@@ -306,6 +311,12 @@ export function ChatTranscript({
         return <ScheduleProposalCard key={item.key} proposal={item.proposal} />;
       case 'connect':
         return <ConnectCard key={item.key} {...item.connector} />;
+      case 'set-up': {
+        const open = openerOf?.(item.start);
+        return open ? (
+          <SetUpCard key={item.key} start={item.start} onOpen={open} />
+        ) : null;
+      }
       case 'try':
         return onTry && !running ? (
           <FirstTryCard key={item.key} topic={item.topic} onAnswer={onTry} />

@@ -308,7 +308,11 @@ export function createApp({
   if (platform) {
     app.route(
       '/api',
-      inboxRoutes({ workspace: platform.workspace, inbox: platform.inbox }),
+      inboxRoutes({
+        workspace: platform.workspace,
+        inbox: platform.inbox,
+        roleTries: platform.roleTries,
+      }),
     );
     app.route(
       '/api',

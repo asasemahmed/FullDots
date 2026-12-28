@@ -28,6 +28,7 @@ function Change({
   const { text, dotName, rows, changedAt, undone, gone, canUndo, routineId } =
     change;
   const changedSince = change.changedSince && canUndo;
+  const inUse = change.inUse && canUndo;
   return (
     <li>
       <span className="take-back-name">
@@ -35,7 +36,9 @@ function Change({
         <small>
           {dotName}, {when(changedAt)}
           {undone ? ' · Undone' : gone && ' · Deleted since then'}
-          {changedSince && ' · Changed since then'}
+          {changedSince
+            ? ' · Changed since then'
+            : inUse && ' · Used since then'}
         </small>
         <details className="managed-details">
           <summary>What was different</summary>
@@ -43,7 +46,9 @@ function Change({
         </details>
         {asking && (
           <span className="take-back-ask" role="alert">
-            It was changed after this, or has finished.{' '}
+            {changedSince
+              ? 'It was changed after this, or has finished.'
+              : 'There are chats with it by now, and they go away too.'}{' '}
             {change.isNew
               ? MANAGE_TEXT[change.area].undoNew
               : 'Undo puts back how it was before, and what came after is lost.'}
@@ -77,7 +82,7 @@ function Change({
               disabled={busy}
               aria-label={`Undo${asking ? ' anyway' : ''}: ${text}`}
               onClick={() => {
-                if (changedSince && !asking) {
+                if ((changedSince || inUse) && !asking) {
                   setAsking(true);
                   return;
                 }

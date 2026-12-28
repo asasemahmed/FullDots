@@ -235,6 +235,12 @@ it('says what a Dot is doing, or its role while idle', () => {
     text: 'Paused',
     tone: 'paused',
   });
+  // It waits for the owner to keep or delete it, which "Paused" does not say.
+  const temporary = { endsAt: 1, tokens: 50_000, endedAt: 1 };
+  expect(dotStatus({ ...scout, paused: true, temporary })).toEqual({
+    text: 'Its job is over',
+    tone: 'paused',
+  });
 });
 
 it('reads each Dot’s state, what waits for the owner and its computer step from mission control', () => {
