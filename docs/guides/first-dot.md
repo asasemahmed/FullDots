@@ -30,12 +30,12 @@ Good first jobs:
 
 ## Give it more to work with
 
-| It should                             | Turn on                                                                                   |
-| ------------------------------------- | ----------------------------------------------------------------------------------------- |
-| Work in Notion, GitHub or another app | A [connector](../CONNECTORS.md) in **Store → Connectors**, then tick it in the Dot's form |
-| Use a browser, files and a terminal   | [A computer of its own](../COMPUTERS.md)                                                  |
-| Know how you like things done         | A [skill](../SKILLS.md), or its [note about you](../SETUP.md#dot-notes)                   |
-| Keep pages and files                  | [Spaces](../SPACES.md)                                                                    |
+| It should                             | Turn on                                                                                                                                                            |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Work in Notion, GitHub or another app | A [connector](../CONNECTORS.md) in **Store → Connectors**, then tick it in the Dot's form. Or [let the Dot ask for it](../CONNECTORS.md#let-a-dot-add-a-connector) |
+| Use a browser, files and a terminal   | [A computer of its own](../COMPUTERS.md)                                                                                                                           |
+| Know how you like things done         | A [skill](../SKILLS.md), or its [note about you](../SETUP.md#dot-notes)                                                                                            |
+| Keep pages and files                  | [Spaces](../SPACES.md)                                                                                                                                             |
 
 ## Delete a Dot
 

@@ -54,6 +54,23 @@ The **Token alternative** column names the variable for a token that you keep in
 
 The page of a connected connector lists your Dots. Turn one on, and it can read with the connector. Tools that change something are chosen in the settings of the Dot. If a server asks for a sign-in that you did not set up, its page says so and offers **Sign in with the browser** or **Use a token**.
 
+## Let a Dot add a connector
+
+Turn on **Managing FullDots → Connectors** in the form of a Dot, and you can ask it in a chat to connect a service. "Connect my Linear and tell me what is due this week." It is off for every Dot until you turn it on.
+
+1. The Dot looks for the service among your connectors and the [presets](#presets), and in the public registry if you turned on [Discover](#discover-servers).
+2. You get a card with the name, the full address, whether FullDots knows the service, and how it signs in. FullDots connects to the address only after you approve.
+3. If the service needs a sign-in or a key, a button under the reply opens the page of the connector. You do that part there. The Dot never asks for a password or a key in the chat, and never sees one.
+4. Once it is connected, the Dot goes on in the same chat by itself. It waits for seven days.
+
+![Scout asks to add the connector Linear, with its address and how it signs in](screenshots/guide-connector-card.png)
+
+- **You approve every connector**, in every approval mode. If the chat had read text from outside, such as an entry of the registry, the card names it. An address that nobody showed the Dot is marked too. See [Changes in FullDots](APPROVALS.md#changes-in-fulldots).
+- **Check the address of a server FullDots does not know.** Everything the Dot asks that server goes there, and its answers are text from outside.
+- **Only that Dot gets it, and only what reads.** The server itself says which of its tools only read. If it does not say so for any tool, a button in the chat opens the place where you choose. You choose any other tool, and any other Dot, yourself. See [Grants for each Dot](#grants-for-each-dot).
+- **Only servers on the internet**, over `https`. A Dot cannot add a [local program](#local-programs-stdio-and-host-trust), an address in your own network, or a second connector for the same address. FullDots checks the address as it is written, and does not look up where a public name points. Dots can add five connectors a day, all of them together.
+- **Undo** is under the reply and for 30 days in **Settings → Changed by Dots**. It deletes the connector with its sign-in or key, for every Dot that uses it.
+
 ## Discover servers
 
 **Discover** is the second tab on **Store → Connectors**. It searches the public [MCP registry](https://registry.modelcontextprotocol.io) for servers you might connect to, and lists each result with its name, description, version and a link to its repository.

@@ -7,13 +7,11 @@ vi.mock('../src/client/api', () => ({
 import {
   ConnectorGallery,
   STDIO_OFF_NOTE,
-  connectorTitle,
   filterConnectors,
   filterPresets,
   galleryTabKey,
   groupPresets,
   presetTag,
-  prettyName,
   type GalleryTab,
 } from '../src/client/ConnectorGallery';
 import {
@@ -50,7 +48,11 @@ import {
   type PopupLike,
 } from '../src/client/useConnectorAuth';
 import { WorkspaceDialog, readStoredTab } from '../src/client/WorkspaceDialog';
-import { connectorPresets } from '../src/shared/connector-presets';
+import {
+  connectorPresets,
+  connectorTitle,
+  prettyName,
+} from '../src/shared/connector-presets';
 import type {
   ConnectorToolInfo,
   ConnectorView,

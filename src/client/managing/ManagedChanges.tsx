@@ -125,8 +125,8 @@ export function ManagedChanges({ turnId }: { turnId?: string }) {
       {changes?.length === 0 && (
         <p className="sheet-hint">
           Nothing in the last {CHANGES_KEPT_DAYS} days. A Dot can change its
-          routines or your other Dots once you turn that on in its settings,
-          under Managing FullDots. You approve every change first.
+          routines, your other Dots and your connectors once you turn that on in
+          its settings, under Managing FullDots. You approve every change first.
         </p>
       )}
       {!!changes?.length && (

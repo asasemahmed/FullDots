@@ -37,10 +37,8 @@ import {
   STDIO_OFF_NOTE,
   StatusPill,
   connectorSubtitle,
-  connectorTitle,
   isPresetBlocked,
   knownEnv,
-  prettyName,
 } from './ConnectorGallery';
 import { ConnectorLogo } from './connector-logos';
 import { draftCommandLine } from './registry-connector';
@@ -50,7 +48,11 @@ import {
   keyTarget,
   looksLikeCredential,
 } from '../shared/connector-config';
-import type { ConnectorPreset } from '../shared/connector-presets';
+import {
+  connectorTitle,
+  prettyName,
+  type ConnectorPreset,
+} from '../shared/connector-presets';
 import type {
   ConnectorAuth,
   ConnectorConfig,

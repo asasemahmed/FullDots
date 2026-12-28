@@ -232,7 +232,7 @@ export function createApp({
         platform.workspace,
         (dotId) =>
           interruptRuns(store, platform.workspace, dotId, 'the Dot was paused'),
-        () => platform.resumes.wake(),
+        () => platform.goOn(),
       ),
     );
     app.route(
@@ -655,7 +655,7 @@ export function createApp({
     if (settings.paused) voice?.abortAll();
     else {
       void voice?.resumePending();
-      if (previous.paused) platform?.resumes.wake();
+      if (previous.paused) platform?.goOn();
     }
     return c.json(settings);
   });

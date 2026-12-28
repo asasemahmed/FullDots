@@ -58,6 +58,8 @@ export interface ConnectorRegistryOptions {
   authInfo?: (
     id: string,
   ) => { authorizedAt?: number; account?: string } | undefined;
+  /** A connector is connected, at first or again. */
+  onConnected?: (id: string) => void;
   listTtlMs?: number; // default 60_000
   log?: (line: string) => void;
 }
@@ -576,6 +578,15 @@ export class ConnectorRegistry {
       entry.attempt = 0;
       entry.cache = { tools, at: Date.now() };
       entry.status = { state: 'connected', tools, connectedAt: Date.now() };
+      try {
+        this.options.onConnected?.(connector.id);
+      } catch (error) {
+        // What follows from it is no reason to call the connection off.
+        console.error(
+          'After a connector connected:',
+          this.redact(messageOf(error)),
+        );
+      }
     } catch (error) {
       if (client) await this.closeClient(client);
       if (entry.dead) return;

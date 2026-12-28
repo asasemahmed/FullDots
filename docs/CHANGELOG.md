@@ -4,11 +4,18 @@
 
 All notable changes to FullDots are listed here. The project follows [Semantic Versioning](https://semver.org), and releases before 1.0 may have changed without notice.
 
-## Unreleased
+## 2.12.0 (2026-12-28)
+
+You can paste the key of a connector into the app, and a Dot can add a connector when you ask it to.
+
+### Upgrading from 2.11.0
+
+Nothing to set, and keys in `.env` go on working. On a server, pull `v2.12.0`, then run `npm ci` (from source), or rebuild or pull the images. The Dot computer images have not changed.
 
 ### Added
 
 - **Paste a key for a connector.** A token or an API key goes into the page of the connector, without `.env` and without a restart. FullDots encrypts it, shows its last four characters at most, and sends it only to the address you pasted it for. A variable in `.env` still works. See [Paste a key](CONNECTORS.md#paste-a-key).
+- **A Dot can add a connector** when you ask it to: "Connect my Linear and tell me what is due this week." Turn it on in the form of the Dot under **Managing FullDots → Connectors**. A card shows the address and how the service signs in, and you approve it. You sign in or paste the key on a page of FullDots, and the Dot goes on by itself. Only that Dot gets the connector, with the tools that only read. See [Let a Dot add a connector](CONNECTORS.md#let-a-dot-add-a-connector).
 
 ## 2.11.0 (2026-12-28)
 

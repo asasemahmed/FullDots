@@ -34,10 +34,15 @@ export type PageName = keyof typeof PAGE_HASHES;
 
 export type AppHashTarget =
   | { view: 'inbox'; section?: InboxSection }
-  | { view: Exclude<PageName, 'inbox'> }
+  | { view: Exclude<PageName, 'inbox' | 'store'> }
+  | { view: 'store'; connectorId?: string }
   | { view: 'space'; spaceId: string; pageId?: string; fileId?: string }
   | { view: 'team'; teamId: string }
   | { view: 'thread'; dotId: string; threadId: string };
+
+/** Opens one connector in the Store. */
+export const connectorHash = (id: string) =>
+  `${PAGE_HASHES.store}/connectors/${encodeURIComponent(id)}`;
 
 const decode = (value: string): string | undefined => {
   try {
@@ -50,7 +55,7 @@ const decode = (value: string): string | undefined => {
 /**
  * Where a `location.hash` points: one of `PAGE_HASHES`, `#/approvals` (kept for notification links
  * and bookmarks: the inbox, on its Approvals section), `#/spaces/<id>[/pages/<id> | /files/<id>]`,
- * `#/team/<id>` or `#/dots/<dotId>/threads/<threadId>`. Anything else is `undefined` and ignored.
+ * `#/store/connectors/<id>`, `#/team/<id>` or `#/dots/<dotId>/threads/<threadId>`. Anything else is `undefined` and ignored.
  */
 export function parseAppHash(hash: string): AppHashTarget | undefined {
   if (hash === '#/approvals') return { view: 'inbox', section: 'approvals' };
@@ -66,6 +71,11 @@ export function parseAppHash(hash: string): AppHashTarget | undefined {
       ...(space[2] === 'pages' ? { pageId: space[3]! } : {}),
       ...(space[2] === 'files' ? { fileId: space[3]! } : {}),
     };
+  const connector = hash.match(/^#\/store\/connectors\/([^/]+)$/);
+  if (connector) {
+    const connectorId = decode(connector[1]!);
+    if (connectorId) return { view: 'store', connectorId };
+  }
   const team = hash.match(/^#\/team\/([^/]+)$/);
   if (team) {
     const teamId = decode(team[1]!);

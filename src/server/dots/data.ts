@@ -26,6 +26,9 @@ export const DOT_COLUMNS: Readonly<Record<string, Fate>> = {
   'computer_audit.dotId': 'goes',
   'computer_frames.dotId': 'goes',
   'computer_permissions.dotId': 'goes',
+  'connector_asks.dotId': {
+    stays: 'The connector stays, and that a Dot asked for it.',
+  },
   'delegations.childDotId': { stays: OTHER_CHAT },
   'delegations.parentDotId': { stays: OTHER_CHAT },
   'dot_budgets.dotId': 'goes',

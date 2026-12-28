@@ -11,6 +11,9 @@ import { inboxSnapshot } from './inbox-routes.js';
 import { ByHeart } from './by-heart/service.js';
 import { Checks } from './checks/checks.js';
 import { Managing } from './managing/service.js';
+import { NewConnectors } from './new-connectors/new-connectors.js';
+import { ConnectorWaiting } from './new-connectors/waiting.js';
+import { searchRegistry } from './registry-client.js';
 import { DotDeleting } from './dots/deleting.js';
 import { OtherDots } from './dots/other-dots.js';
 import { interruptRuns } from './dots/stop-work.js';
@@ -102,6 +105,8 @@ export class Platform {
   readonly checks: Checks;
   /** What Dots may change in FullDots itself. */
   readonly managing: Managing;
+  /** Dots that go on once a connector they asked for is connected. */
+  private readonly waiting: ConnectorWaiting;
   /** Deleting a Dot, and bringing it back. */
   readonly deleting: DotDeleting;
   /** What the runs of a task cost, and the most one may use. */
@@ -149,6 +154,7 @@ export class Platform {
         return record ? { authorizedAt: record.authorizedAt } : undefined;
       },
       keys: workspace.connectorKeys,
+      onConnected: () => this.waiting.settle(),
       allowStdio: !!config.connectorsAllowStdio,
       resultMaxChars: config.connectorResultMaxChars ?? 20_000,
     });
@@ -205,7 +211,8 @@ export class Platform {
         if (
           marker.kind === 'delegation' ||
           marker.kind === 'question' ||
-          marker.kind === 'signing'
+          marker.kind === 'signing' ||
+          marker.kind === 'connector'
         )
           this.inbox.finished({
             dotId: marker.dotId,
@@ -415,6 +422,14 @@ export class Platform {
       ttlMs: config.approvalTtlMs ?? DEFAULT_APPROVAL_TTL_MS,
       changed: () => this.events.emit('inbox.changed', {}),
     });
+    this.waiting = new ConnectorWaiting({
+      workspace,
+      statusOf: (id) => this.connectors.view(id)?.status,
+      isBusy: (dotId) => turns.isDotBusy(dotId) || isPaused(dotId),
+      resume: (marker) => void this.resumes.enqueue(marker),
+      changed: () => this.events.emit('workspace.changed', {}),
+    });
+    this.events.subscribe('turn.finished', () => this.waiting.settle());
     this.managing = new Managing({
       areas: [
         new Routines({
@@ -442,6 +457,23 @@ export class Platform {
                 : [];
             }),
           pause: (dotId, paused) => this.pauseDot(dotId, paused),
+          changed: () => this.events.emit('workspace.changed', {}),
+        }),
+        new NewConnectors({
+          workspace,
+          stateOf: (id) => this.connectors.view(id)?.status.state,
+          refresh: (id) => this.connectors.invalidate(id),
+          ...(config.connectorsRegistrySearch
+            ? { search: (service: string) => searchRegistry(service) }
+            : {}),
+          inEnv: (name) => !!process.env[name]?.trim(),
+          goOnWhenConnected: (connectorId, by) =>
+            workspace.connectorAsks.add({
+              connectorId,
+              dotId: by.dotId,
+              threadId: by.threadId,
+              approvalId: by.approvalId ?? '',
+            }),
           changed: () => this.events.emit('workspace.changed', {}),
         }),
       ],
@@ -522,7 +554,7 @@ export class Platform {
       changed: () => {
         this.events.emit('workspace.changed', {});
         this.events.emit('inbox.changed', {});
-        this.resumes.wake();
+        this.goOn();
       },
     });
     this.pages = new PageService(workspace, () => {
@@ -710,8 +742,13 @@ export class Platform {
     if (paused) {
       this.turns.stop(dotId);
       interruptRuns(this.store, this.workspace, dotId, 'the Dot was paused');
-    } else this.resumes.wake();
+    } else this.goOn();
     return dot;
+  }
+  /** After a pause or a budget has ended: starts what waited for that. */
+  goOn() {
+    this.waiting.settle();
+    this.resumes.wake();
   }
   /** Why a connector tool cannot be polled for this Dot; undefined when it can. */
   pollProblem(dotId: string, connectorId: string, toolName: string) {

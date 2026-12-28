@@ -214,6 +214,29 @@ it('shows a slim collapsed row with the current step and count while running', (
   expect(html).not.toContain('Element is not editable');
 });
 
+it('does not name the computer when only connectors were used', () => {
+  const html = renderToStaticMarkup(
+    <ComputerActivity
+      steps={[
+        {
+          id: '1',
+          name: 'mcp__shop__list_orders',
+          label: 'List orders',
+          detail: '',
+          title: '',
+          message: '',
+          state: 'done',
+        },
+      ]}
+      live={false}
+      dotName="Scout"
+      onViewLive={() => {}}
+    />,
+  );
+  expect(html).toContain('Used a connector');
+  expect(html).not.toContain('View live');
+});
+
 it('summarises a finished block and expands to one line per step', () => {
   const finished = steps.map((step) =>
     step.state === 'running' ? { ...step, state: 'done' as const } : step,

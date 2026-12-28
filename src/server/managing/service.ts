@@ -12,7 +12,14 @@ import {
   type TurnSource,
 } from '../../shared/types.js';
 import type { ApprovalStore } from '../approval-store.js';
-import { GONE, UndoError, type Area, type Author, type Plan } from './area.js';
+import {
+  GONE,
+  UndoError,
+  type Area,
+  type Author,
+  type Made,
+  type Plan,
+} from './area.js';
 import type { ManagedChangeStore, StoredChange } from './store.js';
 import { ManagingTurn } from './turn.js';
 
@@ -60,15 +67,16 @@ export class Managing {
     return new ManagingTurn({
       managing: this,
       areas: areas.map((id) => this.area(id)),
-      by,
+      by: isApproved ? { ...by, approvalId: ref } : by,
       check,
       ...(isApproved ? { approved } : {}),
     });
   }
 
   /**
-   * True when a message the owner wrote started this turn, or the work that an approval goes on with. That
-   * is the message before the call that asked; the owner may have written something else since then.
+   * True when a message the owner wrote started this turn, or the work that an approval or a new connector
+   * goes on with. That is the message before the call that asked; the owner may have written something else
+   * since then.
    */
   private ownerStarted(messages: readonly Message[]): boolean {
     let before = messages;
@@ -79,7 +87,7 @@ export class Managing {
         (before[at] as { metadata?: Partial<TurnMetadata> }).metadata ?? {};
       // What was said in a call comes in as a message too.
       if (opendotsSource) return false;
-      if (source !== 'approval')
+      if (source !== 'approval' && source !== 'connector')
         return !TURN_SOURCES.includes(source as TurnSource);
       const call = ref && this.deps.approvals.get(ref)?.toolCallId;
       const asked = before.findLastIndex(
@@ -94,8 +102,9 @@ export class Managing {
   }
 
   /** Makes a change, and notes how it was before. */
-  make(area: Area, { change, make }: Plan, by: Author): string {
-    const { targetId, text, before } = make();
+  make(area: Area, { change, make }: Plan, by: Author): Made {
+    const made = make();
+    const { targetId, text, before } = made;
     try {
       this.deps.changes.add({
         ...by,
@@ -114,7 +123,7 @@ export class Managing {
         error instanceof Error ? error.message : 'unknown error',
       );
     }
-    return text;
+    return made;
   }
 
   /** The changes of one turn, or of all, newest first. */

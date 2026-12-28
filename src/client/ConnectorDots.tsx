@@ -67,8 +67,9 @@ export function ConnectorDots({
     <section className="cs-sec" aria-label="Dots that may use it">
       <h4 className="cs-sec-title">Dots that may use it</h4>
       <p className="cs-muted">
-        A Dot you turn on can read with it. Choose tools that change things in
-        the settings of the Dot.
+        {connector.status.tools.some((tool) => tool.readOnly)
+          ? 'A Dot you turn on can read with it. Choose tools that change things in the settings of the Dot.'
+          : 'This server does not say which of its tools only read. Turn a Dot on, then choose its tools in the settings of the Dot.'}
       </p>
       {allowed && (
         <div className="cs-dots">

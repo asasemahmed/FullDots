@@ -23,4 +23,11 @@ export const MANAGE_TEXT: Record<
     undoNew:
       'Undo takes it away again. A Dot stays under Deleted Dots for 30 days.',
   },
+  connectors: {
+    title: 'Connectors',
+    description:
+      'Let it look for a service, such as Linear or Notion, and ask you to add it. You check the address, and sign in or paste the key yourself. It gets only what reads.',
+    undoNew:
+      'Undo deletes the connector with its sign-in or key, for every Dot that uses it.',
+  },
 };

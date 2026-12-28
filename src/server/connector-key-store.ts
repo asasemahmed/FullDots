@@ -72,6 +72,13 @@ export class ConnectorKeyStore {
     };
   }
 
+  /** Whether any was pasted for this connector. */
+  has(connectorId: string): boolean {
+    return !!this.db
+      .prepare('SELECT 1 FROM connector_keys WHERE connectorId=? LIMIT 1')
+      .get(connectorId);
+  }
+
   remove(connectorId: string, name: string): void {
     this.db
       .prepare('DELETE FROM connector_keys WHERE connectorId=? AND name=?')

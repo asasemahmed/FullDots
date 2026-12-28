@@ -5,7 +5,11 @@ import {
   validateConnectorConfig,
 } from '../shared/connector-config.js';
 import { connectorPresets } from '../shared/connector-presets.js';
-import type { Connector, ConnectorConfig } from '../shared/types.js';
+import type {
+  AskedConnector,
+  Connector,
+  ConnectorConfig,
+} from '../shared/types.js';
 import { CONNECTOR_CATEGORIES } from '../shared/rules.js';
 import type { ConnectorAuthStore } from './connector-auth-store.js';
 import {
@@ -20,7 +24,7 @@ import { RegistryError, searchRegistry } from './registry-client.js';
 export interface ConnectorRoutesDeps {
   store: ConnectorStore;
   registry: ConnectorRegistry;
-  workspace: Pick<WorkspaceStore, 'dot'>;
+  workspace: Pick<WorkspaceStore, 'dot' | 'connectorAsks'>;
   /** Changing a connector's url or auth drops its stored authorization. */
   connectorAuth: Pick<ConnectorAuthStore, 'clear'>;
   /** Keys the owner pastes. They come in with a connector and never go out again. */
@@ -369,6 +373,26 @@ export function connectorRoutes(deps: ConnectorRoutesDeps) {
     const id = c.req.param('id');
     if (!workspace.dot(id)) return fail(c, 404, 'Dot not found.');
     return send(c, { grants: store.grants(id) }, 200);
+  });
+
+  /** A connector this Dot asked for; null once it is gone. */
+  app.get('/dots/:id/connectors/:connectorId', (c) => {
+    const { id, connectorId } = c.req.param();
+    if (!workspace.dot(id)) return fail(c, 404, 'Dot not found.');
+    const view = registry.view(connectorId);
+    if (!view) return send(c, { connector: null }, 200);
+    const { state, error, tools } = view.status;
+    const connector: AskedConnector = {
+      presetId: view.presetId,
+      state,
+      ...(error ? { error } : {}),
+      waiting: workspace.connectorAsks.isWaiting(connectorId),
+      noneRead:
+        tools.length > 0 &&
+        store.grant(id, connectorId)?.tools === '*' &&
+        !tools.some((tool) => tool.readOnly),
+    };
+    return send(c, { connector }, 200);
   });
 
   app.put('/dots/:id/connectors', async (c) => {

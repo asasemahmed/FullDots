@@ -4,9 +4,14 @@ import {
   ChevronRight,
   CircleAlert,
   Monitor,
+  Plug,
   Square,
 } from 'lucide-react';
-import { computerStepIcon, type ComputerStep } from './ComputerToolCard';
+import {
+  computerStepIcon,
+  mcpToolParts,
+  type ComputerStep,
+} from './ComputerToolCard';
 import './chat-activity.css';
 
 // How long the block keeps saying "Using the computer" after a step finishes
@@ -91,6 +96,10 @@ export function ComputerActivity({
   const [expanded, setExpanded] = useState(defaultExpanded);
   const listId = useId();
   const total = steps.length;
+  /** Nothing here touched a computer. */
+  const connectorsOnly = steps.every(({ name }) => mcpToolParts(name));
+  const what = connectorsOnly ? 'a connector' : 'the computer';
+  const Mark = connectorsOnly ? Plug : Monitor;
   const running = steps.filter((step) => step.state === 'running');
   const failed = steps.filter((step) => step.state === 'failed').length;
   const stopped = steps.filter((step) => step.state === 'interrupted').length;
@@ -105,7 +114,7 @@ export function ComputerActivity({
     <div
       className={`chat-activity${busy ? ' is-live' : ''}${expanded ? ' is-open' : ''}`}
       role="group"
-      aria-label={`${dotName}’s computer activity`}
+      aria-label={`${dotName}’s ${connectorsOnly ? 'connector' : 'computer'} activity`}
     >
       <div className="chat-activity-bar">
         <button
@@ -121,11 +130,11 @@ export function ComputerActivity({
             ) : stopped && !failed ? (
               <Square size={10} />
             ) : (
-              <Monitor size={13} />
+              <Mark size={13} />
             )}
           </span>
           <span className="chat-activity-title">
-            {busy ? 'Using the computer' : 'Used the computer'}
+            {busy ? `Using ${what}` : `Used ${what}`}
           </span>
           {busy && current && (
             <>
@@ -169,7 +178,7 @@ export function ComputerActivity({
             aria-hidden="true"
           />
         </button>
-        {onViewLive && (
+        {onViewLive && !connectorsOnly && (
           <button
             type="button"
             className="chat-activity-live"
@@ -186,7 +195,7 @@ export function ComputerActivity({
         <ol
           id={listId}
           className="chat-activity-steps"
-          aria-label="Computer steps"
+          aria-label={connectorsOnly ? 'Connector steps' : 'Computer steps'}
         >
           {steps.map((step) => {
             const Icon = computerStepIcon(step.name);

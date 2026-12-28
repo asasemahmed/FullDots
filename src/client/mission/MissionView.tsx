@@ -43,6 +43,7 @@ const SOURCE_LABELS: Record<TurnSource | 'chat', string> = {
   relay: 'Handed the turn in a group chat',
   question: 'After your answer',
   signing: 'Doing what you signed',
+  connector: 'Going on with a new connector',
 };
 
 const STATE_LABELS: Record<MissionDot['state'], string> = {
