@@ -1,5 +1,7 @@
 # Approvals and the Inbox
 
+[Read this on the website](https://fulldots.asemahmed.com/docs/approve-and-inbox/)
+
 Your Dots ask before they do something that matters. Everything that waits for you is in one place.
 
 ## Approve or deny
@@ -13,6 +15,8 @@ Before a risky step, such as paying, deleting or sending a form, the Dot stops a
 3. Choose **Approve** or **Deny**. With **Add a note** you can say why.
 
 The Dot then goes on by itself. An approval counts once, and only for exactly this action.
+
+When a Dot wants to change something in FullDots, such as [one of its routines](routines.md#let-the-dot-change-it-later), the card shows what is there now and what it would become. FullDots then makes exactly that change, and you can undo it for 30 days.
 
 ## The Inbox
 

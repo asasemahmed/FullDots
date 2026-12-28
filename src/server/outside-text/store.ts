@@ -9,6 +9,14 @@ import type {
 /** Stands for every source, also those to come: the alarm of this Dot is off. */
 const ANY = 'any';
 
+const keyOf = ({ kind, name }: { kind: string; name: string }) =>
+  `${kind} ${name}`;
+export const distinctSources = (
+  sources: readonly OutsideSource[],
+): OutsideSource[] => [
+  ...new Map(sources.map((source) => [keyOf(source), source])).values(),
+];
+
 export class OutsideTextStore {
   constructor(private db: DatabaseSync) {
     db.exec(`CREATE TABLE IF NOT EXISTS outside_text(threadId TEXT NOT NULL, kind TEXT NOT NULL, name TEXT NOT NULL,
@@ -35,15 +43,37 @@ export class OutsideTextStore {
       .run(to, from);
   }
 
-  /** What makes this Dot ask first in this chat: the outside text it does not trust, newest first. */
-  doubtful(threadId: string, dotId: string): OutsideSource[] {
-    if (!this.settings(dotId).alarm) return [];
+  /** All the outside text this chat has read, also what the owner trusts, newest first. */
+  all(threadId: string): OutsideSource[] {
     return this.db
+      .prepare(
+        'SELECT kind, name FROM outside_text WHERE threadId=? ORDER BY readAt DESC, kind, name',
+      )
+      .all(threadId) as unknown as OutsideSource[];
+  }
+
+  /**
+   * What makes this Dot ask first in this chat: the outside text it does not trust, newest first.
+   * `more` is what stood behind a text that a Dot wrote for this chat, such as its routine.
+   */
+  doubtful(
+    threadId: string,
+    dotId: string,
+    more: readonly OutsideSource[] = [],
+  ): OutsideSource[] {
+    const { alarm, trusted } = this.settings(dotId);
+    if (!alarm) return [];
+    const read = this.db
       .prepare(
         `SELECT kind, name FROM outside_text AS source WHERE threadId=? AND NOT EXISTS (SELECT 1 FROM trusted_sources
          WHERE dotId=? AND kind=source.kind AND name=source.name) ORDER BY readAt DESC, kind, name`,
       )
       .all(threadId, dotId) as unknown as OutsideSource[];
+    const known = new Set(trusted.map(keyOf));
+    return distinctSources([
+      ...read,
+      ...more.filter((source) => !known.has(keyOf(source))),
+    ]);
   }
 
   settings(dotId: string): OutsideTextSettings {

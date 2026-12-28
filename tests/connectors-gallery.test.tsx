@@ -1083,6 +1083,7 @@ describe('Settings and Store tabs', () => {
       'Data',
       'Import',
       'About',
+      'Changed by Dots',
     ];
     expect(countOf(html, 'role="tab"')).toBe(labels.length);
     for (const label of labels) expect(html).toContain(label);

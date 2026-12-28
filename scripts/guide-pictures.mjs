@@ -336,6 +336,32 @@ try {
         .click();
       await page.waitForSelector('.sched-card-on');
 
+      // A Dot changes its routine
+      await api(`/dots/${scout.id}`, 'PUT', { manages: ['routines'] });
+      const [routine] = (await api('/state')).tasks;
+      next.push(
+        use('change_routine', {
+          action: 'change',
+          id: routine.id,
+          task: 'Look at the status page of our host (status.example.com). Tell me about outages in all regions, and when they are over.',
+          time: '07:30',
+        }),
+        { job: 'Here is the change. It counts when you approve it.' },
+      );
+      await page
+        .locator('textarea')
+        .last()
+        .fill('Do that at 7:30, and tell me about every region.');
+      await page.keyboard.press('Enter');
+      await page.waitForSelector('text=It counts when');
+      await page.getByText('Needs your approval').scrollIntoViewIfNeeded();
+      await take('routine-change');
+      // Out of the way for the pictures below.
+      await page.getByRole('button', { name: 'Deny' }).click();
+      await page.waitForSelector('text=Done.');
+      // Long enough that the answer counts as read.
+      await wait(2500);
+
       // Approvals and the Inbox
       await newChat();
       await say('Tell anna@example.com that Thursday at ten works.', [

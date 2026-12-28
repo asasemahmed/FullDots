@@ -1,5 +1,7 @@
 # Teams of Dots
 
+[Read this on the website](https://fulldots.asemahmed.com/docs/teams/)
+
 A Dot can hand part of a task to a teammate whose role fits it better. For example, a lead Dot hands research to Scout, Scout hands the writing to Writer, and the result comes back to the conversation where you asked.
 
 ## Set up a team

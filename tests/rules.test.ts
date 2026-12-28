@@ -29,6 +29,7 @@ import type { TurnBudget } from '../src/server/turn-budget.js';
 import {
   emptyRules,
   inheritOutcome,
+  LOCKED_CATEGORIES,
   RULE_CATEGORIES,
   type DotRules,
   type Rule,
@@ -106,6 +107,10 @@ const SAMPLES: Record<
       args: { dot: 'Scout', brief: 'Research the launch.', deliverable: 'x' },
     },
     inherit: { sensitive: false, writes: false, off: false },
+  },
+  change_fulldots: {
+    input: { tool: 'change_routine', args: { action: 'delete', id: 'r1' } },
+    inherit: { sensitive: true, writes: true, off: true },
   },
 };
 
@@ -238,7 +243,7 @@ describe('classify with rules: category × rule × mode', () => {
   it.each(cases)('%s / %s / %s', (category, rule, mode) => {
     const { input, inherit } = SAMPLES[category];
     const result = classify(input, mode, rulesWith({ [category]: rule }));
-    const locked = category === 'spend_money' || category === 'delete_things';
+    const locked = LOCKED_CATEGORIES.includes(category);
     if (rule === 'never') {
       expect(result).toMatchObject({ gated: true, denied: true, category });
       return;
@@ -251,7 +256,7 @@ describe('classify with rules: category × rule × mode', () => {
   });
 
   it('inherit for spending money and deleting asks in mode off', () => {
-    for (const category of ['spend_money', 'delete_things'] as const) {
+    for (const category of LOCKED_CATEGORIES) {
       expect(
         classify(SAMPLES[category].input, 'off', emptyRules()),
       ).toMatchObject({

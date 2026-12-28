@@ -20,14 +20,18 @@ import type {
   PendingApprovalResult,
   UnseenFact,
 } from '../shared/types';
+import { CHANGES_KEPT_DAYS, type ProposedChange } from '../shared/managing';
 import { TAKE_BACK_TOOLS } from '../shared/take-back';
 import type { ApprovalToolResult } from './chat-turns';
 import { api } from './api';
 import { ConnectorLogo } from './connector-logos';
+import { ChangeRows } from './managing/ChangeRows';
 import { OutsideNote } from './outside-text/OutsideNote';
+import { escapePreviewText } from './visible-text';
 import { WhatsNew } from './whats-new/WhatsNew';
 import './approvals.css';
 
+export { escapePreviewText };
 export const NOTE_LIMIT = 1000;
 export const EXACT_PREVIEW = 600;
 
@@ -141,9 +145,12 @@ export function ApprovalParts({
   summary,
   exact,
   tool,
+  change,
 }: {
   summary: string;
   exact: string;
+  /** What the action changes in FullDots itself: shown as before and after. */
+  change?: ProposedChange;
   /** The gated tool name; MCP connector tools get a logo line above the exact action. */
   tool?: string;
 }) {
@@ -151,6 +158,20 @@ export function ApprovalParts({
   const long = exact.length > EXACT_PREVIEW;
   const shown = long && !more ? `${exact.slice(0, EXACT_PREVIEW)}…` : exact;
   const connector = parseConnectorTool(tool);
+  if (change)
+    return (
+      <>
+        <p className="approval-summary">{summary}</p>
+        <ChangeRows rows={change.rows} />
+        {change.note && <p className="approval-final">{change.note}</p>}
+        {change.undo && (
+          <p className="approval-final">
+            You can undo it for {CHANGES_KEPT_DAYS} days, in Settings under
+            Changed by Dots.
+          </p>
+        )}
+      </>
+    );
   return (
     <dl className="approval-parts">
       <div>
@@ -577,27 +598,6 @@ function HandoffCard({
   );
 }
 
-const CONTROL_OR_FORMAT_RE = /[\p{Cc}\p{Cf}\p{Bidi_Control}]/gu;
-
-/**
- * Escapes control characters (C0 and C1 excluding LF and TAB) as literal \uXXXX,
- * and escapes bidi/format control characters so they cannot hide or reorder commands.
- */
-export function escapePreviewText(text: string): string {
-  return text.replace(CONTROL_OR_FORMAT_RE, (ch) => {
-    if (ch === '\n' || ch === '\t') return ch;
-    const code = ch.codePointAt(0);
-    if (code !== undefined && code <= 0xffff) {
-      return `\\u${code.toString(16).toUpperCase().padStart(4, '0')}`;
-    }
-    let out = '';
-    for (let i = 0; i < ch.length; i++) {
-      out += `\\u${ch.charCodeAt(i).toString(16).toUpperCase().padStart(4, '0')}`;
-    }
-    return out;
-  });
-}
-
 export function formatPreviewCount(totalLength: number): string {
   return `${totalLength.toLocaleString('en-US')} characters`;
 }
@@ -851,10 +851,15 @@ export function ApprovalCard({
         summary={approval?.summary || asked.summary}
         exact={approval?.argsRedacted || asked.exact}
         tool={approval?.tool}
+        change={approval?.change}
       />
       {status === 'pending' && approval && (
         <>
-          <OutsideNote sources={approval.outside} dotId={approval.dotId} />
+          <OutsideNote
+            sources={approval.outside}
+            dotId={approval.dotId}
+            canTrust={!approval.change}
+          />
           <UnseenFacts facts={approval.unseen} />
         </>
       )}

@@ -3,9 +3,9 @@ import type {
   ComputerPermissions,
   ComputerStatus,
 } from '../../shared/computer-types';
+import { guide } from '../../shared/links';
 
-export const COMPUTER_DOCS_URL =
-  'https://github.com/asasemahmed/FullDots/blob/main/docs/COMPUTERS.md';
+export const COMPUTER_DOCS_URL = guide('computers');
 
 /** The tools beside the screen. The one the viewer picks is open again next time. */
 export type Tool = 'activity' | 'files' | 'terminal' | 'keyboard';

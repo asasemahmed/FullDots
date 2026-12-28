@@ -1,6 +1,7 @@
 // Owns the life of an approval: asked for (and the owner told), decided (and the Dot told to continue),
 // used once, expired. The gate (approval-gate.ts) asks and consumes; the HTTP routes decide.
 import { randomUUID } from 'node:crypto';
+import type { ProposedChange } from '../shared/managing.js';
 import type { OutsideSource } from '../shared/outside-text.js';
 import type { Approval, UnseenFact } from '../shared/types.js';
 import type { ApprovalStore } from './approval-store.js';
@@ -35,6 +36,9 @@ export interface ApprovalRequestInput {
   /** What the action touches, compared with what was approved before. */
   facts?: ActionFact[];
   outside?: OutsideSource[];
+  /** What the action changes in FullDots itself, and the call that makes it. */
+  change?: ProposedChange;
+  args?: Record<string, unknown>;
 }
 
 const DEFAULT_SWEEP_MS = 600_000;
@@ -111,7 +115,9 @@ export class ApprovalService {
       prompt: approved
         ? approval.argsHash === null
           ? `Approval ${approval.id} granted for: ${approval.summary}. This grant is advisory: actions that need confirmation will still ask.`
-          : `Approval ${approval.id} granted for: ${approval.summary}. Perform exactly that action now.`
+          : approval.change
+            ? `Approval ${approval.id} granted for: ${approval.summary}. FullDots makes this change itself now; the result follows. If there is none, it was not made.`
+            : `Approval ${approval.id} granted for: ${approval.summary}. Perform exactly that action now.`
         : `Approval ${approval.id} was denied${note ? `. Owner's note: ${JSON.stringify(note)}` : ''}. Do not perform that action. Acknowledge the decision and continue with anything else you can do, or stop.`,
     });
     return approval;

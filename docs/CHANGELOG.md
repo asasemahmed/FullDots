@@ -1,6 +1,28 @@
 # Changelog
 
+[Read this on the website](https://fulldots.asemahmed.com/releases/)
+
 All notable changes to FullDots are listed here. The project follows [Semantic Versioning](https://semver.org), and releases before 1.0 may have changed without notice.
+
+## 2.10.0 (2026-12-28)
+
+A Dot can change its own routines when you ask it to, and you can undo it.
+
+### Upgrading from 2.9.3
+
+Nothing to set. On a server, pull `v2.10.0`, then run `npm ci` (from source), or rebuild or pull the images. The Dot computer images have not changed.
+
+### Added
+
+- **A Dot can change its own routines** when you ask it to: create, change, pause, resume, run and delete the work it does by itself at set times. Turn it on in the form of the Dot under **Managing FullDots → Routines**. A card shows every change before and after, in every approval mode, and FullDots makes exactly what you approved. See [Let a Dot change its routines](AUTOMATIONS.md#let-a-dot-change-its-routines).
+- **Undo for 30 days.** What a Dot changed in FullDots has **Undo** under the reply, and all of it is in **Settings → Changed by Dots**. A deleted routine comes back too.
+- **Edit text and Delete** for each piece of planned work in **Flows** and **Schedule**. Until now its text was fixed, and it could only be cancelled.
+
+### Changed
+
+- **Help opens the website.** What's new, Guides, and the help links in Settings lead to [fulldots.asemahmed.com](https://fulldots.asemahmed.com/docs/), where the guides have a search. **Problems and fixes** takes the place of **Report a problem**, and says how to report one.
+- **Flows says when a Dot wrote the text** of a piece of planned work, also of one it proposed and you turned on. An email address or a link in it does not count as yours until you choose **I have read it, keep it**.
+- An approval that waits in the Inbox now shows which text from outside the Dot had read, as the card in the chat does.
 
 ## 2.9.3 (2026-12-28)
 

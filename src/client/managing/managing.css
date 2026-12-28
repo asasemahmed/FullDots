@@ -1,0 +1,64 @@
+.change-rows {
+  display: grid;
+  gap: 10px;
+  margin: 12px 0 0;
+}
+.change-rows > div {
+  display: grid;
+  grid-template-columns: 92px minmax(0, 1fr);
+  gap: 2px 12px;
+}
+.change-rows dt {
+  color: var(--muted);
+  font-size: var(--text-sm);
+  line-height: 1.55;
+}
+.change-rows dd {
+  min-width: 0;
+  max-height: 320px;
+  margin: 0;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  color: var(--text);
+  font-size: var(--text-md);
+  line-height: 1.5;
+  white-space: pre-wrap;
+}
+.change-rows .text-comparison {
+  white-space: normal;
+}
+.change-before,
+.change-after {
+  display: block;
+}
+.change-before {
+  color: var(--muted);
+}
+.change-after {
+  font-weight: 600;
+}
+.change-before small,
+.change-after small {
+  display: inline-block;
+  min-width: 46px;
+  color: var(--muted);
+  font-size: var(--text-sm);
+  font-weight: 400;
+}
+.change-rows + .approval-final {
+  margin-top: 12px;
+}
+.managed-details {
+  margin-top: var(--space-2);
+}
+.managed-details summary {
+  width: fit-content;
+  color: var(--muted);
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+@media (max-width: 520px) {
+  .change-rows > div {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

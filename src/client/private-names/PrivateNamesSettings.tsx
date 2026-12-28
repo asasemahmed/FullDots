@@ -11,11 +11,11 @@ import {
 } from '../../shared/private-names';
 import { api } from '../api';
 import { isComposingKey } from '../composing';
+import { guide } from '../../shared/links';
 import '../palette/palette.css';
 import './private-names.css';
 
-const DOCS_URL =
-  'https://github.com/asasemahmed/FullDots/blob/main/docs/PRIVATE-NAMES.md';
+const DOCS_URL = guide('private-names');
 const KINDS: Record<NameKind, string> = {
   person: 'Person',
   company: 'Company',

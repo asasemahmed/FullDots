@@ -15,6 +15,7 @@ import {
   FileInput,
   FolderLock,
   GraduationCap,
+  History,
   Info,
   AppWindow,
   Bell,
@@ -30,6 +31,7 @@ import {
   Server,
   Settings2,
   ShieldCheck,
+  SlidersHorizontal,
   Sparkles,
   X,
   type LucideIcon,
@@ -70,6 +72,10 @@ import { ModelProvidersSettings } from './ModelProvidersSettings';
 import { ReasoningEffortField } from './ReasoningEffortField';
 import { PromptsSettings } from './palette/PromptsSettings';
 import { PrivateNamesSettings } from './private-names/PrivateNamesSettings';
+import { ManagedChanges } from './managing/ManagedChanges';
+import { MANAGE_TEXT } from './managing/areas';
+import { MANAGE_AREAS } from '../shared/managing';
+import { guide } from '../shared/links';
 import { SkillsSettings } from './skills/SkillsSettings';
 import { TryFirstField } from './first-try/TryFirstField';
 import { readTopics } from '../shared/first-try';
@@ -139,6 +145,7 @@ export type SettingsTab =
   | 'skills'
   | 'teams'
   | 'names'
+  | 'changes'
   | 'import'
   | 'about';
 const SETTINGS_TABS: {
@@ -214,6 +221,13 @@ const SETTINGS_TABS: {
     icon: EyeOff,
     group: 'Your Dots',
     words: 'privacy hide people words',
+  },
+  {
+    id: 'changes',
+    label: 'Changed by Dots',
+    icon: History,
+    group: 'Your Dots',
+    words: 'undo routines managing history',
   },
   {
     id: 'app',
@@ -470,6 +484,9 @@ export function WorkspaceDialog({
   );
   const [guesses, setGuesses] = useState(
     dialog.type !== 'dot' || (dialog.dot?.showGuesses ?? true),
+  );
+  const [manages, setManages] = useState(
+    (dialog.type === 'dot' && dialog.dot?.manages) || [],
   );
   const [pastChats, setPastChats] = useState(
     dialog.type === 'dot' && !!dialog.dot?.historySearch,
@@ -868,6 +885,7 @@ export function WorkspaceDialog({
                 memoryAllowed: memory,
                 historySearch: pastChats,
                 showGuesses: guesses,
+                manages,
                 ...modelFields(modelChoice),
                 fallbackModel: fallbackChoice.model.trim() || null,
                 fallbackProviderId: fallbackChoice.providerId,
@@ -1309,6 +1327,29 @@ export function WorkspaceDialog({
                   )}
                 </DotSection>
                 <DotSection
+                  id="managing"
+                  icon={SlidersHorizontal}
+                  title="Managing FullDots"
+                  description="What this Dot may change in FullDots when you ask it to. You see and approve every change first, and can undo it for 30 days."
+                >
+                  <div className="dlg-switches">
+                    {MANAGE_AREAS.map((area) => (
+                      <DotSwitchRow
+                        key={area}
+                        {...MANAGE_TEXT[area]}
+                        checked={manages.includes(area)}
+                        onChange={(on) =>
+                          setManages(
+                            MANAGE_AREAS.filter((item) =>
+                              item === area ? on : manages.includes(item),
+                            ),
+                          )
+                        }
+                      />
+                    ))}
+                  </div>
+                </DotSection>
+                <DotSection
                   id="agent"
                   icon={Settings2}
                   title="Advanced"
@@ -1594,11 +1635,7 @@ export function WorkspaceDialog({
                           : 'needs VOICE_API_KEY and VOICE_MODEL'}
                         .
                       </p>
-                      <a
-                        href="https://github.com/asasemahmed/FullDots/blob/main/docs/SETUP.md"
-                        target="_blank"
-                        rel="noreferrer"
-                      >
+                      <a href={guide('setup')} target="_blank" rel="noreferrer">
                         Template setup guide ↗
                       </a>
                     </div>
@@ -1714,6 +1751,9 @@ export function WorkspaceDialog({
                   </SettingsPanel>
                   <SettingsPanel id="names" at={tab} tabs={tabs}>
                     {namesSeen && <PrivateNamesSettings />}
+                  </SettingsPanel>
+                  <SettingsPanel id="changes" at={tab} tabs={tabs}>
+                    {tab === 'changes' && <ManagedChanges />}
                   </SettingsPanel>
                   <SettingsPanel id="import" at={tab} tabs={tabs}>
                     {importSeen && <ImportSettings dots={workspace.dots} />}

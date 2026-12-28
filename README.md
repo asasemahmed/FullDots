@@ -13,7 +13,7 @@
 
 AI coworkers with their own roles, tools and computers. They run on your machine, use any model, and ask before anything risky.
 
-[![Version 2.9.3](https://img.shields.io/badge/version-2.9.3-4f46e5.svg)](docs/CHANGELOG.md)
+[![Version 2.10.0](https://img.shields.io/badge/version-2.10.0-4f46e5.svg)](docs/CHANGELOG.md)
 [![CI](https://github.com/asasemahmed/FullDots/actions/workflows/ci.yml/badge.svg)](https://github.com/asasemahmed/FullDots/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 ![Node.js 24+](https://img.shields.io/badge/node-%3E%3D24-339933.svg)
@@ -366,11 +366,11 @@ docs/        Guides, brand assets and screenshots
 
 ## Documentation
 
+The guides are on the website, with a search: **[fulldots.asemahmed.com/docs](https://fulldots.asemahmed.com/docs/)**. The same text is here in the repository.
+
 **New here?** [Install](docs/guides/install.md), [connect a model](docs/guides/connect-a-model.md), and make [your first Dot](docs/guides/first-dot.md). Then: [work that runs by itself](docs/guides/routines.md), [approvals and the Inbox](docs/guides/approve-and-inbox.md), [teams](docs/guides/first-team.md), [your own server](docs/guides/run-on-a-server.md), [updates and backups](docs/guides/update-and-back-up.md).
 
 **Something does not work?** Look for the message you see in [Problems and fixes](docs/PROBLEMS.md).
-
-The same guides, with a search, are on [fulldots.asemahmed.com/docs](https://fulldots.asemahmed.com/docs/).
 
 | Guide                                       | Covers                                        |
 | ------------------------------------------- | --------------------------------------------- |

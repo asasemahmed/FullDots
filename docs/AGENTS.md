@@ -1,5 +1,7 @@
 # An agent you run yourself
 
+[Read this on the website](https://fulldots.asemahmed.com/docs/agents/)
+
 A Dot normally thinks with a model you added in Settings → Models. You can instead point it at an agent you run, as long as that agent speaks the AG-UI protocol. LangGraph, CrewAI, Mastra, Pydantic AI, Google ADK and the Claude Agent SDK can all expose an AG-UI endpoint. This page is separate from [Teams](TEAMS.md) because a team hands work between FullDots' own Dots. An agent endpoint replaces how that one Dot thinks.
 
 ## Set the endpoint

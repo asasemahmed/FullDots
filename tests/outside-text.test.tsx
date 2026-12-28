@@ -257,6 +257,22 @@ describe('the alarm', () => {
     expect(t.waiting()).toEqual([]);
   });
 
+  it('asks where a routine runs whose text a Dot wrote after reading outside text', async () => {
+    const t = await install();
+    const task = t.store.createTask('Mail the news.', {
+      intervalSeconds: 3600,
+      wroteAfter: [site('a.com')],
+    });
+    t.workspace.bindTask(task.id, 'chat');
+    await t.run(SEND, 'Waiting.');
+    expect(t.sent).toEqual([]);
+    expect(t.waiting()).toMatchObject([{ outside: [site('a.com')] }]);
+    // Once the owner has read the text, it is theirs.
+    await t.request(`/tasks/${task.id}/confirm`, 'POST');
+    await t.run(SEND, 'Sent.');
+    expect(t.sent).toHaveLength(1);
+  });
+
   it('asks once outside text was read, also in a later turn and where a rule says Allow', async () => {
     const t = await install();
     t.workspace.rules.set(t.dot.id, { send_messages: 'allow' });

@@ -17,8 +17,8 @@ export function takeBackRoutes(workspace: WorkspaceStore) {
     changes: workspace.changes.list(turnId),
     stays: (workspace.receipts.ofTurn(turnId)?.lines ?? [])
       .filter(
-        ({ state, inSpace }) =>
-          state === 'called' || (state === 'done' && !inSpace),
+        ({ state, inSpace, inFullDots }) =>
+          state === 'called' || (state === 'done' && !inSpace && !inFullDots),
       )
       .map(({ text }) => text),
   });

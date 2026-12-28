@@ -1,11 +1,14 @@
 import { validateConnectorConfig } from '../shared/connector-config';
 import type { RegistryServer } from '../shared/registry';
+import { guide } from '../shared/links';
 // Type-only: importing the sheet's values here would make a cycle through ConnectorGallery.
 import type { ConnectorDraft, ValueRow } from './ConnectorSheet';
 
-export const CONNECTORS_DOCS_URL =
-  'https://github.com/asasemahmed/FullDots/blob/main/docs/CONNECTORS.md';
-export const LOCAL_PROGRAMS_DOCS_URL = `${CONNECTORS_DOCS_URL}#local-programs-stdio-and-host-trust`;
+export const CONNECTORS_DOCS_URL = guide('connectors');
+export const LOCAL_PROGRAMS_DOCS_URL = guide(
+  'connectors',
+  'local-programs-stdio-and-host-trust',
+);
 
 /**
  * What "Add" on a Discover result does. Nothing here saves, connects or runs

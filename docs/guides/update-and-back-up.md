@@ -1,5 +1,7 @@
 # Update and back up
 
+[Read this on the website](https://fulldots.asemahmed.com/docs/update-and-back-up/)
+
 How to get the newest version, and how to keep your chats, pages and keys safe.
 
 ## Update

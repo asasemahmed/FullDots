@@ -23,6 +23,8 @@ export interface ReceiptLine {
   text: string;
   /** About a page or a file in a Space. */
   inSpace?: true;
+  /** About FullDots itself, such as a routine. */
+  inFullDots?: true;
   /** What a click shows: everything that left of a private file, or what a model got instead of names. */
   details?: string[];
 }
@@ -35,4 +37,6 @@ export interface Receipt {
   lines: ReceiptLine[];
   /** The pages and files it changed, when that can still be taken back. */
   changes?: ChangeCount;
+  /** How many things it changed in FullDots itself. */
+  managed?: number;
 }

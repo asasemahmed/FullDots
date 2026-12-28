@@ -6,6 +6,7 @@ import {
   type DotRules,
   type RuleCategory,
 } from '../shared/rules.js';
+import { changedArea } from '../shared/managing.js';
 import { SENSITIVE } from './computer-agent.js';
 import {
   composioBaseLevel,
@@ -525,6 +526,8 @@ function baseLevel(
   }
   if (tool.startsWith('desktop_') || tool.startsWith('computer_'))
     return { level: 'sensitive', reason: 'unknown computer action' };
+  if (changedArea(tool))
+    return { level: 'sensitive', reason: 'changes FullDots itself' };
   if (isComposioTool(tool)) return composioBaseLevel(tool);
   if (tool.startsWith('mcp__')) {
     // Unknown annotations (e.g. the connector is reconnecting) fail closed.
@@ -645,6 +648,7 @@ export function categoriesOf(input: ClassifyInput): RuleCategory[] {
         for (const category of wordCategories(name)) found.add(category);
       break;
     default:
+      if (changedArea(tool)) return ['change_fulldots'];
       if (isComposioTool(tool)) {
         // A read cannot send, pay, delete or publish. Anything else is matched on its slug.
         if (!isComposioRead(composioSlug(tool))) {
@@ -671,7 +675,8 @@ type DecidingRule = keyof typeof STRICTNESS;
 
 /**
  * The rule that decides among the action's categories: the strictest of never > ask > allow. `inherit`
- * does not decide, except for the locked categories (spend money, delete things), where it asks.
+ * does not decide, except for the locked categories (spend money, delete things, change FullDots), where
+ * it asks.
  */
 function decidingRule(
   categories: RuleCategory[],

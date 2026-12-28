@@ -1,5 +1,7 @@
 # Work that runs by itself
 
+[Read this on the website](https://fulldots.asemahmed.com/docs/routines/)
+
 A Dot can work at a set time, or when something happens. FullDots calls this a flow.
 
 ## Just say it
@@ -9,6 +11,18 @@ Write it in a chat: "Every weekday at 8, look at the status page of our host and
 ![The card with the task, its time, and the buttons Turn on and Change](../screenshots/guide-flow-card.png)
 
 **Turn on** starts it. **Change** opens the form. Nothing runs before you press the button.
+
+## Let the Dot change it later
+
+A Dot can look after its own routines: "Do that at 7:30 from now on", "Pause it while I am away", "Delete the old one".
+
+1. Open the Dot's menu, choose **Edit Dot** and turn on **Routines** under **Managing FullDots**.
+2. Ask for the change in a chat with this Dot.
+3. The card shows what is there now and what it would become. **Approve** makes exactly that change.
+
+![The card for a change: the task and the time, before and after](../screenshots/guide-routine-change.png)
+
+You do not like it after all? **Undo** is under the reply, and for 30 days in **Settings → Changed by Dots**. That also brings a deleted routine back.
 
 ## Set it up yourself
 
@@ -25,7 +39,7 @@ Write it in a chat: "Every weekday at 8, look at the status page of our host and
 
 ## See what they do
 
-**Flows** shows each one as a line from its start to the Dot and its work. Open one to run it now, change its time, pause it or stop it.
+**Flows** shows each one as a line from its start to the Dot and its work. Open one to run it now, change its text or its time, pause it, stop it or delete it.
 
 ![Flows: each schedule and trigger as a line from its start to the Dot and its work](../screenshots/flows.png)
 

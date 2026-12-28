@@ -4,11 +4,18 @@ import type { WorkspaceStore } from '../workspace.js';
 
 /** A receipt as the owner gets it: with what can still be taken back of its turn. */
 export function withChanges(
-  workspace: Pick<WorkspaceStore, 'changes'>,
+  workspace: Pick<WorkspaceStore, 'changes' | 'managedChanges'>,
   receipt: Receipt,
 ): Receipt {
-  const changes = receipt.turnId && workspace.changes.count(receipt.turnId);
-  return changes && changes.total ? { ...receipt, changes } : receipt;
+  const { turnId } = receipt;
+  if (!turnId) return receipt;
+  const changes = workspace.changes.count(turnId);
+  const managed = workspace.managedChanges.count(turnId);
+  return {
+    ...receipt,
+    ...(changes.total ? { changes } : {}),
+    ...(managed ? { managed } : {}),
+  };
 }
 
 export function receiptRoutes(workspace: WorkspaceStore) {

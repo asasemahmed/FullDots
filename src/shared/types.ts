@@ -8,6 +8,7 @@ import type { SpeechModel } from './voice-notes.js';
 import type { FileReader } from './file-reader.js';
 import type { NewFact } from './whats-new.js';
 import type { OutsideSource } from './outside-text.js';
+import type { ManageArea, ProposedChange } from './managing.js';
 export type Status =
   | 'queued'
   | 'running'
@@ -157,6 +158,13 @@ export interface Task {
   holdOutgoing: boolean;
   /** Ends a run with a summary before it uses more; null means no limit. */
   runLimit: RunLimit | null;
+  /** The Dot that made it; null when its owner, a trigger or a template did. */
+  createdBy: string | null;
+  /**
+   * Set while the text of the task is a Dot's own: the text from outside that Dot had read before it
+   * wrote this. Null once the owner has written or confirmed it.
+   */
+  wroteAfter: OutsideSource[] | null;
 }
 /** What a repeating task's Dot does without asking the model. */
 export interface ByHeartStatus {
@@ -305,6 +313,8 @@ export interface Dot {
   historySearch?: boolean;
   /** On by default: the Dot lists what it had to guess under its finished work. */
   showGuesses?: boolean;
+  /** Empty by default: the parts of FullDots this Dot may change, each time after its owner agrees. */
+  manages?: ManageArea[];
   /** Off by default. Also needs the workspace switch and COMPOSIO_API_KEY. */
   composioAllowed?: boolean;
   /** Toolkit slugs such as `gmail`. Empty means every toolkit in the Composio project. */
@@ -419,6 +429,8 @@ export interface TurnMetadata {
    * in place of AGENT_TURN_TIMEOUT plus grace. Honoured only with source 'delegation'.
    */
   turnLimitMs?: number;
+  /** The text of this task was written by a Dot, and its owner had not confirmed it when it ran. */
+  dotWrote?: true;
 }
 /**
  * An owner message addressed to one Dot of a group chat (`@Name`). `source` stays 'chat', so the
@@ -555,8 +567,10 @@ export interface Approval {
   unseen?: UnseenFact[];
   /** Only while it waits: what no approval of this tool for this Dot had before. */
   whatsNew?: NewFact[];
-  /** Text from outside this chat had read, when the action can send something out. */
+  /** Text from outside this chat had read, when the action can send something out or changes FullDots. */
   outside?: OutsideSource[];
+  /** What the action changes in FullDots itself, before and after. */
+  change?: ProposedChange;
   status: ApprovalStatus;
   note: string | null;
   createdAt: number;

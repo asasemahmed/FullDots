@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import type { Receipt, ReceiptState } from '../../shared/receipt';
 import type { ChangeCount } from '../../shared/take-back';
+import { ManagedChangesSheet } from '../managing/ManagedChanges';
 import './receipt.css';
 
 const TakeBack = lazy(() =>
@@ -41,7 +42,7 @@ const takeBackLabel = ({ total, takenBack }: ChangeCount) => {
 
 export function ReceiptList({ receipt }: { receipt: Receipt }) {
   const { lines, turnId } = receipt;
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState<'spaces' | 'fulldots'>();
   // Newer than the receipt once something was taken back here.
   const [moved, setMoved] = useState<ChangeCount>();
   const changes = moved ?? receipt.changes;
@@ -77,27 +78,37 @@ export function ReceiptList({ receipt }: { receipt: Receipt }) {
         })}
       </ul>
       {changes && (
-        <button type="button" onClick={() => setOpen(true)}>
+        <button type="button" onClick={() => setOpen('spaces')}>
           <Undo2 size={13} aria-hidden="true" /> {takeBackLabel(changes)}
+        </button>
+      )}
+      {!!receipt.managed && (
+        <button type="button" onClick={() => setOpen('fulldots')}>
+          <Undo2 size={13} aria-hidden="true" /> Undo
         </button>
       )}
     </section>
   );
   if (!open || !turnId) return list;
+  const close = () => setOpen(undefined);
   return (
     <>
       {list}
       <Suspense fallback={null}>
-        <TakeBack
-          turnId={turnId}
-          onMoved={(all) =>
-            setMoved({
-              total: all.length,
-              takenBack: all.filter(({ takenBack }) => takenBack).length,
-            })
-          }
-          onClose={() => setOpen(false)}
-        />
+        {open === 'fulldots' ? (
+          <ManagedChangesSheet turnId={turnId} onClose={close} />
+        ) : (
+          <TakeBack
+            turnId={turnId}
+            onMoved={(all) =>
+              setMoved({
+                total: all.length,
+                takenBack: all.filter(({ takenBack }) => takenBack).length,
+              })
+            }
+            onClose={close}
+          />
+        )}
       </Suspense>
     </>
   );

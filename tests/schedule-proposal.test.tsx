@@ -165,7 +165,18 @@ describe('a proposal in a chat', () => {
       body: JSON.stringify({ kind, prompt, clock, threadId: 'chat' }),
     });
     expect(response.status).toBe(201);
-    expect(t.store.tasks()).toMatchObject([{ kind: 'check', prompt: TASK }]);
+    // The words are the Dot's until the owner has read them, and theirs when they wrote others.
+    expect(t.store.tasks()).toMatchObject([
+      { kind: 'check', prompt: TASK, createdBy: t.dot.id, wroteAfter: [] },
+    ]);
+    await t.app.request('/api/tasks', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ kind, prompt: 'Mine.', clock, threadId: 'chat' }),
+    });
+    expect(
+      t.store.tasks().find(({ prompt: text }) => text === 'Mine.'),
+    ).toMatchObject({ createdBy: null, wroteAfter: null });
   });
 
   it('is only possible where the owner can answer it', async () => {

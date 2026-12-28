@@ -112,8 +112,9 @@ describe('Dot dialog', () => {
 
   it('renders access permissions as real switches', () => {
     const html = render({ type: 'dot', dot, spaceId: 's1' });
-    // The Notes switch precedes the four permissions in Access.
-    expect(html.match(/role="switch"/g)).toHaveLength(6);
+    // The Notes switch precedes the four permissions in Access, and the one for its routines follows.
+    expect(html.match(/role="switch"/g)).toHaveLength(7);
+    expect(html).toContain('Managing FullDots');
     expect(html).toContain('Show what it assumed');
     expect(html).toContain('Public-page research');
     expect(html).toContain('Use saved memories');

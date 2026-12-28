@@ -1,0 +1,58 @@
+// One part of FullDots that a Dot may change, such as its routines. An area works a call out without doing
+// anything, so that the owner can see what would happen; it makes the change; and it can put it back.
+import type { ToolDefinition } from '@copilotkit/runtime/v2';
+import type { ManageArea, ProposedChange } from '../../shared/managing.js';
+
+/** Why a change cannot be undone, in a sentence for the owner. */
+export class UndoError extends Error {}
+
+/** The Dot that changes something, and the turn it does so in. */
+export interface Author {
+  dotId: string;
+  threadId: string;
+  turnId: string;
+}
+
+/** The stamp of a thing that is not there. */
+export const GONE = 'gone';
+
+/** A change that is worked out and not made. */
+export interface Plan {
+  change: ProposedChange;
+  /** The call as it was understood. */
+  input: Record<string, unknown>;
+  /** What it starts from. After an edit in between this differs, and the owner is asked again. */
+  from: string;
+  make(): Made;
+}
+
+export interface Made {
+  targetId: string;
+  /** "Created the routine “Morning news”". */
+  text: string;
+  /** How it was before, as JSON can hold it; null for something new. Missing when there is no way back. */
+  before?: unknown;
+}
+
+/** A tool as the model sees it. What it does is in `plan`. */
+export type ChangeTool = Pick<
+  ToolDefinition,
+  'name' | 'description' | 'parameters'
+>;
+
+export interface Area {
+  readonly id: ManageArea;
+  /** What the model is told about it, in a few words. */
+  readonly prompt: string;
+  readonly changeTools: readonly ChangeTool[];
+  readTools(by: Author, check: () => void): ToolDefinition[];
+  plan(
+    tool: string,
+    args: Record<string, unknown>,
+    by: Author,
+  ): Plan | { error: string };
+  /** How it is now, in a form that can be compared; GONE when it is not there. */
+  stampOf(targetId: string): string;
+  /** Back to `before`, or away when that is null. Throws an UndoError when it cannot. */
+  putBack(targetId: string, before: unknown): void;
+}

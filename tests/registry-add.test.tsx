@@ -229,7 +229,7 @@ describe('registryAddPlan: local programs', () => {
       'CONNECTORS_ALLOW_STDIO=true',
     );
     expect(LOCAL_PROGRAMS_DOCS_URL).toContain(
-      'docs/CONNECTORS.md#local-programs-stdio-and-host-trust',
+      '/docs/connectors/#local-programs-stdio-and-host-trust',
     );
   });
 

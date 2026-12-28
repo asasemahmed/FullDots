@@ -1,5 +1,7 @@
 # Talk to your Dots from Slack and Telegram
 
+[Read this on the website](https://fulldots.asemahmed.com/docs/channels/)
+
 Open **Settings → Channels**. Each channel is off until you enable it and save.
 Choose the Dot that answers and explicitly list your owner accounts. FullDots
 connects directly to Slack or Telegram with your own bot. No hosted CopilotKit

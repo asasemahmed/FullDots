@@ -14,8 +14,13 @@ export const RULE_CATEGORIES = [
   'edit_pages',
   'risky_clicks',
   'hand_off_work',
+  'change_fulldots',
 ] as const;
 export type RuleCategory = (typeof RULE_CATEGORIES)[number];
+/** What a tool of a connector can be treated as. Changing FullDots itself is no connector's work. */
+export const CONNECTOR_CATEGORIES = RULE_CATEGORIES.filter(
+  (category) => category !== 'change_fulldots',
+);
 
 export const RULES = ['inherit', 'allow', 'ask', 'never'] as const;
 export type Rule = (typeof RULES)[number];
@@ -23,12 +28,13 @@ export type Rule = (typeof RULES)[number];
 export type DotRules = Record<RuleCategory, Rule>;
 
 /**
- * No setting lets a Dot pay or delete without the owner's click: these never take `allow`, and their
- * `inherit` always resolves to asking (in mode `off` too).
+ * No setting lets a Dot pay, delete or change FullDots without the owner's click: these never take
+ * `allow`, and their `inherit` always resolves to asking (in mode `off` too).
  */
 export const LOCKED_CATEGORIES: readonly RuleCategory[] = [
   'spend_money',
   'delete_things',
+  'change_fulldots',
 ];
 /** `allow` is accepted for these, but the editor warns about it. */
 export const WARN_ON_ALLOW: readonly RuleCategory[] = [
@@ -48,6 +54,7 @@ export const RULE_LABELS: Record<RuleCategory, string> = {
   edit_pages: 'Edit pages',
   risky_clicks: 'Risky clicks',
   hand_off_work: 'Hand work to teammates',
+  change_fulldots: 'Change FullDots',
 };
 
 export const isRuleCategory = (value: unknown): value is RuleCategory =>

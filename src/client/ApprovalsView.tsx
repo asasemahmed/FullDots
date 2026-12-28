@@ -21,6 +21,7 @@ import {
   statusTone,
   type DecideApproval,
 } from './ApprovalCard';
+import { OutsideNote } from './outside-text/OutsideNote';
 import './approvals.css';
 
 const HANDOFF_KINDS: Record<HandoffKind, string> = {
@@ -227,6 +228,12 @@ export function ApprovalsView({
                   summary={approval.summary}
                   exact={approval.argsRedacted}
                   tool={approval.tool}
+                  change={approval.change}
+                />
+                <OutsideNote
+                  sources={approval.outside}
+                  dotId={approval.dotId}
+                  canTrust={!approval.change}
                 />
                 <UnseenFacts facts={approval.unseen} />
                 <DesktopTypePreview approval={approval} />

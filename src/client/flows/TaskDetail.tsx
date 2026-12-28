@@ -7,7 +7,8 @@ import { isScheduleKind } from '../schedule/kinds';
 import { ScheduleEditor } from '../schedule/ScheduleEditor';
 import { HoldOutgoing } from '../signing/HoldOutgoing';
 import { TaskActions } from '../TaskActions';
-import type { Detail, ListedTask, Settings } from '../../shared/types';
+import type { Detail, Dot, ListedTask, Settings } from '../../shared/types';
+import { TaskText } from './TaskText';
 
 export type Mutate = (
   path: string,
@@ -17,11 +18,13 @@ export type Mutate = (
 
 export function TaskDetail({
   task,
+  dots,
   settings,
   mutate,
   onOpenThread,
 }: {
   task: ListedTask;
+  dots: readonly Pick<Dot, 'id' | 'name'>[];
   settings: Settings;
   mutate: Mutate;
   onOpenThread: (id: string) => void;
@@ -29,6 +32,7 @@ export function TaskDetail({
   const [detail, setDetail] = useState<Detail>();
   const [error, setError] = useState('');
   const [editing, setEditing] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     let current = true;
@@ -43,15 +47,24 @@ export function TaskDetail({
       current = false;
     };
   }, [task.id, task.updatedAt]);
-  const change = async (path: string, method: string, body: unknown) => {
+  const change = async (path: string, method: string, body?: unknown) => {
     setBusy(true);
-    const saved = await mutate(`/tasks/${task.id}/${path}`, method, body);
+    const saved = await mutate(
+      `/tasks/${task.id}${path && `/${path}`}`,
+      method,
+      body,
+    );
     setBusy(false);
     return saved;
   };
   return (
     <section className="task-detail-card">
-      <h3>{task.prompt}</h3>
+      <TaskText
+        task={task}
+        madeBy={dots.find(({ id }) => id === task.createdBy)?.name}
+        busy={busy}
+        change={change}
+      />
       <TaskActions
         task={task}
         busy={busy}
@@ -96,7 +109,41 @@ export function TaskDetail({
           </button>
         )}
         <small>{detail?.runs.length ?? 0} saved runs</small>
+        {task.kind !== 'delegation' && !deleting && (
+          <button
+            type="button"
+            className="flow-delete"
+            onClick={() => setDeleting(true)}
+          >
+            Delete
+          </button>
+        )}
       </footer>
+      {deleting && (
+        <div className="flow-delete-ask" role="alert">
+          <p>
+            Delete this for good, with the record of its runs? What it wrote in
+            the chat stays.
+          </p>
+          <div className="task-controls">
+            <button
+              type="button"
+              className="is-danger"
+              disabled={busy}
+              onClick={() => void change('', 'DELETE')}
+            >
+              Delete it
+            </button>
+            <button
+              type="button"
+              className="quiet-button"
+              onClick={() => setDeleting(false)}
+            >
+              Keep it
+            </button>
+          </div>
+        </div>
+      )}
     </section>
   );
 }

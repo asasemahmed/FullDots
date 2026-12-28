@@ -1,5 +1,7 @@
 # Running FullDots
 
+[Read this on the website](https://fulldots.asemahmed.com/docs/setup/)
+
 FullDots runs a React app and a Node server. The server stores pages, Space and Dot configuration, and conversation history in SQLite, and calls your configured model provider.
 
 To talk to a Dot from Slack or Telegram, configure **Settings → Channels**. See
@@ -230,16 +232,16 @@ For remote hosting, configure an HTTPS reverse proxy and the matching `APP_ORIGI
 
 Each release publishes the app and the page reader to GitHub Container Registry, for `linux/amd64` and `linux/arm64`:
 
-| Image                                  | Tags                                                                                       |
-| -------------------------------------- | ------------------------------------------------------------------------------------------ |
-| `ghcr.io/asasemahmed/fulldots`         | the version (for example `2.9.3`), the minor line (`2.9`) and `latest` for stable releases |
-| `ghcr.io/asasemahmed/fulldots-browser` | the same tags                                                                              |
+| Image                                  | Tags                                                                                         |
+| -------------------------------------- | -------------------------------------------------------------------------------------------- |
+| `ghcr.io/asasemahmed/fulldots`         | the version (for example `2.10.0`), the minor line (`2.10`) and `latest` for stable releases |
+| `ghcr.io/asasemahmed/fulldots-browser` | the same tags                                                                                |
 
-A pre-release gets only its exact version tag. Each image carries a signed build provenance attestation; `gh attestation verify oci://ghcr.io/asasemahmed/fulldots:2.9.3 --owner asasemahmed` checks it. To run them instead of building, check out the same release tag (the compose files come from it), then set both images in `.env` with the same tag:
+A pre-release gets only its exact version tag. Each image carries a signed build provenance attestation; `gh attestation verify oci://ghcr.io/asasemahmed/fulldots:2.10.0 --owner asasemahmed` checks it. To run them instead of building, check out the same release tag (the compose files come from it), then set both images in `.env` with the same tag:
 
 ```env
-FULLDOTS_IMAGE=ghcr.io/asasemahmed/fulldots:2.9.3
-FULLDOTS_BROWSER_IMAGE=ghcr.io/asasemahmed/fulldots-browser:2.9.3
+FULLDOTS_IMAGE=ghcr.io/asasemahmed/fulldots:2.10.0
+FULLDOTS_BROWSER_IMAGE=ghcr.io/asasemahmed/fulldots-browser:2.10.0
 ```
 
 ```sh

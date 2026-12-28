@@ -1,5 +1,7 @@
 # Deploy FullDots on a Linux VPS
 
+[Read this on the website](https://fulldots.asemahmed.com/docs/deploy-vps/)
+
 This guide walks through deploying FullDots for a single owner on a plain Linux virtual private server (VPS) with Docker and Caddy for HTTPS. No platform manager or PaaS is required.
 
 This moves all of FullDots to the server. To keep FullDots on your own machine and move only the Dot computers to a server, see [Dot computers on your own server](REMOTE-COMPUTERS.md).
@@ -214,8 +216,8 @@ The initial build takes several minutes to compile TypeScript, build the client 
 Releases publish the app and page reader images to GitHub Container Registry for `linux/amd64` and `linux/arm64` (see [Use the published images](SETUP.md#use-the-published-images)). To skip building those two, add to `.env`, with the tag you checked out:
 
 ```env
-FULLDOTS_IMAGE=ghcr.io/asasemahmed/fulldots:2.9.3
-FULLDOTS_BROWSER_IMAGE=ghcr.io/asasemahmed/fulldots-browser:2.9.3
+FULLDOTS_IMAGE=ghcr.io/asasemahmed/fulldots:2.10.0
+FULLDOTS_BROWSER_IMAGE=ghcr.io/asasemahmed/fulldots-browser:2.10.0
 ```
 
 For (a), run `docker compose -f compose.yml --profile browser pull`, then the command from (a) without `--build`. For (b), the Dot computer images are not published and are still built here, so pull the two images and build only the computer services:

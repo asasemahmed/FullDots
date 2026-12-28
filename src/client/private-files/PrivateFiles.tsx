@@ -4,9 +4,9 @@ import type { Space } from '../../shared/types';
 import { api } from '../api';
 import { ModelPicker, type ModelChoice } from '../ModelPicker';
 import { SideSheet } from '../side-sheet/SideSheet';
+import { guide } from '../../shared/links';
 
-const DOCS_URL =
-  'https://github.com/asasemahmed/FullDots/blob/main/docs/SPACES.md#private-files';
+const DOCS_URL = guide('spaces', 'private-files');
 
 export function PrivateFiles({
   space,

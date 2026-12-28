@@ -18,11 +18,11 @@ import {
 import type { Dot } from '../../shared/types';
 import { api } from '../api';
 import { ReadyMadeSkills } from './ReadyMadeSkills';
+import { guide } from '../../shared/links';
 import '../palette/palette.css';
 import './skills.css';
 
-const DOCS_URL =
-  'https://github.com/asasemahmed/FullDots/blob/main/docs/SKILLS.md';
+const DOCS_URL = guide('skills');
 const BLANK: SkillInput = {
   name: '',
   description: '',

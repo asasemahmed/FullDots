@@ -6,7 +6,7 @@ import {
   MessageCircle,
 } from 'lucide-react';
 import type { Approval, Handoff, ListedTask, Task } from '../shared/types';
-import { clockText } from '../shared/clock-schedule';
+import { repeatText as repeatTextIn } from '../shared/routine';
 import { Mascot } from './Mascot';
 import { localTimeZone, whenText } from './schedule/ScheduleFields';
 export const relative = (value: number) => {
@@ -26,24 +26,9 @@ export const statusLabel = (task: Task) =>
       ? 'Scheduled'
       : task.status.charAt(0).toUpperCase() + task.status.slice(1);
 
-/** In the largest unit that fits evenly, so 90 minutes does not read as 2 hours. */
-const every = (seconds: number) =>
-  seconds % 86_400 === 0
-    ? `${seconds / 86_400} day${seconds > 86_400 ? 's' : ''}`
-    : seconds % 3600 === 0
-      ? `${seconds / 3600} hr`
-      : `${Math.round(seconds / 60)} min`;
-
-/** "weekdays at 08:00" or "every 3 hr"; empty when it does not repeat. */
-export const repeatText = ({
-  clock,
-  intervalSeconds,
-}: Pick<Task, 'clock' | 'intervalSeconds'>) =>
-  clock
-    ? clockText(clock, localTimeZone())
-    : intervalSeconds
-      ? `every ${every(intervalSeconds)}`
-      : '';
+/** "weekdays at 08:00" or "every 3 hr", on the owner's own clock. */
+export const repeatText = (task: Pick<Task, 'clock' | 'intervalSeconds'>) =>
+  repeatTextIn(task, localTimeZone());
 
 /** The line a task is listed by: an event task's prompt starts with its trigger's instructions. */
 export const taskTitle = (task: Task) =>

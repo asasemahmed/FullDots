@@ -1,5 +1,7 @@
 # Connect a model
 
+[Read this on the website](https://fulldots.asemahmed.com/docs/connect-a-model/)
+
 A Dot thinks with an AI model that you choose. FullDots asks for one at the first start.
 
 ![The first start: sign in with ChatGPT, OpenRouter or OpenCode Go, or paste an API key](../screenshots/guide-connect.png)

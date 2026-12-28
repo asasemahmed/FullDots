@@ -1,5 +1,7 @@
 # Approvals
 
+[Read this on the website](https://fulldots.asemahmed.com/docs/approvals/)
+
 Approvals stop a Dot before an action that could be hard to undo. You decide on a card in the conversation, or in the Inbox. This page covers which actions pause, the rules you can set per Dot, how an approval applies, how a Dot resumes afterwards, and how handoffs work when a page needs a person. Connector grants are described in [Connectors](CONNECTORS.md).
 
 ## Approval modes
@@ -79,7 +81,7 @@ The **Rules** section of the Dot form sets, for each kind of action, what the Do
 - **Ask me first**: ask, in every mode, including `off`.
 - **Never**: refuse before anything runs. The Dot gets the same kind of refusal as a `deny` override, and no approval can unlock it.
 
-**Spend money** and **Delete things** offer only Inherit, Ask me first and Never. Their Inherit asks in every mode, including `off`, so no setting lets a Dot pay or delete without your click. The API refuses `allow` for them.
+**Spend money**, **Delete things** and **Change FullDots** offer only Inherit, Ask me first and Never. Their Inherit asks in every mode, including `off`, so no setting lets a Dot pay, delete or change your FullDots without your click. The API refuses `allow` for them.
 
 If the saved rules cannot be loaded, the section says so and stays locked until **Retry** works. You can still save the rest of the form; the rules stay as they were.
 
@@ -89,7 +91,7 @@ Rules take effect at once, also in a turn that is already running, and also over
 
 1. A connector per-tool `deny` refuses the tool.
 2. A connector per-tool `ask` or `allow` decides for that tool (it is the most specific setting).
-3. The rules per Dot. When an action falls under several categories, the strictest rule wins: Never, then Ask me first, then Allow. Inherit has no opinion, except for Spend money and Delete things, where it means Ask me first.
+3. The rules per Dot. When an action falls under several categories, the strictest rule wins: Never, then Ask me first, then Allow. Inherit has no opinion, except for Spend money, Delete things and Change FullDots, where it means Ask me first.
 4. The approval mode.
 5. [Text from outside](#text-from-outside). In a chat that has read some, an action that can send something out asks, whatever step 2 to 4 said. It never opens what they refuse.
 
@@ -109,12 +111,23 @@ The categories are heuristics, with the same limits as the checks above. Connect
 | Edit pages (`edit_pages`)                | Editing a Space page.                                                                                                                                                                                                                                                                                                                                           |
 | Risky clicks (`risky_clicks`)            | Every click, choice, typing with submit or Enter press that `sensitive` mode asks about (see [Names of buttons, links and fields](#names-of-buttons-links-and-fields)), whatever the Dot's mode.                                                                                                                                                                |
 | Hand work to teammates (`hand_off_work`) | `delegate_to_dot`, `hand_to_dot` in group chats, and `start_team_run` in team chats. No approval mode asks about it, so teams stay fast by default. Under Ask me first the card's exact action is the brief and the deliverable (the note for the next Dot, or every brief of a team run), and the hand-off is created only after you approve that exact brief. |
+| Change FullDots (`change_fulldots`)      | The tools of **Managing FullDots**, such as creating or deleting a routine. See [Changes in FullDots](#changes-in-fulldots).                                                                                                                                                                                                                                    |
 
 For page actions, the words are read in the name of the element clicked, chosen or typed into, and for typing with submit and Enter presses also in the names of the sensitive buttons, links and menu items on the page, because Enter can reach them. A shell command is read the same way as for the destructive list: each part, inside `sh -c`, `eval` and `xargs`, with quoted text ignored. A wrapped command that cannot be read counts under Send messages, Delete things and Publish.
 
 **Treat as.** In the Dot's connector list, each allowed tool has a **Treat as** choice. Pick a category to pin the tool to it: the tool then falls under that category only, and the name words and hints no longer count for it. **Automatic** goes back to the heuristics.
 
 Passwords, two-factor codes and verification challenges are not a category. [Handoffs](#handoffs-when-you-take-over-the-computer) for them always apply, whatever the rules say.
+
+## Changes in FullDots
+
+With a switch under **Managing FullDots** in the Dot form, a Dot can change a part of FullDots when you ask it to. Today that is [its routines](AUTOMATIONS.md#let-a-dot-change-its-routines). All switches are off until you turn them on.
+
+- **The card** shows each part of the change before and after. FullDots writes it from what is really there, not from what the Dot says. If the Dot had read text from outside in this chat, the card names it, also when you trust that source.
+- **After you approve**, FullDots makes that change itself, without asking the model again. If the thing was changed or deleted in between, the approval does not count and you get a new card.
+- **Only you can start it**, in your own chat with the Dot. The tools are not there in background work, in triggers, in a group chat, in work for a teammate, or in Slack and Telegram.
+- **Turn the switch off** and requests that still wait are withdrawn.
+- **Undo.** Every change stays in **Settings → Changed by Dots** for 30 days. When somebody changed the same thing since, FullDots says so and asks once more, because that later change would be lost. The Dot is told about an undo, so that it does not do the same again.
 
 ## Text from outside
 
