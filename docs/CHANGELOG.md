@@ -2,6 +2,23 @@
 
 All notable changes to FullDots are listed here. The project follows [Semantic Versioning](https://semver.org), and releases before 1.0 may have changed without notice.
 
+## Unreleased
+
+### Added
+
+- **Problems and fixes**: one page with what you see, why it happens and what to do, from the Windows and macOS notices to a server that does not start. It takes the place of the troubleshooting parts of six guides, which now lead there. See [Problems and fixes](PROBLEMS.md).
+- **Eight short guides with pictures**: [install](guides/install.md), [connect a model](guides/connect-a-model.md), [your first Dot](guides/first-dot.md), [work that runs by itself](guides/routines.md), [approvals and the Inbox](guides/approve-and-inbox.md), [teams](guides/first-team.md), [a server](guides/run-on-a-server.md), and [updates and backups](guides/update-and-back-up.md).
+
+### Changed
+
+- An install counter that comes with a dependency (`@scarf/scarf`) is switched off for `npm ci` and Docker builds. The desktop app never had it.
+
+### Fixed
+
+- **Approvals** in the form of a Dot said that sending always waits for you. With the start setting, a connector tool that sends asks only when it is marked as risky. The form now says so, and [the guide](guides/approve-and-inbox.md#how-often-it-asks) shows how to see every message first.
+- **The lock screen of a server** fills the window. In the light theme it was a grey band on a white page.
+- The guide for a VPS said to use `docker compose restart` after a change in `.env`. That does not read the file again; `docker compose up -d` does.
+
 ## 2.9.2 (2026-12-28)
 
 The new version shows as soon as an update is done.

@@ -361,7 +361,7 @@ describe('ApprovalModeField', () => {
     expect(html).toContain('Ask before any change');
     expect(html).toContain('Never ask');
     expect(html).toContain(
-      'Sending, paying, deleting and destructive commands wait for you.',
+      'Paying, deleting, Send buttons and destructive commands wait for you. A connector tool that sends asks only when it is marked as risky.',
     );
     expect(html).toContain('Anything that changes data waits for you.');
     expect(html).toContain(

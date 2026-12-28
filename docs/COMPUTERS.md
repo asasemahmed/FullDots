@@ -172,6 +172,8 @@ Adapter upgrades require a reviewed version change and lockfile update in `deplo
 
 ## Verify and troubleshoot
 
+A computer does not start? [Problems and fixes](PROBLEMS.md#dot-computers) says what to check. This section is for testing a setup.
+
 Create two Dots and enable the capabilities being tested. Write a file in the first computer, then verify that the second cannot list it. Stop/start the first and verify the file persists. Test a browser session across a restart, takeover and handback, disabled permissions, and pause behavior. Confirm that computer tools fail clearly if the service is unavailable.
 
 A configured endpoint is not evidence that Docker successfully provisioned a computer. An unavailable status can mean the Docker daemon is down, the image was not built, credentials differ, or the app cannot reach the returned computer address. Use the local arrangement for a host-run app and the app overlay for a container-run app. Do not substitute an arbitrary returned service URL or expose the computer API directly to the internet.

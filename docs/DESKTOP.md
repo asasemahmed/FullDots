@@ -94,39 +94,14 @@ time: both use port 4312.
 
 ## If it does not start
 
-The window shows what went wrong, with **Try again**, **Open logs** and **Open data folder**. The
-log is `desktop.log` in the logs folder. A common cause is a `.env` setting the server refuses;
-the log names it.
+The window shows what went wrong, with **Try again**, **Open logs** and **Open data folder**. See
+[FullDots does not start](PROBLEMS.md#fulldots-does-not-start).
 
 ## Troubleshooting
 
-**Find the logs.** Everything the app and its server report goes to `desktop.log`. When the file
-passes 2 MB, the next start renames it to `desktop.log.old` and begins a new one.
-
-| System  | Folder                                        |
-| ------- | --------------------------------------------- |
-| Windows | `%APPDATA%\FullDots\logs`                     |
-| macOS   | `~/Library/Application Support/FullDots/logs` |
-| Linux   | `~/.config/FullDots/logs`                     |
-
-**Open logs** on the error screen opens this folder, and so does **File → Open Logs** on macOS. On
-Windows and Linux, choose **Open Data Folder** in the tray menu and go up one level: `logs` is
-beside `workspace`. Read a log before you share it, and remove anything private.
-
-**Dot computers fail while a checkout is also running.** The app itself moves to a free port, but
-the computer service always uses port 4312, so only one can run at a time. If the other one was
-started from a checkout, stop it there with
-`docker compose --project-directory . -f deployment/computers/compose.yml stop computer-supervisor`, then start the service again
-from the computer panel in the app.
-
-**Check your data.** Open the data folder (**File → Open Data Folder** on macOS, **Open Data
-Folder** in the tray menu on Windows and Linux). `data` should hold `opendots.sqlite`, the database,
-and usually `connector.key`, the key that decrypts your saved model keys and sign-ins. Keep the two
-together.
-
-**Start again with an empty workspace.** Quit FullDots from the tray menu (**FullDots → Quit** on
-macOS); closing the window can leave it running. Rename `data` to something like `data-old` and open
-FullDots: it creates a new one. To go back, quit again and restore the old name. Do not delete the
-old folder until you are sure: it holds your conversations, pages, files and saved keys.
+See [Problems and fixes](PROBLEMS.md): the [notices when you install](PROBLEMS.md#install-and-update),
+an update that does not finish, [the logs](PROBLEMS.md#find-the-logs),
+[your data folder](PROBLEMS.md#check-your-data), and
+[a new, empty workspace](PROBLEMS.md#start-again-with-an-empty-workspace).
 
 For building the app or changing it, see [`desktop/README.md`](../desktop/README.md).
