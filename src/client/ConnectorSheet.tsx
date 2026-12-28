@@ -2300,7 +2300,8 @@ function TokenPanel({
         ],
       };
     const inEnv =
-      !row.saved && known.get((row.kind === 'env' && row.value) || row.variable || '');
+      !row.saved &&
+      known.get((row.kind === 'env' && row.value) || row.variable || '');
     return {
       ...next,
       rows: next.rows.map((item, i) =>
