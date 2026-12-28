@@ -12,6 +12,7 @@ import { PageView, type ColumnView } from './pages/Page';
 import { HistoryButtons } from './pages/HistoryButtons';
 import { ShownContext } from './pages/shown';
 import { altShortcut } from './shortcuts';
+import { liveRoutines } from './flows/flow-model';
 import { FlowsPage } from './flows/FlowsPage';
 import { LibraryColumn, LibraryPage } from './library/LibraryPage';
 import { UsagePage } from './usage/UsagePage';
@@ -124,6 +125,8 @@ export function App() {
   const [view, rawSetView] = useState<NavView>('chat');
   const [teamId, setTeamId] = useState<string>();
   const [inboxFocus, setInboxFocus] = useState<InboxSection>();
+  /** The task that a link opens in Flows. */
+  const [flowFocus, setFlowFocus] = useState<{ taskId: string }>();
   const dirtyPage = useRef(false);
   const [spaceId, setSpaceId] = useState('');
   const [pageId, setPageId] = useState<string>();
@@ -136,6 +139,7 @@ export function App() {
       return;
     dirtyPage.current = false;
     setInboxFocus(undefined);
+    setFlowFocus(undefined);
     // Every page has a link, so Back and Forward go through them; a chat is the plain address.
     const hash = next === 'chat' ? '' : PAGE_HASHES[next];
     if (location.hash !== hash)
@@ -162,6 +166,11 @@ export function App() {
       }
       acceptedHash = location.hash;
       dirtyPage.current = false;
+      setFlowFocus(
+        target?.view === 'tasks' && target.taskId
+          ? { taskId: target.taskId }
+          : undefined,
+      );
       if (!target) rawSetView('chat');
       else if (target.view === 'space') {
         setSpaceId(target.spaceId);
@@ -709,6 +718,7 @@ export function App() {
         view={view}
         selectedThread={selectedThread}
         taskCount={state.tasks.length}
+        routines={liveRoutines(state.tasks)}
         memoryCount={state.memories.length}
         approvalCount={needsYou}
         configured={configured}
@@ -1061,6 +1071,7 @@ export function App() {
         </PageView>
         <PageView shown={view === 'tasks'} slot={slots.tasks}>
           <FlowsPage
+            focus={flowFocus}
             state={state}
             workspace={workspace}
             approvals={pendingApprovals}

@@ -72,6 +72,14 @@ it('names what a task waits for, by its thread', () => {
   expect(taskWaits(task, [approval()], [handoff()])).toHaveLength(2);
 });
 
+it('does not wait for a change of FullDots that a Dot asked for', () => {
+  const change = { what: 'create a routine', rows: [], undo: true };
+  expect(taskWaits(task, [approval({ change })], [])).toEqual([]);
+  expect(taskWaits(task, [approval({ change }), approval()], [])).toHaveLength(
+    1,
+  );
+});
+
 it('ignores other threads, decided approvals, finished handoffs and unbound tasks', () => {
   expect(
     taskWaits(

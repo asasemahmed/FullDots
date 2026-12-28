@@ -8,6 +8,8 @@ import { onOwnNetwork, type ModelListResult } from './model-providers.js';
 import { takeBackRoutes } from './take-back/routes.js';
 import { managingRoutes } from './managing/routes.js';
 import { MANAGE_AREAS, changeToolsOf } from '../shared/managing.js';
+import { isRoutineKind } from '../shared/routine.js';
+import { deleteTask } from './routines/routines.js';
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { Platform } from './platform.js';
@@ -534,6 +536,11 @@ export function workspaceRoutes(platform: Platform, voice: VoiceService) {
     platform.team.cancelFrom(id);
     // A hand-off this conversation was made for ends; the Dot that asked hears about it.
     platform.team.chatDeleted(id);
+    // Its routines have nowhere to run any more. A hand-off ended above.
+    for (const taskId of platform.workspace.threadTasks(id)) {
+      const kind = platform.store.task(taskId)?.kind;
+      if (kind && isRoutineKind(kind)) deleteTask(platform, taskId);
+    }
     platform.workspace.deleteThread(id);
     return c.json({ deleted: id });
   });

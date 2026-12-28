@@ -59,6 +59,9 @@
   color: var(--muted);
   font-size: 13px;
 }
+.sched-card a {
+  text-decoration: underline;
+}
 .sched-card [role='alert'] {
   color: var(--red-ink);
   font-size: 13px;

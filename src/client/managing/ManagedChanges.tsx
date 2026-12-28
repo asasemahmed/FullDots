@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react';
 import { CHANGES_KEPT_DAYS, type ManagedChange } from '../../shared/managing';
 import { api } from '../api';
+import { flowHash } from '../app-hash';
 import { SideSheet } from '../side-sheet/SideSheet';
 import { ChangeRows } from './ChangeRows';
 import { MANAGE_TEXT } from './areas';
@@ -24,7 +25,8 @@ function Change({
   onUndo: (anyway: boolean) => void;
 }) {
   const [asking, setAsking] = useState(false);
-  const { text, dotName, rows, changedAt, undone, gone, canUndo } = change;
+  const { text, dotName, rows, changedAt, undone, gone, canUndo, routineId } =
+    change;
   const changedSince = change.changedSince && canUndo;
   return (
     <li>
@@ -48,8 +50,17 @@ function Change({
           </span>
         )}
       </span>
-      {canUndo && (
+      {(canUndo || routineId) && (
         <span className="take-back-actions">
+          {routineId && !asking && (
+            <a
+              className="document-secondary"
+              href={flowHash(routineId)}
+              aria-label={`Open in Flows: ${text}`}
+            >
+              Open
+            </a>
+          )}
           {asking && (
             <button
               type="button"
@@ -59,22 +70,24 @@ function Change({
               Leave it
             </button>
           )}
-          <button
-            type="button"
-            className="document-secondary"
-            disabled={busy}
-            aria-label={`Undo${asking ? ' anyway' : ''}: ${text}`}
-            onClick={() => {
-              if (changedSince && !asking) {
-                setAsking(true);
-                return;
-              }
-              setAsking(false);
-              onUndo(asking);
-            }}
-          >
-            Undo{asking && ' anyway'}
-          </button>
+          {canUndo && (
+            <button
+              type="button"
+              className="document-secondary"
+              disabled={busy}
+              aria-label={`Undo${asking ? ' anyway' : ''}: ${text}`}
+              onClick={() => {
+                if (changedSince && !asking) {
+                  setAsking(true);
+                  return;
+                }
+                setAsking(false);
+                onUndo(asking);
+              }}
+            >
+              Undo{asking && ' anyway'}
+            </button>
+          )}
         </span>
       )}
     </li>

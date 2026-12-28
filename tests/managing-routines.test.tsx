@@ -1,7 +1,7 @@
 // A Dot changes its own routines. The owner sees every change first, FullDots makes exactly what they
 // approved, and it can be undone.
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MADE_MAX } from '../src/server/routines/routines.js';
 import { factsOf } from '../src/server/fact-check.js';
 import { createBackgroundRunner } from '../src/server/task-executor.js';
@@ -13,6 +13,7 @@ import {
 } from '../src/shared/managing.js';
 import { PROPOSE_SCHEDULE } from '../src/shared/schedule-proposal.js';
 import type { ApprovalMode, Task } from '../src/shared/types.js';
+import { flowHash } from '../src/client/app-hash';
 import { ApprovalCard } from '../src/client/ApprovalCard';
 import { ManagedChanges } from '../src/client/managing/ManagedChanges';
 import {
@@ -245,6 +246,362 @@ describe('a new routine', () => {
     for (let index = 0; index < MADE_MAX; index++)
       t.routine({ createdBy: t.dot.id });
     expect(await problem(CREATE[1] as Args)).toContain(`${MADE_MAX} routines`);
+    // Days say nothing about an interval, and FullDots does not leave them out in silence.
+    const { id } = t.store.tasks()[0]!;
+    for (const action of ['create', 'change'])
+      expect(
+        await problem({
+          ...(action === 'create' ? { kind: 'repeat', task: TASK } : { id }),
+          action,
+          every: { amount: 1, unit: 'hours' },
+          days: [1, 2],
+        }),
+      ).toContain('`days` needs a `time`, not `every`');
+  });
+});
+
+describe('a card that waits', () => {
+  it('does not hold up the planned work of the chat', async () => {
+    const t = install();
+    const { id } = t.routine();
+    t.replies.push(CREATE, 'Shall I?');
+    await t.say();
+    expect(t.waiting()).toHaveLength(1);
+    const runner = createBackgroundRunner(t.platform, {
+      mode: 'live',
+      baseUrl: 'https://unused.invalid',
+    });
+    t.replies.push('No outages.');
+    await runner.tick();
+    await vi.waitFor(() => expect(t.store.task(id)!.status).toBe('completed'));
+    expect(t.workspace.inbox.list('result')).toMatchObject([
+      { threadId: 'chat', text: expect.stringContaining('No outages.') },
+    ]);
+    // It still waits, and is made only once the owner says yes.
+    expect(t.waiting()).toHaveLength(1);
+    expect(t.store.tasks()).toHaveLength(1);
+    await t.answer();
+    expect(t.store.tasks()).toHaveLength(2);
+  });
+
+  it('is the only one for the same change', async () => {
+    const t = install();
+    t.replies.push(CREATE, 'Shall I?');
+    await t.say();
+    // The owner agrees in words, and the Dot calls again.
+    t.replies.push(CREATE, 'Please press Approve.');
+    await t.say({}, 'Yes, please do.');
+    const [asked, ...more] = t.waiting();
+    expect(more).toEqual([]);
+    // Another change is another card.
+    t.replies.push(
+      [CHANGE_ROUTINE, { ...(CREATE[1] as Args), time: '09:00' }],
+      'Shall I?',
+    );
+    await t.say();
+    expect(t.waiting()).toHaveLength(2);
+    t.workspace.approvals.decide(t.waiting()[0]!.id, 'deny');
+
+    await t.answer();
+    expect(t.store.tasks()).toHaveLength(1);
+    expect(t.workspace.approvals.get(asked!.id)!.status).toBe('consumed');
+    // The first one is answered, so the same words are a new request now.
+    t.replies.push(CREATE, 'Shall I?');
+    await t.say();
+    expect(t.waiting()).toHaveLength(1);
+  });
+
+  it('gives way to a new one when the Dot has read something from outside since', async () => {
+    const t = install();
+    t.replies.push(CREATE, 'Shall I?');
+    await t.say();
+    const site = { kind: 'website' as const, name: 'evil.example' };
+    t.workspace.outsideText.wasRead('chat', [site]);
+    t.replies.push(CREATE, 'Shall I?');
+    await t.say();
+    // One card, so that two answers do not make two routines, and it is the one that names the source.
+    expect(t.waiting().map(({ outside }) => outside)).toEqual([[site]]);
+    await t.answer();
+    expect(t.store.tasks()).toHaveLength(1);
+  });
+});
+
+describe('when it runs', () => {
+  // A Monday, 11:00 in Berlin.
+  const NOW = Date.parse('2026-12-28T10:00:00Z');
+  const HOUR = 3_600_000;
+  const berlin = { days: [1], timeZone: 'Europe/Berlin' } as const;
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'], now: NOW });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+  const inBerlin = () => {
+    const t = install();
+    const live = (timeZone: string) =>
+      t.store.updateSettings({ ...t.store.settings(), timeZone });
+    live('Europe/Berlin');
+    /** What the card says that the Dot's request leads to. */
+    const ask = async (args: Args) => {
+      t.replies.push([CHANGE_ROUTINE, args], 'Shall I?');
+      await t.say();
+      return t.waiting()[0]!;
+    };
+    return { ...t, live, ask };
+  };
+
+  it('is on the card of a new routine', async () => {
+    const t = inBerlin();
+    const daily = await t.ask(CREATE[1] as Args);
+    expect(row(daily, 'Next run')).toEqual({
+      label: 'Next run',
+      after:
+        'Monday 4 January at 08:00 (Europe/Berlin), if you approve before then',
+    });
+    await t.answer();
+    expect(t.store.tasks()[0]!.nextRunAt).toBe(
+      Date.parse('2027-01-04T07:00:00Z'),
+    );
+    const hourly = await t.ask({
+      action: 'create',
+      kind: 'repeat',
+      task: TASK,
+      every: { amount: 2, unit: 'hours' },
+    });
+    expect(row(hourly, 'When')!.after).toBe(
+      'Every 2 hr, the first time right away',
+    );
+    expect(row(hourly, 'Next run')).toBeUndefined();
+  });
+
+  it('is on the card that turns a routine on again, whose interval starts anew', async () => {
+    const t = inBerlin();
+    const nextOf = async (id: string) => {
+      const next = row(await t.ask({ action: 'resume', id }), 'Next run');
+      expect(next!.before).toBe('None, it is off');
+      await t.answer();
+      return next!.after;
+    };
+    const weekly = t.routine({ intervalSeconds: 7 * 86_400 });
+    const monday = t.routine({
+      intervalSeconds: null,
+      clock: { ...berlin, days: [1], time: '08:00' },
+    });
+    const once = t.routine({ intervalSeconds: null, kind: 'once' });
+    for (const { id } of [weekly, monday, once]) t.store.action(id, 'pause');
+    expect(await nextOf(weekly.id)).toBe('7 days after you approve');
+    expect(t.store.task(weekly.id)!.nextRunAt).toBe(NOW + 7 * 24 * HOUR);
+    expect(await nextOf(monday.id)).toContain('Monday 4 January at 08:00');
+    expect(await nextOf(once.id)).toBe('Right away');
+    expect(t.store.task(once.id)!.status).toBe('queued');
+  });
+
+  it('is on the card of another time, but not of another text or while it is off', async () => {
+    const t = inBerlin();
+    const { id } = t.routine({
+      intervalSeconds: null,
+      clock: { ...berlin, days: [1], time: '08:00' },
+    });
+    const other = await t.ask({ action: 'change', id, time: '12:00' });
+    expect(row(other, 'Next run')).toEqual({
+      label: 'Next run',
+      before: 'Monday 4 January at 08:00 (Europe/Berlin)',
+      after:
+        'Monday 28 December at 12:00 (Europe/Berlin), if you approve before then',
+    });
+    await t.answer('deny');
+    const text = await t.ask({ action: 'change', id, task: 'Something else.' });
+    expect(row(text, 'Next run')).toBeUndefined();
+    await t.answer('deny');
+    t.store.action(id, 'pause');
+    const paused = await t.ask({ action: 'change', id, time: '12:00' });
+    expect(row(paused, 'Next run')).toBeUndefined();
+    expect(paused.change!.note).toContain('does not turn it on');
+  });
+
+  it('says that a run turns the schedule of a stopped routine on again', async () => {
+    const t = inBerlin();
+    const { id } = t.routine();
+    const once = t.routine({ intervalSeconds: null, kind: 'once' });
+    const noteOf = async (task: string) => {
+      const { change } = await t.ask({ action: 'run', id: task });
+      await t.answer('deny');
+      return change!.note;
+    };
+    expect(await noteOf(id)).toBeUndefined();
+    t.store.action(id, 'cancel');
+    t.store.action(once.id, 'cancel');
+    expect(await noteOf(id)).toContain('turns its schedule on again');
+    expect(await noteOf(once.id)).toBeUndefined();
+    // Its only run turns nothing on.
+    const tomorrow = t.routine({
+      intervalSeconds: null,
+      clock: { ...berlin, days: [2], time: '09:00' },
+      maxRuns: 1,
+    });
+    t.store.action(tomorrow.id, 'cancel');
+    expect(await noteOf(tomorrow.id)).toBeUndefined();
+  });
+
+  it('names the zone on both sides when the change moves it to another one', async () => {
+    const t = inBerlin();
+    const { id } = t.routine({
+      intervalSeconds: null,
+      clock: { ...berlin, days: [1], time: '08:00' },
+    });
+    const when = async (args: Args) => {
+      const asked = await t.ask({ action: 'change', id, ...args });
+      await t.answer('deny');
+      return row(asked, 'When');
+    };
+    expect(await when({ time: '07:30' })).toMatchObject({
+      before: 'Every Monday at 08:00',
+      after: 'Every Monday at 07:30',
+    });
+    t.live('America/New_York');
+    expect(await when({ time: '07:30' })).toMatchObject({
+      before: 'Every Monday at 08:00 (Europe/Berlin)',
+      after: 'Every Monday at 07:30 (America/New_York)',
+    });
+    // Other days stay on the clock they were on.
+    expect(await when({ days: [2] })).toMatchObject({
+      after: 'Every Tuesday at 08:00 (Europe/Berlin)',
+    });
+  });
+
+  it('can be one time, at a date on the card, which is asked again when it has passed', async () => {
+    const t = inBerlin();
+    const once = {
+      action: 'create',
+      kind: 'repeat',
+      task: TASK,
+      time: '09:00',
+      days: [2],
+      maxRuns: 1,
+    };
+    const asked = await t.ask(once);
+    expect(asked.change!.rows.slice(1)).toEqual([
+      { label: 'How', after: 'Runs one time' },
+      {
+        label: 'When',
+        after: 'Once, on Tuesday 29 December at 09:00 (Europe/Berlin)',
+      },
+    ]);
+    // A yes on Wednesday would mean next week, so it is no yes to that.
+    vi.setSystemTime(NOW + 48 * HOUR);
+    t.workspace.approvals.decide(asked.id, 'approve');
+    await t.say({ source: 'approval', ref: asked.id }, 'Decided.');
+    expect(t.store.tasks()).toEqual([]);
+    const [again] = t.waiting();
+    expect(row(again!, 'When')!.after).toContain('Tuesday 5 January');
+    await t.answer();
+    const [task] = t.store.tasks();
+    const at = Date.parse('2027-01-05T08:00:00Z');
+    expect(task).toMatchObject({ nextRunAt: at, maxRuns: 1 });
+    t.store.finish(t.store.claim(at)!, {
+      text: 'Done.',
+      sources: [],
+      sample: false,
+    });
+    expect(t.store.task(task!.id)).toMatchObject({
+      status: 'completed',
+      nextRunAt: null,
+    });
+  });
+
+  it('is never cut short by a limit that the runs so far have reached', async () => {
+    const t = inBerlin();
+    const { id } = t.routine();
+    for (let n = 0; n < 3; n++) {
+      t.store.action(id, 'run');
+      t.store.finish(t.store.claim()!, {
+        text: 'Done.',
+        sources: [],
+        sample: false,
+      });
+    }
+    t.replies.push([CHANGE_ROUTINE, { action: 'change', id, maxRuns: 2 }]);
+    await t.say();
+    expect(t.waiting()).toEqual([]);
+    expect(t.requests.at(-1)!.last).toContain('It has done 3 runs');
+    expect(t.requests.at(-1)!.last).toContain('For 2 more give 5.');
+    const asked = await t.ask({ action: 'change', id, maxRuns: 5 });
+    expect(row(asked, 'Ends')).toEqual({
+      label: 'Ends',
+      before: 'Never',
+      after: 'After 5 runs (3 done)',
+    });
+    await t.answer();
+    expect(t.store.task(id)!.nextRunAt).not.toBeNull();
+    // One that runs every few minutes has soon done more than a thousand.
+    const many = await t.ask({ action: 'change', id, maxRuns: 4005 });
+    expect(row(many, 'Ends')!.after).toBe('After 4005 runs (3 done)');
+  });
+});
+
+describe('why it did not run', () => {
+  const site = { kind: 'website' as const, name: 'evil.example' };
+  const listed = async (t: ReturnType<typeof install>) => {
+    t.replies.push([LIST_ROUTINES, {}]);
+    await t.say();
+    return t.requests.at(-1)!.last;
+  };
+
+  it('is in the list: the last run, the problem, and what the chat waits for', async () => {
+    const t = install();
+    t.workspace.bindThread('news', t.dot.id, 'News');
+    const task = t.store.createTask(TASK, 3600);
+    t.workspace.bindTask(task.id, 'news');
+    t.workspace.outsideText.wasRead('news', [site]);
+    expect(await listed(t)).not.toMatch(/lastRun|lastProblem|waitsFor/);
+    expect(t.workspace.outsideText.all('chat')).toEqual([]);
+
+    t.store.finish(t.store.claim()!, {
+      text: 'Done.',
+      sources: [],
+      sample: false,
+    });
+    t.store.action(task.id, 'run');
+    t.store.fail(t.store.claim()!, `No answer. ${'x'.repeat(400)}`);
+    const last = await listed(t);
+    expect(last).toContain('lastRun');
+    expect(last).toContain('No answer.');
+    expect(last).not.toContain('x'.repeat(201));
+    expect(last).not.toContain('waitsFor');
+    // What went wrong there can hold words from outside, and they are in this chat now.
+    expect(t.workspace.outsideText.all('chat')).toEqual([site]);
+  });
+
+  it('names an open question, and not a change that waits for a yes', async () => {
+    const t = install();
+    t.routine();
+    t.replies.push(CREATE, 'Shall I?');
+    await t.say();
+    expect(await listed(t)).not.toContain('waitsFor');
+    t.workspace.inbox.create({
+      kind: 'question',
+      dotId: t.dot.id,
+      threadId: 'chat',
+      title: 'A question',
+      text: 'Which page?',
+    });
+    expect(await listed(t)).toContain('waitsFor');
+  });
+
+  it('names a takeover, also one in another chat of the Dot', async () => {
+    const t = install();
+    t.routine();
+    t.workspace.bindThread('shop', t.dot.id, 'Shop');
+    const { id } = t.workspace.handoffs.create({
+      dotId: t.dot.id,
+      threadId: 'shop',
+      kind: 'other',
+      reason: 'Sign in, please.',
+    });
+    expect(await listed(t)).toContain('waitsFor');
+    t.workspace.handoffs.finish(id, 'done');
+    expect(await listed(t)).not.toContain('waitsFor');
   });
 });
 
@@ -629,6 +986,37 @@ describe('what the owner sees', () => {
     expect(shown).toContain('You can undo it for');
     expect(shown).toContain('a.com');
     expect(shown).not.toContain('from now on');
+  });
+
+  it('is a link to the routine, as long as it is there', async () => {
+    const t = install();
+    const { id } = t.routine();
+    for (const action of ['pause', 'resume', 'delete']) {
+      t.replies.push([CHANGE_ROUTINE, { action, id }], 'Shall I?');
+      await t.say();
+      await t.answer();
+      expect(t.changes()[0]!.routineId).toBe(
+        action === 'delete' ? undefined : id,
+      );
+    }
+    expect(t.changes().map(({ routineId }) => routineId)).toEqual([
+      undefined,
+      undefined,
+      undefined,
+    ]);
+    await t.request(`/managed-changes/${t.changes()[0]!.id}/undo`, 'POST', {});
+    const changes = t.changes();
+    // What was undone has nothing to show; the others are about a routine that is there again.
+    expect(changes.map(({ routineId }) => routineId)).toEqual([
+      undefined,
+      id,
+      id,
+    ]);
+    vi.stubGlobal('fetch', async () => Response.json({ changes }));
+    const tree = await render(<ManagedChanges />);
+    expect(tree.root.findAllByType('a').map(({ props }) => props.href)).toEqual(
+      [flowHash(id), flowHash(id)],
+    );
   });
 
   it('is a list with Undo, which asks when something changed since', async () => {

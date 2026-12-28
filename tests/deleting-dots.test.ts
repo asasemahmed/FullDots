@@ -114,7 +114,12 @@ describe('a deleted Dot', () => {
     expect(t.store.task(task.id)).toMatchObject({
       status: 'interrupted',
       error: expect.stringContaining('the Dot was deleted'),
+      failures: 0,
     });
+    // Its schedule goes on once it is back. The owner did this, so there is nothing to tell them.
+    await t.restore();
+    expect(t.store.task(task.id)!.nextRunAt).toBeGreaterThan(Date.now());
+    expect(t.workspace.inbox.list('result')).toEqual([]);
   });
 
   it('is not reached by its webhook', async () => {
@@ -174,6 +179,77 @@ describe('a deleted Dot', () => {
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(t.requests).toEqual([]);
     expect(t.workspace.resumes.all()).toHaveLength(1);
+  });
+
+  it('leaves the planned work of a chat it was a guest in alone', async () => {
+    const t = install();
+    t.workspace.participants.add('chat', t.scout.id);
+    const task = t.inChat('chat');
+    const card = t.workspace.approvals.create({
+      threadId: 'chat',
+      dotId: t.scout.id,
+      toolCallId: 'call',
+      tool: 'request_approval',
+      argsHash: null,
+      summary: 'May I go on?',
+      argsRedacted: '',
+      ttlMs: DAY,
+    });
+    const question = t.workspace.inbox.create({
+      kind: 'question',
+      dotId: t.scout.id,
+      threadId: 'chat',
+      title: 'Scout has a question',
+      text: 'Which one?',
+    });
+    t.workspace.handoffs.create({
+      threadId: 'chat',
+      dotId: t.scout.id,
+      kind: 'other',
+      reason: 'Sign in, please.',
+    });
+    t.workspace.resumes.add({
+      threadId: 'chat',
+      dotId: t.scout.id,
+      kind: 'handoff',
+      refId: 'x',
+      prompt: 'Go on.',
+      source: 'handoff',
+    });
+    const waits = () => [
+      t.platform.waitsForOwner('chat'),
+      t.platform.turns.exclusions().threadIds.includes('chat'),
+    ];
+    expect(waits()).toEqual([true, true]);
+    await t.remove();
+    expect(waits()).toEqual([false, false]);
+
+    const runner = createBackgroundRunner(t.platform, {
+      mode: 'live',
+      baseUrl: 'https://unused.invalid',
+    });
+    await runner.tick();
+    await vi.waitFor(() =>
+      expect(t.store.task(task.id)!.status).toBe('completed'),
+    );
+    // What the others go on with gets through as well.
+    const seen = t.requests.length;
+    t.platform.resumes.enqueue({
+      threadId: 'chat',
+      dotId: t.dot.id,
+      kind: 'handoff',
+      refId: 'y',
+      prompt: 'Go on, host.',
+      source: 'handoff',
+    });
+    await vi.waitFor(() => expect(t.requests).toHaveLength(seen + 1));
+
+    // Nothing of it is lost: it waits for the owner again once the Dot is back.
+    expect(t.workspace.approvals.get(card.id)!.status).toBe('pending');
+    expect(t.workspace.inbox.get(question.id)!.answeredAt).toBeNull();
+    expect(t.workspace.resumes.all().map(({ refId }) => refId)).toEqual(['x']);
+    await t.restore();
+    expect(waits()).toEqual([true, true]);
   });
 
   it('leaves its teams and takes its place again', async () => {

@@ -83,6 +83,10 @@
 .connect-card > :is(a, button):hover {
   background: var(--solid-2);
 }
+/* A link that looks like the button beside it, also where links are underlined. */
+.take-back-actions > a.document-secondary {
+  text-decoration: none;
+}
 .managed-details {
   margin-top: var(--space-2);
 }

@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import type { ProposedChange } from '../shared/managing.js';
 import type { OutsideSource } from '../shared/outside-text.js';
 import type { Approval, ApprovalStatus, UnseenFact } from '../shared/types.js';
+import { notDeletedIn } from './dots/not-deleted.js';
 import { factsOfShown, type ActionFact } from './whats-new/action-facts.js';
 import { ApprovedBefore } from './whats-new/approved-before.js';
 
@@ -334,11 +335,24 @@ export class ApprovalStore {
       .map(this.toApproval);
   }
 
-  /** Threads with at least one non-expired pending approval. */
+  /** Another card asks for the same with more to know, so these cannot be approved any more. */
+  replace(ids: readonly string[]) {
+    const update = this.db.prepare(
+      "UPDATE approvals SET status='expired', argsPreview=NULL WHERE id=? AND status='pending'",
+    );
+    for (const id of ids) update.run(id);
+  }
+
+  /**
+   * Threads whose work waits for a non-expired pending approval. A change of FullDots is asked for in the
+   * owner's own chat and no run stopped for it, and what a deleted Dot asked is out of sight: neither
+   * holds up the planned work of the chat.
+   */
   pendingThreadIds(): string[] {
     return this.db
       .prepare(
-        "SELECT DISTINCT threadId FROM approvals WHERE status='pending' AND expiresAt>? ORDER BY threadId",
+        `SELECT DISTINCT threadId FROM approvals WHERE status='pending' AND expiresAt>? AND change IS NULL
+         AND dotId ${notDeletedIn(this.db)} ORDER BY threadId`,
       )
       .all(this.now())
       .map((row) => String(row.threadId));

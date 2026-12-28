@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { parseAppHash } from '../src/client/app-hash';
+import { flowHash, parseAppHash } from '../src/client/app-hash';
 
 it('parses the inbox, mission, thread and space hashes', () => {
   expect(parseAppHash('#/inbox')).toEqual({ view: 'inbox' });
@@ -33,6 +33,14 @@ it('keeps #/approvals as an alias that opens the inbox on its Approvals section'
   });
 });
 
+it('opens one task in Flows', () => {
+  expect(parseAppHash(flowHash('task 1'))).toEqual({
+    view: 'tasks',
+    taskId: 'task 1',
+  });
+  expect(parseAppHash('#/flows')).toEqual({ view: 'tasks' });
+});
+
 it('ignores unknown or malformed hashes', () => {
   for (const hash of [
     '',
@@ -42,6 +50,9 @@ it('ignores unknown or malformed hashes', () => {
     '#/inbox/',
     '#/inbox/questions/x',
     '#/mission/1',
+    '#/flows/',
+    '#/flows/a/b',
+    '#/flows/%E0%A4%A',
     '#/dots/d1',
     '#/dots/d1/threads',
     '#/dots/d1/threads/t1/more',

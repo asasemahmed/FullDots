@@ -30,7 +30,7 @@ export class Runner {
       concurrency?: number;
       /** The Dot a task runs on, so two of its tasks are never claimed together. */
       dotOf?: (taskId: string) => string | undefined;
-      /** Told about each failed run, with the task as it is after it. */
+      /** Told about each run that failed or that `stop` cut off, with the task as it is after it. */
       failed?: (task: Task) => void;
     } = {},
   ) {}
@@ -69,11 +69,14 @@ export class Runner {
     clearInterval(this.timer);
     this.timer = undefined;
     for (const task of this.store.tasks()) {
-      if (this.active.has(task.id) && task.lease)
-        this.store.interrupt(
+      if (this.active.has(task.id) && task.lease) {
+        const cutOff = this.store.interrupt(
           { ...task, lease: task.lease },
-          'Server stopped during this run. Review completed effects before retrying.',
+          'FullDots stopped during this run. Look at what is done already before you retry it.',
+          true,
         );
+        if (cutOff) this.options.failed?.(cutOff);
+      }
     }
     this.abortAll();
   }

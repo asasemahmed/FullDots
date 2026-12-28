@@ -69,12 +69,14 @@ export class ApprovalService {
       input.threadId,
       input.toolCallId,
     );
-    if (
-      existing?.status === 'pending' &&
-      existing.tool === input.tool &&
-      existing.argsHash === input.argsHash
-    )
-      return existing;
+    const waiting = input.change
+      ? this.sameChange(input)
+      : existing?.status === 'pending' &&
+          existing.tool === input.tool &&
+          existing.argsHash === input.argsHash
+        ? existing
+        : undefined;
+    if (waiting) return waiting;
     const approval = this.deps.approvals.create({
       ...input,
       toolCallId: existing
@@ -88,6 +90,35 @@ export class ApprovalService {
       url: '/#/approvals',
     });
     return approval;
+  }
+
+  /**
+   * The card that waits for the same change of FullDots, for example because the owner agreed in words and
+   * the Dot asked again. One answer settles both; two would make a new thing twice. When the Dot has read
+   * text from outside since then, the owner has to see that: a new card takes the place of the old one.
+   */
+  private sameChange(input: ApprovalRequestInput): Approval | undefined {
+    const named = ({ outside = [] }: Approval) =>
+      (input.outside ?? []).every((source) =>
+        outside.some(
+          ({ kind, name }) => kind === source.kind && name === source.name,
+        ),
+      );
+    // By the clock of the store: what is still pending after this can be approved.
+    this.deps.approvals.expire();
+    const same = this.deps.approvals
+      .list({
+        status: 'pending',
+        threadId: input.threadId,
+        dotId: input.dotId,
+      })
+      .filter(
+        (approval) =>
+          approval.tool === input.tool && approval.argsHash === input.argsHash,
+      );
+    const waiting = same.find(named);
+    if (!waiting) this.deps.approvals.replace(same.map(({ id }) => id));
+    return waiting;
   }
 
   /**

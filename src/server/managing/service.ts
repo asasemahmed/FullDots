@@ -220,6 +220,9 @@ export class Managing {
       isNew: change.before === null,
       canUndo: !undone && !gone && change.before !== undefined,
       changedSince: now !== change.stamp,
+      ...(area === 'routines' && !undone && now !== GONE
+        ? { routineId: change.targetId }
+        : {}),
     };
   }
 

@@ -185,4 +185,6 @@ export interface ManagedChange {
   canUndo: boolean;
   /** It was changed or came to its end after the Dot changed it, and Undo would take that away too. */
   changedSince: boolean;
+  /** The routine that was changed, as long as it is there: the list links to it. */
+  routineId?: string;
 }

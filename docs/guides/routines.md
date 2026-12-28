@@ -14,7 +14,7 @@ Write it in a chat: "Every weekday at 8, look at the status page of our host and
 
 ## Let the Dot change it later
 
-A Dot can look after its own routines: "Do that at 7:30 from now on", "Pause it while I am away", "Delete the old one".
+A Dot can look after its own routines: "Do that at 7:30 from now on", "Pause it while I am away", "Delete the old one". It can also do something once at a later time within a week: "Tomorrow at 9, collect the news on X".
 
 1. Open the Dot's menu, choose **Edit Dot** and turn on **Routines** under **Managing FullDots**.
 2. Ask for the change in a chat with this Dot.
@@ -22,7 +22,7 @@ A Dot can look after its own routines: "Do that at 7:30 from now on", "Pause it 
 
 ![The card for a change: the task and the time, before and after](../screenshots/guide-routine-change.png)
 
-You do not like it after all? **Undo** is under the reply, and for 30 days in **Settings → Changed by Dots**. That also brings a deleted routine back.
+You do not like it after all? **Undo** is under the reply, and for 30 days in **Settings → Changed by Dots**. That also brings a deleted routine back. **Open** beside it shows the routine in **Flows**.
 
 ## Set it up yourself
 
@@ -32,7 +32,7 @@ You do not like it after all? **Undo** is under the reply, and for 30 days in **
 
    | Kind       | What it does                                           | Example                                     |
    | ---------- | ------------------------------------------------------ | ------------------------------------------- |
-   | **Once**   | Runs one time                                          | "Tomorrow at 9, collect the news on X"      |
+   | **Once**   | Runs one time, right away                              | "Collect the news on X"                     |
    | **Repeat** | Runs again and again                                   | "Every Friday, write the weekly report"     |
    | **Check**  | Only looks, and tells you only when there is something | "Tell me when the price goes below 300"     |
    | **Goal**   | Runs until the goal is reached                         | "Find five suppliers who deliver to Norway" |

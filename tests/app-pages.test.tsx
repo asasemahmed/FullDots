@@ -1,12 +1,23 @@
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it, vi } from 'vitest';
+import { useEffect } from 'react';
+import { act, create, type ReactTestRenderer } from 'react-test-renderer';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 vi.mock('../src/client/api', () => ({ api: vi.fn(), authHeaders: () => ({}) }));
+import { api } from '../src/client/api';
 import { PAGE_HASHES, parseAppHash } from '../src/client/app-hash';
-import { flowsOf } from '../src/client/flows/flow-model';
+import { FlowLine, FlowsPage } from '../src/client/flows/FlowsPage';
+import { flowsOf, liveRoutines } from '../src/client/flows/flow-model';
 import { UsageView } from '../src/client/usage/UsagePage';
 import { lastDays, sumUsage } from '../src/client/usage/usage-summary';
 import type { DailySpend } from '../src/shared/costs';
-import type { Dot, DotSpend, ListedTask, Trigger } from '../src/shared/types';
+import type {
+  Dot,
+  DotSpend,
+  ListedTask,
+  State,
+  Trigger,
+  WorkspaceState,
+} from '../src/shared/types';
 
 const NOW = Date.UTC(2026, 11, 25, 12);
 const nothing = { amount: 0, unpricedTokens: 0, unreportedTurns: 0 };
@@ -217,6 +228,25 @@ describe('flows', () => {
     ]);
   });
 
+  it('counts the routines of a chat that are on or paused', () => {
+    const hourly = { intervalSeconds: 3600 };
+    expect([
+      ...liveRoutines([
+        task('on', { ...hourly, nextRunAt: NOW }),
+        task('failed', { ...hourly, status: 'failed', nextRunAt: NOW }),
+        task('paused', { ...hourly, status: 'paused' }),
+        task('over', hourly),
+        task('cancelled', { ...hourly, status: 'cancelled' }),
+        task('event', { kind: 'event', status: 'queued' }),
+        task('elsewhere', { status: 'queued', threadId: 'other' }),
+        task('nowhere', { status: 'queued', threadId: null }),
+      ]),
+    ]).toEqual([
+      ['chat', 3],
+      ['other', 1],
+    ]);
+  });
+
   it('gives each flow its own runs; those of a trigger are the tasks it started', () => {
     const flows = flowsOf(
       [
@@ -246,6 +276,97 @@ describe('flows', () => {
     expect(runs('on')).toEqual(['r1']);
     expect(runs('t')).toEqual(['e1', 'e2']);
     expect(flows.find((flow) => flow.id === 't')!.state).toBe('attention');
+  });
+});
+
+describe('a link to one routine', () => {
+  let page: ReactTestRenderer;
+  afterEach(async () => {
+    await act(async () => page.unmount());
+    vi.unstubAllGlobals();
+  });
+
+  it('opens its line, whatever the page showed before', async () => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    const scrolled: string[] = [];
+    vi.stubGlobal('document', {
+      getElementById: (id: string) => ({
+        scrollIntoView: () => scrolled.push(id),
+      }),
+    });
+    vi.mocked(api).mockImplementation(async (path) =>
+      path === '/triggers'
+        ? { triggers: [] }
+        : path === '/runs'
+          ? { runs: [] }
+          : { events: [], runs: [] },
+    );
+    const hourly = { intervalSeconds: 3600, nextRunAt: NOW, updatedAt: 1 };
+    /** What is around the page goes to its top when it opens. */
+    const Page = (props: Parameters<typeof FlowsPage>[0]) => {
+      useEffect(() => void scrolled.push('top'), [props.focus]);
+      return <FlowsPage {...props} />;
+    };
+    const show = (focus?: { taskId: string }, more: ListedTask[] = []) => (
+      <Page
+        focus={focus}
+        state={
+          {
+            settings: { paused: false, researchAllowed: true },
+            tasks: [task('a', hourly), task('b', hourly), ...more],
+          } as unknown as State
+        }
+        workspace={
+          {
+            dots: [],
+            conversations: [],
+            setup: { missing: [] },
+          } as unknown as WorkspaceState
+        }
+        approvals={[]}
+        handoffs={[]}
+        version={0}
+        mutate={async () => true}
+        onRefresh={async () => {}}
+        onOpenThread={() => {}}
+        onOpenInbox={() => {}}
+        onSchedule={() => {}}
+        onTrigger={() => {}}
+      />
+    );
+    const open = () =>
+      page.root
+        .findAllByType(FlowLine)
+        .filter(({ props }) => props.open)
+        .map(({ props }) => props.flow.id);
+    await act(async () => {
+      page = create(show());
+    });
+    expect(open()).toEqual([]);
+    // The owner looks for something else at the moment.
+    const search = () =>
+      page.root.findByProps({ 'aria-label': 'Search tasks' }).props;
+    await act(async () => search().onChange({ target: { value: 'nothing' } }));
+    expect(page.root.findAllByType(FlowLine)).toEqual([]);
+
+    await act(async () => page.update(show({ taskId: 'b' })));
+    expect(search().value).toBe('');
+    expect(open()).toEqual(['b']);
+    expect(scrolled).toEqual(['top', 'top', 'flow-b']);
+
+    // The same link once more, with the line still open.
+    scrolled.length = 0;
+    await act(async () => page.update(show({ taskId: 'b' })));
+    expect(open()).toEqual(['b']);
+    expect(scrolled).toEqual(['top', 'flow-b']);
+
+    // A new routine can come into the list after its link was opened.
+    const focus = { taskId: 'c' };
+    await act(async () => page.update(show(focus)));
+    expect(open()).toEqual([]);
+    await act(async () => page.update(show(focus, [task('c', hourly)])));
+    expect(open()).toEqual(['c']);
+    expect(scrolled).toEqual(['top', 'flow-b', 'top', 'flow-c']);
   });
 });
 

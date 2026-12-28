@@ -76,7 +76,7 @@ Keep backups private: they hold your conversations. The same goes for the data a
 
 ## Pausing
 
-**Pause all Dots** in the top bar stops every Dot. To pause one Dot, use **Pause Dot** in its sidebar menu. A paused Dot starts no turns: chat shows that it is paused, its running turn is stopped, and its running background tasks are marked Interrupted. Its scheduled tasks, goals, trigger events, hand-offs and resumes wait until you resume it. The first message of a new chat waits too: the chat shows it, and sends it once the Dot is resumed and that chat is open. It waits in the page, so reloading the page drops it. Webhooks are still accepted and queued; polls wait.
+**Pause all Dots** in the top bar stops every Dot. To pause one Dot, use **Pause Dot** in its sidebar menu. A paused Dot starts no turns: chat shows that it is paused, its running turn is stopped, and its running background tasks are marked Interrupted. A run that was cut off like this is not repeated, but its schedule goes on after you resume the Dot. Its scheduled tasks, goals, trigger events, hand-offs and resumes wait until you resume it. The first message of a new chat waits too: the chat shows it, and sends it once the Dot is resumed and that chat is open. It waits in the page, so reloading the page drops it. Webhooks are still accepted and queued; polls wait.
 
 ## Dot notes
 

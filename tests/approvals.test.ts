@@ -924,6 +924,34 @@ describe('approval gate', () => {
     expect(svc.notify).toHaveBeenCalledTimes(1);
   });
 
+  it('has one card for the same change of FullDots, which names all that was read', () => {
+    const { service, approvals } = services();
+    const site = (name: string) => ({ kind: 'website' as const, name });
+    // Some providers use the same id for every call.
+    const ask = (toolCallId: string, ...names: string[]) =>
+      service.request({
+        threadId: 't1',
+        dotId: 'd1',
+        toolCallId,
+        tool: 'change_routine',
+        argsHash: 'hash',
+        summary: 'Dot wants to create a routine',
+        argsRedacted: '',
+        change: { what: 'create a routine', rows: [], undo: true },
+        outside: names.map(site),
+      });
+    const first = ask('call_0');
+    expect(ask('call_0').id).toBe(first.id);
+    expect(ask('call_1').id).toBe(first.id);
+    const second = ask('call_0', 'evil.example');
+    expect(second.outside).toEqual([site('evil.example')]);
+    expect(ask('call_2').id).toBe(second.id);
+    expect(approvals.list({ status: 'pending' }).map(({ id }) => id)).toEqual([
+      second.id,
+    ]);
+    expect(() => service.decide(first.id, 'approve')).toThrow();
+  });
+
   it('keeps an advisory approval from unlocking the next gated call', async () => {
     const r = rig();
     const asked = resultOf(

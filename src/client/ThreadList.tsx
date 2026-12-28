@@ -54,6 +54,7 @@ function ChatRow({
   onMark,
   onDeleted,
   nest,
+  routines = 0,
   pulse = false,
   unread = false,
 }: {
@@ -76,6 +77,8 @@ function ChatRow({
   onDeleted: () => void;
   /** Teammates' chats nested under this one: how deep it sits, and its own nested chats. */
   nest?: { depth: number; count: number; open: boolean; onToggle: () => void };
+  /** How many routines go away with it. */
+  routines?: number;
   /** Work is running in it, or in a chat nested under it. */
   pulse?: boolean;
   /** It has a reply the owner has not seen. */
@@ -167,12 +170,18 @@ function ChatRow({
         />
       </li>
     );
-  if (mode === 'confirm')
+  if (mode === 'confirm') {
+    const rest =
+      routines > 1
+        ? ` and its ${routines} routines`
+        : routines
+          ? ' and its routine'
+          : '';
     return (
       <li
         className="sb-chat confirming"
         role="group"
-        aria-label={`Delete ${chat.title}?`}
+        aria-label={`Delete ${chat.title}${rest}?`}
         onKeyDown={(event) => {
           if (event.key === 'Escape') {
             event.stopPropagation();
@@ -180,7 +189,7 @@ function ChatRow({
           }
         }}
       >
-        <span className="sb-confirm-text">Delete this chat?</span>
+        <span className="sb-confirm-text">Delete this chat{rest}?</span>
         <button
           type="button"
           className="sb-pill danger"
@@ -206,6 +215,7 @@ function ChatRow({
         </button>
       </li>
     );
+  }
   const depth = nest?.depth ?? 0;
   return (
     <li
@@ -341,6 +351,7 @@ export function ThreadList({
   chats,
   dots,
   selectedId,
+  routines,
   unread,
   newChatLabel = 'New chat',
   onNewChat,
@@ -358,6 +369,8 @@ export function ThreadList({
   chats: ConversationSummary[];
   dots: Dot[];
   selectedId?: string;
+  /** How many routines each chat has. */
+  routines?: ReadonlyMap<string, number>;
   unread?: ReadonlySet<string>;
   newChatLabel?: string;
   /** The first row starts a new chat; left out when there is none. */
@@ -451,6 +464,7 @@ export function ThreadList({
             open,
             onToggle: () => fold(chat.id),
           }}
+          routines={routines?.get(chat.id)}
           pulse={workRunning(chat, tree)}
           unread={unread?.has(chat.id)}
         />

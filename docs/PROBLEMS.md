@@ -226,7 +226,7 @@ If FullDots says that your alias forwards ports (`LocalForward`, `RemoteForward`
 
 ### A Dot stopped in the middle
 
-**Why.** It waits for you: for an approval, an answer, or your turn on its computer. Planned work in the same chat waits too.
+**Why.** It waits for you: for an approval, an answer, or your turn on its computer. Planned work in the same chat waits too, except when all that waits is a change in FullDots, such as a new routine.
 
 **What to do.** Open the **Inbox**. Everything that waits for you is there. See [Approvals and the Inbox](guides/approve-and-inbox.md).
 
@@ -234,7 +234,8 @@ If FullDots says that your alias forwards ports (`LocalForward`, `RemoteForward`
 
 - **FullDots was off, or the Dot was paused.** The flow runs once as soon as it can and is then back on its schedule. In the desktop app, **Settings → App and updates** can keep the computer awake.
 - **The run before was still going.** That time is skipped.
-- **It shows Interrupted.** A restart cut the run off. Some of its work may be done already, so FullDots waits: look at it, then choose **Retry after review**.
+- **It shows Interrupted.** A run was cut off, for example by a restart. Some of its work may be done already, so FullDots does not repeat that run. A flow with a schedule goes on at its next time. To do the run again, look at what is done, then choose **Retry after review**.
+- **Its chat waits for you.** Open the **Inbox** and answer what is there.
 - **It switched itself off.** That happens after ten failed runs in a row. Read the reason in **Flows**, fix it, and choose **Retry task**.
 
 ## On a server

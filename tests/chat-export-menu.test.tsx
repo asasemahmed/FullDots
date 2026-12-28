@@ -1,4 +1,4 @@
-// The export actions in a chat's menu, and what the row says after a copy.
+// The actions in a chat's menu: what the row says after a copy, and what goes away with a chat.
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { RowMenuItem } from '../src/client/sidebar/RowMenu';
@@ -24,7 +24,10 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-const mount = (onExport: (id: string, action: string) => Promise<boolean>) =>
+const mount = (
+  onExport: (id: string, action: string) => Promise<boolean>,
+  routines?: number,
+) =>
   act(() => {
     view = create(
       <ThreadList
@@ -41,6 +44,7 @@ const mount = (onExport: (id: string, action: string) => Promise<boolean>) =>
           },
         ]}
         dots={[]}
+        routines={new Map(routines ? [['t1', routines]] : [])}
         onSelect={() => {}}
         onRename={async () => true}
         onDelete={async () => true}
@@ -52,6 +56,21 @@ const choose = (label: string) =>
   act(async () => menu.items.find((item) => item.label === label)!.onSelect());
 const status = () =>
   view.root.findByProps({ className: 'sb-chat-copied' }).children.join('');
+
+it.each([
+  [undefined, ''],
+  [1, ' and its routine'],
+  [2, ' and its 2 routines'],
+])('says what goes away with a chat: %s routines', async (count, rest) => {
+  mount(async () => true, count);
+  await choose('Delete');
+  expect(
+    view.root.findByProps({ className: 'sb-confirm-text' }).children.join(''),
+  ).toBe(`Delete this chat${rest}?`);
+  expect(view.root.findByProps({ role: 'group' }).props['aria-label']).toBe(
+    `Delete Plan the launch${rest}?`,
+  );
+});
 
 it('offers each export action and says when a chat was copied', async () => {
   const onExport = vi.fn(async () => true);
