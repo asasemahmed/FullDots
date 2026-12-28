@@ -202,7 +202,7 @@ FullDots has one look, shared by the app and its website, and it opens in the da
 
 ## Connect your tools
 
-![The Store with connectors for Notion, Linear, Atlassian, Asana, Intercom and Monday](docs/screenshots/store.png)
+![The Store: Notion and GitHub are connected, Linear waits for a sign-in, and more connectors to add stand below](docs/screenshots/store-connectors.png)
 
 <sub><b>The Store.</b> Connect Notion, Linear, Atlassian, Sentry, Stripe and more over MCP, signed in with your browser. Skills, prompts and ready-made Dots and teams are here too.</sub>
 

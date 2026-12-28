@@ -7,11 +7,12 @@ vi.mock('../src/client/api', () => ({
 import {
   ModelProviderGallery,
   ModelProviderRequestError,
-  defaultModelLabel,
+  defaultModelSource,
   filterPresets,
   filterProviders,
+  groupPresets,
   hostPath,
-  presetCaption,
+  providerNote,
   providerRequest,
   providerStatus,
   providerSubtitle,
@@ -46,7 +47,7 @@ import {
 } from '../src/client/ModelPicker';
 import { PlanMeters, resetTime } from '../src/client/PlanUsage';
 import { ModelProvidersSettings } from '../src/client/ModelProvidersSettings';
-import { ModelLogo, modelMark } from '../src/client/model-logos';
+import { ModelLogo, modelMark, modelMaker } from '../src/client/model-logos';
 import { WorkspaceDialog } from '../src/client/WorkspaceDialog';
 import {
   modelPreset,
@@ -101,11 +102,9 @@ describe('provider status', () => {
   it('says Ready with the model count, or without it until known', () => {
     expect(providerStatus(groq, preset('groq'), 42)).toMatchObject({
       tone: 'ok',
-      label: 'Ready · 42 models',
+      label: '42 models ready',
     });
-    expect(providerStatus(groq, preset('groq'), 1).label).toBe(
-      'Ready · 1 model',
-    );
+    expect(providerStatus(groq, preset('groq'), 1).label).toBe('1 model ready');
     expect(providerStatus(groq, preset('groq')).label).toBe('Ready');
     expect(
       providerStatus(view({ lastTestedAt: null }), preset('groq')).label,
@@ -119,7 +118,7 @@ describe('provider status', () => {
         .label,
     ).toBe('Ready');
     expect(providerStatus(envProvider, preset('openrouter'), 12).label).toBe(
-      'Ready · 12 models',
+      '12 models ready',
     );
   });
 
@@ -165,7 +164,7 @@ describe('provider status', () => {
 
   it('needs no key for a provider whose key kind is none', () => {
     expect(providerStatus(ollama, preset('ollama'), 3).label).toBe(
-      'Ready · 3 models',
+      '3 models ready',
     );
   });
 });
@@ -180,16 +179,44 @@ describe('names, captions and filters', () => {
     );
     expect(
       providerSubtitle({ ...groq, name: 'Work Groq' }, preset('groq')),
-    ).toBe('Groq · api.groq.com/openai/v1');
+    ).toBe('Groq at api.groq.com/openai/v1');
   });
 
-  it('captions presets by how they run', () => {
-    expect(presetCaption(preset('groq')).label).toBe('API key');
-    expect(presetCaption(preset('ollama')).label).toBe('Runs on this computer');
-    expect(presetCaption(preset('lmstudio')).label).toBe(
-      'Runs on this computer',
+  it('says how it gets in, and where a server of your own is', () => {
+    const note = (extra: Partial<ModelProviderView>, id = 'groq') =>
+      providerNote({ ...groq, ...extra }, preset(id));
+    expect(note({ key: { kind: 'stored', set: true, last4: 'a1b2' } })).toBe(
+      'Key ending in a1b2',
     );
-    expect(presetCaption(preset('custom')).label).toBe('Any compatible server');
+    expect(
+      note({ key: { kind: 'env', set: true, envName: 'GROQ_API_KEY' } }),
+    ).toBe('Key from GROQ_API_KEY');
+    expect(note({ key: { kind: 'stored', set: true, signedIn: true } })).toBe(
+      'Signed in',
+    );
+    expect(
+      note({
+        name: 'Work',
+        key: { kind: 'stored', set: true, signedIn: true, account: 'Sam' },
+      }),
+    ).toBe('Groq: Signed in as Sam');
+    expect(providerNote(ollama, preset('ollama'))).toBe('localhost:11434/v1');
+    expect(providerNote(envProvider, preset('openrouter'))).toMatch(
+      /^From \.env, /,
+    );
+  });
+
+  it('groups presets by what you need for them, each in one group', () => {
+    const groups = groupPresets(modelPresets);
+    expect(groups.map((group) => group.id)).toEqual(['sign-in', 'key', 'own']);
+    expect(groups.flatMap((group) => group.presets)).toHaveLength(
+      modelPresets.length,
+    );
+    const ids = (index: number) => groups[index]!.presets.map((p) => p.id);
+    expect(ids(0)).toContain('chatgpt');
+    expect(ids(1)).toContain('groq');
+    expect(ids(2)).toEqual(['ollama', 'lmstudio', 'custom']);
+    expect(groupPresets([preset('groq')])).toHaveLength(1);
   });
 
   it('filters providers and presets by name, address and description', () => {
@@ -207,11 +234,12 @@ describe('names, captions and filters', () => {
     expect(filterPresets(modelPresets, 'zzz')).toEqual([]);
   });
 
-  it('labels the default model with its provider', () => {
-    expect(
-      defaultModelLabel({ providerId: 'p-groq', model: 'llama-3.3' }, [groq]),
-    ).toBe('Groq · llama-3.3');
-    expect(defaultModelLabel(null, [groq])).toBe('');
+  it('says which provider the default model comes from', () => {
+    const from = (providerId: string) =>
+      defaultModelSource({ providerId, model: 'm' }, [groq, envProvider]);
+    expect(from('p-groq')).toBe('Groq');
+    expect(from('env')).toBe('the provider in .env');
+    expect(from('gone')).toBe('gone');
   });
 });
 
@@ -224,12 +252,44 @@ describe('model logos', () => {
       expect(html).toContain(`data-preset="${item.id}"`);
       expect(html).toContain('width:56px');
     }
-    expect(modelMark('anthropic').kind).toBe('brand');
-    expect(modelMark('groq').kind).toBe('glyph');
+    // Every provider has its own logo; only a server of your own has none.
+    expect(modelPresets.filter((p) => modelMark(p.id).kind !== 'logo')).toEqual(
+      [preset('custom')],
+    );
     expect(modelMark('nope')).toBe(modelMark('custom'));
     expect(renderToStaticMarkup(<ModelLogo size={20} />)).toContain(
       'data-preset="custom"',
     );
+  });
+
+  it.each([
+    ['claude-sonnet-5-6', 'claude'],
+    ['anthropic/claude-opus-5-6', 'claude'],
+    ['openai/gpt-oss-120b', 'openai'],
+    ['o3-mini', 'openai'],
+    ['models/gemini-3-pro', 'gemini'],
+    ['google/gemini-3-pro', 'gemini'],
+    ['gemma3:4b', 'google'],
+    ['accounts/fireworks/models/llama-v3p1-8b', 'meta'],
+    ['meta-llama/llama-4', 'meta'],
+    ['deepseek-ai/DeepSeek-V4', 'deepseek'],
+    ['kimi-k3', 'kimi'],
+    ['glm-5.2', 'zai'],
+    ['qwen4-coder', 'qwen'],
+    ['nvidia/llama-3.1-nemotron-70b', 'nvidia'],
+    // Built on Llama, not made by Meta; and names that only start alike.
+    ['nousresearch/hermes-3-llama-3.1-405b', undefined],
+    ['phind-codellama', undefined],
+    ['big-pickle', undefined],
+  ])('knows who made %s', (model, maker) => {
+    expect(modelMaker(model)).toBe(maker);
+  });
+
+  it('shows the maker of a model, or the provider when it cannot tell', () => {
+    const html = (model: string) =>
+      renderToStaticMarkup(<ModelLogo presetId="openrouter" model={model} />);
+    expect(html('x-ai/grok-5')).toContain('data-brand="xai"');
+    expect(html('some/model')).toContain('data-brand="openrouter"');
   });
 });
 
@@ -252,17 +312,20 @@ describe('Models gallery', () => {
 
   it('introduces the tab and shows the default model with a Change button', () => {
     const html = render();
-    expect(html).toContain('>Models</h3>');
     expect(html).toContain(
       'Sign in, or bring your own keys. Keys are encrypted on this computer and never shown again.',
     );
-    expect(html).toContain('Default model');
-    expect(html).toContain('Default (from .env) · deepseek/deepseek-v4');
+    expect(html).toContain('>deepseek/deepseek-v4<');
+    expect(html).toContain('Default model from the provider in .env.');
+    // The logo of who made the model, not of who serves it.
+    expect(html.split('aria-label="Default model"')[1]).toMatch(
+      /^[^>]*><span[^>]*data-brand="deepseek"/,
+    );
     expect(html).toContain('>Change</button>');
     expect(html).toContain('Search providers');
   });
 
-  it('lists your providers with a status pill each', () => {
+  it('lists your providers with the state of each', () => {
     const html = render({
       providers: [
         envProvider,
@@ -276,53 +339,54 @@ describe('Models gallery', () => {
       ],
     });
     expect(html).toContain('Your providers');
-    expect(html).toContain('Ready · 42 models');
+    expect(html).toContain('42 models ready');
     expect(html).toContain('Key missing');
     expect(html).toContain('Not running');
     expect(html).toContain('>Error<');
     expect(html).toContain('401 Unauthorized');
     expect(html).toContain('>Disabled<');
-    expect(html).toContain('cn-pill-ok');
-    expect(html).toContain('cn-pill-warn');
-    expect(html).toContain('cn-pill-bad');
-    expect(html).toContain('cn-pill-neutral');
+    for (const tone of ['ok', 'warn', 'bad', 'neutral'])
+      expect(html).toContain(`data-tone="${tone}"`);
   });
 
   it('marks the .env provider "From .env" and the default provider "Default"', () => {
     const html = render();
-    expect(html.match(/From \.env/g)).toHaveLength(1);
-    expect(html).toContain('mp-badge-default');
-    // The .env card's name is its button, and it is the default.
+    expect(html.match(/>From \.env, /g)).toHaveLength(1);
+    expect(html.match(/class="mp-is-default"/g)).toHaveLength(1);
+    // The .env row's name is its button, and it is the default.
     expect(html).toMatch(/data-provider="env"[\s\S]*?Default \(from \.env\)/);
   });
 
-  it('offers every preset once, with the right caption and a logo', () => {
+  it('offers every preset once, with a logo, by what you need for it', () => {
     const html = render();
     expect(html).toContain('Add a provider');
     for (const item of modelPresets) {
       expect(html).toContain(`data-preset="${item.id}"`);
-      expect(html).toContain(item.description);
+      expect(html).toContain(item.description.replace(/\.$/, ''));
     }
-    expect(html.match(/class="cg-card cg-card-preset"/g)?.length).toBe(
-      modelPresets.length,
+    expect(html.match(/class="cg-item"/g)).toHaveLength(modelPresets.length);
+    for (const title of [
+      'Sign in with your account',
+      'Paste an API key',
+      'Your own computer or server',
+    ])
+      expect(html).toContain(`>${title}</h4>`);
+    expect(html.match(/>or API key</g)).toHaveLength(
+      modelPresets.filter((p) => p.signIn === 'or-key').length,
     );
-    expect(html.match(/API key</g)?.length).toBe(
-      modelPresets.filter(
-        (p) => !p.local && p.id !== 'custom' && p.signIn !== 'only',
-      ).length,
-    );
-    expect(html.match(/Runs on this computer</g)).toHaveLength(2);
-    expect(html.match(/Any compatible server</g)).toHaveLength(1);
-    // The Groq preset says one is added; the .env provider does not count.
-    expect(html).toContain('1 added');
+    // Groq and Ollama are added; the .env provider does not count.
+    expect(html.match(/Added</g)).toHaveLength(2);
     expect(html).toContain('OpenRouter');
     expect(html).toContain('perplexity/');
+    expect(render({ providers: [groq, { ...groq, id: 'p2' }] })).toContain(
+      '2 added<',
+    );
   });
 
   it('invites the first provider when there are none', () => {
     const html = render({ providers: [], defaultModel: null });
     expect(html).toContain('No providers yet.');
-    expect(html).toContain('None yet.');
+    expect(html).toContain('No default model yet');
     expect(html).not.toContain('>Change</button>');
     expect(html).not.toContain('Your providers');
   });
@@ -1066,7 +1130,8 @@ describe('Models tab container', () => {
       />,
     );
     expect(html).toContain('cx-root');
-    expect(html).toContain('Groq · llama-3.3-70b');
+    expect(html).toContain('>llama-3.3-70b<');
+    expect(html).toContain('Default model from Groq.');
     expect(html).toContain('Your providers');
     expect(html).not.toContain('Loading models');
   });

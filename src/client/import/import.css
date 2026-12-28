@@ -6,6 +6,16 @@
 .import-chats p {
   margin: 0;
 }
+.import-from {
+  display: flex;
+  gap: 8px;
+}
+.import-found {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
 .import-intro,
 .import-hint {
   color: var(--muted);

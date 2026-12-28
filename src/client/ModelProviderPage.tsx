@@ -28,7 +28,7 @@ import {
   Zap,
   type LucideIcon,
 } from 'lucide-react';
-import { ModelLogo } from './model-logos';
+import { MakerLogo, ModelLogo, servesManyMakers } from './model-logos';
 import { PlanUsage } from './PlanUsage';
 import { useModelSignIn } from './start/useModelSignIn';
 import {
@@ -1055,7 +1055,7 @@ function ProviderForm(
   return (
     <>
       <header className="cs-head">
-        <ModelLogo presetId={view?.presetId ?? preset.id} size={56} />
+        <ModelLogo presetId={view?.presetId ?? preset.id} size={48} />
         <div className="cs-head-id">
           <div className="cs-title-row">
             <h3 className="cs-title" id={titleId}>
@@ -1516,6 +1516,9 @@ function ProviderForm(
                           const context = formatContext(model.contextLength);
                           return (
                             <li className="mp-model" key={model.id}>
+                              {servesManyMakers(preset.id) && (
+                                <MakerLogo model={model.id} />
+                              )}
                               <span className="mp-model-id">
                                 <strong title={model.id}>
                                   {model.name && model.name !== model.id

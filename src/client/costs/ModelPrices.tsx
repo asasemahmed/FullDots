@@ -7,6 +7,7 @@ import {
   type ModelSpend,
 } from '../../shared/costs';
 import { api } from '../api';
+import { MakerLogo } from '../model-logos';
 import './costs.css';
 
 const FIELDS = [
@@ -87,6 +88,7 @@ function PriceRow({
         onSubmit={(event) => void save(event)}
       >
         <span className="price-model">
+          <MakerLogo model={model} />
           <strong>{model}</strong>
           <small>
             {providerName} · {tokenText(tokens.input + tokens.output)} tokens ·{' '}

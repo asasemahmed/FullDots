@@ -27,7 +27,7 @@ For [Full desktop](COMPUTERS.md#full-desktop), only the latest screenshot is add
 ## Add a provider
 
 1. Open **Settings** and choose **Models**.
-2. Choose **Add provider**, then pick a preset. Choose **Custom (OpenAI-compatible)** for any other server that speaks the OpenAI chat API.
+2. Pick one under **Add a provider**. Choose **Custom (OpenAI-compatible)** for any other server that speaks the OpenAI chat API.
 3. Choose how the key is supplied:
    - **Paste a key.** The key is encrypted on this computer and never shown again.
    - **Use a variable from .env.** Type the variable name, for example `GROQ_API_KEY`. Only the name is saved. Set the variable in `.env` and restart the server.

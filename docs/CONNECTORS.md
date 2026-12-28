@@ -15,8 +15,8 @@ A Dot sees each connector tool as `mcp__<connector>__<tool>`. The name uses only
 
 ## Add a connector
 
-1. Open **Settings** and find **Connectors** under Service setup.
-2. Choose **Add connector**. Pick a preset (see [Presets](#presets)), or fill in the custom form: a name, a transport, and either a URL (Streamable HTTP) or a command, arguments and working directory (stdio).
+1. Open **Store** and choose **Connectors**.
+2. Under **Add a connector**, pick a preset (see [Presets](#presets)). Or choose **Custom connector** and fill in the form: a name, a transport, and either a URL (Streamable HTTP) or a command, arguments and working directory (stdio).
 3. For each header or environment row, choose **env** to name an environment variable, or **literal** to type a value that is not a secret. See [Environment references](#environment-references-and-secrets).
 4. Save. Names can be up to 40 characters: letters, digits, spaces, `_` and `-`, starting with a letter or digit. Each name is unique.
 

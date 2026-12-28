@@ -18,7 +18,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { api } from './api';
-import { ModelLogo } from './model-logos';
+import { MakerLogo, ModelLogo, servesManyMakers } from './model-logos';
 import { isCloudModel } from '../shared/file-reader';
 import type { ModelInfo } from '../shared/model-presets';
 import { isComposingKey } from './composing';
@@ -602,7 +602,11 @@ export function ModelPicker({
                       key={provider.id}
                     >
                       <div className="mp-group-head">
-                        <ModelLogo presetId={provider.presetId} size={22} />
+                        <ModelLogo
+                          presetId={provider.presetId}
+                          size={16}
+                          plain
+                        />
                         <span className="mp-group-name">{provider.name}</span>
                         <span className="mp-group-count">
                           {group.total} {group.total === 1 ? 'model' : 'models'}
@@ -651,6 +655,9 @@ export function ModelPicker({
                               })
                             }
                           >
+                            {servesManyMakers(provider.presetId) && (
+                              <MakerLogo model={model.id} />
+                            )}
                             <span className="mp-opt-main">
                               <strong title={model.id}>
                                 {model.name && model.name !== model.id

@@ -1,122 +1,139 @@
-// Brand marks for model providers. Logos come from Simple Icons (CC0; each mark stays its
-// owner's trademark), imported one by one so only these are bundled. Providers without a mark
-// there get a Lucide glyph in the brand colour. Everything is inline SVG: the app's CSP allows
-// no remote images.
-import {
-  siAnthropic,
-  siDeepseek,
-  siGooglegemini,
-  siLmstudio,
-  siMistralai,
-  siOllama,
-  type SimpleIcon,
-} from 'simple-icons';
-import {
-  Cpu,
-  Flame,
-  Layers,
-  MessageCircle,
-  Orbit,
-  Server,
-  Sparkles,
-  SquareTerminal,
-  Zap,
-  type LucideIcon,
-} from 'lucide-react';
-
-export type ModelMark =
-  | { kind: 'brand'; icon: SimpleIcon }
-  | { kind: 'glyph'; icon: LucideIcon; hex: string };
-
-const brand = (icon: SimpleIcon): ModelMark => ({ kind: 'brand', icon });
-const glyph = (icon: LucideIcon, hex: string): ModelMark => ({
-  kind: 'glyph',
-  icon,
-  hex,
-});
+// The logos of model providers, and of the companies that make the models they serve.
+import { Box, Server } from 'lucide-react';
+import { BrandLogo, glyph, logo, type BrandMark } from './brands/BrandLogo';
 
 /** Keyed by preset id. */
-const MARKS: Record<string, ModelMark> = {
-  openai: glyph(Sparkles, '#0E8F6E'),
-  anthropic: brand(siAnthropic),
-  gemini: brand(siGooglegemini),
-  chatgpt: glyph(MessageCircle, '#0E8F6E'),
-  opencode: glyph(SquareTerminal, '#242424'),
-  'opencode-go': glyph(SquareTerminal, '#242424'),
-  // Simple Icons lists OpenRouter in pale grey, weak on a light tile: use the brand blue.
-  openrouter: glyph(Orbit, '#6467F2'),
-  groq: glyph(Zap, '#F55036'),
-  mistral: brand(siMistralai),
-  deepseek: brand(siDeepseek),
-  xai: glyph(Orbit, '#242424'),
-  together: glyph(Layers, '#0F6FFF'),
-  fireworks: glyph(Flame, '#E9631A'),
-  cerebras: glyph(Cpu, '#E5461E'),
-  ollama: brand(siOllama),
-  lmstudio: brand(siLmstudio),
-  custom: glyph(Server, '#5B6170'),
+const MARKS: Record<string, BrandMark> = {
+  openai: logo('openai'),
+  chatgpt: logo('openai'),
+  anthropic: logo('anthropic'),
+  gemini: logo('gemini'),
+  opencode: logo('opencode'),
+  'opencode-go': logo('opencode'),
+  openrouter: logo('openrouter'),
+  groq: logo('groq'),
+  mistral: logo('mistral'),
+  deepseek: logo('deepseek'),
+  xai: logo('xai'),
+  together: logo('together'),
+  fireworks: logo('fireworks'),
+  cerebras: logo('cerebras'),
+  ollama: logo('ollama'),
+  lmstudio: logo('lmstudio'),
+  custom: glyph(Server),
 };
 
 /** The mark for a preset id; anything unknown looks like a custom server. */
-export function modelMark(presetId?: string | null): ModelMark {
+export function modelMark(presetId?: string | null): BrandMark {
   return (presetId && MARKS[presetId]) || MARKS.custom!;
 }
 
-/** Readable brand colour for a mark on a light tile (very light colours fall back to ink). */
-export function modelMarkColor(mark: ModelMark): string {
-  const hex = mark.kind === 'brand' ? `#${mark.icon.hex}` : mark.hex;
-  const value = parseInt(hex.slice(1), 16);
-  const r = (value >> 16) & 255;
-  const g = (value >> 8) & 255;
-  const b = value & 255;
-  const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
-  return luminance > 0.72 ? '#242424' : hex;
-}
+/** Providers that serve the models of many makers: a list there says who made each model. */
+const MANY_MAKERS = new Set([
+  'openrouter',
+  'opencode',
+  'opencode-go',
+  'groq',
+  'together',
+  'fireworks',
+  'cerebras',
+  'ollama',
+  'lmstudio',
+  'custom',
+]);
+export const servesManyMakers = (presetId?: string | null) =>
+  !presetId || MANY_MAKERS.has(presetId);
+
+/** The maker as the providers write it in front of a model: "meta-llama/llama-3.3-70b". */
+const VENDORS: Record<string, string> = {
+  anthropic: 'claude',
+  openai: 'openai',
+  google: 'google',
+  'meta-llama': 'meta',
+  mistralai: 'mistral',
+  deepseek: 'deepseek',
+  'deepseek-ai': 'deepseek',
+  'x-ai': 'xai',
+  qwen: 'qwen',
+  moonshotai: 'kimi',
+  'z-ai': 'zai',
+  'zai-org': 'zai',
+  minimax: 'minimax',
+  minimaxai: 'minimax',
+  nvidia: 'nvidia',
+  microsoft: 'microsoft',
+  cohere: 'cohere',
+  perplexity: 'perplexity',
+};
+/** How the name of a model starts, for each maker. */
+const FAMILIES: [RegExp, string][] = [
+  [/^claude/, 'claude'],
+  [/^(gpt|chatgpt|codex|o[134](-|$))/, 'openai'],
+  [/^gemini/, 'gemini'],
+  [/^gemma/, 'google'],
+  [/^(meta-)?llama/, 'meta'],
+  [
+    /^(open-)?(mistral|mixtral|codestral|devstral|ministral|magistral|pixtral)/,
+    'mistral',
+  ],
+  [/^deepseek/, 'deepseek'],
+  [/^grok/, 'xai'],
+  [/^(qwen|qwq)/, 'qwen'],
+  [/^(kimi|moonshot)/, 'kimi'],
+  [/^glm/, 'zai'],
+  [/^minimax/, 'minimax'],
+  [/^nemotron/, 'nvidia'],
+  [/^phi[-\d]/, 'microsoft'],
+  [/^command/, 'cohere'],
+  [/^sonar/, 'perplexity'],
+];
 
 /**
- * A square logo tile: the mark in its colour on a soft tint of that colour. `size` is the
- * tile edge in pixels; the mark fills about 55% of it.
+ * Who made a model, from its id. Only the maker in front of it or the start of its own name counts:
+ * "hermes-3-llama-3.1" was built on Llama, but Meta did not make it.
  */
+export function modelMaker(model: string): string | undefined {
+  const parts = model.toLowerCase().split('/');
+  const name = parts.at(-1)!;
+  if (name.startsWith('gemini')) return 'gemini';
+  const vendor = parts.length > 1 ? VENDORS[parts.at(-2)!] : undefined;
+  return vendor ?? FAMILIES.find(([family]) => family.test(name))?.[1];
+}
+
+/** A provider's logo. With `model`, the logo of who made that model, where its id tells. */
 export function ModelLogo({
   presetId,
-  size = 48,
+  model,
+  size = 40,
+  plain,
 }: {
   presetId?: string | null;
+  model?: string;
+  size?: number;
+  plain?: boolean;
+}) {
+  const maker = model ? modelMaker(model) : undefined;
+  return (
+    <BrandLogo
+      mark={maker ? logo(maker) : modelMark(presetId)}
+      size={size}
+      plain={plain}
+      className="model-logo"
+      preset={presetId ?? 'custom'}
+    />
+  );
+}
+
+/** The maker of a model, small and without a tile, for a line in a list of models. */
+export function MakerLogo({
+  model,
+  size = 18,
+}: {
+  model: string;
   size?: number;
 }) {
-  const mark = modelMark(presetId);
-  const color = modelMarkColor(mark);
-  const inner = Math.round(size * 0.55);
+  const maker = modelMaker(model);
   return (
-    <span
-      className="connector-logo model-logo"
-      data-preset={presetId ?? 'custom'}
-      aria-hidden="true"
-      style={{
-        width: size,
-        height: size,
-        borderRadius: Math.round(size * 0.26),
-        color,
-        background: `color-mix(in srgb, ${color} 10%, #fff)`,
-        boxShadow: `inset 0 0 0 1px color-mix(in srgb, ${color} 18%, transparent)`,
-        display: 'inline-grid',
-        placeItems: 'center',
-        flex: 'none',
-      }}
-    >
-      {mark.kind === 'brand' ? (
-        <svg
-          viewBox="0 0 24 24"
-          width={inner}
-          height={inner}
-          fill="currentColor"
-          role="img"
-        >
-          <path d={mark.icon.path} />
-        </svg>
-      ) : (
-        <mark.icon size={inner} strokeWidth={1.8} />
-      )}
-    </span>
+    <BrandLogo mark={maker ? logo(maker) : glyph(Box)} size={size} plain />
   );
 }
