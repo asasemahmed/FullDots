@@ -2,6 +2,13 @@
 
 All notable changes to FullDots are listed here. The project follows [Semantic Versioning](https://semver.org), and releases before 1.0 may have changed without notice.
 
+## Unreleased
+
+### Fixed
+
+- **The old version after an update**: FullDots had updated, but its window could show the page of the version before, and that version's number in **Settings → About**, until it was refreshed. The desktop app now drops the saved page when its version changes, and the server tells browsers to ask for a new one, so a self-hosted FullDots shows an update at once too.
+- **Updates on Windows** could stay at "Downloading an update: 100%" when the new version was installed already and an older one was running. FullDots now says to quit it from the tray icon and open it again.
+
 ## 2.9.1 (2026-12-28)
 
 Real company logos, shorter Models and Connectors pages, and no more empty space below a chat.
