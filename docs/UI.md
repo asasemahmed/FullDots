@@ -87,9 +87,9 @@ PDF, Word and other formats are not read. For a larger text file, put it in a [S
 
 Choose **Delete Dot…** in the **…** menu of the Dot, or **Delete** in its form. FullDots first says what goes along: its chats, its routines and triggers, the teams it leads, and Slack or Telegram if it answers there. You cannot delete your only Dot, or one you are in a call with.
 
-A deleted Dot stops what it is doing, does nothing more and is in no list. For 30 days it waits in **Settings → Deleted Dots**. **Restore** brings it back with its chats, its settings, its routines and its place in the teams; a routine that came due in the meantime runs once. What it was doing when you deleted it does not go on, and work that Dots had handed over to each other in its chats is cancelled. Slack or Telegram has to be turned on again. After 30 days, or when you choose **Delete now**, the Dot goes for good with all of that.
+A deleted Dot stops what it is doing, does nothing more and is in no list. Was it the wrong one? For some seconds a line at the top offers **Restore**. After that it waits for 30 days in **Settings → Deleted Dots**. **Restore** brings it back with its chats, its settings, its routines and its place in the teams; a routine that came due in the meantime runs once. It answers in Slack or Telegram again too, in a new chat there. FullDots tells you when that is not possible, because another Dot answers there by now or the token is gone. What it was doing when you deleted it does not go on, and work that Dots had handed over to each other in its chats is cancelled. After 30 days, or when you choose **Delete now**, the Dot goes for good with all of that.
 
-Pages and files in a Space stay, and so do the numbers on the Usage page. The files on its [computer](COMPUTERS.md) stay in Docker until you remove them there.
+Pages and files in a Space stay, and so do the numbers on the Usage page. The files and website sign-ins on its [computer](COMPUTERS.md) stay in Docker, also when the Dot is gone for good. See [how to delete them](COMPUTERS.md#what-a-deleted-dot-leaves).
 
 ## Threads and Schedule
 

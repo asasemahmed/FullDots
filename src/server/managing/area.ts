@@ -107,6 +107,8 @@ export interface Area {
   ): Role | undefined;
   /** How it is now, in a form that can be compared; GONE when it is not there. */
   stampOf(targetId: string): string;
+  /** False for a deleted thing that Undo cannot bring back any more. Without it, Undo always can. */
+  comesBack?(targetId: string): boolean;
   /** Back to `before`, or away when that is null. Throws an UndoError when it cannot. */
   putBack(targetId: string, before: unknown): void;
 }

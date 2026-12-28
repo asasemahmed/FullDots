@@ -5,8 +5,10 @@ import {
   goesAt,
   type DeletedDot,
 } from '../../shared/deleted-dots';
+import { guide } from '../../shared/links';
 import { api } from '../api';
 import { Mascot, dotLook } from '../Mascot';
+import { restoreDot } from './restore';
 import '../take-back/take-back.css';
 import './dots.css';
 
@@ -25,6 +27,7 @@ export function DeletedDots() {
   const [asking, setAsking] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [told, setTold] = useState('');
   const hint = useRef<HTMLParagraphElement>(null);
   const load = () =>
     api<{ dots: DeletedDot[] }>('/deleted-dots').then(
@@ -32,11 +35,12 @@ export function DeletedDots() {
       () => setError('Could not load the deleted Dots.'),
     );
   useEffect(() => void load(), []);
-  const act = async (path: string, method: string) => {
+  const act = async (work: () => Promise<string>) => {
     setBusy(true);
     setError('');
+    setTold('');
     try {
-      await api(`/deleted-dots/${path}`, method);
+      setTold(await work());
     } catch (e) {
       setError(e instanceof Error ? e.message : 'That did not work.');
     }
@@ -51,6 +55,11 @@ export function DeletedDots() {
       {error && (
         <p className="sheet-error" role="alert">
           {error}
+        </p>
+      )}
+      {told && (
+        <p className="take-back-ask" role="status">
+          {told}
         </p>
       )}
       <p className="sheet-hint" ref={hint} tabIndex={-1}>
@@ -80,6 +89,20 @@ export function DeletedDots() {
                   <span className="take-back-ask" role="alert">
                     {dot.name}, its chats, its notes and its routines will be
                     gone, and nothing brings them back.
+                    {dot.computer && (
+                      <>
+                        {' '}
+                        If it used its computer, the files and website sign-ins
+                        there are not deleted.{' '}
+                        <a
+                          href={guide('computers', 'what-a-deleted-dot-leaves')}
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          How to delete them
+                        </a>
+                      </>
+                    )}
                   </span>
                 )}
               </span>
@@ -101,7 +124,12 @@ export function DeletedDots() {
                       type="button"
                       className="document-secondary is-danger"
                       disabled={busy}
-                      onClick={() => void act(dot.id, 'DELETE')}
+                      onClick={() =>
+                        void act(async () => {
+                          await api(`/deleted-dots/${dot.id}`, 'DELETE');
+                          return '';
+                        })
+                      }
                     >
                       Delete for good
                     </button>
@@ -121,7 +149,7 @@ export function DeletedDots() {
                       className="document-secondary"
                       disabled={busy}
                       aria-label={`Restore ${dot.name}`}
-                      onClick={() => void act(`${dot.id}/restore`, 'POST')}
+                      onClick={() => void act(() => restoreDot(dot))}
                     >
                       Restore
                     </button>

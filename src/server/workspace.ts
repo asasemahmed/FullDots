@@ -68,6 +68,7 @@ import {
 import type { FileReader } from '../shared/file-reader.js';
 import type { ReasoningEffort } from '../shared/reasoning-effort.js';
 import { readAreas, type ManageArea } from '../shared/managing.js';
+import type { ChannelProvider } from '../shared/channels.js';
 import type { DeletedDot } from '../shared/deleted-dots.js';
 import { DOT_NAME_MAX } from '../shared/dot-draft.js';
 import { freeName } from '../shared/team-templates.js';
@@ -100,6 +101,8 @@ export interface DotLook {
 /** What a deleted Dot was taken out of. */
 export interface LeftBehind {
   places: TeamPlace[];
+  /** Where people wrote to it. Missing for one that an earlier version deleted. */
+  channels?: ChannelProvider[];
 }
 export class WorkspaceStore {
   private db: DatabaseSync;
@@ -636,6 +639,16 @@ export class WorkspaceStore {
       )
       .all()
       .map((row) => knownLook(row) as unknown as DeletedDot);
+  }
+  /** The names of those that can come back and would use this model provider then. */
+  deletedDotsOn(providerId: string): string[] {
+    return this.db
+      .prepare(
+        `SELECT name FROM dots WHERE deletedAt IS NOT NULL AND leftBehind IS NOT NULL
+         AND ? IN (modelProviderId, fallbackProviderId) ORDER BY deletedAt DESC`,
+      )
+      .all(providerId)
+      .map((row) => String(row.name));
   }
   /** The chats of a Dot, also of a deleted one. */
   threadsOf(dotId: string): string[] {

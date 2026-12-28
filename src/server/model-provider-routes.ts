@@ -41,6 +41,8 @@ export interface ModelProviderRoutesDeps {
    * when the saved default model points at it. Empty when nothing uses it.
    */
   usage: (providerId: string) => string[];
+  /** Names of the Dots under Deleted Dots that would use this provider again once they are restored. */
+  deletedUsage?: (providerId: string) => string[];
   /** Ends the sign-in of a provider that is about to be deleted or to get a key. */
   onForget?: (providerId: string) => Promise<void>;
   now?: () => number;
@@ -326,19 +328,23 @@ export function modelProviderRoutes(deps: ModelProviderRoutesDeps) {
     const found = editable(c, id);
     if (!found.view) return found.response;
     const dots = usage(id);
-    if (dots.length)
-      return send(
-        c,
-        {
-          error:
-            `${found.view.name} is still in use by ${dots.join(', ')}. Switch them to another provider first.`.slice(
-              0,
-              400,
-            ),
-          dots,
-        },
-        409,
-      );
+    const deleted = deps.deletedUsage?.(id) ?? [];
+    const { name } = found.view;
+    const problems = [
+      ...(dots.length
+        ? [
+            `${name} is still in use by ${dots.join(', ')}. Switch them to another provider first.`,
+          ]
+        : []),
+      // Without it, one that is restored would send its chats to another provider.
+      ...(deleted.length
+        ? [
+            `${name} is still needed by ${deleted.join(', ')} in Settings under Deleted Dots. Choose Delete now there, or Restore and pick another provider for them.`,
+          ]
+        : []),
+    ];
+    if (problems.length)
+      return send(c, { error: problems.join(' ').slice(0, 400), dots }, 409);
     await deps.onForget?.(id);
     store.delete(id);
     return c.body(null, 204);
