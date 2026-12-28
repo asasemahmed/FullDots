@@ -963,13 +963,11 @@ describe('approval gate', () => {
     const first = ask('call_0');
     expect(ask('call_0').id).toBe(first.id);
     expect(ask('call_1').id).toBe(first.id);
-    const second = ask('call_0', 'evil.example');
-    expect(second.outside).toEqual([site('evil.example')]);
-    expect(ask('call_2').id).toBe(second.id);
-    expect(approvals.list({ status: 'pending' }).map(({ id }) => id)).toEqual([
-      second.id,
-    ]);
-    expect(() => service.decide(first.id, 'approve')).toThrow();
+    // It stays the same card, with what the owner unticked on it.
+    const read = [site('evil.example')];
+    expect(ask('call_0', 'evil.example')).toEqual({ ...first, outside: read });
+    expect(ask('call_2')).toEqual({ ...first, outside: read });
+    expect(approvals.list({})).toHaveLength(1);
   });
 
   it('keeps an advisory approval from unlocking the next gated call', async () => {

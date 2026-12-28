@@ -228,13 +228,14 @@ describe('flows', () => {
     ]);
   });
 
-  it('counts the routines of a chat that are on or paused', () => {
+  it('counts the routines of a chat that are not over', () => {
     const hourly = { intervalSeconds: 3600 };
     expect([
       ...liveRoutines([
         task('on', { ...hourly, nextRunAt: NOW }),
         task('failed', { ...hourly, status: 'failed', nextRunAt: NOW }),
         task('paused', { ...hourly, status: 'paused' }),
+        task('retry', { status: 'interrupted' }),
         task('over', hourly),
         task('cancelled', { ...hourly, status: 'cancelled' }),
         task('event', { kind: 'event', status: 'queued' }),
@@ -242,7 +243,7 @@ describe('flows', () => {
         task('nowhere', { status: 'queued', threadId: null }),
       ]),
     ]).toEqual([
-      ['chat', 3],
+      ['chat', 4],
       ['other', 1],
     ]);
   });

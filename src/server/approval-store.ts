@@ -335,12 +335,14 @@ export class ApprovalStore {
       .map(this.toApproval);
   }
 
-  /** Another card asks for the same with more to know, so these cannot be approved any more. */
-  replace(ids: readonly string[]) {
-    const update = this.db.prepare(
-      "UPDATE approvals SET status='expired', argsPreview=NULL WHERE id=? AND status='pending'",
-    );
-    for (const id of ids) update.run(id);
+  /** The text from outside that the Dot has read, for a card that waits. */
+  nameOutside(id: string, outside: readonly OutsideSource[]) {
+    const row = this.db
+      .prepare(
+        "UPDATE approvals SET outside=? WHERE id=? AND status='pending' RETURNING *",
+      )
+      .get(JSON.stringify(outside), id);
+    return row ? this.toApproval(row) : undefined;
   }
 
   /**

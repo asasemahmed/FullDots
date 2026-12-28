@@ -127,7 +127,7 @@ With a switch under **Managing FullDots** in the Dot form, a Dot can change a pa
 - **Leave out a part.** A card for [a whole set-up](TEAMS.md#set-up-a-whole-team-at-once) has a tick for each piece. What you untick is not made, also not later with the same approval.
 - **After you approve**, FullDots makes that change itself, without asking the model again. If the thing was changed or deleted in between, the approval does not count and you get a new card.
 - **Only you can start it**, in your own chat with the Dot. The tools are not there in background work, in triggers, in a group chat, in work for a teammate, or in Slack and Telegram.
-- **A card that waits holds up nothing.** The planned work of the chat goes on. When you agree in words, the Dot asks for no second card: press **Approve** on the one that is there. If the Dot has read something new from outside since, a new card that names it takes the place of the old one.
+- **A card that waits holds up nothing.** The planned work of the chat goes on. When you agree in words, the Dot asks for no second card: press **Approve** on the one that is there. If the Dot has read something new from outside since, that card names it too.
 - **Turn the switch off** and requests that still wait are withdrawn.
 - **Undo.** Every change stays in **Settings → Changed by Dots** for 30 days. When somebody changed the same thing since, FullDots says so and asks once more, because that later change would be lost. It also asks when you have chats with a new Dot that the undo would take away. The Dot is told about an undo, so that it does not do the same again.
 

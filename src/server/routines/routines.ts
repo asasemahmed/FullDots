@@ -565,6 +565,13 @@ export class Routines implements Area {
       .digest('hex');
   }
 
+  /** A deleted routine needs the chat it ran in. */
+  comesBack(_id: string, before: unknown): boolean {
+    return !before || this.chatIsThere((before as Before).threadId);
+  }
+  private chatIsThere = (threadId: string) =>
+    this.deps.workspace.conversations().some(({ id }) => id === threadId);
+
   putBack(id: string, before: unknown) {
     const { store, workspace } = this.deps;
     if (!before) {
@@ -572,7 +579,7 @@ export class Routines implements Area {
       return;
     }
     const { threadId, ...setup } = before as Before;
-    if (!workspace.conversations().some((chat) => chat.id === threadId))
+    if (!this.chatIsThere(threadId))
       throw new UndoError(
         'The chat this routine ran in was deleted, so it cannot come back.',
       );

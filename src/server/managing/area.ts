@@ -108,7 +108,7 @@ export interface Area {
   /** How it is now, in a form that can be compared; GONE when it is not there. */
   stampOf(targetId: string): string;
   /** False for a deleted thing that Undo cannot bring back any more. Without it, Undo always can. */
-  comesBack?(targetId: string): boolean;
+  comesBack?(targetId: string, before: unknown): boolean;
   /** The owner has worked with it, so that it is more than what the Dot made. Not part of the stamp. */
   inUse?(targetId: string): boolean;
   /** Back to `before`, or away when that is null. Throws an UndoError when it cannot. */

@@ -94,31 +94,33 @@ export class ApprovalService {
 
   /**
    * The card that waits for the same change of FullDots, for example because the owner agreed in words and
-   * the Dot asked again. One answer settles both; two would make a new thing twice. When the Dot has read
-   * text from outside since then, the owner has to see that: a new card takes the place of the old one.
+   * the Dot asked again. One answer settles both; two would make a new thing twice. What the Dot has read
+   * from outside since then is added to the card. It stays the same card, with what the owner unticked.
    */
   private sameChange(input: ApprovalRequestInput): Approval | undefined {
-    const named = ({ outside = [] }: Approval) =>
-      (input.outside ?? []).every((source) =>
-        outside.some(
-          ({ kind, name }) => kind === source.kind && name === source.name,
-        ),
-      );
     // By the clock of the store: what is still pending after this can be approved.
     this.deps.approvals.expire();
-    const same = this.deps.approvals
+    const waiting = this.deps.approvals
       .list({
         status: 'pending',
         threadId: input.threadId,
         dotId: input.dotId,
       })
-      .filter(
+      .find(
         (approval) =>
           approval.tool === input.tool && approval.argsHash === input.argsHash,
       );
-    const waiting = same.find(named);
-    if (!waiting) this.deps.approvals.replace(same.map(({ id }) => id));
-    return waiting;
+    if (!waiting) return undefined;
+    const named = waiting.outside ?? [];
+    const more = (input.outside ?? []).filter(
+      (source) =>
+        !named.some(
+          ({ kind, name }) => kind === source.kind && name === source.name,
+        ),
+    );
+    return more.length
+      ? this.deps.approvals.nameOutside(waiting.id, [...named, ...more])
+      : waiting;
   }
 
   /**

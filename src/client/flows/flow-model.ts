@@ -45,7 +45,7 @@ export const isFlowTask = (task: ListedTask) =>
   !!task.clock ||
   !!task.intervalSeconds;
 
-/** How many routines of each chat are on or paused: they go away with it. */
+/** How many routines of each chat are not over yet, also those that wait for a retry: they go away with it. */
 export function liveRoutines(
   tasks: readonly ListedTask[],
 ): ReadonlyMap<string, number> {
@@ -54,7 +54,7 @@ export function liveRoutines(
     if (
       threadId &&
       isRoutineKind(kind) &&
-      (nextRunAt || ['running', 'queued', 'paused'].includes(status))
+      (nextRunAt || !['completed', 'cancelled'].includes(status))
     )
       counts.set(threadId, (counts.get(threadId) ?? 0) + 1);
   return counts;

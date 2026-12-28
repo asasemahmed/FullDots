@@ -112,6 +112,7 @@ export function ChatTranscript({
   onViewComputer,
   onOpenItem,
   openerOf,
+  onGrow,
   onTakeOver,
   approvals,
   onDecide,
@@ -138,6 +139,8 @@ export function ChatTranscript({
   onOpenItem?: (item: PaneItem) => void;
   /** Opens a team or a Dot that was set up; undefined once it is gone. */
   openerOf?: (start: SetUpStart) => (() => void) | undefined;
+  /** Something was added below the last reply. */
+  onGrow?: () => void;
   /** Opens the computer side panel and takes control, from a handoff card. */
   onTakeOver?: () => Promise<void>;
   /** Live approval rows by id, for the status of each approval card. */
@@ -314,7 +317,12 @@ export function ChatTranscript({
       case 'set-up': {
         const open = openerOf?.(item.start);
         return open ? (
-          <SetUpCard key={item.key} start={item.start} onOpen={open} />
+          <SetUpCard
+            key={item.key}
+            start={item.start}
+            onOpen={open}
+            onShow={onGrow}
+          />
         ) : null;
       }
       case 'try':

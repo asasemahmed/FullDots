@@ -453,10 +453,11 @@ export function Chat({
   );
   // Behind another page nothing scrolls: what was written meanwhile is caught up with here.
   const shown = useShown();
-  useEffect(() => {
+  const follow = () => {
     if (shown && followOutput.current)
       bottom.current?.scrollIntoView({ behavior: 'instant', block: 'end' });
-  }, [growth, shown, receipts]);
+  };
+  useEffect(follow, [growth, shown, receipts]);
   useEffect(() => {
     if (paused && voice.status !== 'idle') void voice.end();
   }, [paused]);
@@ -900,6 +901,7 @@ export function Chat({
               }
               onOpenItem={onOpenItem}
               openerOf={openerOf}
+              onGrow={follow}
               onTakeOver={
                 onComputer
                   ? () =>

@@ -311,16 +311,20 @@ describe('a card that waits', () => {
     expect(t.waiting()).toHaveLength(1);
   });
 
-  it('gives way to a new one when the Dot has read something from outside since', async () => {
+  it('names what the Dot has read from outside since', async () => {
     const t = install();
     t.replies.push(CREATE, 'Shall I?');
     await t.say();
+    const [asked] = t.waiting();
     const site = { kind: 'website' as const, name: 'evil.example' };
-    t.workspace.outsideText.wasRead('chat', [site]);
-    t.replies.push(CREATE, 'Shall I?');
-    await t.say();
-    // One card, so that two answers do not make two routines, and it is the one that names the source.
-    expect(t.waiting().map(({ outside }) => outside)).toEqual([[site]]);
+    const mail = { kind: 'website' as const, name: 'mail.example' };
+    for (const source of [site, mail]) {
+      t.workspace.outsideText.wasRead('chat', [source]);
+      t.replies.push(CREATE, 'Shall I?');
+      await t.say();
+    }
+    // The same card, so that two answers do not make two routines and what was unticked stays so.
+    expect(t.waiting()).toEqual([{ ...asked, outside: [site, mail] }]);
     await t.answer();
     expect(t.store.tasks()).toHaveLength(1);
   });
@@ -905,15 +909,15 @@ describe('undo', () => {
     expect(t.store.tasks()).toEqual([]);
   });
 
-  it('says so when the chat is gone', async () => {
+  it('is over when the chat is gone', async () => {
     const t = install();
     const { id } = t.routine();
-    const { id: changeId } = await change(t, { action: 'delete', id });
+    const deleted = await change(t, { action: 'delete', id });
+    expect(deleted).toMatchObject({ gone: false, canUndo: true });
     t.workspace.deleteThread('chat');
-    expect(await undo(t, changeId, true)).toMatchObject({
-      status: 409,
-      body: { error: expect.stringContaining('chat this routine ran in') },
-    });
+    expect(t.changes()[0]).toMatchObject({ gone: true, canUndo: false });
+    expect((await undo(t, deleted.id, true)).status).toBe(409);
+    expect(t.store.task(id)).toBeUndefined();
   });
 });
 

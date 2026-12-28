@@ -210,7 +210,7 @@ export class Managing {
     const gone =
       now === GONE &&
       (change.stamp !== GONE ||
-        this.area(area).comesBack?.(targetId) === false);
+        this.area(area).comesBack?.(targetId, change.before) === false);
     const isNew = change.before === null;
     const canUndo = !undone && !gone && change.before !== undefined;
     return {
