@@ -15,6 +15,7 @@ import {
   RELEASE_REPOSITORY,
   versionInName,
 } from './update-feed';
+import { followInstall } from './windows-install';
 
 export interface Updates {
   start(): void;
@@ -129,16 +130,7 @@ export function createUpdates(options: {
     start() {
       if (!app.isPackaged) return;
       if (windows) {
-        autoUpdater.on('update-downloaded', (_event, _notes, name) =>
-          set({ status: 'ready', version: versionInName(name) }),
-        );
-        autoUpdater.on('error', (error) => {
-          log.error('The system updater failed', error);
-          set({
-            status: 'error',
-            message: 'The update could not be installed.',
-          });
-        });
+        followInstall(autoUpdater, log, set);
         void updateWindows();
         setInterval(() => void updateWindows(), WINDOWS_INTERVAL_MS).unref();
         return;

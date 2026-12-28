@@ -11,6 +11,7 @@ import {
   ipcMain,
   Notification,
   powerSaveBlocker,
+  session,
   shell,
   type Tray,
 } from 'electron';
@@ -93,7 +94,6 @@ function main(): void {
     lastVersion && lastVersion !== VERSION
       ? { phase: 'starting', updatedTo: VERSION }
       : { phase: 'starting' };
-  if (lastVersion !== VERSION) settings.update({ lastVersion: VERSION });
   let launching = false;
   let quitting = false;
 
@@ -200,6 +200,12 @@ function main(): void {
           },
         });
         appOrigin = origin;
+      }
+      // The window may hold the last version's page and count it as fresh, and then an update looks
+      // as if it did not happen. Remembered only once it is done, so a failed start does it again.
+      if (settings.value.lastVersion !== VERSION) {
+        await session.defaultSession.clearCache();
+        settings.update({ lastVersion: VERSION });
       }
       await showApp();
     } catch (error) {
