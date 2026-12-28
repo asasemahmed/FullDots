@@ -12,7 +12,7 @@ Use the clock button in a conversation. You can choose one of four kinds of work
 
 | Kind   | What it does                                                                                                            |
 | ------ | ----------------------------------------------------------------------------------------------------------------------- |
-| Once   | Runs one time.                                                                                                          |
+| Once   | Runs one time, right away.                                                                                              |
 | Repeat | Runs again after each run, at the interval you pick, or at a time of day on the days you pick.                          |
 | Check  | Runs on a schedule, only looks, and tells you only when there is something. See [Checks](#checks).                      |
 | Goal   | Runs on a schedule until the Dot decides the goal is achieved, then stops. Each run is a turn in the same conversation. |
@@ -25,16 +25,18 @@ Repeats, checks and goals take an optional run limit ("Stop after"). When it is 
 
 You can also ask for it in a chat: "Look at our status page every weekday at 8 and tell me when something is wrong." The Dot fills in the form and shows it as a card under its reply, with what it will do and when. **Turn on** starts it, and **Change** opens the form with everything filled in. Nothing is scheduled before you press the button, and the card shows later whether it is on.
 
-A Dot can propose repeating work and checks. For a goal, for work that runs once and for a limit on the number of runs, use the clock button. It cannot propose anything in background work, in a group chat or in Slack and Telegram. A Dot that may [change its routines](#let-a-dot-change-its-routines) asks for your approval instead, and can set all of these.
+A Dot can propose repeating work and checks. For a goal and for a limit on the number of runs, use the clock button. It cannot propose anything in background work, in a group chat or in Slack and Telegram. A Dot that may [change its routines](#let-a-dot-change-its-routines) asks for your approval instead. It can also set goals and limits, and work for one later time within a week: "Tomorrow at 9, collect the news on X."
 
 ### Let a Dot change its routines
 
-A routine is work that a Dot does by itself at set times: a schedule, a [check](#checks), a goal, or a task planned for later. Turn on **Managing FullDots → Routines** in the Dot form, and you can ask the Dot in a chat to create, change, pause, resume, run or delete its routines. It is off for every Dot until you turn it on, and it does not travel in an exported Dot.
+A routine is work that a Dot does by itself at set times: a schedule, a [check](#checks), a goal, or work for one later time within a week. Turn on **Managing FullDots → Routines** in the Dot form, and you can ask the Dot in a chat to create, change, pause, resume, run or delete its routines. It is off for every Dot until you turn it on, and it does not travel in an exported Dot.
 
-- **You see every change first.** The card shows the task, the time and the end of the routine as they are and as they would be, in FullDots' words and not in the Dot's. It asks in every approval mode, and there is no **Allow** for it. See [Changes in FullDots](APPROVALS.md#changes-in-fulldots).
+- **You see every change first.** The card shows the task, the time and the end of the routine as they are and as they would be, and when it runs next, in FullDots' words and not in the Dot's. It asks in every approval mode, and there is no **Allow** for it. See [Changes in FullDots](APPROVALS.md#changes-in-fulldots).
 - **FullDots makes the change itself**, exactly as you approved it. When something else changed the routine in between, nothing happens and you get a new card.
 - **Only in your own chat with the Dot.** Not in background work, so a routine cannot plan more routines, and not for a teammate, in a group chat, in Slack or in Telegram.
 - **Only its own.** A Dot reaches the routines of the chats it runs, no triggers and no other Dot's work. It can have made 20 at most at the same time.
+- **Ask why it did not run.** The Dot sees the last run of its routines, what went wrong and whether one waits for you.
+- **Open** takes you to the routine in **Flows**, where you can try it with **Run now** or correct it. It is beside **Undo** in the panel under the reply and in **Settings → Changed by Dots**.
 - **Undo** is under the reply and for 30 days in **Settings → Changed by Dots**. It puts back the text, the time, the limits and whether it was on; a deleted routine comes back without the list of its earlier runs. A run that was started cannot be undone, and what you deleted yourself does not come back.
 
 **Who wrote the text.** When a Dot wrote what a routine does, **Flows** says so, and names the web pages or mails it had read before. FullDots does not count an email address or a link in such a text as yours: a request to send something there is still marked as [not in anything your Dot read](APPROVALS.md#deciding-an-approval). Read the text and choose **I have read it, keep it**, or write it yourself with **Edit text**, and it counts as your own words. What the Dot had read stays with the chat, so what sends something out from there goes on asking you first, as after any [text from outside](APPROVALS.md#text-from-outside).
@@ -59,10 +61,16 @@ A failed run, for example because the model provider did not answer, does not en
 - **On an interval,** the next run waits for the interval, and at least 1, 2, 4, 8 … minutes after each further failure. A short outage therefore does not use up the limit below.
 - **You hear about it once.** The first failure writes one item in the Inbox and sends one notification. After that it stays quiet until a run has worked.
 - **After ten failed runs in a row** the schedule is switched off and you are told. **Retry task** starts it again, and the count starts at zero.
+- **Work planned for one time,** such as "Tomorrow at 9, collect the news on X", is not tried again by itself. You find it in the Inbox, and **Retry task** runs it.
 
 Failed runs do not count towards **Stop after**.
 
-A run that is cut off by a restart, a settings change or an expired lease is marked **Interrupted** and waits for you to retry it, because some of its actions may already have happened.
+### When a run is cut off
+
+A run that is cut off in the middle is marked **Interrupted**, for example because FullDots stopped or restarted, or because you paused the Dot or changed a setting. FullDots never repeats that run by itself, because some of its actions may already have happened. Look at what it did. **Retry after review** starts it again.
+
+- **A schedule goes on** with its next planned run. **A single task,** and work planned for one time, waits until you start it again.
+- **When FullDots stopped,** the run of a schedule counts as a failed one: you get one item in the Inbox, and ten in a row switch the schedule off. When you paused the Dot or changed a setting, nothing is counted and there is no message.
 
 ### Checks
 
@@ -95,7 +103,7 @@ FullDots stores the inputs of these steps, not their results, and removes them w
 
 ## Parallel background work
 
-Several Dots can work in the background at the same time. `BACKGROUND_CONCURRENCY` sets how many (default 4, at most 8). A Dot never runs two turns at once, so two tasks of the same Dot still wait for each other. Tasks of a conversation that waits for your approval, handoff or answer are skipped until you decide.
+Several Dots can work in the background at the same time. `BACKGROUND_CONCURRENCY` sets how many (default 4, at most 8). A Dot never runs two turns at once, so two tasks of the same Dot still wait for each other. Tasks of a conversation that waits for your approval, handoff or answer are skipped until you decide. A card for a [change in FullDots](APPROVALS.md#changes-in-fulldots) holds up nothing.
 
 ## Reminders
 

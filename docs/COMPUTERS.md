@@ -103,13 +103,21 @@ The browser runs headed on a virtual display inside the container (`COMPUTER_BRO
 
 **CPU limit.** Each computer may use at most `COMPUTER_CPUS` CPUs (default `2`), alongside its memory limit (2 GiB for Browser, 4 GiB for Full desktop, or the explicit `COMPUTER_MEMORY_BYTES` value) and a cap on processes. Use a decimal number from 0.01 to 64, for example `0.5` or `1.5`; `0` means no limit. The supervisor refuses to start on any other value and says why. If the value is higher than the number of CPUs Docker's host has, each computer gets the host's count instead and the supervisor logs a warning. The limit is set by the supervisor image, so rebuild it once to pick the feature up (`docker compose ... build computer-supervisor`). As with the browser mode, the supervisor replaces a computer only when its image or token changes, so a computer created before you set or change `COMPUTER_CPUS` keeps its old limit: stop it, remove its container (`docker rm -f opendots-computer-<dot id>`, which keeps the named profile and workspace volumes), and start it again from the Computer panel. To check a running computer, run `docker inspect --format '{{.HostConfig.NanoCpus}}' opendots-computer-<dot id>`; it prints billionths of a CPU (`2000000000` for 2), or `0` for no limit.
 
-Stop retains files and browser profiles. The app does not expose a destructive reset action. Stopping the supervisor does not stop its dynamically created computers; stop each Dot's computer first if you want them all offline. Compose does not own those dynamically created containers or volumes. Do not delete named workspace/profile volumes as routine cleanup. Deleting a Dot in FullDots stops its computer and keeps the volumes. When the Dot is gone for good, find them with `docker volume ls` (`opendots-workspace-<dot id>` and `opendots-profile-<dot id>`) and remove them with `docker volume rm`.
+Stop retains files and browser profiles. The app does not expose a destructive reset action. Stopping the supervisor does not stop its dynamically created computers; stop each Dot's computer first if you want them all offline. Compose does not own those dynamically created containers or volumes. Do not delete named workspace/profile volumes as routine cleanup.
 
 The live screen is a WebSocket from your browser to FullDots, which relays it to the computer; the computer's own address and credential never reach the browser. It uses a one-time ticket obtained through the authenticated API, so the owner token is never placed in a URL. Behind a reverse proxy, allow WebSocket upgrades for `/api/dots/*/computer/stream` and set `APP_ORIGIN`. Revoking Browser access closes an open live screen within a second.
 
 Revoking a capability cancels the application's active request and prevents subsequent actions. Cancellation cannot undo completed side effects, and an upstream browser operation may finish after the request is cancelled. Stop the computer when you need to end all activity in its container. Activity retains the latest 1,000 completed records per Dot, plus pending requests.
 
 The template uses standard Docker container isolation; containers share the host kernel. Shell access permits programs and network access inside the container and can read that Dot's own browser profile. Run this on infrastructure appropriate for that trust level. `COMPUTER_RUNTIME=runsc` can select an already-installed gVisor runtime; the template does not install it or claim stronger isolation by default. It does not configure a restrictive network-egress policy.
+
+### What a deleted Dot leaves
+
+Deleting a Dot stops its computer and keeps two Docker volumes, also when the Dot is gone for good: one with its files, and one with its browser, where it can still be signed in to websites. To end a sign-in without Docker, sign out on the website while the Dot is still there. FullDots does not delete the volumes. To delete them yourself, on the machine where the computer ran:
+
+1. Run `docker volume ls`. The volumes are named `opendots-workspace-<dot id>` and `opendots-profile-<dot id>`. Leave those of the Dots you still have.
+2. Remove the stopped computer with `docker rm -f opendots-computer-<dot id>`.
+3. Remove both volumes with `docker volume rm opendots-workspace-<dot id> opendots-profile-<dot id>`. Nothing brings them back.
 
 ## Coding agents
 

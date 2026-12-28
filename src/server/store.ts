@@ -127,9 +127,16 @@ const toTask = (row: unknown): Task => {
 /** A goal its Dot marked done has no next run. */
 const achieved = (task: Pick<Task, 'kind' | 'summary'>) =>
   task.kind === 'goal' && !!task.summary;
+/** The task runs again after this run. */
+const goesOn = (
+  task: Pick<Task, 'intervalSeconds' | 'clock' | 'kind' | 'summary'>,
+) => (!!task.intervalSeconds || !!task.clock) && !achieved(task);
 /** The task ran as often as its owner allowed ("Stop after"). */
 const limitReached = (task: Pick<Task, 'maxRuns' | 'runCount'>) =>
   task.maxRuns !== null && task.runCount >= task.maxRuns;
+/** Work planned for one moment, such as tomorrow at nine: a week later it would be the same run again. */
+const oneMoment = (task: Pick<Task, 'clock' | 'maxRuns'>) =>
+  !!task.clock && task.maxRuns === 1;
 const MAX_BOUND_EXCLUDES = 30_000;
 // Columns added after the first release; ALTER TABLE keeps existing rows and their ids.
 const TASK_COLUMNS: [string, string][] = [
@@ -230,9 +237,8 @@ export class Store {
       ) {
         const running = this.tasks().filter((t) => t.status === 'running');
         for (const task of running) {
-          this.invalidate(
-            task,
-            'interrupted',
+          this.cutOff(
+            task.id,
             'Run interrupted because settings changed. Review completed effects before retrying.',
           );
         }
@@ -365,6 +371,45 @@ export class Store {
       .run(status, now, status === 'interrupted' ? reason : null, task.id);
     this.event(task.id, task.lease, reason);
   }
+  /**
+   * Ends a run in the middle. Some of its work may be done already, so this run is never repeated by
+   * itself, but a repeating task runs again at its next regular time. `stopped`: FullDots itself stopped.
+   * That counts as a failed run, so that a task that ends FullDots each time is switched off like others.
+   */
+  private cutOff(
+    id: string,
+    reason: string,
+    stopped = false,
+    now = Date.now(),
+  ): Task {
+    const task = this.task(id)!;
+    this.invalidate(task, 'interrupted', reason);
+    const repeats = goesOn(task) && !limitReached(task);
+    const failures = repeats ? task.failures + (stopped ? 1 : 0) : 0;
+    const next =
+      !repeats || oneMoment(task) || failures >= FAILED_RUNS_MAX
+        ? null
+        : stopped
+          ? nextTry(task, failures, now)
+          : nextRun(task, now);
+    this.db
+      .prepare('UPDATE tasks SET nextRunAt=?, failures=? WHERE id=?')
+      .run(next, failures, id);
+    if (repeats) this.afterBadRun(id, next, failures);
+    return this.task(id)!;
+  }
+  /** Says in the history of a repeating task what becomes of its schedule. */
+  private afterBadRun(id: string, next: number | null, failures: number) {
+    this.event(
+      id,
+      null,
+      next
+        ? 'The schedule goes on with the next run.'
+        : failures < FAILED_RUNS_MAX
+          ? 'It was planned for one time, so it waits for you.'
+          : `Schedule switched off after ${failures} failed runs in a row.`,
+    );
+  }
   action(id: string, action: Action): Task | undefined {
     return this.transaction(() => {
       const task = this.task(id);
@@ -409,10 +454,9 @@ export class Store {
     const clock = typeof repeat === 'number' ? null : repeat;
     // A goal that is achieved, or a task at its run limit, keeps the new schedule but stays finished.
     const over = achieved(task) || limitReached(task);
-    // A schedule goes on after a failed run, unless too many in a row switched it off.
+    // A schedule goes on after a failed or cut-off run, unless too many in a row switched it off.
     const waiting =
-      task.status === 'completed' ||
-      (task.status === 'failed' && task.nextRunAt !== null);
+      task.status === 'completed' || (isOver(task) && task.nextRunAt !== null);
     const next =
       waiting && !over ? nextRun({ intervalSeconds, clock }, now) : null;
     this.db
@@ -574,7 +618,7 @@ export class Store {
     return this.task(id);
   }
   /**
-   * Interrupts tasks whose lease ran out: the process that ran them is gone. Returns their ids.
+   * Cuts off the runs whose lease ran out: the process that ran them is gone. Returns the ids of the tasks.
    * `excluded` tasks have a live turn in this process and keep their row as it is.
    */
   recoverExpired(now: number, excluded: ReadonlySet<string>): string[] {
@@ -588,13 +632,14 @@ export class Store {
       ).filter((task) => !excluded.has(task.id));
     if (!expired().length) return [];
     return this.transaction(() =>
-      expired().map((task) => {
-        this.invalidate(
-          task,
-          'interrupted',
-          'Worker lease expired. Review completed effects before retrying.',
+      expired().map(({ id }) => {
+        this.cutOff(
+          id,
+          'FullDots stopped during this run. Look at what is done already before you retry it.',
+          true,
+          now,
         );
-        return task.id;
+        return id;
       }),
     );
   }
@@ -626,7 +671,7 @@ export class Store {
     return this.transaction(() => {
       if (blocked()) return null;
       const due = this.db.prepare(
-        `SELECT * FROM tasks WHERE (status='queued' OR (status IN ('completed','failed') AND nextRunAt IS NOT NULL AND nextRunAt<=?))${notExcluded} ORDER BY createdAt${bound ? ' LIMIT 1' : ''}`,
+        `SELECT * FROM tasks WHERE (status='queued' OR (status IN ('completed','failed','interrupted') AND nextRunAt IS NOT NULL AND nextRunAt<=?))${notExcluded} ORDER BY createdAt${bound ? ' LIMIT 1' : ''}`,
       );
       const task = (bound
         ? due.get(now, ...excludeTaskIds)
@@ -677,9 +722,7 @@ export class Store {
         )
         .run(now, JSON.stringify(result), claim.lease);
       const runCount = task.runCount + 1;
-      // A goal the Dot marked done during this run has no next run.
-      const repeats =
-        (!!task.intervalSeconds || !!task.clock) && !achieved(task);
+      const repeats = goesOn(task);
       const limited = limitReached({ ...task, runCount });
       this.db
         .prepare(
@@ -724,10 +767,14 @@ export class Store {
       return this.task(taskId);
     });
   }
-  interrupt(claim: Claim, reason: string) {
-    this.transaction(() => {
-      if (this.owns(claim)) this.invalidate(claim, 'interrupted', reason);
-    });
+  /**
+   * Cuts a run off. `stopped`: because FullDots itself stops, and not because its owner wanted that.
+   * Returns the task as it is now, or undefined when the run was over already.
+   */
+  interrupt(claim: Claim, reason: string, stopped = false): Task | undefined {
+    return this.transaction(() =>
+      this.owns(claim) ? this.cutOff(claim.id, reason, stopped) : undefined,
+    );
   }
   /** Puts a claim back in the queue when nothing ran, for example when the Dot was busy. */
   release(claim: Claim, reason: string) {
@@ -737,17 +784,17 @@ export class Store {
   }
   /**
    * Marks a run failed. A repeating task keeps its schedule and is due again, until
-   * FAILED_RUNS_MAX runs in a row have failed. Returns the task as it is now.
+   * FAILED_RUNS_MAX runs in a row have failed; work planned for one moment waits for the owner.
+   * Returns the task as it is now.
    */
   fail(claim: Claim, error: string, now = Date.now()): Task | undefined {
     return this.transaction(() => {
       if (!this.owns(claim)) return undefined;
       const task = this.task(claim.id)!;
-      const repeats =
-        (!!task.intervalSeconds || !!task.clock) && !achieved(task);
+      const repeats = goesOn(task);
       const failures = repeats ? task.failures + 1 : 0;
       const next =
-        repeats && failures < FAILED_RUNS_MAX
+        repeats && !oneMoment(task) && failures < FAILED_RUNS_MAX
           ? nextTry(task, failures, now)
           : null;
       this.db
@@ -761,14 +808,7 @@ export class Store {
         )
         .run(error, now, next, failures, claim.id);
       this.event(claim.id, claim.lease, error);
-      if (repeats)
-        this.event(
-          claim.id,
-          null,
-          next
-            ? 'The schedule goes on with the next run.'
-            : `Schedule switched off after ${failures} failed runs in a row.`,
-        );
+      if (repeats) this.afterBadRun(claim.id, next, failures);
       return this.task(claim.id);
     });
   }

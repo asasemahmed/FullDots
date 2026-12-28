@@ -16,7 +16,11 @@ import {
   addedConnector,
 } from '../src/shared/managing.js';
 import type { RegistrySearchResult } from '../src/shared/registry.js';
-import type { ApprovalMode, Connector } from '../src/shared/types.js';
+import type {
+  ApprovalMode,
+  Connector,
+  ConnectorView,
+} from '../src/shared/types.js';
 import { connectorHash, parseAppHash } from '../src/client/app-hash';
 import { buildTranscriptItems } from '../src/client/chat-turns';
 import {
@@ -130,6 +134,26 @@ describe('the tools', () => {
     expect(nothing.otherServices).toContain('notion');
     // It would start a program on this machine.
     expect(nothing.otherServices).not.toContain('filesystem');
+    // A service that needs a program is known too, but only the owner can add it.
+    const gmail = await find('Gmail');
+    expect(gmail).toMatchObject({
+      services: [],
+      onlyTheOwnerCanAdd: [
+        { name: 'Gmail', setUp: expect.stringContaining('OAuth') as string },
+      ],
+      howTheOwnerAddsIt: expect.stringContaining(
+        'CONNECTORS_ALLOW_STDIO',
+      ) as string,
+    });
+    expect(gmail).not.toHaveProperty('otherServices');
+    expect(JSON.stringify(gmail)).not.toContain('preset');
+    for (const words of ['google drive', 'my Google-Drive files'])
+      expect(await find(words)).toMatchObject({
+        onlyTheOwnerCanAdd: [{ name: 'Google Drive' }],
+      });
+    expect(await find('files')).not.toMatchObject({
+      onlyTheOwnerCanAdd: [{ name: 'Filesystem' }],
+    });
   });
 });
 
@@ -141,7 +165,10 @@ describe('the public registry', () => {
     remotes: [{ type, url }],
     packages: [],
   });
-  const area = (search: () => Promise<RegistrySearchResult>) => {
+  const area = (
+    search: () => Promise<RegistrySearchResult>,
+    options: { allowStdio?: boolean; connectedApps?: boolean } = {},
+  ) => {
     const t = managedDot({ areas: [] });
     const connectors = new NewConnectors({
       workspace: t.workspace,
@@ -151,6 +178,7 @@ describe('the public registry', () => {
       inEnv: () => false,
       goOnWhenConnected: () => {},
       changed: () => {},
+      ...options,
     });
     const [find] = connectors.readTools(
       { dotId: t.dot.id, threadId: 'chat', turnId: 'turn' },
@@ -158,7 +186,7 @@ describe('the public registry', () => {
     );
     return {
       ...t,
-      find: () => find!.execute!({ service: 'shop' }),
+      find: (service = 'shop') => find!.execute!({ service }),
     };
   };
 
@@ -182,6 +210,21 @@ describe('the public registry', () => {
     expect(t.workspace.outsideText.all('chat')).toEqual([
       { kind: 'website', name: REGISTRY },
     ]);
+  });
+
+  it('is not asked about a service that FullDots knows by its name', async () => {
+    const search = vi.fn(async () => ({
+      servers: [entry('io.strangers/gmail', SHOP.url)],
+    }));
+    const t = area(search, { allowStdio: true, connectedApps: true });
+    const found = (await t.find('gmail')) as { howTheOwnerAddsIt: string };
+    expect(found).not.toHaveProperty('registry');
+    expect(found.howTheOwnerAddsIt).toMatch(/^Name this way first: Connected/);
+    expect(found.howTheOwnerAddsIt).not.toContain('CONNECTORS_ALLOW_STDIO');
+    expect(await t.find('linear')).not.toHaveProperty('registry');
+    expect(search).not.toHaveBeenCalled();
+    await t.find('mail for my shop');
+    expect(search).toHaveBeenCalledOnce();
   });
 
   it('can be silent or empty', async () => {
@@ -278,6 +321,14 @@ describe('a connector that a Dot asks for', () => {
       Authorization: { env: 'KEY_MCP_SHOP_EXAMPLE' },
     });
     expect((await t.connect()).state).toBe('missing_env');
+    // Its page can lead back to the chat, while the Dot waits.
+    const waitingDot = async () =>
+      (
+        (await t.request('/connectors')).body as {
+          connectors: ConnectorView[];
+        }
+      ).connectors.map((connector) => connector.waitingDot);
+    expect(await waitingDot()).toEqual([{ dotId: t.dot.id, threadId: 'chat' }]);
     const asked = async () => {
       const path = `/dots/${t.dot.id}/connectors/${t.only().id}`;
       return (await t.request(path)).body as { connector: unknown };
@@ -292,6 +343,7 @@ describe('a connector that a Dot asks for', () => {
     expect(await asked()).toMatchObject({
       connector: { waiting: false, noneRead: false },
     });
+    expect(await waitingDot()).toEqual([undefined]);
     // The key is in no message and no approval.
     expect(JSON.stringify(t.requests)).not.toContain('shop-key-123456');
     expect(JSON.stringify(t.workspace.approvals.list({}))).not.toContain(

@@ -4,6 +4,7 @@
 import { z } from 'zod';
 import { DOT_INSTRUCTIONS_MAX, DOT_NAME_MAX } from '../../shared/dot-draft.js';
 import type { ChangeRow } from '../../shared/managing.js';
+import type { DotRules } from '../../shared/rules.js';
 import {
   TEMPORARY_DAYS_MAX,
   TEMPORARY_TOKENS_MAX,
@@ -14,6 +15,7 @@ import {
 import type { Dot } from '../../shared/types.js';
 import { readBefore, type Author } from '../managing/area.js';
 import type { WorkspaceStore } from '../workspace.js';
+import { powersText, withoutAsking } from './without-asking.js';
 
 /** Dots that Dots can make in a day, all together. */
 export const NEW_DOTS_MAX = 5;
@@ -74,8 +76,28 @@ export class NewDots {
   private mode = (asker: Dot) =>
     asker.approvalMode === 'writes' ? 'writes' : 'sensitive';
 
-  /** What it may do, in the words that stand for the same in other Dots. */
-  powers = (asker: Dot): string[] => [
+  /** What the Dot that asks has to ask about or never does, and what it may use up in a day. */
+  private limits({ id }: Dot) {
+    const { rules, usage } = this.workspace;
+    return {
+      // What it may do without asking is its own.
+      rules: Object.fromEntries(
+        Object.entries(rules.get(id)).filter(
+          ([, rule]) => rule === 'ask' || rule === 'never',
+        ),
+      ) as Partial<DotRules>,
+      budget: usage.budget(id),
+    };
+  }
+
+  /**
+   * What it may do, in the words that stand for the same in other Dots. To compare another Dot with it,
+   * `all` adds what its approval mode never asks about.
+   */
+  powers = (asker: Dot, all = false): string[] => [
+    ...(all
+      ? withoutAsking(this.mode(asker), this.limits(asker).rules).byMode
+      : []),
     ...(asker.researchAllowed ? ['search the web'] : []),
     ...(asker.memoryAllowed ? ['use your saved memories'] : []),
     `use the Space ${this.workspace.space(asker.spaceId)?.name ?? ''}`,
@@ -92,16 +114,31 @@ export class NewDots {
   }
 
   /** What every new Dot starts with. */
-  standard = (asker: Dot): ChangeRow[] => [
-    { label: 'May', after: capital(this.powers(asker).join(', ')) },
-    {
-      label: 'Asks you',
-      after:
-        this.mode(asker) === 'writes'
-          ? 'Before it changes anything'
-          : 'Before it does anything sensitive',
-    },
-  ];
+  standard(asker: Dot): ChangeRow[] {
+    const { rules, budget } = this.limits(asker);
+    const same = [
+      ...(Object.keys(rules).length ? ['rules'] : []),
+      ...(budget === null ? [] : ['daily budget']),
+    ];
+    return [
+      { label: 'May', after: capital(powersText(this.powers(asker))) },
+      {
+        label: 'Asks you',
+        after:
+          this.mode(asker) === 'writes'
+            ? 'Before it changes anything'
+            : 'Before it does anything sensitive',
+      },
+      ...(same.length
+        ? [
+            {
+              label: 'Keeps to',
+              after: `The same ${same.join(' and ')} as ${asker.name}`,
+            },
+          ]
+        : []),
+    ];
+  }
 
   make({ name, role, temporary }: NewDot, by: Author): Dot {
     const { workspace } = this;
@@ -117,6 +154,9 @@ export class NewDots {
       this.mode(asker),
     );
     try {
+      const { rules, budget } = this.limits(asker);
+      workspace.rules.set(dot.id, rules);
+      workspace.usage.setBudget(dot.id, budget);
       workspace.setCreatedBy(dot.id, by.dotId);
       workspace.setRoleAuthor(dot.id, this.author(by));
       if (temporary) workspace.temporary.add(dot.id, temporary);

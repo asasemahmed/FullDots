@@ -16,7 +16,7 @@ export const ROUTINE_KIND_TEXT: Record<RoutineKind, string> = {
 };
 
 /** In the largest unit that fits evenly, so 90 minutes does not read as 2 hours. */
-const every = (seconds: number) =>
+export const intervalText = (seconds: number) =>
   seconds % 86_400 === 0
     ? `${seconds / 86_400} day${seconds > 86_400 ? 's' : ''}`
     : seconds % 3600 === 0
@@ -34,5 +34,5 @@ export const repeatText = (
   clock
     ? clockText(clock, localZone)
     : intervalSeconds
-      ? `every ${every(intervalSeconds)}`
+      ? `every ${intervalText(intervalSeconds)}`
       : '';

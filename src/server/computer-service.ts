@@ -756,11 +756,15 @@ export class ComputerService {
     return this.status(id);
   }
   async stop(id: string) {
+    await this.halt(id);
+    return this.status(id);
+  }
+  /** Stops it without a look at it afterwards, for a Dot that is deleted by then. */
+  async halt(id: string) {
     await this.audited(id, 'stop', 'owner', async () => {
       this.requireConfigured(id);
       await this.supervisor(id, `/computers/${id}/stop`, {});
     });
-    return this.status(id);
   }
   async control(id: string, verb: 'take' | 'release') {
     await this.audited(id, verb, 'owner', async () => {

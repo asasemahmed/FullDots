@@ -9,10 +9,11 @@ import {
 } from '../../shared/managing.js';
 import {
   ROUTINE_KIND_TEXT,
+  intervalText,
   isRoutineKind,
   repeatText,
 } from '../../shared/routine.js';
-import { dayAndTime } from '../../shared/clock-schedule.js';
+import { dayAndTime, nextClockRun } from '../../shared/clock-schedule.js';
 import type { Task } from '../../shared/types.js';
 import { checkProblem } from '../checks/checks.js';
 import {
@@ -40,6 +41,7 @@ export const MADE_MAX = 20;
 const LISTED_MAX = 50;
 const NAME_MAX = 60;
 const LISTED_TEXT_MAX = 300;
+const PROBLEM_MAX = 200;
 
 const changeRoutineInput = z
   .object({
@@ -64,7 +66,8 @@ const changeRoutineInput = z
       .number()
       .int()
       .min(1)
-      .max(1000)
+      // It counts all runs, and a routine can have done thousands.
+      .max(100_000)
       .nullable()
       .optional()
       .describe('Stop after this many runs in all; null for no end.'),
@@ -72,6 +75,9 @@ const changeRoutineInput = z
   .strict()
   .refine(({ time, every }) => !time || !every, {
     message: 'Give either `time` or `every`.',
+  })
+  .refine(({ every, days }) => !every || !days, {
+    message: '`days` needs a `time`, not `every`.',
   });
 type ChangeInput = z.infer<typeof changeRoutineInput>;
 
@@ -97,7 +103,8 @@ export interface NewRoutine {
 type Shown = Pick<
   Task,
   'prompt' | 'kind' | 'maxRuns' | 'clock' | 'intervalSeconds'
->;
+> &
+  Partial<Pick<Task, 'runCount'>>;
 /** A routine as it was: what Undo puts back. */
 type Before = TaskSetup & { threadId: string };
 
@@ -106,11 +113,18 @@ const RESEARCH_OFF =
 
 const nameOf = (prompt: string) => `“${clip(prompt, NAME_MAX)}”`;
 const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+/** When a new routine runs that does its work once, at a time of day; undefined for all others. */
+const onlyRun = (
+  { clock, maxRuns }: Pick<Task, 'clock' | 'maxRuns'>,
+  now: number,
+) => (clock && maxRuns === 1 ? nextClockRun(clock, now) : undefined);
 
 export interface RoutinesDeps {
   store: Store;
   workspace: WorkspaceStore;
   timeZone: () => string;
+  /** The planned work of this Dot in this chat waits for an answer, an approval or a takeover. */
+  waitsForOwner: (threadId: string, dotId: string) => boolean;
 }
 
 /** Removes a task and what was kept about it. The messages of its runs stay in the chat. */
@@ -135,7 +149,7 @@ export class Routines implements Area {
     {
       name: CHANGE_ROUTINE,
       description:
-        'Create, change, pause, resume, run or delete one of your routines: work you do by yourself every day, each Monday, or until a goal is reached. The owner sees the change and decides. When they name a day but no time, use 08:00. For a change give only what becomes different. For a single reminder use set_reminder instead.',
+        'Create, change, pause, resume, run or delete one of your routines: work you do by yourself every day, each Monday, or until a goal is reached. The owner sees the change and decides. When they name a day but no time, use 08:00. For a change give only what becomes different. For work done once at a later time within a week, use repeat with `time`, its day in `days` (without one it can run today) and `maxRuns` 1. For a single reminder use set_reminder instead.',
       parameters: changeRoutineInput,
     },
   ];
@@ -147,19 +161,31 @@ export class Routines implements Area {
       defineTool({
         name: LIST_ROUTINES,
         description:
-          'Your routines, with their ids: what each one does, when, and whether it is on. A long text is cut; give the id to get all of it.',
+          'Your routines, with their ids: what each one does, when, whether it is on, its last run, and what went wrong or holds it up. A long text is cut; give the id to get all of it.',
         parameters: z
           .object({ id: z.string().min(1).max(100).optional() })
           .strict(),
         execute: async ({ id }) => {
           check();
           const now = Date.now();
+          const { workspace, timeZone, waitsForOwner } = this.deps;
           const own = this.ownedBy(dotId).filter(
             (task) => !id || task.id === id,
           );
+          const listed = own.slice(0, LISTED_MAX);
+          // A problem can hold what was read in the chat of that routine.
+          workspace.outsideText.wasRead(
+            threadId,
+            listed.flatMap((task) =>
+              task.error
+                ? workspace.outsideText.all(workspace.taskThread(task.id)!)
+                : [],
+            ),
+          );
           return {
-            routines: own.slice(0, LISTED_MAX).map((task) => {
+            routines: listed.map((task) => {
               const setup = setupOf(task);
+              const chat = workspace.taskThread(task.id)!;
               return {
                 id: task.id,
                 task: id ? task.prompt : clip(task.prompt, LISTED_TEXT_MAX),
@@ -167,13 +193,19 @@ export class Routines implements Area {
                 when: this.when(task) || 'once',
                 state: setup.state,
                 ...(task.nextRunAt
+                  ? { nextRun: dayAndTime(task.nextRunAt, timeZone(), now) }
+                  : {}),
+                ...(setup.state === 'on' && waitsForOwner(chat, dotId)
                   ? {
-                      nextRun: dayAndTime(
-                        task.nextRunAt,
-                        this.deps.timeZone(),
-                        now,
-                      ),
+                      waitsFor:
+                        'the owner, in the Inbox: an approval, an answer or a turn on the computer',
                     }
+                  : {}),
+                ...(task.lastRunAt
+                  ? { lastRun: dayAndTime(task.lastRunAt, timeZone(), now) }
+                  : {}),
+                ...(task.error
+                  ? { lastProblem: clip(task.error, PROBLEM_MAX) }
                   : {}),
                 runs: task.runCount,
                 ...(task.maxRuns ? { maxRuns: task.maxRuns } : {}),
@@ -184,10 +216,7 @@ export class Routines implements Area {
                     : task.createdBy
                       ? 'another Dot'
                       : 'the owner',
-                chat:
-                  this.deps.workspace.taskThread(task.id) === threadId
-                    ? 'this one'
-                    : this.chatOf(task.id),
+                chat: chat === threadId ? 'this one' : this.chatOf(task.id),
               };
             }),
             ...(own.length > LISTED_MAX
@@ -244,14 +273,21 @@ export class Routines implements Area {
       maxRuns,
       ...scheduleOf(input, this.deps.timeZone()),
     };
+    const now = Date.now();
+    const once = onlyRun(setup, now);
     return {
       change: {
         what: `create the routine ${nameOf(prompt)}`,
-        rows: this.rows(undefined, setup),
+        rows: [
+          ...this.rows(undefined, setup, undefined, now),
+          // Otherwise "When" says it already.
+          ...(setup.clock && !once ? [this.nextRow(setup, now)] : []),
+        ],
         undo: true,
       },
       input,
-      from: 'nothing',
+      // A yes that comes after that moment is asked for again, with the next date.
+      from: once ? String(once) : 'nothing',
       make: () => {
         const { id } = store.createTask(prompt, {
           ...setup,
@@ -350,6 +386,11 @@ export class Routines implements Area {
       return { error: 'Say when it runs, with `time` or `every`.' };
     const problem = kind !== task.kind && this.problem(kind, by);
     if (problem) return { error: problem };
+    const { runCount } = task;
+    if (input.maxRuns && input.maxRuns <= runCount)
+      return {
+        error: `It has done ${runCount} ${runCount === 1 ? 'run' : 'runs'}, and \`maxRuns\` counts all of them. For ${input.maxRuns} more give ${runCount + input.maxRuns}.`,
+      };
     const next: TaskSetup = {
       ...now,
       prompt,
@@ -364,6 +405,21 @@ export class Routines implements Area {
     const rows = this.rows(now, next, task.id);
     if (!rows.some(({ before, after }) => before !== after))
       return { error: 'That is how the routine is already.' };
+    // Not while it is off, and a run that is under way goes first.
+    if (task.nextRunAt !== null && this.when(task) !== this.when(next)) {
+      const at = Date.now();
+      rows.push(
+        this.nextRow(
+          next,
+          at,
+          dayAndTime(
+            task.nextRunAt,
+            task.clock?.timeZone ?? this.deps.timeZone(),
+            at,
+          ),
+        ),
+      );
+    }
     return this.set(task, input, next, by, {
       what: `change the routine ${nameOf(task.prompt)}`,
       done: `Changed the routine ${nameOf(prompt)}`,
@@ -424,12 +480,24 @@ export class Routines implements Area {
         : this.set(task, input, { ...now, state: 'on' }, by, {
             what: `turn the routine ${name} on again`,
             done: `Turned the routine ${name} on again`,
-            rows: same,
+            rows: [...same, this.nextRow(task, Date.now(), 'None, it is off')],
           });
     if (now.state === 'paused')
       return { error: 'It is paused. Resume it first.' };
+    // The last run that a limit allows turns nothing on.
+    const turnsOn =
+      now.state !== 'on' &&
+      !!(now.clock || now.intervalSeconds) &&
+      (task.maxRuns === null || task.runCount + 1 < task.maxRuns);
     return {
-      change: { what: `run the routine ${name} now`, rows: same, undo: false },
+      change: {
+        what: `run the routine ${name} now`,
+        rows: same,
+        ...(turnsOn
+          ? { note: 'It is off now. This also turns its schedule on again.' }
+          : {}),
+        undo: false,
+      },
       input,
       from: this.stampOf(task.id),
       make: () => {
@@ -497,6 +565,13 @@ export class Routines implements Area {
       .digest('hex');
   }
 
+  /** A deleted routine needs the chat it ran in. */
+  comesBack(_id: string, before: unknown): boolean {
+    return !before || this.chatIsThere((before as Before).threadId);
+  }
+  private chatIsThere = (threadId: string) =>
+    this.deps.workspace.conversations().some(({ id }) => id === threadId);
+
   putBack(id: string, before: unknown) {
     const { store, workspace } = this.deps;
     if (!before) {
@@ -504,7 +579,7 @@ export class Routines implements Area {
       return;
     }
     const { threadId, ...setup } = before as Before;
-    if (!workspace.conversations().some((chat) => chat.id === threadId))
+    if (!this.chatIsThere(threadId))
       throw new UndoError(
         'The chat this routine ran in was deleted, so it cannot come back.',
       );
@@ -549,12 +624,39 @@ export class Routines implements Area {
     );
   }
 
+  /**
+   * When it runs after the change, by the rules of `Store.setUp`. The card can wait for days, so it also
+   * says until when that is right.
+   */
+  private nextRow(
+    { clock, intervalSeconds }: Pick<Task, 'clock' | 'intervalSeconds'>,
+    now: number,
+    before?: string,
+  ): ChangeRow {
+    return {
+      label: 'Next run',
+      ...(before ? { before } : {}),
+      after: clock
+        ? `${dayAndTime(nextClockRun(clock, now), clock.timeZone, now)}, if you approve before then`
+        : intervalSeconds
+          ? `${intervalText(intervalSeconds)} after you approve`
+          : 'Right away',
+    };
+  }
+
   /** The lines of the card. What stays the same is there to say which routine it is. */
   private rows(
     before: Shown | undefined,
     after: Shown | undefined,
     taskId?: string,
+    now = Date.now(),
   ): ChangeRow[] {
+    const firstAndLast = !taskId && after && onlyRun(after, now);
+    // The owner's own zone goes without saying, unless the change is to another one.
+    const moves =
+      !!before?.clock &&
+      !!after?.clock &&
+      before.clock.timeZone !== after.clock.timeZone;
     const row = (label: string, text: (task: Shown) => string): ChangeRow => ({
       label,
       ...(before ? { before: text(before) } : {}),
@@ -563,20 +665,27 @@ export class Routines implements Area {
     const rows = [
       row('What to do', ({ prompt }) => prompt),
       row('How', ({ kind }) =>
-        isRoutineKind(kind) ? ROUTINE_KIND_TEXT[kind] : kind,
+        firstAndLast && kind === 'repeat'
+          ? ROUTINE_KIND_TEXT.once
+          : isRoutineKind(kind)
+            ? ROUTINE_KIND_TEXT[kind]
+            : kind,
       ),
       row('When', (task) => {
-        const text = capital(this.when(task)) || 'Once';
+        if (firstAndLast)
+          return `Once, on ${dayAndTime(firstAndLast, task.clock!.timeZone, now)}`;
+        const text =
+          capital(moves ? repeatText(task) : this.when(task)) || 'Once';
         // An interval counts from the first run, which starts at once.
         return !taskId && task.intervalSeconds
           ? `${text}, the first time right away`
           : text;
       }),
-      ...(before?.maxRuns || after?.maxRuns
+      ...(!firstAndLast && (before?.maxRuns || after?.maxRuns)
         ? [
-            row('Ends', ({ maxRuns }) =>
+            row('Ends', ({ maxRuns, runCount }) =>
               maxRuns
-                ? `After ${maxRuns} ${maxRuns === 1 ? 'run' : 'runs'}`
+                ? `After ${maxRuns} ${maxRuns === 1 ? 'run' : 'runs'}${runCount ? ` (${runCount} done)` : ''}`
                 : 'Never',
             ),
           ]

@@ -1573,8 +1573,10 @@ export function WorkspaceDialog({
                 {scheduleKind === 'once'
                   ? 'A run that fails waits until you start it again.'
                   : 'After a failed run the schedule goes on; ten failures in a row switch it off.'}{' '}
-                {scheduleKind !== 'check' &&
-                  'If FullDots stops in the middle of a run, look at what was done before you start it again.'}
+                {scheduleKind === 'once'
+                  ? 'If FullDots stops in the middle of a run, look at what was done before you start it again.'
+                  : scheduleKind !== 'check' &&
+                    'If FullDots stops in the middle of a run, that run is not repeated: look at what was done. The next one comes at its time.'}
               </p>
             )}
             {dialog.type === 'settings' && (

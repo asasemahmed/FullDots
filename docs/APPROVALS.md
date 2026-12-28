@@ -127,8 +127,9 @@ With a switch under **Managing FullDots** in the Dot form, a Dot can change a pa
 - **Leave out a part.** A card for [a whole set-up](TEAMS.md#set-up-a-whole-team-at-once) has a tick for each piece. What you untick is not made, also not later with the same approval.
 - **After you approve**, FullDots makes that change itself, without asking the model again. If the thing was changed or deleted in between, the approval does not count and you get a new card.
 - **Only you can start it**, in your own chat with the Dot. The tools are not there in background work, in triggers, in a group chat, in work for a teammate, or in Slack and Telegram.
+- **A card that waits holds up nothing.** The planned work of the chat goes on. When you agree in words, the Dot asks for no second card: press **Approve** on the one that is there. If the Dot has read something new from outside since, that card names it too.
 - **Turn the switch off** and requests that still wait are withdrawn.
-- **Undo.** Every change stays in **Settings → Changed by Dots** for 30 days. When somebody changed the same thing since, FullDots says so and asks once more, because that later change would be lost. The Dot is told about an undo, so that it does not do the same again.
+- **Undo.** Every change stays in **Settings → Changed by Dots** for 30 days. When somebody changed the same thing since, FullDots says so and asks once more, because that later change would be lost. It also asks when you have chats with a new Dot that the undo would take away. The Dot is told about an undo, so that it does not do the same again.
 
 ## Text from outside
 
@@ -215,11 +216,11 @@ Approve or deny, with an optional note of up to 1,000 characters. Pending approv
 1. The Dot's action returns `pending_approval`. The turn stops. The Dot writes a short summary and makes no more tool calls. Other tool calls in the same reply do not run.
 2. You approve or deny.
 3. The Dot gets a new turn in the same conversation. It appears as an **Approval decision** entry.
-   - **Approve:** the Dot is told to perform that exact action now. The matching action runs once.
+   - **Approve:** the Dot is told to perform that exact action now. The matching action runs once. Your note does not change it: the Dot reads the note as what to do after that.
    - **Deny:** the Dot is told not to perform the action. It receives your note if you wrote one.
 4. If the conversation or the Dot is busy with another run, the decision is saved. The new turn starts when that run finishes. Saved decisions survive a server restart.
 
-Scheduled tasks wait. A scheduled task in a conversation with a pending approval does not start until the approval is decided or expires. A scheduled task for a Dot that is waiting for a handoff does not start until the handoff is done or dismissed.
+Scheduled tasks wait. A scheduled task in a conversation with a pending approval does not start until the approval is decided or expires. A card for a [change in FullDots](#changes-in-fulldots) is no reason to wait. A scheduled task for a Dot that is waiting for a handoff does not start until the handoff is done or dismissed.
 
 ## The signing folder
 
@@ -287,11 +288,11 @@ The Inbox (the tray icon in the sidebar footer, or `#/inbox`) collects everythin
 
 ### Desktop notifications
 
-Press **Enable desktop notifications** in the Inbox to let the browser show a notification when a new approval, signing folder, handoff, question or reminder arrives, a [check](AUTOMATIONS.md#checks) has news or your [morning brief](AUTOMATIONS.md#the-morning-brief) is there, while FullDots is open in a tab. The browser asks for permission only after that click. A notification names the Dot and the kind of request, for example "Scout needs your approval"; it never contains the prompt, the action's arguments, the question, a result or what a reminder says. Clicking it opens the Inbox. Nothing is shown for the chat you are looking at, and other finished work never notifies.
+Press **Enable desktop notifications** in the Inbox to let the browser show a notification when a new approval, signing folder, handoff, question or reminder arrives, a [check](AUTOMATIONS.md#checks) has news, a [Dot for one job](TEAMS.md#a-dot-for-one-job) has come to its end or your [morning brief](AUTOMATIONS.md#the-morning-brief) is there, while FullDots is open in a tab. The browser asks for permission only after that click. A notification names the Dot and the kind of request, for example "Scout needs your approval"; it never contains the prompt, the action's arguments, the question, a result or what a reminder says. Clicking it opens the Inbox. Nothing is shown for the chat you are looking at, and other finished work never notifies.
 
 ## Notifications
 
-Set `NOTIFY_WEBHOOK_URL` to receive a POST for each new approval (title "Approval needed"), each new handoff (title "Your turn on the computer"), each new question (title "<Dot> has a question"; `text` is the question), each reminder whose time has come (title "Reminder"; `text` is what it says), each check with news (title "<Dot> has something to tell you"; `text` is the start of its reply), each morning brief (title "Your morning brief"; `text` counts what waits and names what is planned) and each run that put something in the signing folder (title "<Dot> has 2 actions for you to sign", without their content).
+Set `NOTIFY_WEBHOOK_URL` to receive a POST for each new approval (title "Approval needed"), each new handoff (title "Your turn on the computer"), each new question (title "<Dot> has a question"; `text` is the question), each reminder whose time has come (title "Reminder"; `text` is what it says), each check with news (title "<Dot> has something to tell you"; `text` is the start of its reply), each [Dot for one job](TEAMS.md#a-dot-for-one-job) that is over (title "<Dot> has come to its end"), each morning brief (title "Your morning brief"; `text` counts what waits and names what is planned) and each run that put something in the signing folder (title "<Dot> has 2 actions for you to sign", without their content).
 
 - The body is JSON with `title`, `text` and `url`. `text` is the short summary, cut to 500 characters. It does not include the arguments, the exact action or any secret.
 - The webhook only notifies. You cannot approve or deny from it.

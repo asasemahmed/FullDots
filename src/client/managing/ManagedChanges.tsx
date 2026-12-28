@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react';
 import { CHANGES_KEPT_DAYS, type ManagedChange } from '../../shared/managing';
 import { api } from '../api';
+import { flowHash } from '../app-hash';
 import { SideSheet } from '../side-sheet/SideSheet';
 import { ChangeRows } from './ChangeRows';
 import { MANAGE_TEXT } from './areas';
@@ -24,8 +25,10 @@ function Change({
   onUndo: (anyway: boolean) => void;
 }) {
   const [asking, setAsking] = useState(false);
-  const { text, dotName, rows, changedAt, undone, gone, canUndo } = change;
+  const { text, dotName, rows, changedAt, undone, gone, canUndo, routineId } =
+    change;
   const changedSince = change.changedSince && canUndo;
+  const inUse = change.inUse && canUndo;
   return (
     <li>
       <span className="take-back-name">
@@ -33,7 +36,9 @@ function Change({
         <small>
           {dotName}, {when(changedAt)}
           {undone ? ' · Undone' : gone && ' · Deleted since then'}
-          {changedSince && ' · Changed since then'}
+          {changedSince
+            ? ' · Changed since then'
+            : inUse && ' · Used since then'}
         </small>
         <details className="managed-details">
           <summary>What was different</summary>
@@ -41,15 +46,26 @@ function Change({
         </details>
         {asking && (
           <span className="take-back-ask" role="alert">
-            It was changed after this, or has finished.{' '}
+            {changedSince
+              ? 'It was changed after this, or has finished.'
+              : 'There are chats with it by now, and they go away too.'}{' '}
             {change.isNew
               ? MANAGE_TEXT[change.area].undoNew
               : 'Undo puts back how it was before, and what came after is lost.'}
           </span>
         )}
       </span>
-      {canUndo && (
+      {(canUndo || routineId) && (
         <span className="take-back-actions">
+          {routineId && !asking && (
+            <a
+              className="document-secondary"
+              href={flowHash(routineId)}
+              aria-label={`Open in Flows: ${text}`}
+            >
+              Open
+            </a>
+          )}
           {asking && (
             <button
               type="button"
@@ -59,22 +75,24 @@ function Change({
               Leave it
             </button>
           )}
-          <button
-            type="button"
-            className="document-secondary"
-            disabled={busy}
-            aria-label={`Undo${asking ? ' anyway' : ''}: ${text}`}
-            onClick={() => {
-              if (changedSince && !asking) {
-                setAsking(true);
-                return;
-              }
-              setAsking(false);
-              onUndo(asking);
-            }}
-          >
-            Undo{asking && ' anyway'}
-          </button>
+          {canUndo && (
+            <button
+              type="button"
+              className="document-secondary"
+              disabled={busy}
+              aria-label={`Undo${asking ? ' anyway' : ''}: ${text}`}
+              onClick={() => {
+                if ((changedSince || inUse) && !asking) {
+                  setAsking(true);
+                  return;
+                }
+                setAsking(false);
+                onUndo(asking);
+              }}
+            >
+              Undo{asking && ' anyway'}
+            </button>
+          )}
         </span>
       )}
     </li>

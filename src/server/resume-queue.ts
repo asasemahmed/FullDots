@@ -12,7 +12,8 @@
 //   failing would otherwise append its prompt to the thread forever.
 // - Markers of one thread are delivered oldest first: while an older marker of the thread is
 //   stored, a newer one waits. A failing marker blocks later ones of its thread until it is
-//   delivered or given up; that keeps the conversation in order.
+//   delivered or given up; that keeps the conversation in order. The marker of a deleted Dot waits
+//   for its Dot to come back and holds up nobody else.
 // - Markers with a batch key (the results of the hand-offs one turn made) go out together: once
 //   every member of the batch has a result, or `batches.windowMs` after the first one arrived,
 //   one turn carries all stored markers of the batch and they are removed in one transaction.
@@ -76,6 +77,8 @@ export interface ResumeQueueDeps {
   maxAgeMs?: number;
   /** A paused Dot, or one in a paused workspace, gets no resume turns until it is resumed. */
   isPaused?: (dotId: string, threadId: string) => boolean;
+  /** What a deleted Dot had to go on with does not hold up the others in the thread. */
+  isDeleted?: (dotId: string) => boolean;
   /**
    * False when the marker's Dot may no longer act in its thread (a participant removed from a group
    * chat): the marker is given up instead of retried.
@@ -187,7 +190,7 @@ export class ResumeQueue {
       return 'deferred';
     const stored = store.all();
     const batchKey = batches ? marker.batchKey : null;
-    const oldest = stored.find((m) => m.threadId === marker.threadId);
+    const oldest = this.firstOf(marker.threadId, stored);
     // A marker of the same batch ahead of this one goes out in the same turn.
     if (
       oldest &&
@@ -308,9 +311,16 @@ export class ResumeQueue {
     return 'gave_up';
   }
 
+  /** The marker that goes out first in a thread. */
+  private firstOf(threadId: string, stored: readonly ResumeMarker[]) {
+    return stored.find(
+      (m) => m.threadId === threadId && !this.deps.isDeleted?.(m.dotId),
+    );
+  }
+
   /** The next marker of a thread was waiting for the one before it. */
   private kickNext(threadId: string): void {
-    const next = this.deps.store.all().find((m) => m.threadId === threadId);
+    const next = this.firstOf(threadId, this.deps.store.all());
     if (next) this.kick(next.id);
   }
 

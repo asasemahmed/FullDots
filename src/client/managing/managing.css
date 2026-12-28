@@ -24,6 +24,15 @@
   line-height: 1.5;
   white-space: pre-wrap;
 }
+/* A finger that scrolls the page must not be caught in every piece. */
+.change-parts .change-rows dd {
+  max-height: none;
+  overflow: visible;
+}
+.change-rows dd > .approval-link {
+  display: flex;
+  margin-top: 4px;
+}
 .change-rows .text-comparison {
   white-space: normal;
 }
@@ -82,6 +91,10 @@
 }
 .connect-card > :is(a, button):hover {
   background: var(--solid-2);
+}
+/* A link that looks like the button beside it, also where links are underlined. */
+.take-back-actions > a.document-secondary {
+  text-decoration: none;
 }
 .managed-details {
   margin-top: var(--space-2);

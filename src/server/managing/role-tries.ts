@@ -15,6 +15,8 @@ export class RoleTryError extends Error {}
 
 const STEPS_MAX = 6;
 const TEXT_MAX = 20_000;
+/** How often a try that runs looks whether anybody still waits for it. */
+const LOOK_MS = 1000;
 /** Approvals whose tries are remembered; they are gone after a restart. */
 const KEPT_MAX = 50;
 
@@ -28,8 +30,19 @@ export interface RoleTriesDeps {
   changed: (approval: Approval) => void;
 }
 
+/** An approval with the tries of its new roles, as its card shows it. */
+export const withTries = (
+  approval: Approval,
+  roleTries: Pick<RoleTries, 'of'> | undefined,
+): Approval => {
+  const tries = approval.change?.tryable && roleTries?.of(approval.id);
+  return tries?.length ? { ...approval, tries } : approval;
+};
+
 export class RoleTries {
   private readonly tries = new Map<string, RoleTry[]>();
+  /** Stops the try of an approval that is still at work. */
+  private readonly running = new Map<string, () => void>();
 
   constructor(private deps: RoleTriesDeps) {}
 
@@ -65,6 +78,7 @@ export class RoleTries {
       );
     this.used.set(approvalId, used + 1);
     const startedAt = Date.now();
+    const stopped = new AbortController();
     const set = (outcome: Pick<RoleTry, 'status' | 'text'>) => {
       const others = this.of(approvalId).filter((one) => one.id !== id);
       // At the end of the list again, so that the oldest cards are forgotten first.
@@ -77,17 +91,49 @@ export class RoleTries {
     };
     set({ status: 'running', text: '' });
     this.forgetOld();
+    // The first word counts: what a stopped try still says comes too late.
+    const end = (outcome: Pick<RoleTry, 'status' | 'text'>) => {
+      if (stopped.signal.aborted) return;
+      clearInterval(watcher);
+      this.running.delete(approvalId);
+      stopped.abort();
+      set(outcome);
+    };
+    const stop = () => end({ status: 'stopped', text: '' });
+    this.running.set(approvalId, stop);
+    const watcher = setInterval(() => {
+      if (!this.isWanted(approvalId)) stop();
+    }, LOOK_MS);
+    watcher.unref();
     return {
-      done: this.run(role, asker, job).then(
-        (text) => set({ status: 'done', text: text.slice(0, TEXT_MAX) }),
+      done: this.run(role, asker, job, stopped.signal).then(
+        (text) => end({ status: 'done', text: text.slice(0, TEXT_MAX) }),
         (error: unknown) =>
-          set({
+          end({
             status: 'failed',
             text:
               error instanceof Error ? error.message : 'It could not answer.',
           }),
       ),
     };
+  }
+
+  /** The owner stops a try, for example to correct the job. */
+  stop(approvalId: string) {
+    this.running.get(approvalId)?.();
+  }
+
+  /** False once the owner has decided, or paused the Dot that asks or all of them. */
+  private isWanted(approvalId: string): boolean {
+    try {
+      const { approvals, dot } = this.reads();
+      const approval = approvals.get(approvalId);
+      const asker = approval?.status === 'pending' && dot(approval.dotId);
+      return !!asker && !asker.paused && !this.deps.settings().paused;
+    } catch {
+      // The database is closed: FullDots stops.
+      return false;
+    }
   }
 
   private readonly used = new Map<string, number>();
@@ -111,8 +157,12 @@ export class RoleTries {
     role: Role,
     asker: { id: string },
     job: string,
+    stopped: AbortSignal,
   ): Promise<string> {
-    const signal = AbortSignal.timeout(this.deps.timeoutMs);
+    const signal = AbortSignal.any([
+      stopped,
+      AbortSignal.timeout(this.deps.timeoutMs),
+    ]);
     // The Dot that asks pays: the new one is not there yet.
     const dot: { id: string } & DotModels = { ...role.like, id: asker.id };
     const tools = this.tools(role, signal);

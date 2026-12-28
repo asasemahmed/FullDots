@@ -12,6 +12,7 @@ import { PageView, type ColumnView } from './pages/Page';
 import { HistoryButtons } from './pages/HistoryButtons';
 import { ShownContext } from './pages/shown';
 import { altShortcut } from './shortcuts';
+import { liveRoutines } from './flows/flow-model';
 import { FlowsPage } from './flows/FlowsPage';
 import { LibraryColumn, LibraryPage } from './library/LibraryPage';
 import { UsagePage } from './usage/UsagePage';
@@ -51,6 +52,7 @@ import {
   applyCaptureResult,
   applyRefreshResult,
   dismissNotice,
+  isGone,
   visibleNotice,
   type Notices,
 } from './poll-notice';
@@ -81,6 +83,7 @@ import {
   type Dialog,
 } from './WorkspaceDialog';
 import { DeleteDot } from './dots/DeleteDot';
+import { JustDeleted } from './dots/JustDeleted';
 import { answerBody } from './ApprovalCard';
 import { TriggerDialog } from './TriggerDialog';
 import { Composer } from './composer/Composer';
@@ -124,6 +127,8 @@ export function App() {
   const [view, rawSetView] = useState<NavView>('chat');
   const [teamId, setTeamId] = useState<string>();
   const [inboxFocus, setInboxFocus] = useState<InboxSection>();
+  /** The task that a link opens in Flows. */
+  const [flowFocus, setFlowFocus] = useState<{ taskId: string }>();
   const dirtyPage = useRef(false);
   const [spaceId, setSpaceId] = useState('');
   const [pageId, setPageId] = useState<string>();
@@ -136,6 +141,7 @@ export function App() {
       return;
     dirtyPage.current = false;
     setInboxFocus(undefined);
+    setFlowFocus(undefined);
     // Every page has a link, so Back and Forward go through them; a chat is the plain address.
     const hash = next === 'chat' ? '' : PAGE_HASHES[next];
     if (location.hash !== hash)
@@ -162,6 +168,11 @@ export function App() {
       }
       acceptedHash = location.hash;
       dirtyPage.current = false;
+      setFlowFocus(
+        target?.view === 'tasks' && target.taskId
+          ? { taskId: target.taskId }
+          : undefined,
+      );
       if (!target) rawSetView('chat');
       else if (target.view === 'space') {
         setSpaceId(target.spaceId);
@@ -222,6 +233,7 @@ export function App() {
   const [auth, setAuth] = useState('');
   const [needsAuth, setNeedsAuth] = useState(false);
   const [dialog, showDialog] = useState<Dialog | DeleteDialog>();
+  const [justDeleted, setJustDeleted] = useState<{ dot: Dot; at: number }>();
   // Settings and the Store are pages; everything that opened them as a dialog still can.
   const [settings, setSettings] = useState<Dialog>({ type: 'settings' });
   const [store, setStore] = useState<Dialog>({ type: 'settings', store: true });
@@ -374,12 +386,16 @@ export function App() {
         })
         .catch((e) => {
           if (!active) return;
-          setNotices((current) =>
-            applyCaptureResult(
-              current,
-              describeFailure(e, 'Could not connect to the server.'),
-            ),
+          const failure = describeFailure(
+            e,
+            'Could not connect to the server.',
           );
+          // The chat was deleted in another window, or with its Dot.
+          if (isGone(failure))
+            return setSelectedThread((id) =>
+              id === selectedThread ? undefined : id,
+            );
+          setNotices((current) => applyCaptureResult(current, failure));
         });
     load();
     const timer = setInterval(load, 3000);
@@ -709,6 +725,7 @@ export function App() {
         view={view}
         selectedThread={selectedThread}
         taskCount={state.tasks.length}
+        routines={liveRoutines(state.tasks)}
         memoryCount={state.memories.length}
         approvalCount={needsYou}
         configured={configured}
@@ -866,6 +883,17 @@ export function App() {
             </button>
           </div>
         )}
+        {justDeleted && (
+          <JustDeleted
+            key={justDeleted.at}
+            dot={justDeleted.dot}
+            there={workspace.dots.some(({ id }) => id === justDeleted.dot.id)}
+            onRestored={() => void refresh()}
+            onClose={() =>
+              setJustDeleted((now) => (now === justDeleted ? undefined : now))
+            }
+          />
+        )}
         {state.settings.paused && (
           <div className="notice">
             All Dots are paused. Active compute stops and scheduled tasks wait.
@@ -921,6 +949,16 @@ export function App() {
                       onOpenItem={(item) => {
                         setChatItem(item);
                         setSide('item');
+                      }}
+                      openerOf={({ is, id }) => {
+                        if (is === 'team')
+                          return teams.teams.some((team) => team.id === id)
+                            ? () => teams.open(id)
+                            : undefined;
+                        const made = workspace.dots.find(
+                          (item) => item.id === id,
+                        );
+                        return made && (() => chooseDot(made));
                       }}
                       onOpenThread={(id) =>
                         void refresh().then(() => selectThread(id))
@@ -1061,6 +1099,7 @@ export function App() {
         </PageView>
         <PageView shown={view === 'tasks'} slot={slots.tasks}>
           <FlowsPage
+            focus={flowFocus}
             state={state}
             workspace={workspace}
             approvals={pendingApprovals}
@@ -1223,7 +1262,12 @@ export function App() {
       {dialog?.type === 'delete-dot' && (
         <DeleteDot
           dot={dialog.dot}
-          onDeleted={() => void refresh()}
+          onDeleted={() => {
+            // Its chat would be looked for once more before the list is new.
+            if (dialog.dot.id === dot.id) setSelectedThread(undefined);
+            setJustDeleted({ dot: dialog.dot, at: Date.now() });
+            void refresh();
+          }}
           onClose={() => setDialog(undefined)}
         />
       )}

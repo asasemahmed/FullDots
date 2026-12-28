@@ -3,6 +3,7 @@ import { createContext, useContext, useState } from 'react';
 import { CalendarClock, Check } from 'lucide-react';
 import type { ScheduleProposal } from '../../shared/schedule-proposal';
 import type { ListedTask } from '../../shared/types';
+import { flowHash } from '../app-hash';
 import { repeatText } from '../TaskPresentation';
 import { SCHEDULE_KINDS } from './kinds';
 
@@ -66,7 +67,10 @@ export function ScheduleProposalCard({
       {task ? (
         <p className="sched-card-on" role="status">
           <Check size={14} aria-hidden="true" />
-          {stateOf(task)}. You find it under Scheduled &amp; activity.
+          <span>
+            {stateOf(task)}. You find it under{' '}
+            <a href={flowHash(task.id)}>Flows</a>.
+          </span>
         </p>
       ) : (
         <div>

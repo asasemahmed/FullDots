@@ -671,7 +671,12 @@
   padding: 4px 6px 4px 10px;
 }
 .sb .sb-chat.confirming {
+  flex-wrap: wrap;
   background: var(--red-50);
+}
+/* The question can be long: it has a line of its own, above the buttons. */
+.sb-chat.confirming > .sb-confirm-text {
+  flex-basis: 100%;
 }
 .sb-confirm-text {
   flex: 1;

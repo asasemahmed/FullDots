@@ -228,8 +228,11 @@ export function useConnectorAuth(options: {
     return () => {
       // Leave the popup open: the owner may still be signing in.
       mounted.current = false;
-      session.current?.stop();
+      if (!session.current) return;
+      session.current.stop();
       session.current = undefined;
+      // The page can be shown again, and nobody waits any more.
+      setState(IDLE);
     };
   }, []);
 
@@ -365,10 +368,16 @@ export function useConnectorAuth(options: {
       };
       session.current = current;
       update({ phase: 'starting' });
-      void navigateAuthPopup(popup, resolveId, deps).then(
+      const known = async () => {
+        const id = await resolveId();
+        // From here on the page of this connector shows how it goes, also when it fails.
+        current.id = id;
+        if (!current.stopped) update({ phase: 'starting', connectorId: id });
+        return id;
+      };
+      void navigateAuthPopup(popup, known, deps).then(
         (result) => {
           if (current.stopped) return;
-          current.id = result.id;
           if (result.authorized) {
             void finish(current);
             return;

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { EventEmitter } from 'node:events';
 import { PassThrough } from 'node:stream';
 import { connect, createServer, type Server, type Socket } from 'node:net';
@@ -460,7 +460,7 @@ describe('tunnel lifecycle', () => {
     await tunnel.ready();
     for (let drop = 0; drop < 3; drop++) {
       fake.calls.at(-1)!.child.kill();
-      await new Promise((resolve) => setTimeout(resolve, 5));
+      await vi.waitFor(() => expect(fake.calls).toHaveLength(drop + 2));
       await tunnel.ready();
     }
     expect(fake.calls).toHaveLength(4);

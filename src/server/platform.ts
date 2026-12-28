@@ -19,7 +19,7 @@ import { OtherDots } from './dots/other-dots.js';
 import { TemporaryDots } from './dots/temporary.js';
 import { trackRecord } from './dots/track-record.js';
 import { RoleTries } from './managing/role-tries.js';
-import { interruptRuns } from './dots/stop-work.js';
+import { hasRun, interruptRuns } from './dots/stop-work.js';
 import { Routines } from './routines/routines.js';
 import { SigningService } from './signing/service.js';
 import { ChatSummaries } from './chat-summary.js';
@@ -62,7 +62,7 @@ import { GroupChat } from './group-chat.js';
 import { runConflict } from './group-routes.js';
 import { included } from './mcp-tools.js';
 import { EventBus } from './events.js';
-import { wireLiveEvents } from './live-wiring.js';
+import { tap, wireLiveEvents } from './live-wiring.js';
 import { InboxService, type FinishedWork } from './inbox-service.js';
 import { DotNotesService } from './dot-notes-service.js';
 import type { DotAgentServices } from './dot-agent.js';
@@ -191,6 +191,7 @@ export class Platform {
         this.events.subscribe('turn.finished', listener),
       batches: this.team.batches(config.teamResultBatchMs ?? 1500),
       isPaused,
+      isDeleted: (dotId) => workspace.isDeleted(dotId),
       belongs: (marker) => {
         try {
           workspace.requireThread(marker.threadId, marker.dotId);
@@ -443,6 +444,10 @@ export class Platform {
       store,
       workspace,
       timeZone: () => ownerTimeZone(store),
+      // As the scheduler sees it: an open takeover holds up all the planned work of its Dot.
+      waitsForOwner: (threadId, dotId) =>
+        this.waitsForOwner(threadId) ||
+        workspace.handoffs.waitingDotIds().includes(dotId),
     });
     this.managing = new Managing({
       areas: [
@@ -468,6 +473,14 @@ export class Platform {
             }),
           pause: (dotId, paused) => this.pauseDot(dotId, paused),
           routines,
+          hasChats: (dotId) => {
+            const chats = workspace.threadsOf(dotId);
+            // A chat is stored when its turn is over, and the first one can take long.
+            return (
+              turns.isDotBusy(dotId) ||
+              this.runner.listThreads().some(({ id }) => chats.includes(id))
+            );
+          },
           record: (dot, askerId) =>
             trackRecord({ store, workspace }, dot, askerId),
           changed: () => this.events.emit('workspace.changed', {}),
@@ -480,6 +493,8 @@ export class Platform {
             ? { search: (service: string) => searchRegistry(service) }
             : {}),
           inEnv: (name) => !!process.env[name]?.trim(),
+          allowStdio: !!config.connectorsAllowStdio,
+          connectedApps: !!config.composioApiKey,
           goOnWhenConnected: (connectorId, by) =>
             workspace.connectorAsks.add({
               connectorId,
@@ -505,12 +520,19 @@ export class Platform {
     this.temporaryDots = new TemporaryDots({
       workspace,
       turns: this.turns,
+      hasRun: (dotId) => hasRun(store, workspace, dotId),
       pause: (dotId) => void this.pauseDot(dotId, true),
       notify: this.notify,
+      inbox: this.inbox,
       changed: () => this.events.emit('workspace.changed', {}),
     });
-    // Its tokens are counted when a turn ends.
-    this.events.subscribe('turn.finished', () => this.temporaryDots.look());
+    // Its tokens are counted when a turn ends. At once, before the next work of that Dot can begin.
+    turns.onRelease(() => this.temporaryDots.look());
+    this.events.subscribe('task.changed', ({ status }) => {
+      // A run that a crash cut off is noted in the middle of a claim. A pause there comes too late for
+      // the task that is claimed next, which would then fail.
+      if (status !== 'interrupted') this.temporaryDots.look();
+    });
     this.handoffs = new HandoffService({
       handoffs: workspace.handoffs,
       computers: this.computers,
@@ -547,6 +569,10 @@ export class Platform {
       turns,
       runner: this.runner,
     });
+    // A run whose process is gone cannot tell the owner that it was cut off.
+    tap(store, 'recoverExpired', (ids) =>
+      ids.forEach((id) => this.failedRun(store.task(id)!)),
+    );
     this.events.subscribe('turn.started', ({ threadId, source }) =>
       this.team.started(threadId, source),
     );
@@ -680,14 +706,21 @@ export class Platform {
       },
     };
   }
-  /** True while a thread waits for the owner: a pending approval, a waiting handoff, an open question. */
+  /**
+   * True while a thread waits for the owner: a pending approval, a waiting handoff, an open question. A
+   * change of FullDots that waits for a yes does not count, and neither does what a deleted Dot asked.
+   */
   waitsForOwner(threadId: string): boolean {
     const { approvals, handoffs, inbox } = this.workspace;
     return (
       approvals.pendingThreadIds().includes(threadId) ||
       handoffs
         .list({ status: 'waiting' })
-        .some((handoff) => handoff.threadId === threadId) ||
+        .some(
+          (handoff) =>
+            handoff.threadId === threadId &&
+            !this.workspace.isDeleted(handoff.dotId),
+        ) ||
       !!inbox.openQuestion(threadId)
     );
   }
@@ -704,8 +737,8 @@ export class Platform {
     }
   }
   /**
-   * A run of a repeating task failed. The owner hears about it once, at the first failure, and again
-   * only when the schedule is switched off (never throws).
+   * A run of a repeating task failed, or was cut off because FullDots stopped. The owner hears about it
+   * once, at the first failure, and again only when the schedule is switched off (never throws).
    */
   failedRun(task: Task) {
     const off = task.nextRunAt === null;

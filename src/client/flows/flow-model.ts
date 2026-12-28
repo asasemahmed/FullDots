@@ -1,5 +1,6 @@
 // A flow is work that starts by itself: a schedule or a trigger, the Dot that does it, and what it
 // does. It is drawn from the tasks and triggers there already are; nothing of its own is stored.
+import { isRoutineKind } from '../../shared/routine';
 import type { ListedTask, RunMark, Trigger } from '../../shared/types';
 import { repeatText, taskTitle } from '../TaskPresentation';
 import { whenText } from '../schedule/ScheduleFields';
@@ -43,6 +44,21 @@ export const isFlowTask = (task: ListedTask) =>
   task.kind === 'check' ||
   !!task.clock ||
   !!task.intervalSeconds;
+
+/** How many routines of each chat are not over yet, also those that wait for a retry: they go away with it. */
+export function liveRoutines(
+  tasks: readonly ListedTask[],
+): ReadonlyMap<string, number> {
+  const counts = new Map<string, number>();
+  for (const { threadId, kind, status, nextRunAt } of tasks)
+    if (
+      threadId &&
+      isRoutineKind(kind) &&
+      (nextRunAt || !['completed', 'cancelled'].includes(status))
+    )
+      counts.set(threadId, (counts.get(threadId) ?? 0) + 1);
+  return counts;
+}
 
 function taskState(task: ListedTask): FlowState {
   if (task.status === 'running') return 'running';

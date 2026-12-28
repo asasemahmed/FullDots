@@ -33,7 +33,7 @@ const KINDS: { kind: NeedsYouKind; title: string; note: string }[] = [
   {
     kind: 'news',
     title: 'News from a check',
-    note: 'Something a Dot watches for you has changed.',
+    note: 'Something a Dot watches for you has changed, or a Dot for one job is done.',
   },
   {
     kind: 'brief',

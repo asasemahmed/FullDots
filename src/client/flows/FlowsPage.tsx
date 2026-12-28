@@ -1,6 +1,6 @@
 // The work that starts by itself, drawn as lines: when it starts, which Dot does it, and what it
 // does, with a dot for each of its latest runs. Below them, everything that ran once.
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   CircleAlert,
   CirclePause,
@@ -199,6 +199,7 @@ function NewFlow({
 }
 
 export function FlowsPage({
+  focus,
   state,
   workspace,
   approvals,
@@ -211,6 +212,8 @@ export function FlowsPage({
   onSchedule,
   onTrigger,
 }: {
+  /** A link to one task: its line is open, whatever the page showed before. */
+  focus?: { taskId: string };
   state: State;
   workspace: WorkspaceState;
   approvals: Approval[];
@@ -231,6 +234,7 @@ export function FlowsPage({
   const [open, setOpen] = useState<string>();
   const [adding, setAdding] = useState(false);
   const [search, setSearch] = useState('');
+  const [followed, setFollowed] = useState<typeof focus>();
   const load = useCallback(
     () =>
       Promise.all([
@@ -247,6 +251,25 @@ export function FlowsPage({
     [version],
   );
   useLiveRefresh(load, ['task.changed', 'workspace.changed']);
+  useEffect(() => {
+    if (!focus) return;
+    setFilter('all');
+    setSearch('');
+    setOpen(focus.taskId);
+    setFollowed(focus);
+  }, [focus]);
+  // Only now, because a page that opens goes to its top first. A new task can be in the list a moment
+  // later than its link.
+  const focused =
+    !!focus &&
+    followed === focus &&
+    state.tasks.some(({ id }) => id === focus.taskId);
+  useEffect(() => {
+    if (focused)
+      document
+        .getElementById(`flow-${focus.taskId}`)
+        ?.scrollIntoView?.({ block: 'nearest' });
+  }, [focus, focused]);
 
   const { dots, conversations } = workspace;
   const flows = useMemo(
@@ -372,7 +395,12 @@ export function FlowsPage({
         {shown.length ? (
           <ul>
             {shown.map((flow) => (
-              <li key={flow.id} className="flow" data-state={flow.state}>
+              <li
+                key={flow.id}
+                id={`flow-${flow.id}`}
+                className="flow"
+                data-state={flow.state}
+              >
                 <FlowLine
                   flow={flow}
                   dot={dotOf(flow)}
@@ -429,7 +457,7 @@ export function FlowsPage({
         </h2>
         <div className="task-list">
           {once.map((task) => (
-            <div key={task.id}>
+            <div key={task.id} id={`flow-${task.id}`}>
               <TaskRow
                 task={task}
                 waits={taskWaits(task, approvals, handoffs)}

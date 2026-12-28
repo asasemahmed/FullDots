@@ -16,6 +16,7 @@ import {
   type ScheduleProposal,
 } from '../src/shared/schedule-proposal.js';
 import type { TurnSource } from '../src/shared/types.js';
+import { flowHash } from '../src/client/app-hash';
 import { ChatTranscript } from '../src/client/ChatTranscript';
 import {
   SchedulesContext,
@@ -272,10 +273,16 @@ describe('the card', () => {
   });
 
   it('shows what became of it', async () => {
-    const task = { ...proposal, status: 'completed', nextRunAt: 5 };
+    const task = {
+      ...proposal,
+      id: 'task-1',
+      status: 'completed',
+      nextRunAt: 5,
+    };
     const state = async (patch: object) => {
       const { card, all } = await show([{ ...task, ...patch }]);
       expect(card.findAllByType('button')).toEqual([]);
+      expect(card.findByType('a').props.href).toBe(flowHash('task-1'));
       return /"(On|Paused|Stopped)"/.exec(all)?.[1];
     };
     expect(await state({})).toBe('On');

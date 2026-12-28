@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import {
   belongingsText,
   goesAt,
+  staysText,
   type DotBelongings,
 } from '../../shared/deleted-dots';
 import type { Dot } from '../../shared/types';
@@ -109,7 +110,8 @@ export function DeleteDot({
           )}
           <p>
             You can bring it back until {day(goesAt(Date.now()))}, in Settings
-            under Deleted Dots. Then it goes for good. Its pages stay.
+            under Deleted Dots. Then it goes for good.{' '}
+            {staysText(!!had?.computer)}
           </p>
         </div>
         {error && (

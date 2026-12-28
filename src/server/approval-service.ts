@@ -69,12 +69,14 @@ export class ApprovalService {
       input.threadId,
       input.toolCallId,
     );
-    if (
-      existing?.status === 'pending' &&
-      existing.tool === input.tool &&
-      existing.argsHash === input.argsHash
-    )
-      return existing;
+    const waiting = input.change
+      ? this.sameChange(input)
+      : existing?.status === 'pending' &&
+          existing.tool === input.tool &&
+          existing.argsHash === input.argsHash
+        ? existing
+        : undefined;
+    if (waiting) return waiting;
     const approval = this.deps.approvals.create({
       ...input,
       toolCallId: existing
@@ -88,6 +90,37 @@ export class ApprovalService {
       url: '/#/approvals',
     });
     return approval;
+  }
+
+  /**
+   * The card that waits for the same change of FullDots, for example because the owner agreed in words and
+   * the Dot asked again. One answer settles both; two would make a new thing twice. What the Dot has read
+   * from outside since then is added to the card. It stays the same card, with what the owner unticked.
+   */
+  private sameChange(input: ApprovalRequestInput): Approval | undefined {
+    // By the clock of the store: what is still pending after this can be approved.
+    this.deps.approvals.expire();
+    const waiting = this.deps.approvals
+      .list({
+        status: 'pending',
+        threadId: input.threadId,
+        dotId: input.dotId,
+      })
+      .find(
+        (approval) =>
+          approval.tool === input.tool && approval.argsHash === input.argsHash,
+      );
+    if (!waiting) return undefined;
+    const named = waiting.outside ?? [];
+    const more = (input.outside ?? []).filter(
+      (source) =>
+        !named.some(
+          ({ kind, name }) => kind === source.kind && name === source.name,
+        ),
+    );
+    return more.length
+      ? this.deps.approvals.nameOutside(waiting.id, [...named, ...more])
+      : waiting;
   }
 
   /**
@@ -108,6 +141,11 @@ export class ApprovalService {
     const without = (change?.parts ?? [])
       .filter((part) => change?.leftOut?.includes(part.id))
       .map(({ title }) => title);
+    const noted = note ? ` Owner's note: ${JSON.stringify(note)}.` : '';
+    // The approval counts only for exactly what was asked, so a note cannot change that any more.
+    const forLater = noted
+      ? `${noted} It does not change what was approved: follow it in what you do after that.`
+      : '';
     this.guarded('audit', () =>
       this.deps.audit.record({
         dotId: approval.dotId,
@@ -133,11 +171,11 @@ export class ApprovalService {
       source: 'approval',
       prompt: approved
         ? approval.argsHash === null
-          ? `Approval ${approval.id} granted for: ${approval.summary}. This grant is advisory: actions that need confirmation will still ask.`
+          ? `Approval ${approval.id} granted for: ${approval.summary}. This grant is advisory: actions that need confirmation will still ask.${noted}`
           : approval.change
-            ? `Approval ${approval.id} granted for: ${approval.summary}. FullDots makes this change itself now; the result follows. If there is none, it was not made.${without.length ? ` The owner left out: ${without.join('; ')}. That is their decision: do not make it in another way.` : ''}`
-            : `Approval ${approval.id} granted for: ${approval.summary}. Perform exactly that action now.`
-        : `Approval ${approval.id} was denied${note ? `. Owner's note: ${JSON.stringify(note)}` : ''}. Do not perform that action. Acknowledge the decision and continue with anything else you can do, or stop.`,
+            ? `Approval ${approval.id} granted for: ${approval.summary}. FullDots makes this change itself now; the result follows. If there is none, it was not made.${without.length ? ` The owner left out: ${without.join('; ')}. That is their decision: do not make it in another way.` : ''}${forLater}`
+            : `Approval ${approval.id} granted for: ${approval.summary}. Perform exactly that action now.${forLater}`
+        : `Approval ${approval.id} was denied.${noted} Do not perform that action. Acknowledge the decision and continue with anything else you can do, or stop.`,
     });
     return approval;
   }

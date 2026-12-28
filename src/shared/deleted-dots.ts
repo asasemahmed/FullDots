@@ -12,6 +12,14 @@ export interface DeletedDot extends Pick<
 > {
   deletedAt: number;
   chats: number;
+  /** It had a computer, whose files and sign-ins FullDots does not delete. */
+  computer?: boolean;
+}
+
+/** The answer when a Dot is brought back. */
+export interface RestoredDot {
+  /** Where it answered before and does not again: "Slack", "Telegram". */
+  stillOff: string[];
 }
 
 /** What goes along with a Dot, for the owner to see before they delete it. */
@@ -25,7 +33,15 @@ export interface DotBelongings {
   /** Where people write to it: "Slack", "Telegram". */
   channels: string[];
   working: boolean;
+  /** It has a computer. */
+  computer: boolean;
 }
+
+/** What is still there when a Dot is gone for good. */
+export const staysText = (computer: boolean) =>
+  computer
+    ? 'Its pages stay, and so do the files and website sign-ins on its computer.'
+    : 'Its pages stay.';
 
 const count = (n: number, one: string, many = `${one}s`) =>
   n ? [`${n.toLocaleString('en-US')} ${n === 1 ? one : many}`] : [];

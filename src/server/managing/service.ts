@@ -204,9 +204,15 @@ export class Managing {
   private shown(change: StoredChange): ManagedChange {
     const { id, dotId, dotName, area, text, rows, changedAt } = change;
     const undone = change.undoneAt !== null;
-    const now = this.area(area).stampOf(change.targetId);
-    // Only the change that deleted a thing brings it back.
-    const gone = now === GONE && change.stamp !== GONE;
+    const { targetId } = change;
+    const now = this.area(area).stampOf(targetId);
+    // Only the change that deleted a thing brings it back, and only while that is kept.
+    const gone =
+      now === GONE &&
+      (change.stamp !== GONE ||
+        this.area(area).comesBack?.(targetId, change.before) === false);
+    const isNew = change.before === null;
+    const canUndo = !undone && !gone && change.before !== undefined;
     return {
       id,
       dotId,
@@ -217,9 +223,16 @@ export class Managing {
       changedAt,
       undone,
       gone,
-      isNew: change.before === null,
-      canUndo: !undone && !gone && change.before !== undefined,
+      isNew,
+      canUndo,
       changedSince: now !== change.stamp,
+      ...(area === 'routines' && !undone && now !== GONE
+        ? { routineId: change.targetId }
+        : {}),
+      // Only what is new goes away with an Undo, and what was done with it since goes along.
+      ...(canUndo && isNew && this.area(area).inUse?.(targetId)
+        ? { inUse: true }
+        : {}),
     };
   }
 
@@ -227,7 +240,7 @@ export class Managing {
   undo(id: string, anyway = false): ManagedChange {
     const change = this.deps.changes.get(id);
     if (!change) throw new UndoError('This change is no longer listed.');
-    const { canUndo, changedSince, gone } = this.shown(change);
+    const { canUndo, changedSince, inUse, gone } = this.shown(change);
     if (gone)
       throw new UndoError('It was deleted since, so there is nothing to undo.');
     if (!canUndo) throw new UndoError('There is nothing to undo here.');
@@ -235,6 +248,8 @@ export class Managing {
       throw new UndoError(
         'It was changed, or has finished, after this. Undo would lose that.',
       );
+    if (inUse && !anyway)
+      throw new UndoError('It was used after this. Undo would take that away.');
     this.area(change.area).putBack(change.targetId, change.before);
     this.deps.changes.setUndone(id);
     return this.shown(this.deps.changes.get(id)!);

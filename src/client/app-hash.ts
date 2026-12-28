@@ -34,8 +34,9 @@ export type PageName = keyof typeof PAGE_HASHES;
 
 export type AppHashTarget =
   | { view: 'inbox'; section?: InboxSection }
-  | { view: Exclude<PageName, 'inbox' | 'store'> }
+  | { view: Exclude<PageName, 'inbox' | 'store' | 'tasks'> }
   | { view: 'store'; connectorId?: string }
+  | { view: 'tasks'; taskId?: string }
   | { view: 'space'; spaceId: string; pageId?: string; fileId?: string }
   | { view: 'team'; teamId: string }
   | { view: 'thread'; dotId: string; threadId: string };
@@ -43,6 +44,13 @@ export type AppHashTarget =
 /** Opens one connector in the Store. */
 export const connectorHash = (id: string) =>
   `${PAGE_HASHES.store}/connectors/${encodeURIComponent(id)}`;
+/** Opens one task in Flows. */
+export const flowHash = (taskId: string) =>
+  `${PAGE_HASHES.tasks}/${encodeURIComponent(taskId)}`;
+
+/** Opens one chat of a Dot. */
+export const threadHash = (dotId: string, threadId: string) =>
+  `#/dots/${encodeURIComponent(dotId)}/threads/${encodeURIComponent(threadId)}`;
 
 const decode = (value: string): string | undefined => {
   try {
@@ -55,7 +63,7 @@ const decode = (value: string): string | undefined => {
 /**
  * Where a `location.hash` points: one of `PAGE_HASHES`, `#/approvals` (kept for notification links
  * and bookmarks: the inbox, on its Approvals section), `#/spaces/<id>[/pages/<id> | /files/<id>]`,
- * `#/store/connectors/<id>`, `#/team/<id>` or `#/dots/<dotId>/threads/<threadId>`. Anything else is `undefined` and ignored.
+ * `#/store/connectors/<id>`, `#/flows/<taskId>`, `#/team/<id>` or `#/dots/<dotId>/threads/<threadId>`. Anything else is `undefined` and ignored.
  */
 export function parseAppHash(hash: string): AppHashTarget | undefined {
   if (hash === '#/approvals') return { view: 'inbox', section: 'approvals' };
@@ -75,6 +83,11 @@ export function parseAppHash(hash: string): AppHashTarget | undefined {
   if (connector) {
     const connectorId = decode(connector[1]!);
     if (connectorId) return { view: 'store', connectorId };
+  }
+  const flow = hash.match(/^#\/flows\/([^/]+)$/);
+  if (flow) {
+    const taskId = decode(flow[1]!);
+    if (taskId) return { view: 'tasks', taskId };
   }
   const team = hash.match(/^#\/team\/([^/]+)$/);
   if (team) {

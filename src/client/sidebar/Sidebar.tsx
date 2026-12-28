@@ -116,6 +116,8 @@ export interface SidebarProps {
   view: NavView;
   selectedThread?: string;
   taskCount: number;
+  /** How many routines a chat has that go away with it. */
+  routines?: ReadonlyMap<string, number>;
   memoryCount: number;
   /** What needs the owner: pending approvals, waiting handoffs and open questions. */
   approvalCount?: number;
@@ -173,7 +175,11 @@ export function dotStatus(
   dot: Dot,
   live?: DotLive,
 ): { text: string; tone: 'paused' | 'needs' | 'busy' | 'idle' } {
-  if (dot.paused) return { text: 'Paused', tone: 'paused' };
+  if (dot.paused)
+    return {
+      text: dot.temporary?.endedAt ? 'Its job is over' : 'Paused',
+      tone: 'paused',
+    };
   if (live?.state === 'needs-input')
     return { text: 'Needs you', tone: 'needs' };
   if (live?.state === 'working')
@@ -188,6 +194,7 @@ function DotRow({
   configured,
   workspace,
   selectedThread,
+  routines,
   unread,
   onlyUnread,
   hidden,
@@ -210,6 +217,7 @@ function DotRow({
   configured: boolean;
   workspace: WorkspaceState;
   selectedThread?: string;
+  routines?: ReadonlyMap<string, number>;
   unread: ReadonlySet<string>;
   /** Shows the Dot's unread chats and nothing else. */
   onlyUnread: boolean;
@@ -408,6 +416,7 @@ function DotRow({
           unread={unread}
           dots={workspace.dots}
           selectedId={selectedThread}
+          routines={routines}
           newChatLabel={`New chat with ${dot.name}`}
           {...(configured && !onlyUnread ? { onNewChat } : {})}
           onSelect={onSelectThread}
@@ -427,6 +436,7 @@ export function Sidebar({
   view,
   selectedThread,
   taskCount,
+  routines,
   memoryCount,
   approvalCount = 0,
   configured,
@@ -612,6 +622,7 @@ export function Sidebar({
       configured={configured}
       workspace={workspace}
       selectedThread={view === 'chat' ? selectedThread : undefined}
+      routines={routines}
       unread={unread}
       onlyUnread={filtered}
       hidden={hiddenDots.has(item.id)}

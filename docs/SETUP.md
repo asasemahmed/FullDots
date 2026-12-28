@@ -76,7 +76,7 @@ Keep backups private: they hold your conversations. The same goes for the data a
 
 ## Pausing
 
-**Pause all Dots** in the top bar stops every Dot. To pause one Dot, use **Pause Dot** in its sidebar menu. A paused Dot starts no turns: chat shows that it is paused, its running turn is stopped, and its running background tasks are marked Interrupted. Its scheduled tasks, goals, trigger events, hand-offs and resumes wait until you resume it. The first message of a new chat waits too: the chat shows it, and sends it once the Dot is resumed and that chat is open. It waits in the page, so reloading the page drops it. Webhooks are still accepted and queued; polls wait.
+**Pause all Dots** in the top bar stops every Dot. To pause one Dot, use **Pause Dot** in its sidebar menu. A paused Dot starts no turns: chat shows that it is paused, its running turn is stopped, and its running background tasks are marked Interrupted. A run that was cut off like this is not repeated, but its schedule goes on after you resume the Dot. Its scheduled tasks, goals, trigger events, hand-offs and resumes wait until you resume it. The first message of a new chat waits too: the chat shows it, and sends it once the Dot is resumed and that chat is open. It waits in the page, so reloading the page drops it. Webhooks are still accepted and queued; polls wait.
 
 ## Dot notes
 
@@ -234,14 +234,14 @@ Each release publishes the app and the page reader to GitHub Container Registry,
 
 | Image                                  | Tags                                                                                         |
 | -------------------------------------- | -------------------------------------------------------------------------------------------- |
-| `ghcr.io/asasemahmed/fulldots`         | the version (for example `2.14.0`), the minor line (`2.14`) and `latest` for stable releases |
+| `ghcr.io/asasemahmed/fulldots`         | the version (for example `2.14.1`), the minor line (`2.14`) and `latest` for stable releases |
 | `ghcr.io/asasemahmed/fulldots-browser` | the same tags                                                                                |
 
-A pre-release gets only its exact version tag. Each image carries a signed build provenance attestation; `gh attestation verify oci://ghcr.io/asasemahmed/fulldots:2.14.0 --owner asasemahmed` checks it. To run them instead of building, check out the same release tag (the compose files come from it), then set both images in `.env` with the same tag:
+A pre-release gets only its exact version tag. Each image carries a signed build provenance attestation; `gh attestation verify oci://ghcr.io/asasemahmed/fulldots:2.14.1 --owner asasemahmed` checks it. To run them instead of building, check out the same release tag (the compose files come from it), then set both images in `.env` with the same tag:
 
 ```env
-FULLDOTS_IMAGE=ghcr.io/asasemahmed/fulldots:2.14.0
-FULLDOTS_BROWSER_IMAGE=ghcr.io/asasemahmed/fulldots-browser:2.14.0
+FULLDOTS_IMAGE=ghcr.io/asasemahmed/fulldots:2.14.1
+FULLDOTS_BROWSER_IMAGE=ghcr.io/asasemahmed/fulldots-browser:2.14.1
 ```
 
 ```sh

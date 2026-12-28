@@ -8,6 +8,7 @@ import type { InboxStore } from './inbox-store.js';
 import type { Notify } from './notify.js';
 import type { Page } from './pages.js';
 import type { ResumeQueue } from './resume-queue.js';
+import { FAILED_RUNS_MAX } from './store.js';
 
 export interface InboxServiceDeps {
   inbox: InboxStore;
@@ -237,16 +238,39 @@ export class InboxService {
     }
   }
 
+  /** Something about a Dot that the owner should hear now, from FullDots itself. */
+  news(input: {
+    dotId: string;
+    threadId: string;
+    title: string;
+    text: string;
+  }): InboxItem {
+    const item = this.deps.inbox.create({
+      kind: 'result',
+      ...input,
+      news: true,
+    });
+    this.changed();
+    return item;
+  }
+
   /**
-   * Tells the owner that a repeating task failed: what went wrong, and when it runs again or that
-   * its schedule is off. The notification names neither the task nor the error.
+   * Tells the owner that a repeating task failed, or was cut off because FullDots stopped: what went
+   * wrong, and when it runs again or that its schedule is off. The notification names neither the task
+   * nor the error.
    */
   failed(input: {
     dotId: string;
     threadId: string;
     task: Pick<
       Task,
-      'kind' | 'prompt' | 'error' | 'failures' | 'nextRunAt' | 'clock'
+      | 'kind'
+      | 'prompt'
+      | 'status'
+      | 'error'
+      | 'failures'
+      | 'nextRunAt'
+      | 'clock'
     >;
     now?: number;
   }): InboxItem {
@@ -258,20 +282,25 @@ export class InboxService {
         : task.kind === 'check'
           ? 'a check'
           : 'a scheduled task';
+    const cutOff = task.status === 'interrupted';
+    const off = task.nextRunAt === null && task.failures >= FAILED_RUNS_MAX;
     const item = this.deps.inbox.create({
       kind: 'result',
       dotId: input.dotId,
       threadId: input.threadId,
-      title:
-        task.nextRunAt === null
-          ? `${this.name(input.dotId)} stopped ${what} after ${task.failures} failed runs`
-          : `${this.name(input.dotId)} could not run ${what}`,
+      title: off
+        ? `${this.name(input.dotId)} stopped ${what} after ${task.failures} failed runs`
+        : `${this.name(input.dotId)} ${cutOff ? 'was cut off during' : 'could not run'} ${what}`,
       text: [
         excerpt(redact(task.prompt.split('\n')[0]!), 120),
-        excerpt(redact(task.error ?? 'The run failed.'), 300),
-        task.nextRunAt === null
+        cutOff
+          ? 'FullDots stopped in the middle of this run. Some of the work may be done already, so FullDots does not repeat it. Look at what is there.'
+          : excerpt(redact(task.error ?? 'The run failed.'), 300),
+        off
           ? 'The schedule is off. Retry the task to start it again.'
-          : `Next try: ${runTimeText(task.nextRunAt, task.clock, input.now ?? Date.now())}. You will not get this message again until a run has worked.`,
+          : task.nextRunAt === null
+            ? 'It was planned for one time, so it does not run again by itself. You can retry it in Flows.'
+            : `${cutOff ? 'Next run' : 'Next try'}: ${runTimeText(task.nextRunAt, task.clock, input.now ?? Date.now())}. You will not get this message again until a run has worked.`,
       ].join('\n\n'),
     });
     this.changed();

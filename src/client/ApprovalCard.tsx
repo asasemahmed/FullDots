@@ -26,6 +26,7 @@ import type { ApprovalToolResult } from './chat-turns';
 import { api } from './api';
 import { ConnectorLogo } from './connector-logos';
 import { ChangeCard, type LeaveOut } from './managing/ChangeCard';
+import { setLeftOut, useLeftOut } from './managing/left-out';
 import { OutsideNote } from './outside-text/OutsideNote';
 import { escapePreviewText } from './visible-text';
 import { WhatsNew } from './whats-new/WhatsNew';
@@ -305,7 +306,7 @@ export function ApprovalDecision({
             maxLength={NOTE_LIMIT}
             value={note}
             disabled={!!busy}
-            placeholder="Tell the Dot why, or what to do differently"
+            placeholder="Tell the Dot why, or what to do next"
             onChange={(event) => setNote(event.target.value)}
           />
           <span className="approval-counter">
@@ -835,7 +836,11 @@ export function ApprovalCard({
 }) {
   const status: ApprovalStatus =
     result.status === 'handoff' ? 'pending' : (approval?.status ?? 'pending');
-  const [leftOut, setLeftOut] = useState<string[]>([]);
+  const approvalId = result.status === 'handoff' ? '' : result.approvalId;
+  const leftOut = useLeftOut(approvalId);
+  useEffect(() => {
+    if (status !== 'pending') setLeftOut(approvalId, []);
+  }, [status, approvalId]);
   const card = useRef<HTMLElement>(null);
   const answered = useRef(status !== 'pending');
   useEffect(() => {
@@ -885,7 +890,12 @@ export function ApprovalCard({
         change={approval?.change}
         approval={approval}
         {...(status === 'pending' && onDecide
-          ? { leaveOut: { ids: leftOut, set: setLeftOut } }
+          ? {
+              leaveOut: {
+                ids: leftOut,
+                set: (ids) => setLeftOut(approvalId, ids),
+              },
+            }
           : {})}
       />
       {status === 'pending' && approval && (

@@ -4,6 +4,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { randomUUID } from 'node:crypto';
 import type { InboxItem, InboxKind, PreparedAnswer } from '../shared/inbox.js';
+import { notDeletedIn } from './dots/not-deleted.js';
 
 const toItem = (row: Record<string, unknown>): InboxItem => ({
   id: String(row.id),
@@ -145,11 +146,14 @@ export class InboxStore {
     };
   }
 
-  /** The open question of a thread, if any (there is at most one: ask_owner reuses it). */
+  /**
+   * The open question of a thread, if any (there is at most one: ask_owner reuses it). The owner does not
+   * see the question of a deleted Dot, so it does not count.
+   */
   openQuestion(threadId: string): InboxItem | undefined {
     const row = this.db
       .prepare(
-        `SELECT * FROM inbox_items WHERE threadId=? AND ${OPEN} ${NEWEST} LIMIT 1`,
+        `SELECT * FROM inbox_items WHERE threadId=? AND ${OPEN} AND dotId ${notDeletedIn(this.db)} ${NEWEST} LIMIT 1`,
       )
       .get(threadId);
     return row ? toItem(row) : undefined;
@@ -158,7 +162,9 @@ export class InboxStore {
   /** Threads with an open question: the scheduler skips them, like threads with a pending approval. */
   openQuestionThreadIds(): string[] {
     return this.db
-      .prepare(`SELECT DISTINCT threadId FROM inbox_items WHERE ${OPEN}`)
+      .prepare(
+        `SELECT DISTINCT threadId FROM inbox_items WHERE ${OPEN} AND dotId ${notDeletedIn(this.db)}`,
+      )
       .all()
       .map((row) => String(row.threadId));
   }

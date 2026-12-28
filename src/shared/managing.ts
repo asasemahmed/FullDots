@@ -53,6 +53,35 @@ export function addedConnector(
   }
 }
 
+/** Where the owner goes on after a set-up: its team, or the first new Dot when there is no team. */
+export interface SetUpStart {
+  is: 'team' | 'dot';
+  id: string;
+  name: string;
+}
+/** The start in a finished `set_up_dots`; undefined for every other tool, and for an error. */
+export function setUpStart(
+  tool: string,
+  raw: string | undefined,
+): SetUpStart | undefined {
+  if (tool !== SET_UP || !raw) return undefined;
+  try {
+    const { status, start } = JSON.parse(raw) as {
+      status?: unknown;
+      start?: { is?: unknown; id?: unknown; name?: unknown };
+    };
+    return status === 'changed' && typeof start?.id === 'string'
+      ? {
+          is: start.is === 'team' ? 'team' : 'dot',
+          id: start.id,
+          name: String(start.name),
+        }
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export const readAreas = (value: unknown): ManageArea[] => {
   try {
     const areas: unknown = JSON.parse(String(value ?? '[]'));
@@ -99,7 +128,7 @@ export interface RoleTry {
   /** The id of the TryableRole. */
   id: string;
   job: string;
-  status: 'running' | 'done' | 'failed';
+  status: 'running' | 'done' | 'failed' | 'stopped';
   /** The answer, or why there is none. */
   text: string;
   startedAt: number;
@@ -185,4 +214,8 @@ export interface ManagedChange {
   canUndo: boolean;
   /** It was changed or came to its end after the Dot changed it, and Undo would take that away too. */
   changedSince: boolean;
+  /** The routine that was changed, as long as it is there: the list links to it. */
+  routineId?: string;
+  /** It is new, and there are chats with it that Undo would take away too. */
+  inUse?: boolean;
 }

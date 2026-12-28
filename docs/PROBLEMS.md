@@ -103,6 +103,7 @@ These messages stand in **Settings → Models** or in the chat.
 | `Refused request to ORIGIN: NAME is limited to localhost (set MODEL_PROVIDERS_ALLOW_LAN=true to allow your network)`      | A local provider points at another machine while the setting is off. Use `localhost`, or turn the setting on and restart. |
 | `A provider with that name already exists.`                                                                               | Give the provider a different name. Names are not case-sensitive.                                                         |
 | `NAME is still in use by DOTS, default model. Switch them to another provider first.`                                     | Move those Dots, or the default model, to another provider. Then delete.                                                  |
+| `NAME is still needed by DOTS in Settings under Deleted Dots.`                                                            | Choose **Delete now** there, or **Restore** and pick another provider for that Dot. Then delete.                          |
 | `The default provider comes from the server environment (.env). Edit it there.`                                           | Edit `OPENAI_*` in `.env` and restart the server.                                                                         |
 | `The API key must be at least 8 characters.` or `The API key must not contain spaces.`                                    | Paste the whole key, without spaces.                                                                                      |
 | `Use an environment variable name such as GROQ_API_KEY (capital letters, digits and underscores).`                        | Use capital letters, digits, and underscores only.                                                                        |
@@ -226,7 +227,7 @@ If FullDots says that your alias forwards ports (`LocalForward`, `RemoteForward`
 
 ### A Dot stopped in the middle
 
-**Why.** It waits for you: for an approval, an answer, or your turn on its computer. Planned work in the same chat waits too.
+**Why.** It waits for you: for an approval, an answer, or your turn on its computer. Planned work in the same chat waits too, except when all that waits is a change in FullDots, such as a new routine.
 
 **What to do.** Open the **Inbox**. Everything that waits for you is there. See [Approvals and the Inbox](guides/approve-and-inbox.md).
 
@@ -234,7 +235,8 @@ If FullDots says that your alias forwards ports (`LocalForward`, `RemoteForward`
 
 - **FullDots was off, or the Dot was paused.** The flow runs once as soon as it can and is then back on its schedule. In the desktop app, **Settings → App and updates** can keep the computer awake.
 - **The run before was still going.** That time is skipped.
-- **It shows Interrupted.** A restart cut the run off. Some of its work may be done already, so FullDots waits: look at it, then choose **Retry after review**.
+- **It shows Interrupted.** A run was cut off, for example by a restart. Some of its work may be done already, so FullDots does not repeat that run. A flow with a schedule goes on at its next time. To do the run again, look at what is done, then choose **Retry after review**.
+- **Its chat waits for you.** Open the **Inbox** and answer what is there.
 - **It switched itself off.** That happens after ten failed runs in a row. Read the reason in **Flows**, fix it, and choose **Retry task**.
 
 ## On a server

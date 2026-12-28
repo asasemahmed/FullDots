@@ -4,6 +4,49 @@
 
 All notable changes to FullDots are listed here. The project follows [Semantic Versioning](https://semver.org), and releases before 1.0 may have changed without notice.
 
+## 2.14.1 (2026-12-28)
+
+Fixes and small improvements for routines, managed Dots, connectors and teams, after a review of the last four releases.
+
+### Upgrading from 2.14.0
+
+Nothing to set. On a server, pull `v2.14.1`, then run `npm ci` (from source), or rebuild or pull the images. The Dot computer images have not changed.
+
+### Security
+
+- **Connectors.** A connector server on the internet could make FullDots send sign-in requests to programs on your own computer; FullDots now refuses them. Extra headers of a connector, such as an API key, now go only to the connector's own address, and no longer to a sign-in server at another one. When a link in a chat opened a second connector while the page of another one was open, a key you pasted could be saved to the first one. It now goes to the connector you see.
+- **New Dots.** A Dot made by another Dot now keeps to the same **Never** and **Ask me first** rules and the same daily budget as that Dot, and the card says so. Before, it started without them.
+- **Cards for Dots and teams** now also say what your **Allow** rules let a Dot do without asking, for example "send messages without asking you".
+
+### Fixed
+
+- **Routines go on after a break.** A repeating routine that was cut off by a restart, a pause or a changed setting never ran again until you retried it, and nothing told you. The run that was cut off is still not repeated, but the schedule goes on. When FullDots itself stopped in the middle of such a run, a message in the Inbox says so.
+- **Waiting cards no longer stop routines.** While a card for a change in FullDots waited for your answer, the planned work of that chat stood still. A question of a Dot that you had deleted could block a chat too.
+- **Deleting a chat** left its routines behind, without a chat to run in. They are now deleted with it, and FullDots says how many before you confirm.
+- **Cards for routines.** When you agreed in words instead of pressing **Approve**, the Dot could make a second card, and approving both made the routine twice. "Only five more times" could end a routine at once, because the limit counts all earlier runs. Days that were asked for together with an interval were left out without a word. The card did not say when a routine moved to another time zone, or that **Run now** also turns a stopped schedule on again.
+- **A Dot for one job** lost its last piece of work when its tokens or its days were used up. Now the result arrives first, and then the Dot is paused. One long job stops near the limit and sums up what it has. When the job is over, your Inbox tells you, and the sidebar says **Its job is over**.
+- **Try it first** showed no answer on the card in the Inbox. Now both cards show it, with the job it belongs to.
+- **Undo of a new team or Dot** took your chats with it away without a word. FullDots now asks once more when you have already used it. **Changed by Dots** no longer offers Undo for a Dot that is gone for good.
+- **Your answers on a card.** What you unticked was ticked again after a reload or in the Inbox. A note that you wrote with **Approve** never reached the Dot; now the Dot follows it in what it does next.
+- **Deleting the Dot whose chat was open** left an error at the top that came back every few seconds.
+- **Deleting a model provider** that a Dot under **Deleted Dots** still needs is refused now. After Restore, the chats of that Dot went to another provider.
+- **Connectors that do not work.** A Dot was not told when one of its connectors was signed out while another one worked. It now knows which one and why. Errors are one short sentence instead of a whole web page, also when a browser sign-in cannot start. A key that a service refused is tried again after an hour instead of every minute, and at once when you save, test or reload.
+- **The page of a connector** could show an old state after you came back to it. A change to browser sign-in deleted the key you had pasted without asking; now FullDots asks first.
+
+### Changed
+
+- **Plan work once.** A Dot that may change its routines can plan work for one later time within a week, such as "Tomorrow at 9". If that run fails, it waits for you.
+- **Cards for routines** also say when the routine runs next. **Open** beside **Undo** takes you to the routine in **Flows**. A Dot can also see why its routine did not run, so you can ask it.
+- **Restore a Dot.** Right after you delete a Dot, a line at the top offers **Restore** for some seconds. A Dot you restore answers in Slack or Telegram again by itself, and FullDots tells you when that is not possible. When you delete a Dot that has a computer, FullDots says that the files and sign-ins on it stay, and how to delete them.
+- **Set up a team.** A button under the reply opens the new team. Long roles on a card show their start, with **Show the whole role**. You can stop a try of a new role. A team that you took back no longer counts towards the five new Dots a day, and a Dot that may not set up a team tells you which switch to turn on.
+- **Add a connector.** For most services, the page for a token links to the place where you make it and says what to choose there. After you connect a service for a Dot, the page says that the Dot goes on, with a link back to the chat. A Dot that you ask for Gmail or Google Drive now knows that you can add them yourself, and what is needed.
+
+### Good to know
+
+- A routine that shows **Interrupted** from before this update stays off until you retry it in **Flows**.
+- A routine at a time of day that ends after one run now counts as work for that one moment: when the run fails, it waits for you, and no longer tries again at the next time.
+- FullDots 2.14.0 does not go on with a routine that was cut off. If you go back to it, look in **Flows** for routines that show **Interrupted** and retry them.
+
 ## 2.14.0 (2026-12-28)
 
 A Dot can draw tables, comparisons, key numbers and charts in its reply.

@@ -7,6 +7,7 @@ import {
   keptParts,
   type ChangePart,
   type ChangeRow,
+  type SetUpStart,
   type TryableRole,
 } from '../../shared/managing.js';
 import {
@@ -34,6 +35,7 @@ import {
   stays,
   type NewDots,
 } from './new-dots.js';
+import { powersText } from './without-asking.js';
 
 /** Stands before the ids of what one set-up made, where the change log names what was changed. */
 export const SETUP = 'setup:';
@@ -120,7 +122,7 @@ export function strongerNote(
 ): string | undefined {
   const stronger = members.flatMap(({ name, powers }) => {
     const more = powers.filter((power) => !lead.powers.includes(power));
-    return more.length ? [`${name} may ${more.join(', ')}`] : [];
+    return more.length ? [`${name} may ${powersText(more)}`] : [];
   });
   return stronger.length
     ? `${lead.name} can give them work, and some may do more than ${lead.name}: ${stronger.join('; ')}.`
@@ -131,7 +133,8 @@ export interface SetUpDeps {
   workspace: WorkspaceStore;
   newDots: NewDots;
   routines: Pick<Routines, 'forNewDot' | 'delete'>;
-  powers: (dot: Dot) => string[];
+  /** See `NewDots.powers`. */
+  powers: (dot: Dot, all?: boolean) => string[];
   stampOf: (targetId: string) => string;
   /** The name under which the change log knows a team. */
   teamTarget: (teamId: string) => string;
@@ -166,7 +169,7 @@ export class SetUp {
     const fresh = members.filter(({ there }) => !there);
     const parts = this.parts(input, members);
     const common = newDots.standard(asker).map(({ label, after }) => ({
-      label: `Each new Dot ${label === 'May' ? 'may' : 'asks you'}`,
+      label: `Each new Dot ${label.charAt(0).toLowerCase()}${label.slice(1)}`,
       after,
     }));
     const routines = fresh.filter(({ routine }) => routine).length;
@@ -203,20 +206,21 @@ export class SetUp {
         members.map(({ there }) => there && this.deps.stampOf(there.id)),
       ]),
       make: () => {
-        const made = this.make(input, members, by);
+        const { targets, start } = this.make(input, members, by);
         changed();
         return {
-          targetId: `${SETUP}${made.join(',')}`,
+          targetId: `${SETUP}${targets.join(',')}`,
           text: `Set up ${title}`,
           before: null,
-          ...(input.later?.length
-            ? {
-                more: {
+          more: {
+            ...(input.later?.length
+              ? {
                   note: 'It is done. Tell the owner so in one short sentence, and then what is left for them to do. Do not call it again.',
                   leftForTheOwner: input.later,
-                },
-              }
-            : {}),
+                }
+              : {}),
+            start,
+          },
         };
       },
     };
@@ -384,16 +388,25 @@ export class SetUp {
 
   private stronger(lead: string, members: Member[], asker: Dot) {
     const { newDots, powers } = this.deps;
-    const all = members.map((member) => ({
+    const leadAt = this.leadAt(lead, members);
+    const [leader, ...others] = [
+      members[leadAt]!,
+      ...members.filter((_, at) => at !== leadAt),
+    ].map((member, at) => ({
       name: nameOf(member),
-      powers: member.there ? powers(member.there) : newDots.powers(asker),
+      powers: member.there
+        ? powers(member.there, at === 0)
+        : newDots.powers(asker, at === 0),
     }));
-    const [leader] = all.splice(this.leadAt(lead, members), 1);
-    return strongerNote(leader!, all);
+    return strongerNote(leader!, others);
   }
 
   /** Everything, or nothing: what was made before something failed is taken away again. */
-  private make(input: SetUpInput, members: Member[], by: Author): string[] {
+  private make(
+    input: SetUpInput,
+    members: Member[],
+    by: Author,
+  ): { targets: string[]; start: SetUpStart } {
     const { workspace, newDots, routines, teamTarget } = this.deps;
     const dots: string[] = [];
     const tasks: string[] = [];
@@ -408,7 +421,13 @@ export class SetUp {
       members.forEach(({ routine }, at) => {
         if (routine) tasks.push(routine.make(ids[at]!));
       });
-      if (!input.team) return dots;
+      if (!input.team) {
+        const first = members.findIndex(({ there }) => !there);
+        return {
+          targets: dots,
+          start: { is: 'dot', id: ids[first]!, name: nameOf(members[first]!) },
+        };
+      }
       // The last one, because it is the only piece that cannot be erased.
       const { name, about = '', lead } = input.team;
       const leadAt = this.leadAt(lead, members);
@@ -426,7 +445,10 @@ export class SetUp {
       });
       teams.push(team.id);
       workspace.teams.setWroteAfter(team.id, readBefore(workspace, by));
-      return [...dots, teamTarget(team.id)];
+      return {
+        targets: [...dots, teamTarget(team.id)],
+        start: { is: 'team', id: team.id, name },
+      };
     } catch (error) {
       each(teams, (id) => workspace.teams.archive(id));
       each(tasks, (id) => routines.delete(id));

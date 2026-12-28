@@ -74,6 +74,7 @@ describe('a deleted Dot', () => {
       leads: [],
       channels: [],
       working: false,
+      computer: false,
     });
     expect((await t.remove()).status).toBe(200);
     expect(await t.ids('/workspace', 'dots')).not.toContain(t.scout.id);
@@ -114,7 +115,12 @@ describe('a deleted Dot', () => {
     expect(t.store.task(task.id)).toMatchObject({
       status: 'interrupted',
       error: expect.stringContaining('the Dot was deleted'),
+      failures: 0,
     });
+    // Its schedule goes on once it is back. The owner did this, so there is nothing to tell them.
+    await t.restore();
+    expect(t.store.task(task.id)!.nextRunAt).toBeGreaterThan(Date.now());
+    expect(t.workspace.inbox.list('result')).toEqual([]);
   });
 
   it('is not reached by its webhook', async () => {
@@ -176,6 +182,77 @@ describe('a deleted Dot', () => {
     expect(t.workspace.resumes.all()).toHaveLength(1);
   });
 
+  it('leaves the planned work of a chat it was a guest in alone', async () => {
+    const t = install();
+    t.workspace.participants.add('chat', t.scout.id);
+    const task = t.inChat('chat');
+    const card = t.workspace.approvals.create({
+      threadId: 'chat',
+      dotId: t.scout.id,
+      toolCallId: 'call',
+      tool: 'request_approval',
+      argsHash: null,
+      summary: 'May I go on?',
+      argsRedacted: '',
+      ttlMs: DAY,
+    });
+    const question = t.workspace.inbox.create({
+      kind: 'question',
+      dotId: t.scout.id,
+      threadId: 'chat',
+      title: 'Scout has a question',
+      text: 'Which one?',
+    });
+    t.workspace.handoffs.create({
+      threadId: 'chat',
+      dotId: t.scout.id,
+      kind: 'other',
+      reason: 'Sign in, please.',
+    });
+    t.workspace.resumes.add({
+      threadId: 'chat',
+      dotId: t.scout.id,
+      kind: 'handoff',
+      refId: 'x',
+      prompt: 'Go on.',
+      source: 'handoff',
+    });
+    const waits = () => [
+      t.platform.waitsForOwner('chat'),
+      t.platform.turns.exclusions().threadIds.includes('chat'),
+    ];
+    expect(waits()).toEqual([true, true]);
+    await t.remove();
+    expect(waits()).toEqual([false, false]);
+
+    const runner = createBackgroundRunner(t.platform, {
+      mode: 'live',
+      baseUrl: 'https://unused.invalid',
+    });
+    await runner.tick();
+    await vi.waitFor(() =>
+      expect(t.store.task(task.id)!.status).toBe('completed'),
+    );
+    // What the others go on with gets through as well.
+    const seen = t.requests.length;
+    t.platform.resumes.enqueue({
+      threadId: 'chat',
+      dotId: t.dot.id,
+      kind: 'handoff',
+      refId: 'y',
+      prompt: 'Go on, host.',
+      source: 'handoff',
+    });
+    await vi.waitFor(() => expect(t.requests).toHaveLength(seen + 1));
+
+    // Nothing of it is lost: it waits for the owner again once the Dot is back.
+    expect(t.workspace.approvals.get(card.id)!.status).toBe('pending');
+    expect(t.workspace.inbox.get(question.id)!.answeredAt).toBeNull();
+    expect(t.workspace.resumes.all().map(({ refId }) => refId)).toEqual(['x']);
+    await t.restore();
+    expect(waits()).toEqual([true, true]);
+  });
+
   it('leaves its teams and takes its place again', async () => {
     const t = install();
     const led = team(t, 'Launch', t.scout.id, t.dot.id);
@@ -230,18 +307,26 @@ describe('a deleted Dot', () => {
     expect(t.workspace.skills.forDot(t.scout.id)).toHaveLength(1);
   });
 
-  it('no longer answers in Slack or Telegram, whose tokens stay', async () => {
-    const t = install();
-    t.platform.channels.configure('telegram', {
-      dotId: t.scout.id,
-      enabled: true,
-      ownerUserIds: ['7'],
-      botToken: '1:abc',
-    } as never);
+  const inTelegram = (t: ReturnType<typeof install>) => {
+    const answers = (dotId: string, patch = {}) =>
+      t.platform.channels.configure('telegram', {
+        dotId,
+        enabled: true,
+        ownerUserIds: ['7'],
+        botToken: '1:abc',
+        ...patch,
+      } as never);
+    void answers(t.scout.id);
     const telegram = () =>
       t.platform.channels
         .settings()
         .find(({ provider }) => provider === 'telegram')!;
+    return { answers, telegram };
+  };
+
+  it('no longer answers in Slack or Telegram, whose tokens stay', async () => {
+    const t = install();
+    const { telegram } = inTelegram(t);
     expect(telegram()).toMatchObject({ enabled: true, dotId: t.scout.id });
     expect(
       (await t.request(`/dots/${t.scout.id}/belongings`)).body,
@@ -253,6 +338,126 @@ describe('a deleted Dot', () => {
     };
     expect(after).toMatchObject({ enabled: false, dotId: '' });
     expect(hadToken).toBe(true);
+  });
+
+  it('answers in Slack or Telegram again once it is back', async () => {
+    const t = install();
+    const { telegram } = inTelegram(t);
+    await t.remove();
+    expect((await t.restore()).body).toEqual({ stillOff: [] });
+    expect(telegram()).toMatchObject({
+      enabled: true,
+      dotId: t.scout.id,
+      ownerUserIds: ['7'],
+    });
+  });
+
+  it('is back without Telegram when another Dot answers there, or the token is gone', async () => {
+    const t = install();
+    const { answers, telegram } = inTelegram(t);
+    await t.remove();
+    await answers(t.dot.id);
+    const taken = await t.restore();
+    expect(taken).toMatchObject({
+      status: 200,
+      body: { stillOff: ['Telegram'] },
+    });
+    expect(telegram().dotId).toBe(t.dot.id);
+    await answers(t.scout.id);
+    await t.remove();
+    await answers('', { enabled: false, botToken: null });
+    expect((await t.restore()).body).toEqual({ stillOff: ['Telegram'] });
+    expect(telegram().enabled).toBe(false);
+    expect(t.workspace.dot(t.scout.id)).toBeDefined();
+  });
+
+  it('does not turn on a channel that was off', async () => {
+    const t = install();
+    const { answers, telegram } = inTelegram(t);
+    await answers(t.scout.id, { enabled: false });
+    await t.remove();
+    expect((await t.restore()).body).toEqual({ stillOff: [] });
+    expect(telegram().enabled).toBe(false);
+  });
+
+  it('comes back also when an earlier version deleted it', async () => {
+    const t = install();
+    inTelegram(t);
+    await t.remove();
+    // That one noted only the teams.
+    t.workspace.hideDot(t.scout.id, { places: [] }, Date.now());
+    expect((await t.restore()).body).toEqual({ stillOff: [] });
+  });
+
+  it('has its computer stopped, and only a real problem is logged', async () => {
+    const t = install();
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    t.workspace.computers.patch(t.scout.id, { enabled: true });
+    const called: string[] = [];
+    Object.assign(t.platform.computers, {
+      transport: async (url: string) => {
+        called.push(url);
+        if (called.length > 1) throw new Error('no answer');
+        return Response.json({});
+      },
+    });
+    // Without a computer service there is nothing to stop.
+    await t.remove();
+    expect(
+      (await t.request('/deleted-dots')).body as { dots: unknown[] },
+    ).toMatchObject({ dots: [{ computer: true }] });
+    await t.restore();
+    Object.assign(t.platform.config, {
+      computerSupervisorUrl: 'http://127.0.0.1:4312',
+      computerSupervisorToken: 'supervisor-secret',
+      computerToken: 'master-secret',
+    });
+    const stops = () =>
+      t.workspace.computers.audit(t.scout.id).map(({ outcome }) => outcome);
+    await t.remove();
+    await vi.waitFor(() => expect(stops()).toEqual(['succeeded']));
+    expect(called).toEqual([
+      `http://127.0.0.1:4312/computers/${t.scout.id}/stop`,
+    ]);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(logged).not.toHaveBeenCalled();
+    await t.restore();
+    await t.remove();
+    await vi.waitFor(() => expect(logged).toHaveBeenCalledOnce());
+    expect(logged.mock.calls[0]![0]).toContain('still running');
+  });
+
+  it('still needs its model provider', async () => {
+    const t = install();
+    const add = (name: string) =>
+      t.workspace.modelProviders.create({
+        presetId: 'ollama',
+        name,
+        baseUrl: 'http://127.0.0.1:11434/v1',
+        key: { kind: 'none' },
+      }).id;
+    const [own, second] = [add('At home'), add('Upstairs')] as const;
+    t.workspace.updateDot(t.scout.id, { ...t.scout, modelProviderId: own });
+    t.workspace.setFallbackModel(t.scout.id, {
+      providerId: second,
+      model: 'small',
+    });
+    await t.remove();
+    const drop = (id: string) =>
+      t.app.request(`/api/model-providers/${id}`, {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+      });
+    for (const id of [own, second]) {
+      const refused = await drop(id);
+      expect(refused.status).toBe(409);
+      expect(await refused.json()).toMatchObject({
+        error: expect.stringContaining('needed by Scout in Settings under'),
+        dots: [],
+      });
+    }
+    await t.request(`/deleted-dots/${t.scout.id}`, 'DELETE');
+    expect((await drop(own)).status).toBe(204);
   });
 });
 

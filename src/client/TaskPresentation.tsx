@@ -44,10 +44,11 @@ export function taskSchedule(task: Task): string {
     ? ` · ${task.runCount} ${task.runCount === 1 ? 'run' : 'runs'}`
     : '';
   const limit = task.maxRuns ? ` of ${task.maxRuns}` : '';
+  const cutShort = task.status === 'failed' || task.status === 'interrupted';
   const next =
-    (task.status === 'completed' || task.status === 'failed') && task.nextRunAt
+    (task.status === 'completed' || cutShort) && task.nextRunAt
       ? ` · Next run ${whenText(task.nextRunAt)}`
-      : task.status === 'failed'
+      : cutShort
         ? ' · Schedule off'
         : '';
   const when = repeatText(task);
@@ -73,7 +74,10 @@ export function Status({ task }: { task: Task }) {
   );
 }
 
-/** What the owner has to do before this task's conversation can go on. */
+/**
+ * What the owner has to do before this task's conversation can go on. A change of FullDots that a Dot
+ * asked for holds up no task.
+ */
 export function taskWaits(
   task: Pick<ListedTask, 'threadId'>,
   approvals: Approval[],
@@ -82,7 +86,9 @@ export function taskWaits(
   const threadId = task.threadId;
   if (!threadId) return [];
   return [
-    ...(approvals.some((a) => a.threadId === threadId && a.status === 'pending')
+    ...(approvals.some(
+      (a) => a.threadId === threadId && a.status === 'pending' && !a.change,
+    )
       ? ['Waiting for your approval']
       : []),
     ...(handoffs.some((h) => h.threadId === threadId && h.status === 'waiting')

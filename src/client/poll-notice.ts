@@ -23,6 +23,10 @@ function isTransportFailure(result: PollFailure): boolean {
   );
 }
 
+/** FullDots itself says that this is not there. A proxy answers 404 too, while FullDots starts again. */
+export const isGone = (result: PollFailure): boolean =>
+  result.status === 404 && !isTransportFailure(result);
+
 export function visibleNotice(notices: Notices): string {
   return notices.action || notices.refresh || notices.capture;
 }

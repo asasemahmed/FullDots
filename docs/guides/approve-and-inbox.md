@@ -12,7 +12,7 @@ Before a risky step, such as paying, deleting or sending a form, the Dot stops a
 
 1. Read **Exact action**. That is what FullDots will do. **Dot's description** is only what the Dot says about it, and it can be wrong.
 2. Look at the marks. **New compared with what you approved before** names a new recipient or a larger amount. **Not in anything your Dot read** names an address that the Dot may have made up.
-3. Choose **Approve** or **Deny**. With **Add a note** you can say why.
+3. Choose **Approve** or **Deny**. With **Add a note** you can say why, or tell the Dot what to do after that.
 
 The Dot then goes on by itself. An approval counts once, and only for exactly this action.
 

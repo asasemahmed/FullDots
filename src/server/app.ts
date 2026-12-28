@@ -266,6 +266,7 @@ export function createApp({
             ? ['default model']
             : []),
         ],
+        deletedUsage: (id) => platform.workspace.deletedDotsOn(id),
         onForget: (id) => modelSignIn.forget(id),
       }),
     );
@@ -307,7 +308,11 @@ export function createApp({
   if (platform) {
     app.route(
       '/api',
-      inboxRoutes({ workspace: platform.workspace, inbox: platform.inbox }),
+      inboxRoutes({
+        workspace: platform.workspace,
+        inbox: platform.inbox,
+        roleTries: platform.roleTries,
+      }),
     );
     app.route(
       '/api',

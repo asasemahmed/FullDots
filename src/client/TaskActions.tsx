@@ -42,7 +42,8 @@ export function TaskActions({
         </button>
       )}
       {(task.status === 'completed' ||
-        (task.status === 'failed' && !!task.nextRunAt)) &&
+        ((task.status === 'failed' || task.status === 'interrupted') &&
+          !!task.nextRunAt)) &&
         repeats && (
           <button disabled={busy} onClick={() => onAction('pause')}>
             <Pause size={14} />

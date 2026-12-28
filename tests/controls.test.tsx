@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it } from 'vitest';
 import { TaskActions } from '../src/client/TaskActions';
+import { taskSchedule } from '../src/client/TaskPresentation';
 import type { Settings, Task } from '../src/shared/types';
 const settings: Settings = {
   name: 'Dot',
@@ -70,4 +71,12 @@ it('labels an interrupted task for owner review before retry', () => {
   );
   expect(html).toContain('Retry after review');
   expect(html).not.toContain('Pause task');
+  // Its next run is planned.
+  expect(html).toContain('Pause schedule');
+  expect(taskSchedule({ ...task, status: 'interrupted' })).toContain(
+    'Next run',
+  );
+  expect(
+    taskSchedule({ ...task, status: 'interrupted', nextRunAt: null }),
+  ).toContain('Schedule off');
 });

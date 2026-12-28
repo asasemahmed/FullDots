@@ -4,7 +4,11 @@
 import { defineTool } from '@copilotkit/runtime/v2';
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
-import { belongingsText, goesAt } from '../../shared/deleted-dots.js';
+import {
+  belongingsText,
+  goesAt,
+  staysText,
+} from '../../shared/deleted-dots.js';
 import {
   CHANGE_DOT,
   CHANGE_TEAM,
@@ -48,6 +52,7 @@ import {
   strongerNote,
   type SetUpDeps,
 } from './set-up.js';
+import { powersText, withoutAsking } from './without-asking.js';
 
 const LISTED_ROLE_MAX = 300;
 /** Stands before the id of a team where the change log names what was changed. */
@@ -114,6 +119,8 @@ export interface OtherDotsDeps {
   connectors: (dotId: string) => { name: string; writes: boolean }[];
   pause: (dotId: string, paused: boolean) => void;
   routines: SetUpDeps['routines'];
+  /** Something was said in one of its chats. */
+  hasChats: (dotId: string) => boolean;
   /** How the work of a Dot went lately, and the outside text that is in it. */
   record: (
     dot: Dot,
@@ -122,6 +129,10 @@ export interface OtherDotsDeps {
   /** The lists on the screen are no longer right. */
   changed: () => void;
 }
+
+/** While the owner has not turned this part on, a Dot that is asked for a team can at least say where. */
+export const otherDotsOffPrompt =
+  'You cannot make or change other Dots or teams yet. If the owner asks for that, tell them how to turn it on: open the menu next to your name in the sidebar, choose Edit Dot, and turn on Other Dots and teams under Managing FullDots. Then they can ask you again.';
 
 const stamp = (value: unknown) =>
   createHash('sha256').update(JSON.stringify(value)).digest('hex');
@@ -160,7 +171,7 @@ export class OtherDots implements Area {
       newDots: this.newDots,
       routines,
       changed,
-      powers: (dot) => this.powers(dot),
+      powers: (dot, all) => this.powers(dot, all),
       stampOf: (targetId) => this.stampOf(targetId),
       teamTarget: (teamId) => TEAM + teamId,
     });
@@ -370,7 +381,7 @@ export class OtherDots implements Area {
         rows: [
           { label: 'Name', before: dot.name, after: name },
           { label: 'Role', before: dot.instructions, after: role },
-          same('May', capital(this.powers(dot).join(', '))),
+          same('May', capital(powersText(this.powers(dot)))),
         ],
         // The owner's own agent has its own model, and FullDots cannot ask that one.
         ...(role !== dot.instructions && !dot.agentEndpoint
@@ -378,7 +389,7 @@ export class OtherDots implements Area {
           : {}),
         ...(more.length
           ? {
-              note: `${dot.name} may do more than ${this.nameOf(by.dotId)}, who asks for this: ${more.join(', ')}. Read the new role with that in mind.`,
+              note: `${dot.name} may do more than ${this.nameOf(by.dotId)}, who asks for this: ${powersText(more)}. Read the new role with that in mind.`,
             }
           : {}),
         undo: true,
@@ -464,7 +475,7 @@ export class OtherDots implements Area {
               ]
             : []),
         ].map(({ label, before }) => ({ label, before: before ?? '' })),
-        note: `${had.working ? 'It is working now, and that stops. ' : ''}You can bring it back until ${dayText(goesAt(Date.now()))}, in Settings under Deleted Dots. Then it goes for good. Its pages stay.`,
+        note: `${had.working ? 'It is working now, and that stops. ' : ''}You can bring it back until ${dayText(goesAt(Date.now()))}, in Settings under Deleted Dots. Then it goes for good. ${staysText(had.computer)}`,
         undo: true,
       },
       input,
@@ -481,12 +492,18 @@ export class OtherDots implements Area {
     };
   }
 
-  /** What a Dot may do and see, the strongest first. */
-  private powers(dot: Dot): string[] {
+  /** What a Dot may do and see, the strongest first. For `all` see `NewDots.powers`. */
+  private powers(dot: Dot, all = false): string[] {
     const { workspace, connectors } = this.deps;
     const apps = connectors(dot.id);
+    const { byRule, byMode } = withoutAsking(
+      dot.approvalMode ?? 'sensitive',
+      workspace.rules.get(dot.id),
+    );
     return [
       ...(dot.approvalMode === 'off' ? ['act without asking you'] : []),
+      ...byRule,
+      ...(all ? byMode : []),
       ...(workspace.computers.permissions(dot.id).enabled
         ? ['use its own computer']
         : []),
@@ -510,7 +527,7 @@ export class OtherDots implements Area {
   }
 
   private morePowers(dot: Dot, by: Author): string[] {
-    const own = this.powers(this.deps.workspace.dot(by.dotId)!);
+    const own = this.powers(this.deps.workspace.dot(by.dotId)!, true);
     return this.powers(dot).filter((power) => !own.includes(power));
   }
 
@@ -528,7 +545,7 @@ export class OtherDots implements Area {
   private dotRows = (dot: Dot): ChangeRow[] => [
     same('Name', dot.name),
     same('Role', dot.instructions),
-    same('May', capital(this.powers(dot).join(', '))),
+    same('May', capital(powersText(this.powers(dot)))),
   ];
   private nameOf = (dotId: string) =>
     this.deps.workspace.dot(dotId)?.name ?? 'A Dot';
@@ -600,12 +617,12 @@ export class OtherDots implements Area {
     if (problem) return { error: problem };
     if (team && stamp(teamAsItIs(team)) === stamp(next))
       return { error: 'That is how the team is already.' };
-    const strength = (dotId: string) => {
+    const strength = (dotId: string, all = false) => {
       const dot = workspace.dot(dotId)!;
-      return { name: dot.name, powers: this.powers(dot) };
+      return { name: dot.name, powers: this.powers(dot, all) };
     };
     const note = strongerNote(
-      strength(lead),
+      strength(lead, true),
       members.map(({ dotId }) => strength(dotId)),
     );
     return {
@@ -714,6 +731,22 @@ export class OtherDots implements Area {
       // To resume it after its end would make it stay for good.
       ...(ended ? [ended] : []),
     ]);
+  }
+
+  /** A deleted Dot goes for good after a while. A team is only archived. */
+  comesBack(targetId: string): boolean {
+    return (
+      targetId.startsWith(TEAM) ||
+      targetId.startsWith(SETUP) ||
+      this.deps.workspace.deletedDots().some(({ id }) => id === targetId)
+    );
+  }
+  inUse(targetId: string): boolean {
+    const pieces = targetId.startsWith(SETUP) ? piecesOf(targetId) : [targetId];
+    // The chats of a team stay when it goes; those of a Dot go with it.
+    return pieces.some(
+      (piece) => !piece.startsWith(TEAM) && this.deps.hasChats(piece),
+    );
   }
 
   putBack(targetId: string, before: unknown) {

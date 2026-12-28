@@ -29,6 +29,8 @@ function setup(
     maxAgeMs?: number;
     onGiveUp?: ResumeQueueDeps['onGiveUp'];
     onDelivered?: ResumeQueueDeps['onDelivered'];
+    isPaused?: ResumeQueueDeps['isPaused'];
+    isDeleted?: ResumeQueueDeps['isDeleted'];
   } = {},
 ) {
   const db = new DatabaseSync(':memory:');
@@ -54,6 +56,8 @@ function setup(
       maxAgeMs: options.maxAgeMs,
       onGiveUp: options.onGiveUp,
       onDelivered: options.onDelivered,
+      isPaused: options.isPaused,
+      isDeleted: options.isDeleted,
     });
   return { db, store, registry, turn, log, queue: make(), make };
 }
@@ -246,6 +250,32 @@ describe('ResumeQueue', () => {
       'newer',
     ]);
     expect(store.all()).toEqual([]);
+  });
+
+  it('does not let the marker of a deleted Dot hold up the others in the thread', async () => {
+    const deleted = new Set(['guest']);
+    const { store, turn, queue } = setup({
+      isPaused: (dotId) => deleted.has(dotId),
+      isDeleted: (dotId) => deleted.has(dotId),
+    });
+    track(queue);
+    const theirs = store.add(marker({ refId: 'theirs', dotId: 'guest' }));
+    store.add(marker({ refId: 'first' }));
+    const second = store.add(marker({ refId: 'second' }));
+    // Still in order among the others.
+    expect(await queue.attempt(second.id)).toBe('deferred');
+    const first = store.all().find(({ refId }) => refId === 'first')!;
+    expect(await queue.attempt(first.id)).toBe('delivered');
+    await flush();
+    expect(turn.mock.calls.map((call) => call[3].ref)).toEqual([
+      'first',
+      'second',
+    ]);
+    expect(await queue.attempt(theirs.id)).toBe('deferred');
+    expect(store.all().map(({ id }) => id)).toEqual([theirs.id]);
+    // It is back, and goes on where it was.
+    deleted.clear();
+    expect(await queue.attempt(theirs.id)).toBe('delivered');
   });
 
   it('stop() stops reacting to releases', async () => {

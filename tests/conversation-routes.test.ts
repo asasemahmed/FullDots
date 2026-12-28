@@ -76,7 +76,7 @@ function fixture(ownerToken?: string, workspacePath = ':memory:') {
     platform,
     ownerToken,
   });
-  return { ws, platform, app, dot: ws.dots()[0] };
+  return { store, ws, platform, app, dot: ws.dots()[0] };
 }
 const json = (method: string, body?: unknown) => ({
   method,
@@ -251,6 +251,32 @@ it('deletes a conversation with its history and links, and nothing else', async 
   expect(
     (await app.request('/api/conversations/doomed', json('DELETE'))).status,
   ).toBe(404);
+});
+
+it('deletes the routines of a conversation with it, and no other work', async () => {
+  const { store, ws, app, dot } = fixture();
+  ws.bindThread('doomed', dot.id, 'Doomed');
+  ws.bindThread('bystander', dot.id, 'Bystander');
+  const add = (threadId: string, kind: 'repeat' | 'goal' | 'event') => {
+    const { id } = store.createTask('Look at the page.', {
+      kind,
+      ...(kind === 'event' ? {} : { intervalSeconds: 3600 }),
+    });
+    ws.bindTask(id, threadId);
+    return id;
+  };
+  const daily = add('doomed', 'repeat');
+  const goal = add('doomed', 'goal');
+  store.action(goal, 'pause');
+  const event = add('doomed', 'event');
+  const other = add('bystander', 'repeat');
+  expect(
+    (await app.request('/api/conversations/doomed', json('DELETE'))).status,
+  ).toBe(200);
+  expect(store.task(daily)).toBeUndefined();
+  expect(store.task(goal)).toBeUndefined();
+  expect(store.task(event)).toBeDefined();
+  expect(store.task(other)).toMatchObject({ status: 'queued' });
 });
 
 it('refuses to delete a running conversation and removes nothing', async () => {

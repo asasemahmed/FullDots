@@ -68,6 +68,7 @@ import {
 import type { FileReader } from '../shared/file-reader.js';
 import type { ReasoningEffort } from '../shared/reasoning-effort.js';
 import { readAreas, type ManageArea } from '../shared/managing.js';
+import type { ChannelProvider } from '../shared/channels.js';
 import type { DeletedDot } from '../shared/deleted-dots.js';
 import { DOT_NAME_MAX } from '../shared/dot-draft.js';
 import { freeName } from '../shared/team-templates.js';
@@ -100,6 +101,8 @@ export interface DotLook {
 /** What a deleted Dot was taken out of. */
 export interface LeftBehind {
   places: TeamPlace[];
+  /** Where people wrote to it. Missing for one that an earlier version deleted. */
+  channels?: ChannelProvider[];
 }
 export class WorkspaceStore {
   private db: DatabaseSync;
@@ -552,12 +555,17 @@ export class WorkspaceStore {
       .prepare('UPDATE dots SET createdBy=? WHERE id=?')
       .run(author, dotId);
   }
-  /** How many Dots were made by Dots since then, also those deleted again. */
+  /**
+   * How many Dots were made by Dots since then, also those deleted again. One that went away with an Undo
+   * was not wanted, and the owner can ask for a better one the same day.
+   */
   madeByDots(since: number): number {
     return Number(
       this.db
         .prepare(
-          'SELECT count(*) AS n FROM dots WHERE createdBy IS NOT NULL AND createdAt>=?',
+          `SELECT count(*) AS n FROM dots WHERE createdBy IS NOT NULL AND createdAt>=?
+           AND NOT (deletedAt IS NOT NULL AND EXISTS (SELECT 1 FROM managed_changes
+             WHERE before='null' AND undoneAt IS NOT NULL AND instr(targetId, dots.id)))`,
         )
         .get(since)!.n,
     );
@@ -636,6 +644,16 @@ export class WorkspaceStore {
       )
       .all()
       .map((row) => knownLook(row) as unknown as DeletedDot);
+  }
+  /** The names of those that can come back and would use this model provider then. */
+  deletedDotsOn(providerId: string): string[] {
+    return this.db
+      .prepare(
+        `SELECT name FROM dots WHERE deletedAt IS NOT NULL AND leftBehind IS NOT NULL
+         AND ? IN (modelProviderId, fallbackProviderId) ORDER BY deletedAt DESC`,
+      )
+      .all(providerId)
+      .map((row) => String(row.name));
   }
   /** The chats of a Dot, also of a deleted one. */
   threadsOf(dotId: string): string[] {

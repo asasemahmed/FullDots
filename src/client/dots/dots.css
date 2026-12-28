@@ -37,7 +37,8 @@
   width: 40px;
   height: 40px;
 }
-.deleted-dots .link-button {
+.deleted-dots .link-button,
+.just-deleted .link-button {
   padding: 0 6px;
   border: 0;
   background: none;
@@ -45,6 +46,15 @@
   font-size: var(--text-sm);
   text-decoration: underline;
   text-underline-offset: 3px;
+}
+.just-deleted {
+  overflow-wrap: anywhere;
+}
+.just-deleted .link-button {
+  /* High enough for a finger. */
+  padding: 6px;
+  color: inherit;
+  font-size: inherit;
 }
 .deleted-dots .is-danger {
   border-color: var(--danger);

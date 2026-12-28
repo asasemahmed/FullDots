@@ -430,6 +430,26 @@ describe('ApprovalService', () => {
     );
   });
 
+  it('hands on the note of an approval, which does not change what was approved', async () => {
+    const svc = services();
+    const exact = svc.service.request(input);
+    const advice = svc.service.request({
+      ...input,
+      toolCallId: 'call-2',
+      argsHash: null,
+    });
+    svc.service.decide(exact.id, 'approve', NOTE);
+    svc.service.decide(advice.id, 'approve', NOTE);
+    await vi.waitFor(() => expect(svc.turn).toHaveBeenCalledTimes(2));
+    const [first, second] = svc.turn.mock.calls.map((call) => String(call[1]));
+    expect(first).toBe(
+      `Approval ${exact.id} granted for: ${input.summary}. Perform exactly that action now. Owner's note: ${JSON.stringify(NOTE)}. It does not change what was approved: follow it in what you do after that.`,
+    );
+    expect(second).toBe(
+      `Approval ${advice.id} granted for: ${input.summary}. This grant is advisory: actions that need confirmation will still ask. Owner's note: ${JSON.stringify(NOTE)}.`,
+    );
+  });
+
   it('puts the owner note in the denial prompt, and nothing when there is none', async () => {
     const svc = services();
     const a = svc.service.request(input);
@@ -922,6 +942,32 @@ describe('approval gate', () => {
     expect(b.approvalId).toBe(a.approvalId);
     expect(svc.approvals.list({})).toHaveLength(1);
     expect(svc.notify).toHaveBeenCalledTimes(1);
+  });
+
+  it('has one card for the same change of FullDots, which names all that was read', () => {
+    const { service, approvals } = services();
+    const site = (name: string) => ({ kind: 'website' as const, name });
+    // Some providers use the same id for every call.
+    const ask = (toolCallId: string, ...names: string[]) =>
+      service.request({
+        threadId: 't1',
+        dotId: 'd1',
+        toolCallId,
+        tool: 'change_routine',
+        argsHash: 'hash',
+        summary: 'Dot wants to create a routine',
+        argsRedacted: '',
+        change: { what: 'create a routine', rows: [], undo: true },
+        outside: names.map(site),
+      });
+    const first = ask('call_0');
+    expect(ask('call_0').id).toBe(first.id);
+    expect(ask('call_1').id).toBe(first.id);
+    // It stays the same card, with what the owner unticked on it.
+    const read = [site('evil.example')];
+    expect(ask('call_0', 'evil.example')).toEqual({ ...first, outside: read });
+    expect(ask('call_2')).toEqual({ ...first, outside: read });
+    expect(approvals.list({})).toHaveLength(1);
   });
 
   it('keeps an advisory approval from unlocking the next gated call', async () => {

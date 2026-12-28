@@ -9,6 +9,7 @@ import type {
   AskedConnector,
   Connector,
   ConnectorConfig,
+  ConnectorView,
 } from '../shared/types.js';
 import { CONNECTOR_CATEGORIES } from '../shared/rules.js';
 import type { ConnectorAuthStore } from './connector-auth-store.js';
@@ -196,6 +197,19 @@ export function connectorRoutes(deps: ConnectorRoutesDeps) {
     errors: string[] = [error],
     warnings: string[] = [],
   ) => send(c, { error, errors, warnings }, status);
+  /** With the Dot that waits for it, so that its page can lead back to the chat. */
+  const withDot = (view: ConnectorView): ConnectorView => {
+    const { connectorAsks } = workspace;
+    const ask = connectorAsks.isWaiting(view.id) && connectorAsks.get(view.id);
+    if (!ask || !workspace.dot(ask.dotId)?.manages?.includes('connectors'))
+      return view;
+    const { dotId, threadId } = ask;
+    return { ...view, waitingDot: { dotId, threadId } };
+  };
+  const viewOf = (id: string) => {
+    const view = registry.view(id);
+    return view && withDot(view);
+  };
   const readBody = async (c: Context): Promise<unknown> =>
     c.req.json().catch(() => undefined);
   const saveKeys = (id: string, keys: Keys) => {
@@ -222,7 +236,7 @@ export function connectorRoutes(deps: ConnectorRoutesDeps) {
     send(
       c,
       {
-        connectors: registry.views(),
+        connectors: registry.views().map(withDot),
         presets: connectorPresets,
         allowStdio,
         registrySearch,
@@ -254,7 +268,7 @@ export function connectorRoutes(deps: ConnectorRoutesDeps) {
   });
 
   app.get('/connectors/:id', (c) => {
-    const view = registry.view(c.req.param('id'));
+    const view = viewOf(c.req.param('id'));
     return view ? send(c, view, 200) : fail(c, 404, 'Connector not found.');
   });
 
@@ -301,7 +315,7 @@ export function connectorRoutes(deps: ConnectorRoutesDeps) {
     if ('transport' in patch && patch.transport !== existing.transport)
       return fail(c, 400, 'The transport of a connector cannot be changed.');
     if (!fields.length && !Object.keys(keys).length)
-      return send(c, registry.view(id), 200);
+      return send(c, viewOf(id), 200);
     // Switching a connector off must work even when stdio is off, or the owner could not disable it.
     const enabledOnly =
       fields.length === 1 &&
@@ -339,7 +353,7 @@ export function connectorRoutes(deps: ConnectorRoutesDeps) {
     connectorKeys.keepOnly(id, variablesOf(result.config));
     saveKeys(id, keys);
     registry.invalidate(id);
-    const view = registry.view(id);
+    const view = viewOf(id);
     return send(
       c,
       !enabledOnly && result.warnings.length
@@ -360,7 +374,7 @@ export function connectorRoutes(deps: ConnectorRoutesDeps) {
     const id = c.req.param('id');
     if (!store.get(id)) return fail(c, 404, 'Connector not found.');
     await registry.reload(id);
-    return send(c, registry.view(id), 200);
+    return send(c, viewOf(id), 200);
   });
 
   app.post('/connectors/:id/test', async (c) => {

@@ -29,6 +29,7 @@ import {
   toolResults,
   type PaneItem,
 } from './chat-turns';
+import type { SetUpStart } from '../shared/managing';
 import type {
   Approval,
   CallReceipt,
@@ -107,6 +108,7 @@ export function Chat({
   onTrigger,
   onComputer,
   onOpenItem,
+  openerOf,
   dots,
   onOpenThread,
   onShow,
@@ -129,6 +131,8 @@ export function Chat({
   onComputer?: (dotId?: string, threadId?: string) => void;
   /** Shows a file or page a Dot saved beside the chat. */
   onOpenItem?: (item: PaneItem) => void;
+  /** Opens a team or a Dot that was set up here; undefined once it is gone. */
+  openerOf?: (start: SetUpStart) => (() => void) | undefined;
   /** Opens another conversation: a branch made from this one. */
   onOpenThread?: (id: string) => void;
   /** Brings this chat back from behind another page. */
@@ -449,10 +453,11 @@ export function Chat({
   );
   // Behind another page nothing scrolls: what was written meanwhile is caught up with here.
   const shown = useShown();
-  useEffect(() => {
+  const follow = () => {
     if (shown && followOutput.current)
       bottom.current?.scrollIntoView({ behavior: 'instant', block: 'end' });
-  }, [growth, shown, receipts]);
+  };
+  useEffect(follow, [growth, shown, receipts]);
   useEffect(() => {
     if (paused && voice.status !== 'idle') void voice.end();
   }, [paused]);
@@ -895,6 +900,8 @@ export function Chat({
                     : onComputer())
               }
               onOpenItem={onOpenItem}
+              openerOf={openerOf}
+              onGrow={follow}
               onTakeOver={
                 onComputer
                   ? () =>
