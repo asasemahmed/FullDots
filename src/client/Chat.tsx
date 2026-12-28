@@ -26,6 +26,7 @@ import {
   addressedTo,
   approvalIds,
   handoffIds,
+  pressedOn,
   toolResults,
   type PaneItem,
 } from './chat-turns';
@@ -71,7 +72,7 @@ import {
 } from './chat-drafts';
 import { attachToMessage } from '../shared/attachments';
 import { useAttachments } from './attachments/useAttachments';
-import { queueMessage } from './queue/queued-messages';
+import { queueMessage, type AnsweredReply } from './queue/queued-messages';
 import { useQueue } from './queue/useQueue';
 import { useBookmark } from './bookmark/useBookmark';
 import { ChatSummaryNote } from './summary/ChatSummaryNote';
@@ -87,6 +88,7 @@ import { StopEverything } from './lanes/StopEverything';
 import { answerBody } from './ApprovalCard';
 import { TemporaryNote } from './dots/TemporaryNote';
 import { isOwnAgentError } from './lanes/lane-model';
+import { answerTo, openReply, type Answering } from './reply-parts/answering';
 import { LiveComputer } from './live-computer/LiveComputer';
 import { laneWork, screenWork } from './live-computer/live-work';
 // These tools draw no UI of their own, so their arguments are not inspected.
@@ -378,10 +380,12 @@ export function Chat({
   /**
    * `typed` is the message box, `first` the first message of a new chat, which never was in it, and
    * `queued` text that waited for a turn to end: the files in the box now are not part of that.
+   * `reply` is the one that it answers by a click.
    */
   const send = async (
     text: string,
     from: 'typed' | 'first' | 'queued' = 'typed',
+    reply?: AnsweredReply,
   ) => {
     const giveBackText = () => showDraft(returnDraft(thread.id, text));
     let files = from === 'queued' ? [] : attachments.files;
@@ -407,6 +411,17 @@ export function Chat({
       giveBackText();
       if (files.length) attachments.set(files);
     };
+    if (reply) {
+      // Something was written after the question while this answer waited.
+      if (reply.id !== asking) return giveBackText();
+      // It goes to the Dot that asked. A name with an @ in it is the Dot's word and calls nobody.
+      const content = contextualMessage(text, pageContext);
+      if (!reply.dotId) return ask(content, { pressed: reply.id });
+      setAnswered({ to: reply.id, text });
+      if ((await room.answer(content, reply.dotId, reply.id)) === 'failed')
+        setAnswered(undefined);
+      return;
+    }
     // A Direct team chat sends the message to every member instead of the lead.
     if (teamChat.direct) {
       if (!(await teamChat.dispatch(message))) giveBack();
@@ -417,11 +432,22 @@ export function Chat({
     const routed = await room.send(text, content);
     if (routed === 'cancelled') giveBack();
     if (routed !== 'host') return;
+    await ask(content);
+  };
+  /** Adds the owner's message for the Dot of this chat and runs its turn. */
+  const ask = async (content: string, metadata?: { pressed: string }) => {
     const id = crypto.randomUUID();
     stamp(id);
-    agent.addMessage({ id, role: 'user', content });
+    agent.addMessage({
+      id,
+      role: 'user',
+      content,
+      ...(metadata ? { metadata } : {}),
+    });
     await runTurn();
   };
+  /** An answer on its way to a guest of this chat, until the server has it. */
+  const [answered, setAnswered] = useState<{ to: string; text: string }>();
   useEffect(() => {
     // Also wait for a turn already running here: send() would drop the message.
     if (!idle) return;
@@ -611,7 +637,7 @@ export function Chat({
     ),
     mentions: (text) =>
       mentionPlan(text, dots ?? [], dot.id, []).targets.length > 0,
-    deliver: (text) => send(text, 'queued'),
+    deliver: (text, reply) => send(text, 'queued', reply),
     stop,
     onEdit: (text) => showDraft(returnDraft(thread.id, text)),
     focusBox: () => actions.composerRef.current?.focus(),
@@ -694,11 +720,46 @@ export function Chat({
     // In a group chat it was for one Dot, which may not be the host of the chat.
     const to = addressedTo(message);
     if (to && typeof message.content === 'string')
-      return room.askAgain(message.content, to, retryOf(message) ?? message.id);
+      return room.askAgain(
+        message.content,
+        to,
+        retryOf(message) ?? message.id,
+        pressedOn(message),
+      );
     const id = crypto.randomUUID();
     stamp(id);
     agent.addMessage(retryMessage(message, id));
     void runTurn();
+  };
+  // A question in a reply is answered by a click while nothing was written after it.
+  const asking = openReply(visible);
+  const answering = (messageId: string, reply: string): Answering => {
+    const answer =
+      queue.items.find((item) => item.reply?.id === messageId)?.text ??
+      answerTo(agent.messages, messageId) ??
+      (answered?.to === messageId ? answered.text : undefined);
+    const writer = room.writerOf(messageId);
+    return {
+      messageId,
+      reply,
+      // A Direct team chat has no single Dot that takes an answer.
+      state:
+        messageId !== asking || teamChat.direct || writer === null
+          ? 'past'
+          : working || !loaded || !writer
+            ? 'soon'
+            : 'open',
+      ...(answer === undefined ? {} : { answer }),
+      send: (text) => {
+        const to = {
+          id: messageId,
+          ...(writer && writer !== dot.id ? { dotId: writer } : {}),
+        };
+        if (!idle || attachments.uploading) return queue.enqueue(text, to);
+        void send(text, 'queued', to);
+        return true;
+      },
+    };
   };
   const actions = useMessageActions({
     threadId: thread.id,
@@ -911,6 +972,7 @@ export function Chat({
               approvals={approvals}
               onDecide={decide}
               onTry={(text) => queueMessage(thread.id, text)}
+              answering={answering}
               group={room.group}
               bubbleActions={actions.bubbleActions}
               renderTools={(message) => (

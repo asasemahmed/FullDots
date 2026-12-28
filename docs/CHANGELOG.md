@@ -4,6 +4,28 @@
 
 All notable changes to FullDots are listed here. The project follows [Semantic Versioning](https://semver.org), and releases before 1.0 may have changed without notice.
 
+## 2.15.0 (2026-12-28)
+
+A Dot can ask you with buttons or a short form, and you answer with a click.
+
+### Upgrading from 2.14.1
+
+Nothing to set. On a server, pull `v2.15.0`, then run `npm ci` (from source), or rebuild or pull the images. The Dot computer images have not changed.
+
+### Added
+
+- **Answer with a click.** When a Dot needs something from you, it can ask with buttons or a short form at the end of its reply. A click sends the answer as your message, and you can always type instead. See [Answer with a click](UI.md#answer-with-a-click).
+- **It stays a question, not an approval.** What a Dot sends, buys or deletes still needs its own card. Fields for passwords and keys cannot be filled in, and an address that you only clicked is not taken for one that you gave.
+
+### Changed
+
+- The setting **Tables and charts in replies** is now called **Tables, charts and forms in replies**, and turns both on or off.
+
+### Good to know
+
+- The instructions for drawings and questions are now about 650 tokens in each turn, up from 500.
+- FullDots 2.14.1 and older do not know these questions. If you go back, a reply that holds one shows it as text or code.
+
 ## 2.14.1 (2026-12-28)
 
 Fixes and small improvements for routines, managed Dots, connectors and teams, after a review of the last four releases.

@@ -13,7 +13,7 @@
 
 AI coworkers with their own roles, tools and computers. They run on your machine, use any model, and ask before anything risky.
 
-[![Version 2.14.1](https://img.shields.io/badge/version-2.14.1-4f46e5.svg)](docs/CHANGELOG.md)
+[![Version 2.15.0](https://img.shields.io/badge/version-2.15.0-4f46e5.svg)](docs/CHANGELOG.md)
 [![CI](https://github.com/asasemahmed/FullDots/actions/workflows/ci.yml/badge.svg)](https://github.com/asasemahmed/FullDots/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 ![Node.js 24+](https://img.shields.io/badge/node-%3E%3D24-339933.svg)
@@ -48,7 +48,7 @@ Each **Dot** is a coworker with a role, a model, the tools you grant it and, if 
 
 | You want to…                  | With FullDots                                                                                                                                                    |
 | ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Get something you can use** | Dots draw comparisons and charts in the chat, and save tables, documents and working web pages that open beside it.                                              |
+| **Get something you can use** | Dots draw comparisons and charts in the chat, ask with buttons and short forms, and save tables, documents and working web pages that open beside it.            |
 | **Stop repeating yourself**   | Say "every Monday at 9" and turn it on with one click. Tasks that repeat get faster and cheaper.                                                                 |
 | **Sleep while it works**      | Dots work to the end at night. What would go out waits for your signature in the morning.                                                                        |
 | **Stay in control**           | Paying, deleting and other risky steps ask first, a rule makes every message ask too, and you can take back what a Dot changed in your Spaces.                   |

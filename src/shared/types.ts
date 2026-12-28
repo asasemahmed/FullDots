@@ -462,6 +462,8 @@ export interface OwnerTurnMetadata {
   to: string;
   /** The owner message this one sends again. */
   retryOf?: string;
+  /** The reply that it answers by a click: its words are those of the Dot. */
+  pressed?: string;
 }
 export type ApprovalMode = 'sensitive' | 'writes' | 'off';
 

@@ -18,5 +18,9 @@ Each block draws one of these:
 - BarChart(labels: string[], series: Series[], unit?: string, title?: string): amounts next to each other.
 - LineChart(labels: string[], series: Series[], unit?: string, title?: string): change over time.
 - Series(name: string, values: number[]): only inside a chart; one plain number for every label.
+- Choices(question: string, options: Choice[]): a question the user answers with one click; two to six options.
+- Choice(label: string, note?: string): only inside Choices; a click sends the label as the user's message, so write it as their answer.
+- Form(title: string, fields: Field[]): two to six facts that you need from the user at once, the most important ones.
+- Field(label: string, kind?: "text" | "long" | "number" | "date" | "choice", options?: string[], value?: string): only inside Form; options only for "choice"; value is what you suggest.
 
-Write one statement that starts with root =. Arguments go by position, without names. Texts stand in double quotes, on one line, without Markdown. Draw only numbers that you were given or have looked up. Say in your text what the drawing means; do not repeat it there. Blocks belong only in your reply, never in a page, a file or anything a tool sends. Most replies need no block: a short answer, a list, code, and text that the user will copy or send stay as they are.`;
+Write one statement that starts with root =. Arguments go by position, without names. Texts stand in double quotes, on one line, without Markdown. Draw only numbers that you were given or have looked up. Say in your text what the drawing means; do not repeat it there. Blocks belong only in your reply, never in a page, a file or anything a tool sends. Use Choices or Form only when you cannot go on without the answer: one of them at most, at the end of the reply, without the same questions in your text, and then stop. Never for a password, a key or a code, and never to ask for permission: an action that needs a yes gets its own card. Most replies need no block: a short answer, a list, code, and text that the user will copy or send stay as they are.`;

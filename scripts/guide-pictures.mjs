@@ -336,6 +336,20 @@ root = LineChart(["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep",
       await page.waitForSelector('text=Show numbers');
       await take('drawing');
 
+      // A question with a form
+      await newChat();
+      await say('Write an offer for the new website of a client.', [
+        `Gladly. I use your price list and the wording of your last offer. Three things only you know:
+
+\`\`\`openui-lang
+root = Form("Offer for a website", [Field("Client"), Field("Package", "choice", ["Small", "Standard", "With a shop"], "Standard"), Field("Valid until", "date"), Field("What matters most to them?", "long")])
+\`\`\``,
+      ]);
+      await page.waitForSelector('.drawing-fields');
+      await page.getByLabel('Client', { exact: true }).fill('Nour Studio');
+      await page.getByLabel('Valid until').fill('2027-01-29');
+      await take('asking');
+
       // Flows
       await newChat();
       await say(

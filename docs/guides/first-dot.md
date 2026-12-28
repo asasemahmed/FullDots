@@ -22,7 +22,7 @@ Write what you need, as you would to a person. The paperclip adds pictures and t
 
 ![A chat with Scout, who compared two quotes and recommends one](../screenshots/guide-first-chat.png)
 
-A Dot can draw comparisons, tables and charts in its reply. See [Tables and charts in replies](../UI.md#tables-and-charts-in-replies).
+A Dot can draw comparisons, tables and charts in its reply. See [Tables and charts in replies](../UI.md#tables-and-charts-in-replies). When it needs something from you, it can [ask with buttons or a form](../UI.md#answer-with-a-click).
 
 Good first jobs:
 

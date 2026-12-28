@@ -24,7 +24,6 @@ FullDots aims to give always-on AI coworkers with their own computers, app conne
 
 Nothing here is promised, and the order can change.
 
-- **Replies you can answer with a click.** Buttons and short forms in the reply of a Dot. [Tables and charts](UI.md#tables-and-charts-in-replies) are there already.
 - **Skills that travel.** [Turn a conversation into a skill](https://github.com/asasemahmed/FullDots/issues/259), [share skills in a Dot pack](https://github.com/asasemahmed/FullDots/issues/258), and [more ready-made ones](https://github.com/asasemahmed/FullDots/issues/254) for more kinds of work.
 - **Schedules from your phone.** [Turn on a proposed schedule from Telegram and Slack](https://github.com/asasemahmed/FullDots/issues/260).
 - **Less code for the same app.** [One Markdown component](https://github.com/asasemahmed/FullDots/issues/255), and [the old approvals page](https://github.com/asasemahmed/FullDots/issues/256) removed.

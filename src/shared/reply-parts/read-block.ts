@@ -270,8 +270,15 @@ class BlockReader {
   }
 }
 
-/** What each line of a block says that no other line uses, and whether something is still missing. */
-export function readBlock(code: string): { values: Value[]; open: boolean } {
+/**
+ * What each line of a block says that no other line uses. `open`: something is still missing. `cut`: it
+ * ends in the middle of something.
+ */
+export function readBlock(code: string): {
+  values: Value[];
+  open: boolean;
+  cut: boolean;
+} {
   const reader = new BlockReader(code);
   const lines = reader.lines();
   let { open } = reader;
@@ -321,5 +328,6 @@ export function readBlock(code: string): { values: Value[]; open: boolean } {
       .filter(({ name }) => !used.has(name))
       .map(({ read }) => read),
     open,
+    cut: reader.open,
   };
 }

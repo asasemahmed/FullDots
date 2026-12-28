@@ -509,6 +509,18 @@ export function addressedTo(message: Message): string | undefined {
     : undefined;
 }
 
+/** The reply that an owner message answers by a click on it (metadata `pressed`). */
+export function pressedOn(message: Message): string | undefined {
+  const metadata: unknown = message.metadata;
+  return message.role === 'user' &&
+    metadata &&
+    typeof metadata === 'object' &&
+    'pressed' in metadata &&
+    typeof metadata.pressed === 'string'
+    ? metadata.pressed
+    : undefined;
+}
+
 /** The id a server-started turn carries in its metadata (`ref`), if any. */
 export function turnRef(message: Message): string | undefined {
   const metadata: unknown = message.metadata;

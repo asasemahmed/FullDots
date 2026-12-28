@@ -75,7 +75,7 @@ const dotSchema = z
     historySearch: z.boolean().optional(),
     // The list of guesses under finished work. On until the owner says otherwise.
     showGuesses: z.boolean().optional(),
-    // Tables and charts in replies. null leaves it to the model.
+    // Tables, charts and forms in replies. null leaves it to the model.
     richReplies: z.boolean().nullable().optional(),
     manages: z.array(z.enum(MANAGE_AREAS)).optional(),
     composioAllowed: z.boolean().optional(),
