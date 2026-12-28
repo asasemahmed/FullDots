@@ -1214,6 +1214,9 @@
   line-height: 1.5;
   color: var(--cx-muted);
 }
+.cx-root .cs-step-body > .cs-input {
+  margin-top: 8px;
+}
 .cs-check-row {
   display: flex;
   flex-wrap: wrap;

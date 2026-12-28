@@ -26,8 +26,7 @@ export interface ConnectorPreset {
   /**
    * The "use a token instead" alternative for an `oauth` preset: the process
    * env variable, the header it is sent in (default `Authorization`) and the
-   * scheme the variable's value must carry (default `Bearer`, which the server
-   * adds to a bare token).
+   * scheme that the server puts before a bare token (default `Bearer`).
    */
   tokenEnv?: { name: string; label: string; header?: string; scheme?: string };
   /** Provider-specific caveat shown next to the authorization button. */
@@ -52,7 +51,7 @@ export const connectorPresets: ConnectorPreset[] = [
     ],
     tokenEnv: { name: 'GITHUB_TOKEN', label: 'GitHub personal access token' },
     docsUrl: 'https://github.com/github/github-mcp-server',
-    note: 'The value is sent as `Bearer <token>`: when the variable holds a bare token the server adds the `Bearer ` prefix.',
+    note: 'A token that can only read is enough for Dots that only read.',
   },
   {
     id: 'paypal',
@@ -149,8 +148,7 @@ export const connectorPresets: ConnectorPreset[] = [
     requiredEnv: [],
     tokenEnv: {
       name: 'SENTRY_ACCESS_TOKEN',
-      label:
-        'Sentry user auth token (the variable must hold `Sentry-Bearer <token>`)',
+      label: 'Sentry user auth token',
       scheme: 'Sentry-Bearer',
     },
     docsUrl: 'https://mcp.sentry.dev/',

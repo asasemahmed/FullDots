@@ -12,16 +12,19 @@ import {
 } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
 import { ErrorCode, McpError } from '@modelcontextprotocol/sdk/types.js';
-import { connectorValueView } from '../shared/connector-config.js';
+import { connectorValueView, keyTarget } from '../shared/connector-config.js';
+import { connectorPresets } from '../shared/connector-presets.js';
 import type {
   Connector,
   ConnectorStatus,
   ConnectorToolInfo,
   ConnectorValue,
+  ConnectorValueView,
   ConnectorView,
 } from '../shared/types.js';
 import { withoutBinary } from './computer-agent.js';
 import type { ConnectorOAuthService } from './connector-oauth.js';
+import type { ConnectorKeyStore } from './connector-key-store.js';
 import type { ConnectorStore } from './connector-store.js';
 import { mcpToolName } from './mcp-tools.js';
 
@@ -35,6 +38,8 @@ export interface ConnectorRegistryOptions {
   env?: Record<string, string | undefined>; // default process.env
   allowStdio: boolean;
   resultMaxChars: number;
+  /** Keys the owner pasted. They stand in for the variable of the same name, for one connector. */
+  keys?: Pick<ConnectorKeyStore, 'get'>;
   /** Test seam: build the MCP transport for a connector (default: StreamableHTTP / Stdio by transport). */
   transport?: (
     connector: Connector,
@@ -266,7 +271,7 @@ export class ConnectorRegistry {
     });
   }
 
-  /** Resolved values of env references (>= 8 chars), their `Bearer ` variants, and a scheme's token part. */
+  /** Resolved values of env references and pasted keys (>= 8 chars), their `Bearer ` variants, and a scheme's token part. */
   secrets(): string[] {
     const found = new Set<string>();
     const add = (value: string | undefined) => {
@@ -276,7 +281,7 @@ export class ConnectorRegistry {
       for (const record of [connector.headers, connector.env])
         for (const value of Object.values(record)) {
           if (!('env' in value)) continue; // literals are not secrets
-          const resolved = this.resolveValue(value);
+          const resolved = this.resolveValue(connector, value);
           if (!resolved) continue;
           add(resolved);
           const space = resolved.indexOf(' ');
@@ -301,7 +306,7 @@ export class ConnectorRegistry {
       Object.fromEntries(
         Object.entries(record).map(([name, value]) => [
           name,
-          connectorValueView(value, this.env),
+          this.valueView(connector, value),
         ]),
       );
     const status = this.statusOf(connector);
@@ -341,7 +346,15 @@ export class ConnectorRegistry {
     if (connector.transport === 'stdio' && !this.options.allowStdio)
       return { state: 'error', error: STDIO_OFF, tools: [] };
     const missing = this.missing(connector);
-    if (missing.length) return { state: 'missing_env', missing, tools: [] };
+    if (missing.length)
+      return {
+        state: 'missing_env',
+        missing,
+        ...(missing.some((name) => this.pasted(connector, name)?.lost) && {
+          pasteAgain: true as const,
+        }),
+        tools: [],
+      };
     if (
       connector.auth === 'oauth' &&
       !this.options.oauth?.hasTokens(connector.id)
@@ -354,16 +367,43 @@ export class ConnectorRegistry {
     if (status.state === 'needs_auth')
       return `The ${connector.name} connector needs to be connected in Settings.`;
     if (status.error) return status.error;
+    if (status.pasteAgain)
+      return `The ${connector.name} connector needs its key again. The owner pastes it on the connector's page in the Store.`;
     if (status.state === 'missing_env')
-      return `Missing environment variables: ${(status.missing ?? []).join(', ')}.`;
+      return `The ${connector.name} connector needs a key. The owner adds it on the connector's page in the Store, or sets ${(status.missing ?? []).join(', ')} in .env on the server.`;
     return `The ${connector.name} connector is ${status.state === 'disabled' ? 'disabled' : 'not connected'}.`;
   }
 
   // --- values -----------------------------------------------------------------------------------
 
-  private resolveValue(value: ConnectorValue): string | undefined {
+  private pasted(connector: Connector, name: string) {
+    return this.options.keys?.get(connector.id, name, keyTarget(connector));
+  }
+
+  private resolveValue(
+    connector: Connector,
+    value: ConnectorValue,
+  ): string | undefined {
     if ('literal' in value) return value.literal;
+    // One that cannot be read any more is missing: .env does not take its place unasked.
+    const pasted = this.pasted(connector, value.env);
+    if (pasted) return pasted.value;
     return this.env[value.env]?.trim() || undefined;
+  }
+
+  /** What the owner sees of a header or a variable: never a secret. */
+  private valueView(
+    connector: Connector,
+    value: ConnectorValue,
+  ): ConnectorValueView {
+    const pasted = 'env' in value && this.pasted(connector, value.env);
+    if (!pasted) return connectorValueView(value, this.env);
+    const { last4, lost } = pasted;
+    return {
+      env: value.env,
+      set: !lost,
+      pasted: { ...(last4 && { last4 }), ...(lost && { lost }) },
+    };
   }
 
   private missing(connector: Connector): string[] {
@@ -373,7 +413,7 @@ export class ConnectorRegistry {
       ...new Set(
         Object.entries(record).flatMap(([name, value]) =>
           'env' in value &&
-          !this.resolveValue(value) &&
+          !this.resolveValue(connector, value) &&
           !this.ignoresHeader(connector, name)
             ? [value.env]
             : [],
@@ -395,16 +435,23 @@ export class ConnectorRegistry {
     const resolve = (record: Record<string, ConnectorValue>) =>
       Object.fromEntries(
         Object.entries(record).flatMap(([name, value]) => {
-          const resolved = this.resolveValue(value);
+          const resolved = this.resolveValue(connector, value);
           return resolved === undefined ? [] : [[name, resolved]];
         }),
       );
     const headers = resolve(connector.headers);
     for (const name of Object.keys(headers))
       if (this.ignoresHeader(connector, name)) delete headers[name];
+    // Services show the bare token. Most want "Bearer" before it.
+    const target = keyTarget(connector);
+    const scheme =
+      connectorPresets.find(
+        ({ transport, url, tokenEnv }) =>
+          tokenEnv?.scheme && keyTarget({ transport, url }) === target,
+      )?.tokenEnv?.scheme ?? 'Bearer';
     for (const name of Object.keys(headers))
       if (/^authorization$/i.test(name) && !/\s/.test(headers[name]))
-        headers[name] = `Bearer ${headers[name]}`;
+        headers[name] = `${scheme} ${headers[name]}`;
     const env: Record<string, string> = {};
     if (connector.transport === 'stdio') {
       for (const name of INHERITED_ENV) {

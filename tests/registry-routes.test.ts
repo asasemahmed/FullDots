@@ -41,6 +41,7 @@ function setup(options: { registrySearch?: boolean } = {}) {
       registry,
       workspace,
       connectorAuth: workspace.connectorAuth,
+      connectorKeys: workspace.connectorKeys,
       allowStdio: false,
       ...options,
     }),

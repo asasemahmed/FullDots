@@ -131,11 +131,17 @@ A line in the server log can say `The provider this Dot names no longer exists; 
 
 **What to do.** Open FullDots at exactly that address, or set `APP_ORIGIN` to the one you use and start FullDots again. Services accept only `https://` addresses, `http://localhost` and `http://127.0.0.1`, so an address such as `http://192.168…` does not work. See [Redirect address](CONNECTORS.md#redirect-address).
 
-### A connector wants you to sign in again
+### A connector wants you to sign in again, or needs its key again
 
-**Why.** The service ended the sign-in, or the key that encrypts it changed: `CONNECTOR_SECRET_KEY`, or the file `connector.key` beside the database.
+**Why.** The service ended the sign-in, or the key that encrypts it changed: `CONNECTOR_SECRET_KEY`, or the file `connector.key` beside the database. A pasted key is also asked for again after you change the address of the connector.
 
-**What to do.** Press **Connect** once more. After a move or a restore, put the old key back first.
+**What to do.** Press **Connect** once more, or paste the key again. After a move or a restore, put the old encryption key back first.
+
+### "Redirect to … not followed"
+
+**Why.** The server of the connector sends FullDots on to another address. FullDots does not follow, so that a key never goes to a server you did not choose.
+
+**What to do.** If you trust the address in the message, enter it as the address of the connector. Often it is the same service with a newer address.
 
 ## Web search
 

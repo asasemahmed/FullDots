@@ -1,4 +1,7 @@
-import { validateConnectorConfig } from '../shared/connector-config';
+import {
+  SECRET_NAME,
+  validateConnectorConfig,
+} from '../shared/connector-config';
 import type { RegistryServer } from '../shared/registry';
 import { guide } from '../shared/links';
 // Type-only: importing the sheet's values here would make a cycle through ConnectorGallery.
@@ -170,7 +173,8 @@ function packagePlan(
   const npm = pkg.registryType === 'npm';
   const rows: ValueRow[] = pkg.envNames.map((envName) => ({
     name: envName,
-    kind: 'env',
+    // A setting that is not secret can be switched to a value in the form.
+    kind: SECRET_NAME.test(envName) ? 'key' : 'env',
     value: '',
   }));
   return {

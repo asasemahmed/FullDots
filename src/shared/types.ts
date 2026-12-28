@@ -500,7 +500,13 @@ export interface Connector {
 }
 /** What the API returns: env references say whether the variable is set; values never leave the server. */
 export type ConnectorValueView =
-  { env: string; set: boolean } | { literal: string };
+  | {
+      env: string;
+      set: boolean;
+      /** The owner pasted it here, instead of putting it in `.env`. */
+      pasted?: { last4?: string; lost?: true };
+    }
+  | { literal: string };
 export interface ConnectorToolInfo {
   /** Raw MCP tool name. */
   name: string;
@@ -524,6 +530,8 @@ export interface ConnectorStatus {
   state: ConnectorState;
   error?: string;
   missing?: string[];
+  /** One of the missing is a pasted key that cannot be used any more; `.env` does not take its place. */
+  pasteAgain?: true;
   tools: ConnectorToolInfo[];
   connectedAt?: number;
   /** OAuth connectors: tokens are stored. Never the tokens themselves. */

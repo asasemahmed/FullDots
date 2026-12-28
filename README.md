@@ -304,7 +304,7 @@ All settings live in `.env`. [`.env.example`](.env.example) lists every variable
 ## Security
 
 - **Your data stays local.** Outbound traffic goes only to your model providers, your search provider, the connectors you add and the pages a Dot reads.
-- **Secrets are encrypted.** Model keys and connector tokens use AES-256-GCM. Secrets set in `.env` are read from the environment and never stored or shown.
+- **Secrets are encrypted.** Model keys, connector keys and sign-ins use AES-256-GCM. Secrets set in `.env` are read from the environment and never stored or shown.
 - **Remote access needs a token.** The server refuses to start on a non-loopback `HOST` without an `OWNER_TOKEN` of 24+ characters.
 - **Risky actions wait for you.** Approvals and hand-offs keep you in the loop. The checks are heuristics, not a sandbox; see [Approvals](docs/APPROVALS.md).
 - **Stored files cannot run.** HTML a Dot saves runs only in a sandbox with an origin of its own, without access to FullDots, your data or the network, and other scripts are shown as text. See [Spaces](docs/SPACES.md#security).

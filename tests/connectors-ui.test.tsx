@@ -4,10 +4,13 @@ vi.mock('../src/client/api', () => ({
   api: vi.fn(),
   authHeaders: () => ({}),
 }));
+import { ConnectorForm, rowAs } from '../src/client/ConnectorSheet';
 import {
   ConnectorsSettings,
+  connectorToDraft,
   draftToBody,
   emptyDraft,
+  knownEnv,
   secretNameMessage,
   validateDraft,
   type ConnectorsData,
@@ -176,7 +179,7 @@ describe('ConnectorsSettings', () => {
     };
     expect(validateDraft(draft)).toContain(secretNameMessage('Authorization'));
     expect(secretNameMessage('Authorization')).toBe(
-      'Authorization must reference an environment variable (env:VAR_NAME); secrets are never stored.',
+      'Authorization holds a secret: paste it as a key, or name a variable of .env.',
     );
     // An env row must hold a variable name, never a credential.
     const credential = {
@@ -203,6 +206,120 @@ describe('ConnectorsSettings', () => {
         'Notion-Version': { literal: '2022' },
       },
     });
+  });
+
+  it('sends a pasted key beside the connector, never inside it', () => {
+    const row = { name: 'x-api-key', kind: 'key' as const, value: '' };
+    const draft = {
+      ...emptyDraft(),
+      name: 'x',
+      url: 'https://example.com/mcp',
+      rows: [row],
+    };
+    expect(validateDraft(draft)).toEqual(['x-api-key: paste the key.']);
+    const typed = { ...draft, rows: [{ ...row, value: ` ${SECRET_VALUE} ` }] };
+    expect(validateDraft(typed)).toEqual([]);
+    expect(draftToBody(typed)).toMatchObject({
+      headers: { 'x-api-key': { env: 'KEY_X_API_KEY' } },
+      keys: { KEY_X_API_KEY: SECRET_VALUE },
+    });
+    // What was typed as a key does not turn up as the name of a variable or as plain text.
+    expect(rowAs(typed.rows[0]!, 'env').value).toBe('');
+    expect(rowAs(typed.rows[0]!, 'literal').value).toBe('');
+    // Nor does one that was typed where the name of a variable belongs.
+    for (const secret of [SECRET_VALUE, 'AB12CD34EF56GH78IJ90KL12MN34']) {
+      const wrong = { name: 'x-api-key', kind: 'env' as const, value: secret };
+      const pasted = { ...rowAs(wrong, 'key'), value: secret };
+      expect(draftToBody({ ...draft, rows: [pasted] })).toMatchObject({
+        headers: { 'x-api-key': { env: 'KEY_X_API_KEY' } },
+        keys: { KEY_X_API_KEY: secret },
+      });
+    }
+  });
+
+  it('finds a saved key again under a header of its own', () => {
+    const draft = connectorToDraft(
+      connector(
+        'shop',
+        { state: 'connected', tools: [] },
+        {
+          auth: 'token',
+          headers: {
+            'X-Shop-Version': { literal: '2' },
+            'X-API-Key': {
+              env: 'KEY_X_API_KEY',
+              set: true,
+              pasted: { last4: '1a2b' },
+            },
+          },
+        },
+      ),
+    );
+    const form = (url: string) =>
+      renderToStaticMarkup(
+        <ConnectorForm
+          draft={{ ...draft, url }}
+          allowStdio
+          busy={false}
+          problems={[]}
+          warnings={[]}
+          onChange={() => {}}
+          onSave={() => {}}
+          onCancel={() => {}}
+        />,
+      );
+    const html = form('https://example.com/mcp');
+    expect(html).toContain('Saved, ends in 1a2b. Paste to replace');
+    expect(html).toContain('<strong>X-API-Key</strong>');
+    // The key is for that host only, and the form says so before anything is saved.
+    const moved = { ...draft, url: 'https://elsewhere.test/mcp' };
+    expect(validateDraft(moved)).toEqual(['X-API-Key: paste the key again.']);
+    const elsewhere = form(moved.url);
+    expect(elsewhere).toContain('The saved key was for another address');
+    expect(elsewhere).not.toContain('1a2b');
+  });
+
+  it('keeps a saved key until another is pasted or .env takes over', () => {
+    const saved = connector(
+      'gh',
+      { state: 'connected', tools: [] },
+      {
+        auth: 'token',
+        headers: {
+          Authorization: {
+            env: 'GITHUB_TOKEN',
+            set: true,
+            pasted: { last4: '1a2b' },
+          },
+        },
+      },
+    );
+    const draft = connectorToDraft(saved);
+    expect(draft.rows[0]).toMatchObject({ kind: 'key', value: '' });
+    expect(validateDraft(draft)).toEqual([]);
+    expect(draftToBody(draft)).toMatchObject({
+      headers: { Authorization: { env: 'GITHUB_TOKEN' } },
+    });
+    expect(draftToBody(draft)).not.toHaveProperty('keys');
+    const env = { ...draft, rows: [rowAs(draft.rows[0]!, 'env')] };
+    expect(env.rows[0]!.value).toBe('GITHUB_TOKEN');
+    expect(draftToBody(env).keys).toEqual({ GITHUB_TOKEN: null });
+    // One that cannot be read any more has to be pasted again.
+    const lost = connectorToDraft({
+      ...saved,
+      headers: {
+        Authorization: {
+          env: 'GITHUB_TOKEN',
+          set: false,
+          pasted: { lost: true },
+        },
+      },
+    });
+    expect(validateDraft(lost)).toEqual([
+      'Authorization: paste the key again.',
+    ]);
+    // And it says nothing about the variable in .env.
+    expect(knownEnv([saved]).size).toBe(0);
   });
 
   it('builds a stdio body with one argument per line', () => {

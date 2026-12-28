@@ -148,6 +148,7 @@ export class Platform {
         const record = workspace.connectorAuth.get(id);
         return record ? { authorizedAt: record.authorizedAt } : undefined;
       },
+      keys: workspace.connectorKeys,
       allowStdio: !!config.connectorsAllowStdio,
       resultMaxChars: config.connectorResultMaxChars ?? 20_000,
     });

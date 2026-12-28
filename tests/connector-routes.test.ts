@@ -46,6 +46,7 @@ function setup(
       registry,
       workspace,
       connectorAuth: workspace.connectorAuth,
+      connectorKeys: workspace.connectorKeys,
       allowStdio,
     }),
   );
@@ -171,7 +172,7 @@ describe('connector CRUD', () => {
     );
     expect(status).toBe(400);
     expect(body.errors).toHaveLength(1);
-    expect(body.errors[0]).toMatch(/Authorization must reference/);
+    expect(body.errors[0]).toMatch(/Authorization holds a secret/);
     expect(body.error).toBe(body.errors[0]);
     expect(body.warnings).toEqual([]);
     expect(store.list()).toEqual([]);
@@ -188,7 +189,7 @@ describe('connector CRUD', () => {
     );
     expect(status).toBe(201);
     expect(body.warnings).toHaveLength(1);
-    expect(body.warnings[0]).toMatch(/X-Client looks like a credential/);
+    expect(body.warnings[0]).toMatch(/X-Client looks like a secret/);
     expect(body.name).toBe('warned');
     expect(body.status).toBeDefined();
   });

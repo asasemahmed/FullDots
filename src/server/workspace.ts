@@ -2,6 +2,7 @@ import { ApprovalStore } from './approval-store.js';
 import { ComputerStore } from './computer-store.js';
 import { ComputerFrameStore } from './computer-frames.js';
 import { ConnectorAuthStore } from './connector-auth-store.js';
+import { ConnectorKeyStore } from './connector-key-store.js';
 import { loadConnectorKey, open, seal } from './connector-crypto.js';
 import { ConnectorStore } from './connector-store.js';
 import { ModelProviderStore } from './model-provider-store.js';
@@ -111,6 +112,7 @@ export class WorkspaceStore {
   readonly frames: ComputerFrameStore;
   readonly connectors: ConnectorStore;
   readonly connectorAuth: ConnectorAuthStore;
+  readonly connectorKeys: ConnectorKeyStore;
   /** Model providers whose API keys are stored encrypted; Dots reference them by id. */
   readonly modelProviders: ModelProviderStore;
   readonly approvals: ApprovalStore;
@@ -254,6 +256,7 @@ export class WorkspaceStore {
       loadConnectorKey({ env: process.env, databasePath: path });
     this.connectorKey = connectorKey;
     this.connectorAuth = new ConnectorAuthStore(this.db, connectorKey);
+    this.connectorKeys = new ConnectorKeyStore(this.db, connectorKey);
     this.modelProviders = new ModelProviderStore(this.db, connectorKey);
     this.approvals = new ApprovalStore(this.db);
     this.handoffs = new HandoffStore(this.db);

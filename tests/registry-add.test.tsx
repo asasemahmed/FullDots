@@ -195,7 +195,7 @@ describe('registryAddPlan: local programs', () => {
     expect(draft.args).toBe('-y\n@example/notes@1.2.3');
     expect(draft.auth).toBe('none');
     expect(draft.rows).toEqual([
-      { name: 'NOTES_TOKEN', kind: 'env', value: '' },
+      { name: 'NOTES_TOKEN', kind: 'key', value: '' },
       { name: 'NOTES_REGION', kind: 'env', value: '' },
     ]);
     expect(draftCommandLine(draft)).toBe('npx -y @example/notes@1.2.3');

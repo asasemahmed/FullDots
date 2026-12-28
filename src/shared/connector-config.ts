@@ -34,6 +34,30 @@ function httpUrl(value: string): boolean {
   }
 }
 
+/**
+ * What a pasted key is for: the address, or the program with its arguments. Encrypted for one, it cannot be
+ * read for another.
+ */
+export function keyTarget({
+  transport,
+  url,
+  command,
+  args,
+  cwd,
+}: Pick<ConnectorConfig, 'transport' | 'args'> & {
+  url?: string | null;
+  command?: string | null;
+  cwd?: string | null;
+}): string {
+  if (transport === 'stdio')
+    return JSON.stringify([command ?? '', args ?? [], cwd ?? '']);
+  try {
+    return new URL(url ?? '').origin;
+  } catch {
+    return '';
+  }
+}
+
 function hasAuthorizationHeader(headers: ConnectorConfig['headers']): boolean {
   return Object.keys(headers ?? {}).some(
     (name) => name.toLowerCase() === 'authorization',
@@ -170,11 +194,11 @@ export function validateConnectorConfig(
       if (!('literal' in value)) continue;
       if (SECRET_NAME.test(name))
         errors.push(
-          `${name} must reference an environment variable (env:VAR_NAME); secrets are never stored.`,
+          `${name} holds a secret: paste it as a key, or name a variable of .env.`,
         );
       else if (looksLikeCredential(value.literal))
         warnings.push(
-          `${name} looks like a credential; store it as an env reference instead.`,
+          `${name} looks like a secret: paste it as a key instead, so that FullDots encrypts it.`,
         );
     }
   return { config, errors, warnings };

@@ -1,10 +1,17 @@
 import { Hono, type Context } from 'hono';
 import { z } from 'zod';
-import { validateConnectorConfig } from '../shared/connector-config.js';
+import {
+  keyTarget,
+  validateConnectorConfig,
+} from '../shared/connector-config.js';
 import { connectorPresets } from '../shared/connector-presets.js';
 import type { Connector, ConnectorConfig } from '../shared/types.js';
 import { CONNECTOR_CATEGORIES } from '../shared/rules.js';
 import type { ConnectorAuthStore } from './connector-auth-store.js';
+import {
+  MIN_KEY_LENGTH,
+  type ConnectorKeyStore,
+} from './connector-key-store.js';
 import type { ConnectorStore } from './connector-store.js';
 import type { ConnectorRegistry } from './connectors.js';
 import type { WorkspaceStore } from './workspace.js';
@@ -16,6 +23,8 @@ export interface ConnectorRoutesDeps {
   workspace: Pick<WorkspaceStore, 'dot'>;
   /** Changing a connector's url or auth drops its stored authorization. */
   connectorAuth: Pick<ConnectorAuthStore, 'clear'>;
+  /** Keys the owner pastes. They come in with a connector and never go out again. */
+  connectorKeys: Pick<ConnectorKeyStore, 'set' | 'remove' | 'keepOnly'>;
   allowStdio: boolean;
   /** CONNECTORS_REGISTRY_SEARCH=true lets the Discover tab search the public registry. */
   registrySearch?: boolean;
@@ -28,6 +37,7 @@ const registryQuery = z.object({
   cursor: z.string().min(1).max(1000).optional(),
 });
 
+const ENV_NAME = /^[A-Z_][A-Z0-9_]{0,99}$/;
 const MAX_GRANTS = 100;
 const MAX_TOOLS = 500;
 const PATCHABLE = new Set([
@@ -74,6 +84,61 @@ const grantsBody = z
   })
   .strict();
 
+/** Pasted keys by the variable they stand in for; null removes one. No message repeats the key. */
+const keysBody = z
+  .record(
+    z.string().regex(ENV_NAME, { error: 'not the name of a variable' }),
+    z
+      .string({ error: 'must be text' })
+      .trim()
+      .min(MIN_KEY_LENGTH, {
+        error: `a key has at least ${MIN_KEY_LENGTH} characters`,
+      })
+      .max(4000, { error: 'a key has at most 4000 characters' })
+      .regex(/^[\x20-\x7e]+$/, {
+        error: 'the key has a line break or a character that no key has',
+      })
+      // "Bearer ab": only the part after the scheme is the secret.
+      .refine((key) => key.split(' ').at(-1)!.length >= MIN_KEY_LENGTH, {
+        error: `a key has at least ${MIN_KEY_LENGTH} characters`,
+      })
+      .nullable(),
+  )
+  .refine((all) => Object.keys(all).length <= 20, { error: 'at most 20 keys' });
+type Keys = z.infer<typeof keysBody>;
+
+/** The variables a config refers to: the only names a key can be stored under. */
+const variablesOf = (config: Pick<ConnectorConfig, 'headers' | 'env'>) =>
+  [config.headers, config.env].flatMap((record) =>
+    Object.values(record ?? {}).flatMap((value) =>
+      'env' in value ? [value.env] : [],
+    ),
+  );
+
+/** Splits the keys off, so that no check of the rest can repeat one. */
+function takeKeys(body: unknown): { rest: unknown; keys: Keys } {
+  if (!isObject(body) || !('keys' in body)) return { rest: body, keys: {} };
+  const { keys, ...rest } = body;
+  const parsed = keysBody.safeParse(keys);
+  if (parsed.success) return { rest, keys: parsed.data };
+  // A secret can stand where the name belongs, so the message does not say where it was found.
+  const [issue] = parsed.error.issues;
+  throw new KeysError(
+    issue?.code === 'invalid_key'
+      ? 'Keys: one is not the name of a variable.'
+      : `Keys: ${issue?.message}.`,
+  );
+}
+/** Why pasted keys are refused, without a word of them. */
+class KeysError extends Error {}
+
+const strangeKey = (keys: Keys, config: ConnectorConfig) => {
+  const known = variablesOf(config);
+  return Object.keys(keys).some((key) => !known.includes(key))
+    ? 'Keys: one has a name that no header or variable of this connector uses.'
+    : undefined;
+};
+
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
@@ -106,7 +171,8 @@ const invalidMessage = (error: z.ZodError) =>
     .join('; ')}`.slice(0, 400);
 
 export function connectorRoutes(deps: ConnectorRoutesDeps) {
-  const { store, registry, workspace, connectorAuth, allowStdio } = deps;
+  const { store, registry, workspace, connectorAuth, connectorKeys } = deps;
+  const { allowStdio } = deps;
   const registrySearch = !!deps.registrySearch;
   const app = new Hono();
 
@@ -128,8 +194,15 @@ export function connectorRoutes(deps: ConnectorRoutesDeps) {
   ) => send(c, { error, errors, warnings }, status);
   const readBody = async (c: Context): Promise<unknown> =>
     c.req.json().catch(() => undefined);
+  const saveKeys = (id: string, keys: Keys) => {
+    const target = keyTarget(store.get(id)!);
+    for (const [name, value] of Object.entries(keys))
+      if (value === null) connectorKeys.remove(id, name);
+      else connectorKeys.set(id, name, value, target);
+  };
 
   app.onError((error, c) => {
+    if (error instanceof KeysError) return fail(c, 400, error.message);
     if (error instanceof z.ZodError)
       return send(c, { error: invalidMessage(error) }, 400);
     return c.json(
@@ -182,10 +255,13 @@ export function connectorRoutes(deps: ConnectorRoutesDeps) {
   });
 
   app.post('/connectors', async (c) => {
-    const result = validateConnectorConfig(await readBody(c), { allowStdio });
+    const { rest, keys } = takeKeys(await readBody(c));
+    const result = validateConnectorConfig(rest, { allowStdio });
     if (result.errors.length)
       return fail(c, 400, result.errors[0], result.errors, result.warnings);
     const config: ConnectorConfig = { ...result.config };
+    const strange = strangeKey(keys, config);
+    if (strange) return fail(c, 400, strange);
     if (config.cwd === '') delete config.cwd;
     let created: Connector;
     try {
@@ -198,6 +274,7 @@ export function connectorRoutes(deps: ConnectorRoutesDeps) {
         return fail(c, 400, error.message, [error.message], result.warnings);
       throw error;
     }
+    saveKeys(created.id, keys);
     registry.invalidate(created.id);
     const view = registry.view(created.id);
     return send(
@@ -211,25 +288,31 @@ export function connectorRoutes(deps: ConnectorRoutesDeps) {
     const id = c.req.param('id');
     const existing = store.get(id);
     if (!existing) return fail(c, 404, 'Connector not found.');
-    const patch = await readBody(c);
+    const { rest: patch, keys } = takeKeys(await readBody(c));
     if (!isObject(patch)) return fail(c, 400, 'Send a JSON object.');
-    const keys = Object.keys(patch);
-    const unknown = keys.filter((key) => !PATCHABLE.has(key));
+    const fields = Object.keys(patch);
+    const unknown = fields.filter((key) => !PATCHABLE.has(key));
     if (unknown.length)
       return fail(c, 400, `Unknown field: ${unknown[0].slice(0, 60)}.`);
     if ('transport' in patch && patch.transport !== existing.transport)
       return fail(c, 400, 'The transport of a connector cannot be changed.');
-    if (!keys.length) return send(c, registry.view(id), 200);
+    if (!fields.length && !Object.keys(keys).length)
+      return send(c, registry.view(id), 200);
     // Switching a connector off must work even when stdio is off, or the owner could not disable it.
-    const enabledOnly = keys.length === 1 && keys[0] === 'enabled';
+    const enabledOnly =
+      fields.length === 1 &&
+      fields[0] === 'enabled' &&
+      !Object.keys(keys).length;
     const result = validateConnectorConfig(
       { ...configOf(existing), ...patch },
       { allowStdio: allowStdio || enabledOnly },
     );
     if (result.errors.length)
       return fail(c, 400, result.errors[0], result.errors, result.warnings);
+    const strange = strangeKey(keys, result.config);
+    if (strange) return fail(c, 400, strange);
     const changes: Record<string, unknown> = {};
-    for (const key of keys) {
+    for (const key of fields) {
       const value = (result.config as unknown as Record<string, unknown>)[key];
       // The store reads an explicit null as "clear"; an empty string means the same here.
       changes[key] = key === 'cwd' && value === '' ? null : value;
@@ -249,6 +332,8 @@ export function connectorRoutes(deps: ConnectorRoutesDeps) {
       ('auth' in changes && changes.auth !== existing.auth)
     )
       connectorAuth.clear(id, 'all');
+    connectorKeys.keepOnly(id, variablesOf(result.config));
+    saveKeys(id, keys);
     registry.invalidate(id);
     const view = registry.view(id);
     return send(

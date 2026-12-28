@@ -4,6 +4,12 @@
 
 All notable changes to FullDots are listed here. The project follows [Semantic Versioning](https://semver.org), and releases before 1.0 may have changed without notice.
 
+## Unreleased
+
+### Added
+
+- **Paste a key for a connector.** A token or an API key goes into the page of the connector, without `.env` and without a restart. FullDots encrypts it, shows its last four characters at most, and sends it only to the address you pasted it for. A variable in `.env` still works. See [Paste a key](CONNECTORS.md#paste-a-key).
+
 ## 2.11.0 (2026-12-28)
 
 You can delete a Dot, and a Dot can manage your other Dots when you ask it to.

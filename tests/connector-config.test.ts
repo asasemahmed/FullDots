@@ -169,7 +169,7 @@ describe('validateConnectorConfig', () => {
   ])('rejects a literal under a secret name: %s', (_label, extra, name) => {
     const result = validateConnectorConfig(http(extra), on);
     expect(result.errors).toEqual([
-      `${name} must reference an environment variable (env:VAR_NAME); secrets are never stored.`,
+      `${name} holds a secret: paste it as a key, or name a variable of .env.`,
     ]);
   });
 
@@ -200,7 +200,7 @@ describe('validateConnectorConfig', () => {
     );
     expect(result.errors).toEqual([]);
     expect(result.warnings).toEqual([
-      'X-Custom looks like a credential; store it as an env reference instead.',
+      'X-Custom looks like a secret: paste it as a key instead, so that FullDots encrypts it.',
     ]);
   });
 });
