@@ -2,7 +2,15 @@
 
 All notable changes to FullDots are listed here. The project follows [Semantic Versioning](https://semver.org), and releases before 1.0 may have changed without notice.
 
-## Unreleased
+## 2.9.2 (2026-12-28)
+
+The new version shows as soon as an update is done.
+
+### Upgrading from 2.9.1
+
+Nothing to set. On a server, pull `v2.9.2`, then run `npm ci` (from source), or rebuild or pull the images, and refresh the page in your browser once. The Dot computer images have not changed.
+
+On Windows, the update to 2.9.2 is still done by the version you have. If it stays at "Downloading an update: 100%", quit FullDots from the tray icon and open it again.
 
 ### Fixed
 
