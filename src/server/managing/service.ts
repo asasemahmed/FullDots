@@ -3,15 +3,17 @@
 import type { Message } from '@ag-ui/core';
 import {
   changedArea,
+  keptParts,
   type ManageArea,
   type ManagedChange,
 } from '../../shared/managing.js';
 import {
   TURN_SOURCES,
+  type Approval,
   type TurnMetadata,
   type TurnSource,
 } from '../../shared/types.js';
-import type { ApprovalStore } from '../approval-store.js';
+import type { ApprovalStore, NarrowedApproval } from '../approval-store.js';
 import {
   GONE,
   UndoError,
@@ -19,9 +21,10 @@ import {
   type Author,
   type Made,
   type Plan,
+  type Role,
 } from './area.js';
 import type { ManagedChangeStore, StoredChange } from './store.js';
-import { ManagingTurn } from './turn.js';
+import { ManagingTurn, hashOf } from './turn.js';
 
 export interface ManagingDeps {
   areas: readonly Area[];
@@ -29,6 +32,10 @@ export interface ManagingDeps {
   approvals: Pick<ApprovalStore, 'approvedCall' | 'get'>;
   dotName: (dotId: string) => string | undefined;
 }
+
+const isProblem = (
+  value: Record<string, unknown> | { error: string },
+): value is { error: string } => typeof value.error === 'string';
 
 export class Managing {
   constructor(private deps: ManagingDeps) {}
@@ -99,6 +106,63 @@ export class Managing {
       if (asked < 0) return false;
       before = before.slice(0, asked);
     }
+  }
+
+  /** The call that still waits for the owner, with the area it is in and the Dot that asked. */
+  private asked(approval: Approval) {
+    const call = this.deps.approvals.approvedCall(approval.id, 'pending');
+    const id = changedArea(call?.tool);
+    const { dotId, threadId } = approval;
+    return call && id
+      ? { ...call, area: this.area(id), by: { dotId, threadId, turnId: '' } }
+      : undefined;
+  }
+
+  /** The same change without the pieces that the owner left out. Nothing is made here. */
+  narrow(
+    approval: Approval,
+    leaveOut: readonly string[],
+  ): NarrowedApproval | { error: string } {
+    const asked = this.asked(approval);
+    const { change } = approval;
+    const { tool = '', args = {}, area, by } = asked ?? {};
+    if (!area?.without || !by || !change?.parts)
+      return { error: 'Nothing can be left out of this.' };
+    const kept = keptParts(change.parts, leaveOut);
+    const leftOut = change.parts
+      .map(({ id }) => id)
+      .filter((id) => !kept.has(id));
+    const now = area.plan(tool, args, by);
+    if ('error' in now)
+      return {
+        error: `It cannot be made any more: ${now.error} Deny this, and let the Dot ask again.`,
+      };
+    if (hashOf(tool, now) !== approval.argsHash)
+      return {
+        error:
+          'Something changed since the Dot asked. Deny this, and let it ask again.',
+      };
+    const rest = area.without(tool, args, change.parts, leftOut);
+    if (isProblem(rest)) return rest;
+    const plan = area.plan(tool, rest, by);
+    if ('error' in plan)
+      return {
+        error: `The rest cannot be made like this: ${plan.error}`,
+      };
+    // The card keeps every piece and says which ones are out; the words around it are about the rest.
+    const { what, note, later } = plan.change;
+    return {
+      args: plan.input,
+      argsHash: hashOf(tool, plan),
+      summary: approval.summary.replace(change.what, () => what),
+      change: { ...change, what, leftOut, note, later },
+    };
+  }
+
+  /** The new role in a piece of a change that waits for the owner. */
+  roleIn(approval: Approval, id: string): Role | undefined {
+    const asked = this.asked(approval);
+    return asked?.area.roleIn?.(asked.tool, asked.args, id, asked.by);
   }
 
   /** Makes a change, and notes how it was before. */

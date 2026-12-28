@@ -1,6 +1,6 @@
 // The routines of a Dot as something the Dot itself may change: the work it does by itself in its own chats.
 import { defineTool } from '@copilotkit/runtime/v2';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import {
   CHANGE_ROUTINE,
@@ -75,6 +75,24 @@ const changeRoutineInput = z
   });
 type ChangeInput = z.infer<typeof changeRoutineInput>;
 
+/** A routine for a Dot that is made in the same step. The long words about it are in the other tools. */
+export const newRoutineInput = z
+  .object({
+    kind: z.enum(['check', 'repeat']).describe(KINDS_TEXT),
+    task: scheduleFields.task,
+    time: scheduleFields.time,
+    days: scheduleFields.days.describe(
+      'With `time`: 1 is Monday, 7 is Sunday.',
+    ),
+    every: scheduleFields.every.describe('Instead of `time`.'),
+  })
+  .strict();
+export interface NewRoutine {
+  rows: ChangeRow[];
+  /** In a chat of its own. Returns the id of the routine. */
+  make: (dotId: string) => string;
+}
+
 /** What the owner reads about a routine before it changes. */
 type Shown = Pick<
   Task,
@@ -82,6 +100,9 @@ type Shown = Pick<
 >;
 /** A routine as it was: what Undo puts back. */
 type Before = TaskSetup & { threadId: string };
+
+const RESEARCH_OFF =
+  'Research is switched off in Settings, and routines need it. Tell the owner.';
 
 const nameOf = (prompt: string) => `“${clip(prompt, NAME_MAX)}”`;
 const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
@@ -157,7 +178,12 @@ export class Routines implements Area {
                 runs: task.runCount,
                 ...(task.maxRuns ? { maxRuns: task.maxRuns } : {}),
                 ...(task.failures ? { failedRunsInARow: task.failures } : {}),
-                madeBy: task.createdBy === dotId ? 'you' : 'the owner',
+                madeBy:
+                  task.createdBy === dotId
+                    ? 'you'
+                    : task.createdBy
+                      ? 'another Dot'
+                      : 'the owner',
                 chat:
                   this.deps.workspace.taskThread(task.id) === threadId
                     ? 'this one'
@@ -246,6 +272,54 @@ export class Routines implements Area {
       },
     };
   }
+
+  /** Works out a routine for a Dot that is not there yet. */
+  forNewDot(
+    input: z.infer<typeof newRoutineInput>,
+    by: Author,
+  ): NewRoutine | { error: string } {
+    const { store, workspace } = this.deps;
+    const { task: prompt, kind, time, every, days } = input;
+    if (!time === !every) return { error: 'Give either `time` or `every`.' };
+    if (days && !time) return { error: '`days` needs a `time`.' };
+    if (!store.settings().researchAllowed) return { error: RESEARCH_OFF };
+    const setup = {
+      prompt,
+      kind,
+      maxRuns: null,
+      ...scheduleOf(input, this.deps.timeZone()),
+    };
+    return {
+      rows: this.rows(undefined, setup),
+      make: (dotId) => {
+        const { id } = store.createTask(prompt, {
+          ...setup,
+          createdBy: by.dotId,
+          wroteAfter: readBefore(workspace, by),
+        });
+        try {
+          const chat = workspace.bindThread(
+            randomUUID(),
+            dotId,
+            clip(prompt, NAME_MAX),
+          );
+          workspace.bindTask(id, chat.id);
+          store.event(
+            id,
+            null,
+            `Created by ${this.dotName(by)}. You approved it.`,
+          );
+        } catch (error) {
+          // Without its chat it would run for the first Dot in the list.
+          this.delete(id);
+          throw error;
+        }
+        return id;
+      },
+    };
+  }
+
+  delete = (id: string) => deleteTask(this.deps, id);
 
   private change(
     task: Task,
@@ -459,8 +533,7 @@ export class Routines implements Area {
   /** Why this Dot cannot have a routine of this kind now. */
   private problem(kind: Task['kind'], { dotId }: Author) {
     const { store, workspace } = this.deps;
-    if (!store.settings().researchAllowed)
-      return 'Research is switched off in Settings, and routines need it. Tell the owner.';
+    if (!store.settings().researchAllowed) return RESEARCH_OFF;
     return kind === 'check' ? checkProblem(workspace.dot(dotId)) : undefined;
   }
 

@@ -1,7 +1,9 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
-import type { Handoff } from '../shared/types.js';
-import type { ApprovalService } from './approval-service.js';
+import type { Approval, Handoff } from '../shared/types.js';
+import { LeaveOutError, type ApprovalService } from './approval-service.js';
+import { RoleTryError, type RoleTries } from './managing/role-tries.js';
+import { TRY_MAX } from './dots/new-dots.js';
 import type { ApprovalStore } from './approval-store.js';
 import type { HandoffStore } from './handoff-store.js';
 
@@ -11,6 +13,8 @@ export interface ApprovalRoutesDeps {
   /** The HandoffService; typed structurally. Throws `Handoff not found.` / `Handoff is not waiting.` */
   handoffs: { dismiss(id: string): Promise<Handoff> };
   handoffStore: HandoffStore;
+  /** The owner tries a new role before they agree to it. */
+  roleTries?: Pick<RoleTries, 'start' | 'of'>;
   /** What a deleted Dot left waiting is not listed. */
   isDeleted?: (dotId: string) => boolean;
 }
@@ -38,6 +42,14 @@ const decisionBody = z
   .object({
     decision: z.enum(['approve', 'deny']),
     note: z.string().max(1000).optional(),
+    /** The pieces of a change that the owner unticked. */
+    leaveOut: z.array(z.string().max(40)).max(40).optional(),
+  })
+  .strict();
+const tryBody = z
+  .object({
+    id: z.string().min(1).max(40),
+    job: z.string().trim().min(3, 'Write a small job for it.').max(TRY_MAX),
   })
   .strict();
 
@@ -51,8 +63,15 @@ const invalidMessage = (error: z.ZodError) =>
     .join('; ')}`.slice(0, 400);
 
 export function approvalRoutes(deps: ApprovalRoutesDeps) {
-  const { approvals, approvalStore, handoffs, handoffStore } = deps;
+  const { approvals, approvalStore, handoffs, handoffStore, roleTries } = deps;
   const here = ({ dotId }: { dotId: string }) => !deps.isDeleted?.(dotId);
+  const forOwner = (approval: Approval): Approval => {
+    const tries = approval.change?.tryable && roleTries?.of(approval.id);
+    return {
+      ...approvalStore.forOwner(approval),
+      ...(tries?.length ? { tries } : {}),
+    };
+  };
   const app = new Hono();
 
   app.onError((error, c) => {
@@ -72,17 +91,31 @@ export function approvalRoutes(deps: ApprovalRoutesDeps) {
     if (!query.success)
       return c.json({ error: invalidMessage(query.error) }, 400);
     return c.json({
-      approvals: approvalStore
-        .list(query.data)
-        .filter(here)
-        .map((approval) => approvalStore.forOwner(approval)),
+      approvals: approvalStore.list(query.data).filter(here).map(forOwner),
     });
   });
 
   app.get('/approvals/:id', (c) => {
     const approval = approvalStore.get(c.req.param('id'));
     if (!approval) return c.json({ error: 'Approval not found.' }, 404);
-    return c.json(approvalStore.forOwner(approval));
+    return c.json(forOwner(approval));
+  });
+
+  app.post('/approvals/:id/tries', async (c) => {
+    const body = tryBody.safeParse(await c.req.json().catch(() => undefined));
+    if (!body.success)
+      return c.json({ error: body.error.issues[0]!.message }, 400);
+    const approval = approvalStore.get(c.req.param('id'));
+    if (!approval || !roleTries)
+      return c.json({ error: 'Approval not found.' }, 404);
+    try {
+      void roleTries.start(approval.id, body.data.id, body.data.job).done;
+    } catch (error) {
+      if (error instanceof RoleTryError)
+        return c.json({ error: error.message }, 409);
+      throw error;
+    }
+    return c.json(forOwner(approval), 202);
   });
 
   app.post('/approvals/:id', async (c) => {
@@ -93,13 +126,21 @@ export function approvalRoutes(deps: ApprovalRoutesDeps) {
       return c.json({ error: invalidMessage(body.error) }, 400);
     try {
       return c.json(
-        approvals.decide(c.req.param('id'), body.data.decision, body.data.note),
+        approvals.decide(
+          c.req.param('id'),
+          body.data.decision,
+          body.data.note,
+          body.data.leaveOut,
+        ),
       );
     } catch (error) {
       const message = error instanceof Error ? error.message : '';
       if (message === 'Approval not found.')
         return c.json({ error: message }, 404);
-      if (message === 'Approval is not pending.')
+      if (
+        message === 'Approval is not pending.' ||
+        error instanceof LeaveOutError
+      )
         return c.json({ error: message }, 409);
       throw error;
     }

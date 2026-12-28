@@ -5,23 +5,23 @@ import { defineTool } from '@copilotkit/runtime/v2';
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { belongingsText, goesAt } from '../../shared/deleted-dots.js';
-import { DOT_INSTRUCTIONS_MAX, DOT_NAME_MAX } from '../../shared/dot-draft.js';
 import {
   CHANGE_DOT,
   CHANGE_TEAM,
   LIST_DOTS,
+  SET_UP,
+  type ChangePart,
   type ChangeRow,
 } from '../../shared/managing.js';
 import type { OutsideSource } from '../../shared/outside-text.js';
 import {
   MAX_TEAM_MEMBERS,
   TEAM_DESCRIPTION_MAX,
-  TEAM_EMOJI,
   TEAM_NAME_MAX,
   TEAM_ROLE_MAX,
   type Team,
 } from '../../shared/teams.js';
-import { DOT_COLORS, type Dot } from '../../shared/types.js';
+import type { Dot } from '../../shared/types.js';
 import {
   GONE,
   UndoError,
@@ -31,35 +31,37 @@ import {
   type Author,
   type Made,
   type Plan,
+  type Role,
 } from '../managing/area.js';
 import { teamProblem } from '../teams/named-team-routes.js';
 import { distinctSources } from '../outside-text/store.js';
 import type { WorkspaceStore } from '../workspace.js';
+import type { TrackRecord } from './track-record.js';
 import { zodText } from '../zod-text.js';
 import { DotDeletingError, type DotDeleting } from './deleting.js';
+import { NewDots, capital, dotName, newDotFields, quoted } from './new-dots.js';
+import {
+  SETUP,
+  SetUp,
+  newTeam,
+  setUpInput,
+  strongerNote,
+  type SetUpDeps,
+} from './set-up.js';
 
-/** Dots that Dots can make in a day, all together. */
-export const NEW_DOTS_MAX = 5;
-const DAY_MS = 86_400_000;
 const LISTED_ROLE_MAX = 300;
 /** Stands before the id of a team where the change log names what was changed. */
 const TEAM = 'team:';
+/** Names the only role in a change of one Dot. */
+const ONE_ROLE = 'dot';
 
 const id = z.string().min(1).max(100);
 const changeDotInput = z
   .object({
     action: z.enum(['create', 'change', 'pause', 'resume', 'delete']),
     id: id.optional().describe(`From ${LIST_DOTS}. Not for create.`),
-    name: z.string().trim().min(1).max(DOT_NAME_MAX).optional(),
-    role: z
-      .string()
-      .trim()
-      .min(3)
-      .max(DOT_INSTRUCTIONS_MAX)
-      .optional()
-      .describe(
-        'Its role instructions, written to it ("You ..."): what it does, how, and what it leaves alone. The whole text; it replaces the one before.',
-      ),
+    name: dotName.optional(),
+    ...newDotFields,
   })
   .strict();
 const changeTeamInput = z
@@ -111,17 +113,22 @@ export interface OtherDotsDeps {
   /** The connectors a Dot may use, and whether it may change things there. */
   connectors: (dotId: string) => { name: string; writes: boolean }[];
   pause: (dotId: string, paused: boolean) => void;
+  routines: SetUpDeps['routines'];
+  /** How the work of a Dot went lately, and the outside text that is in it. */
+  record: (
+    dot: Dot,
+    askerId: string,
+  ) => { work: TrackRecord; outside: OutsideSource[] };
   /** The lists on the screen are no longer right. */
   changed: () => void;
 }
 
-const quoted = (name: string) => `“${name}”`;
 const stamp = (value: unknown) =>
   createHash('sha256').update(JSON.stringify(value)).digest('hex');
 
 export class OtherDots implements Area {
   readonly id = 'dots';
-  readonly prompt = `the owner's other Dots and their teams (${LIST_DOTS}, ${CHANGE_DOT}, ${CHANGE_TEAM}); a Dot you make starts with standard settings, and only the owner gives it apps, Spaces or a computer`;
+  readonly prompt = `the owner's other Dots and their teams (${LIST_DOTS}, ${CHANGE_DOT}, ${CHANGE_TEAM}, and ${SET_UP} for several at once); a Dot you make starts with standard settings, and only the owner gives it apps, Spaces or a computer`;
   readonly changeTools = [
     {
       name: CHANGE_DOT,
@@ -135,24 +142,46 @@ export class OtherDots implements Area {
         'Put Dots together as a team with a lead, change a team, or archive it. The owner sees the change and decides. Create the Dots first.',
       parameters: changeTeamInput,
     },
+    {
+      name: SET_UP,
+      description:
+        'Make several new Dots in one step, with their team and their routines, when the owner wants a whole setup such as "a team for my newsletter". They see one card, leave out what they do not want, and the rest is made. For one Dot, or a team of Dots that are there, use the other tools.',
+      parameters: setUpInput,
+    },
   ];
+  private readonly newDots: NewDots;
+  private readonly setUp: SetUp;
 
-  constructor(private deps: OtherDotsDeps) {}
+  constructor(private deps: OtherDotsDeps) {
+    const { workspace, routines, changed } = deps;
+    this.newDots = new NewDots(workspace);
+    this.setUp = new SetUp({
+      workspace,
+      newDots: this.newDots,
+      routines,
+      changed,
+      powers: (dot) => this.powers(dot),
+      stampOf: (targetId) => this.stampOf(targetId),
+      teamTarget: (teamId) => TEAM + teamId,
+    });
+  }
 
   readTools({ dotId, threadId }: Author, check: () => void) {
     return [
       defineTool({
         name: LIST_DOTS,
         description:
-          'The Dots and teams of the owner, with their ids. A long role is cut; give the id of a Dot to get all of it.',
+          'The Dots and teams of the owner, with their ids. Give the id of a Dot to get its whole role, and how its work of the last 30 days went: failed runs, what the owner refused, what it cost. Look at that before you propose a better role.',
         parameters: z.object({ id: id.optional() }).strict(),
         execute: async ({ id: one }) => {
           check();
           const { workspace } = this.deps;
           const dots = workspace.dots().filter((dot) => !one || dot.id === one);
+          const record = one && dots[0] && this.deps.record(dots[0], dotId);
           // What a Dot wrote here can hold what that one had read.
           workspace.outsideText.wasRead(threadId, [
             ...dots.flatMap(({ wroteAfter }) => wroteAfter ?? []),
+            ...(record ? record.outside : []),
             ...(one
               ? []
               : workspace.teams
@@ -169,6 +198,8 @@ export class OtherDots implements Area {
                 : clip(dot.instructions, LISTED_ROLE_MAX),
               state: dot.paused ? 'paused' : 'on',
               mayAlso: this.powers(dot),
+              ...(dot.temporary ? { temporary: true } : {}),
+              ...(record ? { work: record.work } : {}),
             })),
             ...(one
               ? {}
@@ -208,6 +239,7 @@ export class OtherDots implements Area {
     args: Record<string, unknown>,
     by: Author,
   ): Plan | { error: string } {
+    if (tool === SET_UP) return this.setUp.plan(args, by);
     if (tool === CHANGE_TEAM) {
       const parsed = changeTeamInput.safeParse(args);
       return parsed.success
@@ -235,64 +267,77 @@ export class OtherDots implements Area {
       : this.pause(dot, input, input.action === 'pause');
   }
 
+  /** The call without the pieces that the owner unticked. */
+  without(
+    tool: string,
+    args: Record<string, unknown>,
+    parts: readonly ChangePart[],
+    leftOut: readonly string[],
+  ) {
+    return tool === SET_UP
+      ? this.setUp.without(args, parts, leftOut)
+      : { error: 'Nothing can be left out of this change.' };
+  }
+
+  /** The new role in a change, for the owner to try before they agree. */
+  roleIn(
+    tool: string,
+    args: Record<string, unknown>,
+    id: string,
+    by: Author,
+  ): Role | undefined {
+    const { workspace } = this.deps;
+    const asker = workspace.dot(by.dotId);
+    if (tool === SET_UP) {
+      const dot = this.setUp.dotIn(args, id);
+      return dot?.role && asker
+        ? {
+            name: dot.name,
+            text: dot.role,
+            like: undefined,
+            research: asker.researchAllowed,
+          }
+        : undefined;
+    }
+    const parsed = changeDotInput.safeParse(args);
+    if (tool !== CHANGE_DOT || id !== ONE_ROLE || !parsed.success)
+      return undefined;
+    const { action, id: dotId, name, role } = parsed.data;
+    const like =
+      action === 'change' && dotId ? workspace.dot(dotId) : undefined;
+    const there = action === 'create' || (like && !like.agentEndpoint);
+    return role && asker && there
+      ? {
+          name: name ?? like?.name ?? '',
+          text: role,
+          like,
+          // The Dot that asks wrote the job and the role, so it gets no web through this.
+          research: asker.researchAllowed && (like ?? asker).researchAllowed,
+        }
+      : undefined;
+  }
+
   // ---- Dots ---------------------------------------------------------------------------------
 
   private create(input: DotInput, by: Author): Plan | { error: string } {
-    const { workspace } = this.deps;
-    const { name, role } = input;
+    const { newDots } = this;
+    const { name, role, temporary, sample = '' } = input;
     if (!name || !role) return { error: 'A new Dot needs `name` and `role`.' };
-    const taken = this.nameTaken(name);
-    if (taken) return { error: taken };
-    if (workspace.madeByDots(Date.now() - DAY_MS) >= NEW_DOTS_MAX)
-      return {
-        error: `Dots can make ${NEW_DOTS_MAX} new Dots a day, and that is reached. The owner can make more.`,
-      };
-    // Never more than the Dot that asks: it could have the new one do what it may not do itself.
-    const asker = workspace.dot(by.dotId)!;
-    const mode = asker.approvalMode === 'writes' ? 'writes' : 'sensitive';
-    const space = workspace.space(asker.spaceId)?.name ?? '';
+    const problem = this.nameTaken(name) ?? newDots.tooMany(1);
+    if (problem) return { error: problem };
+    const next = { name, role, temporary };
     return {
       change: {
         what: `create the Dot ${quoted(name)}`,
-        rows: [
-          { label: 'Name', after: name },
-          { label: 'Role', after: role },
-          {
-            label: 'May',
-            after: capital(
-              [
-                ...(asker.researchAllowed ? ['search the web'] : []),
-                ...(asker.memoryAllowed ? ['use your saved memories'] : []),
-                `use the Space ${space}`,
-              ].join(', '),
-            ),
-          },
-          {
-            label: 'Asks you',
-            after:
-              mode === 'writes'
-                ? 'Before it changes anything'
-                : 'Before it does anything sensitive',
-          },
-        ],
+        rows: newDots.rows(next, this.deps.workspace.dot(by.dotId)!),
+        tryable: [{ id: ONE_ROLE, name, job: sample }],
         note: 'You can give it more in its settings.',
         undo: true,
       },
       input,
       from: 'nothing',
       make: () => {
-        const dot = workspace.createDot(
-          asker.spaceId,
-          name,
-          role,
-          asker.researchAllowed,
-          asker.memoryAllowed,
-          [asker.spaceId],
-          null,
-          mode,
-        );
-        workspace.setCreatedBy(dot.id, by.dotId);
-        workspace.setRoleAuthor(dot.id, this.author(by));
+        const dot = newDots.make(next, by);
         this.deps.changed();
         return {
           targetId: dot.id,
@@ -309,7 +354,8 @@ export class OtherDots implements Area {
     by: Author,
   ): Plan | { error: string } {
     const { workspace } = this.deps;
-    const { name = dot.name, role = dot.instructions } = input;
+    const { name = dot.name, role = dot.instructions, sample = '' } = input;
+    if (input.temporary) return { error: '`temporary` is for a new Dot only.' };
     if (name === dot.name && role === dot.instructions)
       return { error: 'That is how the Dot is already.' };
     const taken = name !== dot.name && this.nameTaken(name, dot.id);
@@ -326,6 +372,10 @@ export class OtherDots implements Area {
           { label: 'Role', before: dot.instructions, after: role },
           same('May', capital(this.powers(dot).join(', '))),
         ],
+        // The owner's own agent has its own model, and FullDots cannot ask that one.
+        ...(role !== dot.instructions && !dot.agentEndpoint
+          ? { tryable: [{ id: ONE_ROLE, name, job: sample }] }
+          : {}),
         ...(more.length
           ? {
               note: `${dot.name} may do more than ${this.nameOf(by.dotId)}, who asks for this: ${more.join(', ')}. Read the new role with that in mind.`,
@@ -343,7 +393,7 @@ export class OtherDots implements Area {
           instructions: role,
         });
         if (role !== dot.instructions)
-          workspace.setRoleAuthor(dot.id, this.author(by));
+          workspace.setRoleAuthor(dot.id, this.newDots.author(by));
         this.deps.changed();
         return {
           targetId: dot.id,
@@ -367,7 +417,7 @@ export class OtherDots implements Area {
         rows: this.dotRows(dot),
         note: paused
           ? 'It stops what it is doing, and its routines wait until it is resumed.'
-          : 'Its routines go on, and what came due in the meantime runs once.',
+          : `Its routines go on, and what came due in the meantime runs once.${dot.temporary?.endedAt ? ' It was there for one job, and that is over. From now on it stays, like your other Dots.' : ''}`,
         undo: true,
       },
       input,
@@ -464,12 +514,6 @@ export class OtherDots implements Area {
     return this.powers(dot).filter((power) => !own.includes(power));
   }
 
-  /** The role it writes now is not the owner's text. */
-  private author = (by: Author) => ({
-    roleBy: by.dotId,
-    wroteAfter: readBefore(this.deps.workspace, by),
-  });
-
   private nameTaken(name: string, except?: string): string | undefined {
     return this.deps.workspace
       .dots()
@@ -556,16 +600,14 @@ export class OtherDots implements Area {
     if (problem) return { error: problem };
     if (team && stamp(teamAsItIs(team)) === stamp(next))
       return { error: 'That is how the team is already.' };
-    // The lead hands work out, so it can have its members do what it may not do itself.
-    const leader = workspace.dot(lead)!;
-    const stronger = members.flatMap(({ dotId }) => {
+    const strength = (dotId: string) => {
       const dot = workspace.dot(dotId)!;
-      const more = this.morePowers(dot, { ...by, dotId: lead });
-      return more.length ? [`${dot.name} may ${more.join(', ')}`] : [];
-    });
-    const note = stronger.length
-      ? `${leader.name} can give them work, and some may do more than ${leader.name}: ${stronger.join('; ')}.`
-      : undefined;
+      return { name: dot.name, powers: this.powers(dot) };
+    };
+    const note = strongerNote(
+      strength(lead),
+      members.map(({ dotId }) => strength(dotId)),
+    );
     return {
       change: {
         what: `${team ? 'change' : 'create'} the team ${quoted(team?.name ?? name)}`,
@@ -576,15 +618,10 @@ export class OtherDots implements Area {
       input,
       from: stamp([team ? this.stampOf(TEAM + team.id) : 'nothing', note]),
       make: () => {
-        const at = teams.list({ archived: true }).length;
         const before = team && this.teamBefore(team);
         const { id: teamId } = team
           ? this.setTeam(team.id, next)
-          : teams.create({
-              ...next,
-              emoji: TEAM_EMOJI[at % TEAM_EMOJI.length]!,
-              color: DOT_COLORS[at % DOT_COLORS.length]!,
-            });
+          : newTeam(workspace, next);
         // Its lead reads these words in every chat of the team.
         teams.setWroteAfter(
           teamId,
@@ -659,20 +696,52 @@ export class OtherDots implements Area {
 
   stampOf(targetId: string): string {
     const { workspace } = this.deps;
+    if (targetId.startsWith(SETUP)) {
+      const stamps = piecesOf(targetId).map((piece) => this.stampOf(piece));
+      return stamps.every((one) => one === GONE) ? GONE : stamp(stamps);
+    }
     if (targetId.startsWith(TEAM)) {
       const team = workspace.teams.get(targetId.slice(TEAM.length));
       return team && !team.archivedAt ? stamp(teamAsItIs(team)) : GONE;
     }
     const dot = workspace.dot(targetId);
-    return dot ? stamp([dot.name, dot.instructions, !!dot.paused]) : GONE;
+    if (!dot) return GONE;
+    const ended = dot.temporary?.endedAt;
+    return stamp([
+      dot.name,
+      dot.instructions,
+      !!dot.paused,
+      // To resume it after its end would make it stay for good.
+      ...(ended ? [ended] : []),
+    ]);
   }
 
   putBack(targetId: string, before: unknown) {
     const was = before as DotBefore | TeamBefore | null;
-    if (targetId.startsWith(TEAM))
+    if (targetId.startsWith(SETUP)) this.takeAway(piecesOf(targetId));
+    else if (targetId.startsWith(TEAM))
       this.putTeamBack(targetId.slice(TEAM.length), was as TeamBefore | null);
     else this.putDotBack(targetId, was && !isTeam(was) ? was : null);
     this.deps.changed();
+  }
+
+  /** Everything one set-up made and that is still there. All of it, or nothing. */
+  private takeAway(pieces: string[]) {
+    const { workspace } = this.deps;
+    const there = pieces.filter((piece) => this.stampOf(piece) !== GONE);
+    const dots = there.filter((piece) => !piece.startsWith(TEAM));
+    const inCall = dots.find((id) => this.deps.deleting().problem(id));
+    if (workspace.dots().length <= dots.length || inCall)
+      throw new UndoError(
+        inCall
+          ? `${this.nameOf(inCall)}: ${this.deps.deleting().problem(inCall)}`
+          : 'These are your only Dots. Create another one first.',
+      );
+    // The team goes first: without its lead it would be archived as something else.
+    for (const piece of there)
+      if (piece.startsWith(TEAM))
+        this.putTeamBack(piece.slice(TEAM.length), null);
+    for (const id of dots) this.putDotBack(id, null);
   }
 
   private putDotBack(dotId: string, before: DotBefore | null) {
@@ -695,7 +764,9 @@ export class OtherDots implements Area {
       dotId,
       wroteAfter ? { roleBy: roleBy ?? null, wroteAfter } : null,
     );
-    if (!!dot.paused !== paused) pause(dotId, paused);
+    // One that came to its end waits for the owner to keep it; an Undo is not that.
+    if (!!dot.paused !== paused && (paused || !dot.temporary?.endedAt))
+      pause(dotId, paused);
   }
 
   private putTeamBack(teamId: string, before: TeamBefore | null) {
@@ -727,7 +798,7 @@ export class OtherDots implements Area {
   }
 }
 
-const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+const piecesOf = (targetId: string) => targetId.slice(SETUP.length).split(',');
 const same = (label: string, text: string): ChangeRow => ({
   label,
   before: text,

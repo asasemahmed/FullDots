@@ -4,6 +4,27 @@
 
 All notable changes to FullDots are listed here. The project follows [Semantic Versioning](https://semver.org), and releases before 1.0 may have changed without notice.
 
+## 2.13.0 (2026-12-28)
+
+A Dot can set up a whole team for you, and you can try a new Dot before you agree to it.
+
+### Upgrading from 2.12.0
+
+Nothing to set. On a server, pull `v2.13.0`, then run `npm ci` (from source), or rebuild or pull the images. The Dot computer images have not changed.
+
+### Added
+
+- **A whole team on one card.** "Set up a team for my newsletter" gives you the Dots, their routines and the team in one card. Untick what you do not want, and the rest is made in one step. One **Undo** takes it all away again. See [Set up a whole team at once](TEAMS.md#set-up-a-whole-team-at-once).
+- **Try it first.** Before you agree to a new Dot or to another role, give it a small job on the card and read the answer. It can look things up on the web, and saves and sends nothing. See [Try a role before you agree](TEAMS.md#try-a-role-before-you-agree).
+- **A Dot for one job.** It stays for some days, or until it has used so many tokens. Then FullDots pauses it, and you keep it or delete it. See [A Dot for one job](TEAMS.md#a-dot-for-one-job).
+- **Ask how a Dot is doing.** A Dot that manages your Dots can see their last 30 days: failed runs, what you did not approve and why, tokens and cost. It can then propose a better role. See [Ask how a Dot is doing](TEAMS.md#ask-how-a-dot-is-doing).
+
+All of this needs the switch **Managing FullDots → Other Dots and teams** in the form of the Dot that you ask. It is off until you turn it on.
+
+### Good to know
+
+- FullDots 2.12.0 does not know about Dots for one job. If you go back to it, they stay and are not paused at their end. A whole set-up shows there as deleted in **Changed by Dots**, and cannot be undone.
+
 ## 2.12.0 (2026-12-28)
 
 You can paste the key of a connector into the app, and a Dot can add a connector when you ask it to.

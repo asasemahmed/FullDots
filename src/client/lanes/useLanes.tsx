@@ -13,6 +13,7 @@ import type { TeamRunBand } from '../../shared/teams';
 import type { Dot } from '../../shared/types';
 import { api } from '../api';
 import type { Delegation } from '../../shared/types';
+import { answerBody } from '../ApprovalCard';
 import { requestControl } from '../computer-panel/take-over';
 import { debounce, pollInterval } from '../live-refresh';
 import { useLiveEvent, useLiveReset, useLiveStatus } from '../useLiveEvents';
@@ -232,12 +233,13 @@ export function useLanes({
       ),
     expanded,
     toggle: (id) => setExpanded((current) => toggleExpanded(current, id)),
-    decide: (id, decision, note) =>
+    decide: (id, decision, note, leaveOut) =>
       act(id, () =>
-        api(`/approvals/${encodeURIComponent(id)}`, 'POST', {
-          decision,
-          ...(note ? { note } : {}),
-        }),
+        api(
+          `/approvals/${encodeURIComponent(id)}`,
+          'POST',
+          answerBody(decision, note, leaveOut),
+        ),
       ),
     onOpenThread,
     takeOver: (lane) =>

@@ -75,6 +75,7 @@ import { PromptsSettings } from './palette/PromptsSettings';
 import { PrivateNamesSettings } from './private-names/PrivateNamesSettings';
 import { DeletedDots } from './dots/DeletedDots';
 import { RoleAuthor } from './dots/RoleAuthor';
+import { TemporaryNote } from './dots/TemporaryNote';
 import { ManagedChanges } from './managing/ManagedChanges';
 import { MANAGE_TEXT } from './managing/areas';
 import { MANAGE_AREAS } from '../shared/managing';
@@ -1117,6 +1118,7 @@ export function WorkspaceDialog({
                   {savedDot && text === savedDot.instructions && (
                     <RoleAuthor dot={savedDot} dots={workspace.dots} />
                   )}
+                  {savedDot && <TemporaryNote dot={savedDot} />}
                 </DotSection>
                 <DotSection
                   id="model"

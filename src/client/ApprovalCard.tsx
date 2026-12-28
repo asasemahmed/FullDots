@@ -20,12 +20,12 @@ import type {
   PendingApprovalResult,
   UnseenFact,
 } from '../shared/types';
-import { CHANGES_KEPT_DAYS, type ProposedChange } from '../shared/managing';
+import { keptParts, type ProposedChange } from '../shared/managing';
 import { TAKE_BACK_TOOLS } from '../shared/take-back';
 import type { ApprovalToolResult } from './chat-turns';
 import { api } from './api';
 import { ConnectorLogo } from './connector-logos';
-import { ChangeRows } from './managing/ChangeRows';
+import { ChangeCard, type LeaveOut } from './managing/ChangeCard';
 import { OutsideNote } from './outside-text/OutsideNote';
 import { escapePreviewText } from './visible-text';
 import { WhatsNew } from './whats-new/WhatsNew';
@@ -43,7 +43,20 @@ export type DecideApproval = (
   id: string,
   decision: 'approve' | 'deny',
   note?: string,
+  /** The pieces of a change that the owner unticked. */
+  leaveOut?: readonly string[],
 ) => Promise<void>;
+
+/** An answer as the server takes it. */
+export const answerBody = (
+  decision: 'approve' | 'deny',
+  note?: string,
+  leaveOut: readonly string[] = [],
+) => ({
+  decision,
+  ...(note ? { note } : {}),
+  ...(decision === 'approve' && leaveOut.length ? { leaveOut } : {}),
+});
 
 const STATUS_LABELS: Record<Exclude<ApprovalStatus, 'pending'>, string> = {
   approved: 'Approved',
@@ -146,11 +159,16 @@ export function ApprovalParts({
   exact,
   tool,
   change,
+  approval,
+  leaveOut,
 }: {
   summary: string;
   exact: string;
   /** What the action changes in FullDots itself: shown as before and after. */
   change?: ProposedChange;
+  approval?: Approval;
+  /** Lets the owner untick pieces of the change. */
+  leaveOut?: LeaveOut;
   /** The gated tool name; MCP connector tools get a logo line above the exact action. */
   tool?: string;
 }) {
@@ -160,17 +178,12 @@ export function ApprovalParts({
   const connector = parseConnectorTool(tool);
   if (change)
     return (
-      <>
-        <p className="approval-summary">{summary}</p>
-        <ChangeRows rows={change.rows} />
-        {change.note && <p className="approval-final">{change.note}</p>}
-        {change.undo && (
-          <p className="approval-final">
-            You can undo it for {CHANGES_KEPT_DAYS} days, in Settings under
-            Changed by Dots.
-          </p>
-        )}
-      </>
+      <ChangeCard
+        summary={summary}
+        change={change}
+        approval={approval}
+        leaveOut={leaveOut}
+      />
     );
   return (
     <dl className="approval-parts">
@@ -232,6 +245,8 @@ export function ApprovalDecision({
   idPrefix = 'approval',
   leading,
   defaultNoteOpen = false,
+  change,
+  leaveOut = [],
 }: {
   id: string;
   onDecide: DecideApproval;
@@ -239,6 +254,9 @@ export function ApprovalDecision({
   /** Extra content at the start of the button row (for example "Open conversation"). */
   leading?: ReactNode;
   defaultNoteOpen?: boolean;
+  /** A change with pieces, and the ones the owner unticked. */
+  change?: ProposedChange;
+  leaveOut?: readonly string[];
 }) {
   const [note, setNote] = useState('');
   const [noteOpen, setNoteOpen] = useState(defaultNoteOpen);
@@ -257,7 +275,12 @@ export function ApprovalDecision({
     setBusy(decision);
     setError('');
     try {
-      await onDecide(id, decision, note.trim() || undefined);
+      await onDecide(
+        id,
+        decision,
+        note.trim() || undefined,
+        leaveOut.length ? leaveOut : undefined,
+      );
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not save your answer.');
     } finally {
@@ -265,6 +288,9 @@ export function ApprovalDecision({
     }
   };
   const field = `${idPrefix}-note-${id}-${uid}`;
+  const parts = change?.parts ?? [];
+  const kept = keptParts(parts, leaveOut).size;
+  const some = kept < parts.length;
   return (
     <div className="approval-decision" aria-busy={!!busy}>
       {noteOpen && (
@@ -324,7 +350,7 @@ export function ApprovalDecision({
           <button
             type="button"
             className="approval-btn is-primary"
-            disabled={!!busy}
+            disabled={!!busy || (some && !kept)}
             onClick={() => void decide('approve')}
           >
             {busy === 'approve' && (
@@ -334,7 +360,11 @@ export function ApprovalDecision({
                 aria-hidden="true"
               />
             )}
-            {busy === 'approve' ? 'Approving…' : 'Approve'}
+            {busy === 'approve'
+              ? 'Approving…'
+              : some && kept
+                ? `Approve ${kept} of ${parts.length}`
+                : 'Approve'}
           </button>
         </div>
       </div>
@@ -805,6 +835,7 @@ export function ApprovalCard({
 }) {
   const status: ApprovalStatus =
     result.status === 'handoff' ? 'pending' : (approval?.status ?? 'pending');
+  const [leftOut, setLeftOut] = useState<string[]>([]);
   const card = useRef<HTMLElement>(null);
   const answered = useRef(status !== 'pending');
   useEffect(() => {
@@ -852,6 +883,10 @@ export function ApprovalCard({
         exact={approval?.argsRedacted || asked.exact}
         tool={approval?.tool}
         change={approval?.change}
+        approval={approval}
+        {...(status === 'pending' && onDecide
+          ? { leaveOut: { ids: leftOut, set: setLeftOut } }
+          : {})}
       />
       {status === 'pending' && approval && (
         <>
@@ -874,7 +909,12 @@ export function ApprovalCard({
         </p>
       )}
       {status === 'pending' && onDecide && asked.approvalId && !loading && (
-        <ApprovalDecision id={asked.approvalId} onDecide={onDecide} />
+        <ApprovalDecision
+          id={asked.approvalId}
+          onDecide={onDecide}
+          change={approval?.change}
+          leaveOut={leftOut}
+        />
       )}
     </section>
   );

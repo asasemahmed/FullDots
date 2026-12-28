@@ -310,6 +310,18 @@ export class Store {
       )
       .all(each) as unknown as RunMark[];
   }
+  /** Every run since then, the newest first, with the task it belongs to. */
+  runsSince(
+    since: number,
+  ): (Pick<Run, 'taskId' | 'status' | 'error'> &
+    Pick<Task, 'prompt' | 'kind'>)[] {
+    return this.db
+      .prepare(
+        `SELECT r.taskId, r.status, r.error, t.prompt, t.kind FROM runs r JOIN tasks t ON t.id=r.taskId
+         WHERE r.startedAt>=? ORDER BY r.startedAt DESC, r.rowid DESC`,
+      )
+      .all(since) as never;
+  }
   detail(id: string): Detail | undefined {
     const task = this.task(id);
     if (!task) return undefined;

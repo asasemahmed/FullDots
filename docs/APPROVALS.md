@@ -124,6 +124,7 @@ Passwords, two-factor codes and verification challenges are not a category. [Han
 With a switch under **Managing FullDots** in the Dot form, a Dot can change a part of FullDots when you ask it to. Today that is [its routines](AUTOMATIONS.md#let-a-dot-change-its-routines), [your other Dots and teams](TEAMS.md#let-a-dot-manage-your-dots), and [new connectors](CONNECTORS.md#let-a-dot-add-a-connector). All switches are off until you turn them on.
 
 - **The card** shows each part of the change before and after. FullDots writes it from what is really there, not from what the Dot says. If the Dot had read text from outside in this chat, the card names it, also when you trust that source.
+- **Leave out a part.** A card for [a whole set-up](TEAMS.md#set-up-a-whole-team-at-once) has a tick for each piece. What you untick is not made, also not later with the same approval.
 - **After you approve**, FullDots makes that change itself, without asking the model again. If the thing was changed or deleted in between, the approval does not count and you get a new card.
 - **Only you can start it**, in your own chat with the Dot. The tools are not there in background work, in triggers, in a group chat, in work for a teammate, or in Slack and Telegram.
 - **Turn the switch off** and requests that still wait are withdrawn.

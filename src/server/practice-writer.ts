@@ -1,11 +1,17 @@
-// One model call that can only write text. Practice uses it instead of a Dot's normal turn, so there is
-// no tool to refuse: nothing it writes can send, save, buy or delete anything.
+// One model call that writes text. Practice uses it instead of a Dot's normal turn, so there is no tool to
+// refuse: nothing it writes can send, save, buy or delete anything. The caller can give it tools to look
+// things up with.
 import { EventType, type BaseEvent } from '@ag-ui/core';
-import { BuiltInAgent, convertInputToTanStackAI } from '@copilotkit/runtime/v2';
+import {
+  BuiltInAgent,
+  convertInputToTanStackAI,
+  type ToolDefinition,
+} from '@copilotkit/runtime/v2';
 import { chat, maxIterations } from '@tanstack/ai';
 import { randomUUID } from 'node:crypto';
-import { identityOf, runUsage } from './costs/turn-usage.js';
+import { identityOf, TurnUsage } from './costs/turn-usage.js';
 import type { ModelProviderRegistry } from './model-providers.js';
+import { tanstackTools } from './tanstack-tools.js';
 import type { ModelTokens } from '../shared/costs.js';
 import type { Dot, DotModels } from '../shared/types.js';
 
@@ -14,6 +20,9 @@ export interface WriteRequest {
   system: string;
   prompt: string;
   signal: AbortSignal;
+  /** Without them it can only write. */
+  tools?: ToolDefinition[];
+  maxSteps?: number;
 }
 export type Writer = (request: WriteRequest) => Promise<string>;
 
@@ -22,9 +31,13 @@ export function textWriter(deps: {
   maxTokens: number;
   usage?: (dotId: string, used: ModelTokens[]) => void;
 }): Writer {
-  return ({ dot, system, prompt, signal }) => {
+  return ({ dot, system, prompt, signal, tools = [], maxSteps = 1 }) => {
     signal.throwIfAborted();
     const { resolved, answering } = deps.models.forDot(dot);
+    const usage = new TurnUsage(
+      () => identityOf(answering()),
+      (used) => deps.usage?.(dot.id, used),
+    );
     const agent = new BuiltInAgent({
       type: 'tanstack',
       factory: (ctx) =>
@@ -37,16 +50,20 @@ export function textWriter(deps: {
           threadId: ctx.input.threadId,
           runId: ctx.input.runId,
           modelOptions: { [resolved.maxTokensKey]: deps.maxTokens },
-          agentLoopStrategy: maxIterations(1),
-          tools: [],
+          agentLoopStrategy: maxIterations(maxSteps),
+          tools: tanstackTools(tools),
+          middleware: [usage.middleware],
         }),
     });
     return new Promise<string>((resolve, reject) => {
       let text = '';
       let failure: Error | undefined;
+      let finished = false;
       const stop = () => agent.abortRun();
       const finish = (error?: unknown) => {
         signal.removeEventListener('abort', stop);
+        // Also for one that failed or was stopped: its calls until then cost something.
+        usage.end(finished);
         if (signal.aborted) reject(signal.reason);
         else if (error ?? failure) {
           const message =
@@ -75,6 +92,8 @@ export function textWriter(deps: {
               event.type === EventType.TEXT_MESSAGE_CHUNK
             )
               text += String((event as { delta?: unknown }).delta ?? '');
+            // What it says before it looks something up is not the answer.
+            else if (event.type === EventType.TOOL_CALL_START) text = '';
             else if (event.type === EventType.RUN_ERROR)
               failure = new Error(
                 String(
@@ -82,13 +101,7 @@ export function textWriter(deps: {
                     'The model call failed.',
                 ),
               );
-            else if (event.type === EventType.RUN_FINISHED) {
-              const tokens = runUsage(event);
-              deps.usage?.(
-                dot.id,
-                tokens ? [{ ...identityOf(answering()), ...tokens }] : [],
-              );
-            }
+            else if (event.type === EventType.RUN_FINISHED) finished = true;
           },
           error: finish,
           complete: () => finish(),

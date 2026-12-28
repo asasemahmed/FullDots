@@ -8,7 +8,8 @@ import type { SpeechModel } from './voice-notes.js';
 import type { FileReader } from './file-reader.js';
 import type { NewFact } from './whats-new.js';
 import type { OutsideSource } from './outside-text.js';
-import type { ManageArea, ProposedChange } from './managing.js';
+import type { ManageArea, ProposedChange, RoleTry } from './managing.js';
+import type { Temporary } from './temporary-dots.js';
 export type Status =
   | 'queued'
   | 'running'
@@ -313,6 +314,8 @@ export interface Dot {
   historySearch?: boolean;
   /** On by default: the Dot lists what it had to guess under its finished work. */
   showGuesses?: boolean;
+  /** Set for a Dot that another one made for one job: FullDots pauses it at the end. */
+  temporary?: Temporary;
   /** Empty by default: the parts of FullDots this Dot may change, each time after its owner agrees. */
   manages?: ManageArea[];
   /** The Dot that made this one; missing or null when the owner did. */
@@ -601,6 +604,8 @@ export interface Approval {
   outside?: OutsideSource[];
   /** What the action changes in FullDots itself, before and after. */
   change?: ProposedChange;
+  /** What a new role in it did with a small job, for the owner who tried it. */
+  tries?: RoleTry[];
   status: ApprovalStatus;
   note: string | null;
   createdAt: number;

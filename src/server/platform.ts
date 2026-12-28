@@ -16,6 +16,9 @@ import { ConnectorWaiting } from './new-connectors/waiting.js';
 import { searchRegistry } from './registry-client.js';
 import { DotDeleting } from './dots/deleting.js';
 import { OtherDots } from './dots/other-dots.js';
+import { TemporaryDots } from './dots/temporary.js';
+import { trackRecord } from './dots/track-record.js';
+import { RoleTries } from './managing/role-tries.js';
 import { interruptRuns } from './dots/stop-work.js';
 import { Routines } from './routines/routines.js';
 import { SigningService } from './signing/service.js';
@@ -105,6 +108,10 @@ export class Platform {
   readonly checks: Checks;
   /** What Dots may change in FullDots itself. */
   readonly managing: Managing;
+  /** The owner tries the role of a new Dot before they agree to it. */
+  readonly roleTries: RoleTries;
+  /** Dots that another one made for one job. */
+  readonly temporaryDots: TemporaryDots;
   /** Dots that go on once a connector they asked for is connected. */
   private readonly waiting: ConnectorWaiting;
   /** Deleting a Dot, and bringing it back. */
@@ -408,6 +415,7 @@ export class Platform {
       ttlMs: config.approvalTtlMs ?? DEFAULT_APPROVAL_TTL_MS,
       taskOf: (threadId) => workspace.threadTask(threadId),
       recordTaskEvent: (taskId, text) => store.event(taskId, null, text),
+      narrow: (approval, leftOut) => this.managing.narrow(approval, leftOut),
     });
     this.signing = new SigningService({
       store: workspace.signing,
@@ -430,13 +438,14 @@ export class Platform {
       changed: () => this.events.emit('workspace.changed', {}),
     });
     this.events.subscribe('turn.finished', () => this.waiting.settle());
+    const routines = new Routines({
+      store,
+      workspace,
+      timeZone: () => ownerTimeZone(store),
+    });
     this.managing = new Managing({
       areas: [
-        new Routines({
-          store,
-          workspace,
-          timeZone: () => ownerTimeZone(store),
-        }),
+        routines,
         new OtherDots({
           workspace,
           deleting: () => this.deleting,
@@ -457,6 +466,9 @@ export class Platform {
                 : [];
             }),
           pause: (dotId, paused) => this.pauseDot(dotId, paused),
+          routines,
+          record: (dot, askerId) =>
+            trackRecord({ store, workspace }, dot, askerId),
           changed: () => this.events.emit('workspace.changed', {}),
         }),
         new NewConnectors({
@@ -481,6 +493,23 @@ export class Platform {
       approvals: workspace.approvals,
       dotName: (dotId) => workspace.dot(dotId)?.name,
     });
+    this.roleTries = new RoleTries({
+      ...documents,
+      web: config,
+      settings: () => store.settings(),
+      roleIn: (approval, id) => this.managing.roleIn(approval, id),
+      changed: ({ id, threadId }) =>
+        this.events.emit('approval.changed', { id, threadId }),
+    });
+    this.temporaryDots = new TemporaryDots({
+      workspace,
+      turns: this.turns,
+      pause: (dotId) => void this.pauseDot(dotId, true),
+      notify: this.notify,
+      changed: () => this.events.emit('workspace.changed', {}),
+    });
+    // Its tokens are counted when a turn ends.
+    this.events.subscribe('turn.finished', () => this.temporaryDots.look());
     this.handoffs = new HandoffService({
       handoffs: workspace.handoffs,
       computers: this.computers,
@@ -735,6 +764,7 @@ export class Platform {
     this.reminders.start();
     this.brief.start();
     this.deleting.start();
+    this.temporaryDots.start();
   }
   /** A paused Dot stops what it does and starts nothing; resumed, it goes on with what waited. */
   pauseDot(dotId: string, paused: boolean) {
@@ -771,6 +801,7 @@ export class Platform {
     this.reminders.stop();
     this.brief.stop();
     this.deleting.stop();
+    this.temporaryDots.stop();
     await this.channels.stop();
     // Open event streams first: they would otherwise hold the HTTP server's close.
     this.events.close();

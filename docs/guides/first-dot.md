@@ -41,7 +41,7 @@ Good first jobs:
 
 Choose **Delete Dot…** in its **…** menu. FullDots says what goes along with it. You can bring it back for 30 days in **Settings → Deleted Dots**. See [Delete a Dot](../UI.md#delete-a-dot).
 
-You can also ask one Dot to look after the others: "Make me a Dot that reads the press for our studio." Turn on **Other Dots and teams** under **Managing FullDots** in its form first. You approve each change. See [Let a Dot manage your Dots](../TEAMS.md#let-a-dot-manage-your-dots).
+You can also ask one Dot to look after the others: "Make me a Dot that reads the press for our studio." Turn on **Other Dots and teams** under **Managing FullDots** in its form first. You approve each change, and **Try it first** on the card shows you how the new Dot would work. See [Let a Dot manage your Dots](../TEAMS.md#let-a-dot-manage-your-dots).
 
 ![Scout asks to create a Dot named Press reader, with its whole role and what it may do](../screenshots/guide-dot-card.png)
 

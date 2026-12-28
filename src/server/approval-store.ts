@@ -24,6 +24,11 @@ export type ApprovalCreateInput = Omit<
   args?: Record<string, unknown>;
 };
 
+/** The same approval for less than was asked: the owner left something out. */
+export type NarrowedApproval = Required<
+  Pick<ApprovalCreateInput, 'args' | 'argsHash' | 'change' | 'summary'>
+>;
+
 export interface ApprovalFilter {
   status?: ApprovalStatus;
   threadId?: string;
@@ -217,7 +222,12 @@ export class ApprovalStore {
   }
 
   /** Only from 'pending' and before its expiry; otherwise throws. */
-  decide(id: string, decision: 'approve' | 'deny', note?: string): Approval {
+  decide(
+    id: string,
+    decision: 'approve' | 'deny',
+    note?: string,
+    narrowed?: NarrowedApproval,
+  ): Approval {
     const now = this.now();
     this.db
       .prepare(
@@ -226,12 +236,17 @@ export class ApprovalStore {
       .run(id, now);
     const row = this.db
       .prepare(
-        "UPDATE approvals SET status=?, note=?, decidedAt=?, argsPreview=NULL WHERE id=? AND status='pending' RETURNING *",
+        `UPDATE approvals SET status=?, note=?, decidedAt=?, argsPreview=NULL, args=COALESCE(?, args),
+           argsHash=COALESCE(?, argsHash), change=COALESCE(?, change), summary=COALESCE(?, summary) WHERE id=? AND status='pending' RETURNING *`,
       )
       .get(
         decision === 'approve' ? 'approved' : 'denied',
         note ?? null,
         now,
+        narrowed ? JSON.stringify(narrowed.args) : null,
+        narrowed?.argsHash ?? null,
+        narrowed ? JSON.stringify(narrowed.change) : null,
+        narrowed?.summary ?? null,
         id,
       );
     if (row) {
@@ -289,15 +304,16 @@ export class ApprovalStore {
     return Number(result.changes);
   }
 
-  /** The call the owner has agreed to and that was not made yet. */
+  /** The call the owner has agreed to and that was not made yet, or the one they are asked about. */
   approvedCall(
     id: string,
+    status: 'approved' | 'pending' = 'approved',
   ): { tool: string; args: Record<string, unknown> } | undefined {
     const row = this.db
       .prepare(
-        "SELECT tool, args FROM approvals WHERE id=? AND status='approved' AND expiresAt>? AND args IS NOT NULL",
+        'SELECT tool, args FROM approvals WHERE id=? AND status=? AND expiresAt>? AND args IS NOT NULL',
       )
-      .get(id, this.now());
+      .get(id, status, this.now());
     return (
       row && {
         tool: String(row.tool),

@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import type { ProposedChange } from '../shared/managing.js';
 import type { OutsideSource } from '../shared/outside-text.js';
 import type { Approval, UnseenFact } from '../shared/types.js';
-import type { ApprovalStore } from './approval-store.js';
+import type { ApprovalStore, NarrowedApproval } from './approval-store.js';
 import type { ComputerStore } from './computer-store.js';
 import type { Notify } from './notify.js';
 import type { ResumeQueue } from './resume-queue.js';
@@ -19,6 +19,11 @@ export interface ApprovalServiceDeps {
   /** The task a thread belongs to, if any. */
   taskOf?: (threadId: string) => string | undefined;
   recordTaskEvent?: (taskId: string, text: string) => void;
+  /** Works out what is left of a change without the pieces the owner unticked. */
+  narrow?: (
+    approval: Approval,
+    leftOut: readonly string[],
+  ) => NarrowedApproval | { error: string };
   log?: (line: string) => void;
 }
 
@@ -40,6 +45,9 @@ export interface ApprovalRequestInput {
   change?: ProposedChange;
   args?: Record<string, unknown>;
 }
+
+/** Why an approval cannot be given for a part only, in a sentence for the owner. */
+export class LeaveOutError extends Error {}
 
 const DEFAULT_SWEEP_MS = 600_000;
 
@@ -86,9 +94,20 @@ export class ApprovalService {
    * Persists the decision first, then records it and queues the resume turn, so a crash between the
    * steps never loses the decision. Throws when the approval is not pending.
    */
-  decide(id: string, decision: 'approve' | 'deny', note?: string): Approval {
-    const approval = this.deps.approvals.decide(id, decision, note);
+  decide(
+    id: string,
+    decision: 'approve' | 'deny',
+    note?: string,
+    leaveOut: readonly string[] = [],
+  ): Approval {
     const approved = decision === 'approve';
+    const narrowed =
+      approved && leaveOut.length ? this.narrowed(id, leaveOut) : undefined;
+    const approval = this.deps.approvals.decide(id, decision, note, narrowed);
+    const { change } = approval;
+    const without = (change?.parts ?? [])
+      .filter((part) => change?.leftOut?.includes(part.id))
+      .map(({ title }) => title);
     this.guarded('audit', () =>
       this.deps.audit.record({
         dotId: approval.dotId,
@@ -116,11 +135,24 @@ export class ApprovalService {
         ? approval.argsHash === null
           ? `Approval ${approval.id} granted for: ${approval.summary}. This grant is advisory: actions that need confirmation will still ask.`
           : approval.change
-            ? `Approval ${approval.id} granted for: ${approval.summary}. FullDots makes this change itself now; the result follows. If there is none, it was not made.`
+            ? `Approval ${approval.id} granted for: ${approval.summary}. FullDots makes this change itself now; the result follows. If there is none, it was not made.${without.length ? ` The owner left out: ${without.join('; ')}. That is their decision: do not make it in another way.` : ''}`
             : `Approval ${approval.id} granted for: ${approval.summary}. Perform exactly that action now.`
         : `Approval ${approval.id} was denied${note ? `. Owner's note: ${JSON.stringify(note)}` : ''}. Do not perform that action. Acknowledge the decision and continue with anything else you can do, or stop.`,
     });
     return approval;
+  }
+
+  private narrowed(id: string, leaveOut: readonly string[]) {
+    // By the clock of the store, which also decides below.
+    this.deps.approvals.expire();
+    const approval = this.deps.approvals.get(id);
+    // Not there, decided already or too old: the store says so, and nothing is approved.
+    if (approval?.status !== 'pending') return undefined;
+    const narrowed = this.deps.narrow?.(approval, leaveOut) ?? {
+      error: 'Nothing can be left out of this.',
+    };
+    if ('error' in narrowed) throw new LeaveOutError(narrowed.error);
+    return narrowed;
   }
 
   /**
