@@ -52,27 +52,47 @@ The **Token alternative** column names the variable for a token that you keep in
 
 ## Which Dots may use it
 
-The page of a connected connector lists your Dots. Turn one on, and it can read with the connector. Tools that change something are chosen in the settings of the Dot. If a server asks for a sign-in that you did not set up, its page says so and offers **Sign in with the browser** or **Use a token**. For a server FullDots does not know, you can change between the two on its page.
+The page of a connected connector lists your Dots. Turn one on, and it can read with the connector. Tools that change something are chosen in the form of the Dot: open **What it may use**, then **Choose tools** at the connector. A Dot with [Full access](APPROVALS.md#full-access) uses every connector that is on, with all its tools. If a server asks for a sign-in that you did not set up, its page says so and offers **Sign in with the browser** or **Use a token**. For a server FullDots does not know, you can change between the two on its page.
 
 A Dot is told which of its connectors work and why another one does not, for example because nobody signed in. It tells you so when your work needs that connector.
 
 ## Let a Dot add a connector
 
-Turn on **Managing FullDots → Connectors** in the form of a Dot, and you can ask it in a chat to connect a service. "Connect my Linear and tell me what is due this week." It is off for every Dot until you turn it on.
+Ask a Dot in a chat to connect a service: "Connect my Linear and tell me what is due this week." A card opens in the chat, you connect with one click, and the Dot goes on with your work. Every Dot can do this from the start. To keep a Dot from it, open its form and turn off **Connectors** under **Other Dots → Managing FullDots**.
 
 1. The Dot looks for the service among your connectors and the [presets](#presets), and in the public registry if you turned on [Discover](#discover-servers). It does not ask the registry about a service that FullDots knows by its name.
-2. You get a card with the name, the full address, whether FullDots knows the service, and how it signs in. FullDots connects to the address only after you approve.
-3. If the service needs a sign-in or a key, a button under the reply opens the page of the connector. You do that part there. The Dot never asks for a password or a key in the chat, and never sees one.
-4. Once it is connected, the Dot goes on in the same chat by itself, and the page of the connector has a link back to that chat. It waits for seven days.
+2. You get a card with the service and its address. For a server FullDots does not know, it shows every detail. FullDots connects to the address only after you agree.
+3. The button on the card does the rest in the same click:
+   - **Sign in to Linear** opens the sign-in page of the service in a new window.
+   - For a service with a key or token, paste it into the field on the card and choose **Connect**. If you do not have one yet, choose **Add it, paste the key later**.
+   - A service without a sign-in connects at once.
+4. Once it is connected, the Dot goes on in the same chat by itself. It waits for seven days. If you stop the Dot when the service is connected and it has not gone on yet, it keeps the connector and waits for your next message. If something went wrong, the card says what, and you can try again there.
+
+**The key goes from the card to FullDots.** It is saved encrypted and sent only to the address on the card. It is not part of the chat, and neither the Dot nor the model sees it. Do not type a key into the message field: everything there goes to the model.
 
 ![Scout asks to add the connector Linear, with its address and how it signs in](screenshots/guide-connector-card.png)
 
-- **You approve every connector**, in every approval mode. If the chat had read text from outside, such as an entry of the registry, the card names it. An address that nobody showed the Dot is marked too. See [Changes in FullDots](APPROVALS.md#changes-in-fulldots).
+### Choose on the card
+
+When you do not name a service ("I want to connect something"), or the Dot does not find it, the card lets you choose:
+
+- **A service from the Store.** Search, or pick one of the tiles. A service that needs a [local program](#local-programs-stdio-and-host-trust) is not there, and the card leads you to the Store.
+- **Your own server.** Paste the address of any MCP server. If it asks for a sign-in or a key, the card offers what it needs. You may also give an address in your own network here, which a Dot cannot do by itself.
+
+Your click is the approval, so there is no second card. If you chose the wrong one, **Choose another** takes it away again.
+
+### A connector you already have
+
+If the service is among your connectors and the Dot may not use it yet, or it is signed out, the Dot asks for that one instead of adding a second. The card then says "wants to use your connector". **Undo** takes that permission away again, and your connector stays. The Dot learns the name and host of your connectors, and never the full address, because some addresses hold a key.
+
+### What to know
+
+- **You approve every connector**, in every approval mode and also with [Full access](APPROVALS.md#full-access). If the chat had read text from outside, such as an entry of the registry, the card names it. An address that nobody showed the Dot is marked too. See [Changes in FullDots](APPROVALS.md#changes-in-fulldots).
 - **Check the address of a server FullDots does not know.** Everything the Dot asks that server goes there, and its answers are text from outside.
-- **Only that Dot gets it, and only what reads.** The server itself says which of its tools only read. If it does not say so for any tool, a button in the chat opens the place where you choose. You choose any other tool, and any other Dot, yourself. See [Grants for each Dot](#grants-for-each-dot).
+- **Only that Dot gets it, and only what reads.** The server itself says which of its tools only read. If it does not say so for any tool, a button in the chat opens the place where you choose. You choose any other tool, and any other Dot, yourself. A Dot with Full access gets all the tools, and so does every other Dot that has it. See [Grants for each Dot](#grants-for-each-dot).
 - **Gmail and Google Drive** need a [local program](#local-programs-stdio-and-host-trust) and some setup by hand, so only you can add them. The Dot says so. If [Connected apps](#connected-apps-composio) is set up, it names that way first.
-- **Only servers on the internet**, over `https`. A Dot cannot add a local program, an address in your own network, or a second connector for the same address. FullDots checks the address as it is written, and does not look up where a public name points. Dots can add five connectors a day, all of them together.
-- **Undo** is under the reply and for 30 days in **Settings → Changed by Dots**. It deletes the connector with its sign-in or key, for every Dot that uses it.
+- **Only servers on the internet**, over `https`. This is for what a Dot adds by itself. It cannot add a local program, an address in your own network, or a second connector for the same address. FullDots checks the address as it is written, and does not look up where a public name points. Dots can add five connectors a day, all of them together.
+- **Undo** is under the reply and for 30 days in **Settings → Changed by Dots**. It deletes the connector with its sign-in or key, for every Dot that uses it. A connector that you chose on the card yourself is yours: you delete it in the Store.
 
 ## Discover servers
 
@@ -216,11 +236,12 @@ A key has 8 to 4,000 characters: letters, digits, spaces and the usual symbols, 
 
 ## Grants for each Dot
 
-A connector does nothing for a Dot until you grant it. Grants are set per Dot in the Dot form, under the model field. Each enabled connector lists its tools, with one checkbox for each.
+A connector does nothing for a Dot until you grant it. Open the form of the Dot and turn the connector on under **What it may use**. **Choose tools** beside it lists its tools, with one checkbox for each.
 
 - **Read-only tools are ticked by default.** A tool counts as read-only only when the connector marks it that way (the MCP `readOnlyHint` annotation). A tool with no mark counts as one that can change data.
-- **Tools that can change data are not ticked.** Each one shows the warning "this can change things outside FullDots". Ticking one stores an explicit list of tools in place of "all read-only tools". After that, newly added read-only tools are not granted automatically.
-- **Overrides** store one setting per tool: `allow`, `ask` or `deny`. `allow` skips the approval prompt for that tool, including destructive tools. `ask` always asks, in every approval mode except `off`. `deny` blocks the tool for that Dot in every mode. See [Approval modes](APPROVALS.md#approval-modes). The Dot form does not edit overrides in this version. They are set through the grants API, `PUT /api/dots/:id/connectors`.
+- **Tools that can change data are not ticked.** They stand under **Changes data** and **Deletes**, each with a warning. Ticking one stores an explicit list of tools in place of "all read-only tools". After that, newly added read-only tools are not granted automatically.
+- **Overrides** store one setting per tool: `allow`, `ask` or `deny`. `allow` skips the approval prompt for that tool, including destructive tools. `ask` always asks, in every approval mode. `deny` blocks the tool for that Dot in every mode. See [Approval modes](APPROVALS.md#approval-modes). The Dot form does not edit overrides in this version. They are set through the grants API, `PUT /api/dots/:id/connectors`.
+- **[Full access](APPROVALS.md#full-access)** gives a Dot all tools of every connector that is on, except those you set to `deny`. What you ticked stays saved, and counts again when you switch Full access off.
 
 ## Revoking access
 
@@ -251,8 +272,8 @@ Composio is a hosted service. When a Dot uses one of these tools, the arguments 
 1. Create a Composio project and copy its API key.
 2. Set `COMPOSIO_API_KEY` in `.env` and restart FullDots. Until that key is set, the switches below stay hidden and no Composio client is created.
 3. In **Settings → General**, turn on **Connected apps**. This is off until you turn it on.
-4. Open the Dot and turn on **Connected apps** there too. Both switches have to be on.
-5. Optionally fill **Toolkit allow-list** with comma-separated slugs, for example `gmail, google_calendar`. A blank list allows every toolkit in the Composio project.
+4. Open the form of the Dot and turn on **Connected apps** under **What it may use** too. Both switches have to be on. A Dot with [Full access](APPROVALS.md#full-access) needs only the first one.
+5. Optionally fill **Toolkit allow-list**, below that switch, with comma-separated slugs, for example `gmail, google_calendar`. A blank list allows every toolkit in the Composio project.
 
 `OWNER_ID` is the id Composio uses for your accounts. Leave it as it is after you connect an app. Changing it makes those connections look like a different person.
 
@@ -262,7 +283,7 @@ When Connected apps is on, **Settings → General** lists the apps connected for
 
 ### Approvals
 
-Every connected-app call goes through the same approval gate as other tools. A tool whose name contains a read word (`GET`, `LIST`, `SEARCH`, `FETCH`, `READ` or `FIND`) is treated as a read and follows the Dot's approval mode the way a built-in read does: it is not held. Anything else, including a name FullDots does not recognise, is sensitive. In `sensitive` and `writes` the Dot stops and the card shows the app, the action and the arguments, with anything that looks like a secret masked. In `off` it is not asked. See [Approvals](APPROVALS.md).
+Every connected-app call goes through the same approval gate as other tools. A tool whose name contains a read word (`GET`, `LIST`, `SEARCH`, `FETCH`, `READ` or `FIND`) is treated as a read and follows the Dot's approval mode the way a built-in read does: it is not held. Anything else, including a name FullDots does not recognise, is sensitive. In `sensitive` and `writes` the Dot stops and the card shows the app, the action and the arguments, with anything that looks like a secret masked. In `off` the Dot asks only when the name of the action says that it pays or deletes. See [Approvals](APPROVALS.md).
 
 Pausing the workspace or the Dot, stopping the turn, or changing either switch or the allow-list cancels a call that is already running.
 

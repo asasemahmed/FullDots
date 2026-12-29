@@ -19,6 +19,7 @@ FullDots aims to give always-on AI coworkers with their own computers, app conne
 | 10    | Dots that learn your way: skills, quiet practice, lessons with proof, steps known by heart                                                             | Done   | none                                                                           |
 | 11    | A bill you can plan: what each Dot costs, what a run usually costs, limits for a run, a second model for outages                                       | Done   | none                                                                           |
 | 12    | Dots that help you run FullDots: a Dot changes its routines, your other Dots and connectors when you ask, you approve it, and can undo it              | Done   | none                                                                           |
+| 13    | Dots that work things out between themselves: they write to each other and answer, and one you trust can get Full access                               | Done   | `TEAM_MESSAGES_MAX`                                                            |
 
 ## Next
 

@@ -2,10 +2,12 @@
 // of the teams it leads, shown locked ("via <team>") because the team grants them. A Dot with two
 // or more ticked teammates can turn them into a named team it leads; nothing moves by itself.
 import { useEffect, useState } from 'react';
-import { Lock, Users } from 'lucide-react';
+import { Lock } from 'lucide-react';
 import type { Team } from '../../shared/teams';
 import type { Dot, DotColor } from '../../shared/types';
 import { api } from '../api';
+import { dotLook, Mascot } from '../Mascot';
+import '../dot-list.css';
 import './teams.css';
 
 export interface ImpliedDelegate {
@@ -26,6 +28,8 @@ export function DotDelegatesField({
   onChange,
   disabled = false,
   initialImplied,
+  onImplied,
+  onWorksFor,
 }: {
   /** Undefined while the Dot is being created. */
   dotId?: string;
@@ -37,6 +41,10 @@ export function DotDelegatesField({
   /** The saved teammates are not known (yet), so none can be ticked. */
   disabled?: boolean;
   initialImplied?: ImpliedDelegate[];
+  /** The Dots a team gives it, once they are known. */
+  onImplied?: (ids: string[]) => void;
+  /** The other way round: the Dots that may hand work to this one, once they are known. */
+  onWorksFor?: (ids: string[]) => void;
 }) {
   const [implied, setImplied] = useState<ImpliedDelegate[]>(
     initialImplied ?? [],
@@ -47,8 +55,16 @@ export function DotDelegatesField({
   useEffect(() => {
     if (!dotId || initialImplied) return;
     let active = true;
-    void api<{ implied?: ImpliedDelegate[] }>(`/dots/${dotId}/team`)
-      .then((data) => active && setImplied(data.implied ?? []))
+    void api<{ implied?: ImpliedDelegate[]; worksFor?: string[] }>(
+      `/dots/${dotId}/team`,
+    )
+      .then((data) => {
+        if (!active) return;
+        const found = data.implied ?? [];
+        setImplied(found);
+        onImplied?.(found.map((entry) => entry.dotId));
+        onWorksFor?.(data.worksFor ?? []);
+      })
       .catch(() => {});
     return () => {
       active = false;
@@ -57,8 +73,8 @@ export function DotDelegatesField({
   const others = dots.filter((item) => item.id !== dotId);
   if (!others.length)
     return (
-      <p className="dlg-hint">
-        Create another Dot first; then this one can hand it work.
+      <p className="dot-list-note">
+        Create another Dot first, then this one can hand it work
       </p>
     );
   const makeTeam = async () => {
@@ -87,16 +103,18 @@ export function DotDelegatesField({
   };
   return (
     <>
-      <div className="dlg-list" role="group" aria-label="Can hand work to">
+      <div className="dot-list" role="group" aria-label="Can hand work to">
         {others.map((item) => {
           const via = implied.find((entry) => entry.dotId === item.id);
           return (
             <label
-              className={`dlg-check-row ${via ? 'dd-locked' : ''}`}
+              className="dot-row dd-row"
+              data-locked={via ? 'true' : undefined}
               key={item.id}
             >
               <input
                 type="checkbox"
+                className="dot-check"
                 checked={!!via || value.includes(item.id)}
                 disabled={disabled || !!via}
                 aria-describedby={via ? `dd-via-${item.id}` : undefined}
@@ -108,13 +126,26 @@ export function DotDelegatesField({
                   )
                 }
               />
-              <span className="dlg-team-text">
-                <strong>{item.name}</strong>
-                <small>{item.instructions.split('\n')[0]!.slice(0, 90)}</small>
+              <Mascot
+                small
+                decorative
+                identity={item.id}
+                {...dotLook(item)}
+                name={item.name}
+              />
+              <span className="dot-row-text">
+                <strong className="dot-row-title dot-cut">{item.name}</strong>
+                <small className="dot-row-help dot-cut">
+                  {item.instructions.split('\n')[0]!.slice(0, 200)}
+                </small>
               </span>
               {via && (
-                <span className="dd-via" id={`dd-via-${item.id}`}>
-                  <Lock size={11} aria-hidden />
+                <span
+                  className="dot-row-help dot-cut dd-via"
+                  id={`dd-via-${item.id}`}
+                  title={via.teams.map((team) => team.name).join(', ')}
+                >
+                  <Lock size={12} aria-hidden />
                   {`via ${via.teams
                     .map((team) => `${team.emoji} ${team.name}`)
                     .join(', ')}`}
@@ -125,24 +156,21 @@ export function DotDelegatesField({
         })}
       </div>
       {implied.length > 0 && (
-        <p className="dlg-hint">
-          Locked rows come from teams this Dot leads. Change them on the team.
+        <p className="dot-list-note dd-note">
+          Locked ones come from a team it leads. Change them on the team.
         </p>
       )}
       {dotId && value.length >= 2 && (
         <div className="dd-make">
           <button
             type="button"
-            className="dd-make-btn"
+            className="dot-quiet"
             disabled={busy}
             onClick={() => void makeTeam()}
           >
-            <Users size={14} aria-hidden />
             Make a team from these teammates
           </button>
-          <span className="dlg-hint">
-            {dotName} leads it; your ticks stay as they are.
-          </span>
+          <span className="dot-list-note">{dotName} leads it</span>
         </div>
       )}
       {made && (
@@ -151,7 +179,7 @@ export function DotDelegatesField({
         </p>
       )}
       {error && (
-        <p className="tb-invalid" role="alert">
+        <p className="dot-list-note is-problem" role="alert">
           {error}
         </p>
       )}

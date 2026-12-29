@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { expect, it, vi } from 'vitest';
-vi.mock('../src/client/api', () => ({ api: vi.fn() }));
+vi.mock('../src/client/api', () => ({ api: vi.fn(), authHeaders: () => ({}) }));
 import { api } from '../src/client/api';
 import { ApprovalCard, ApprovalDecision } from '../src/client/ApprovalCard';
 import { ApprovalsView } from '../src/client/ApprovalsView';

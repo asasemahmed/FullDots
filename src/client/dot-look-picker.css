@@ -4,19 +4,21 @@
   gap: var(--space-2);
 }
 .dot-look-picker .dlp-group {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
   gap: var(--space-2);
+}
+.dot-look-picker .dlp-group:not(:last-child) {
+  margin-bottom: var(--space-2);
 }
 .dot-look-picker .dlp-option {
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 2px;
-  width: 76px;
   padding: var(--space-2) 2px;
   border: 1px solid var(--line);
-  border-radius: var(--radius-lg);
+  border-radius: 12px;
   background: var(--surface);
   color: var(--muted);
   font-size: var(--text-sm);
@@ -26,7 +28,8 @@
     transform var(--dur-fast) var(--ease-spring),
     border-color var(--dur-fast) var(--ease-out);
 }
-.dot-look-picker .dlp-option:hover {
+.dot-look-picker button.dlp-option:hover:not(:disabled) {
+  background: var(--surface-1);
   transform: translateY(-1px);
 }
 .dot-look-picker .dlp-option[aria-checked='true'] {
@@ -35,7 +38,7 @@
   box-shadow: 0 0 0 1px var(--ink);
 }
 .dot-look-picker .dlp-option:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--text);
   outline-offset: 2px;
 }
 .dot-look-picker .dlp-thumb {
@@ -47,7 +50,7 @@
   .dot-look-picker .dlp-option {
     transition: none;
   }
-  .dot-look-picker .dlp-option:hover {
+  .dot-look-picker button.dlp-option:hover:not(:disabled) {
     transform: none;
   }
 }

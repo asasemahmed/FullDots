@@ -10,13 +10,15 @@
 // single activity block.
 import type { AssistantMessage, Message, ToolCall } from '@ag-ui/core';
 import {
-  TURN_SOURCES,
+  startedWith,
   type CallReceipt,
   type HandoffResult,
+  type PausedResult,
   type PendingApprovalResult,
   type TurnSource,
 } from '../shared/types';
 import { isLaneTool } from '../shared/lanes';
+import { MESSAGE_DOT } from '../shared/writing';
 import {
   httpsConnectUrl,
   isToolkitSlug,
@@ -24,6 +26,7 @@ import {
 } from '../shared/composio';
 import type { FileKind } from '../shared/space-files';
 import type { Receipt } from '../shared/receipt';
+import { callRef, connectChoice } from '../shared/connect';
 import { ASK_FOR_TRY } from '../shared/first-try';
 import {
   ADD_CONNECTOR,
@@ -296,6 +299,19 @@ export function parseApprovalResult(
   return undefined;
 }
 
+/** The tools that give something to another Dot. */
+const GIVES: readonly string[] = [MESSAGE_DOT, 'delegate_to_dot'];
+
+/** Not run, because an earlier call of the same reply waits for the owner. The Dot makes it again after that. */
+function heldBack(raw: string | undefined): boolean {
+  if (!raw?.includes('"paused"')) return false;
+  try {
+    return typeof (JSON.parse(raw) as PausedResult).paused === 'string';
+  } catch {
+    return false;
+  }
+}
+
 /**
  * The server-side reason a user message started its turn (a scheduled task, an
  * approval resume, ...), or undefined for a message the owner typed.
@@ -305,7 +321,7 @@ export function turnSource(message: Message): TurnSource | undefined {
   const metadata: unknown = message.metadata;
   if (!metadata || typeof metadata !== 'object' || !('source' in metadata))
     return undefined;
-  return TURN_SOURCES.find((known) => known === metadata.source);
+  return startedWith(metadata.source);
 }
 
 /** Cards that stand under the whole turn. */
@@ -313,6 +329,7 @@ const BELOW: ReadonlySet<TranscriptItem['kind']> = new Set([
   'assumptions',
   'schedule',
   'connect',
+  'choose',
   'set-up',
 ]);
 
@@ -344,7 +361,7 @@ export type TranscriptItem =
   | { kind: 'pictures'; key: string; pictures?: FoundPicture[]; done: boolean }
   | { kind: 'activity'; key: string; calls: ToolCall[] }
   | { kind: 'tools'; key: string; message: AssistantMessage }
-  /** A turn's hand-offs to teammates (delegate_to_dot, check_delegation): the work band. */
+  /** What a turn gave to other Dots (delegate_to_dot, message_dot, check_delegation): the work band. */
   | { kind: 'band'; key: string; calls: ToolCall[] }
   | {
       kind: 'approval';
@@ -369,6 +386,14 @@ export type TranscriptItem =
   | { kind: 'schedule'; key: string; proposal: ScheduleProposal }
   /** A connector the Dot added, which the owner may still have to sign in to. */
   | { kind: 'connect'; key: string; connector: { id: string; name: string } }
+  /** The owner chooses what to connect. Folded once they wrote something else. */
+  | {
+      kind: 'choose';
+      key: string;
+      card: string;
+      service: string;
+      old?: boolean;
+    }
   /** The team or the Dots that were set up: a card that opens them. */
   | { kind: 'set-up'; key: string; start: SetUpStart }
   /** Room for the owner's own try, under the question of the Dot. */
@@ -397,7 +422,13 @@ function assistantItems(
   const actions: TranscriptItem[] = [];
   for (const call of message.toolCalls ?? []) {
     const last = actions.at(-1);
-    if (isLaneTool(call.function.name)) {
+    if (
+      GIVES.includes(call.function.name) &&
+      (parseApprovalResult(results.get(call.id)) ||
+        heldBack(results.get(call.id)))
+    ) {
+      // Nothing is on its way yet: the card of the owner says it all.
+    } else if (isLaneTool(call.function.name)) {
       if (last?.kind === 'band') last.calls.push(call);
       else
         actions.push({ kind: 'band', key: `band:${call.id}`, calls: [call] });
@@ -461,6 +492,16 @@ function assistantItems(
     const connector = addedConnector(call.function.name, results.get(call.id));
     if (connector)
       actions.push({ kind: 'connect', key: `connect:${call.id}`, connector });
+    const choice = connectChoice(call.function.name, results.get(call.id));
+    if (choice) {
+      const card = callRef(call.id, choice.card);
+      actions.push({
+        kind: 'choose',
+        key: card,
+        card,
+        service: choice.service,
+      });
+    }
     const start = setUpStart(call.function.name, results.get(call.id));
     if (start)
       actions.push({ kind: 'set-up', key: `set-up:${call.id}`, start });
@@ -577,6 +618,8 @@ export function buildTranscriptItems(
       items.push(...below.splice(0));
       // Whatever the owner wrote is the answer.
       openTry = undefined;
+      if (!turnSource(message))
+        for (const item of items) if (item.kind === 'choose') item.old = true;
     }
     const incoming: TranscriptItem[] =
       message.role === 'assistant'

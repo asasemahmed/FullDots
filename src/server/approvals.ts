@@ -7,6 +7,19 @@ import {
   type RuleCategory,
 } from '../shared/rules.js';
 import { changedArea } from '../shared/managing.js';
+import { MESSAGE_DOT } from '../shared/writing.js';
+import {
+  DELETE_PROGRAMS,
+  GITHUB_READS,
+  NETWORK_PROGRAMS,
+  SPEND_PROGRAMS,
+  atPaymentHost,
+  controlCategories,
+  deletesBySql,
+  deletesByWeb,
+  deletesInDatabase,
+  toolCategories,
+} from './action-words.js';
 import { SENSITIVE } from './computer-agent.js';
 import {
   composioBaseLevel,
@@ -19,9 +32,13 @@ import {
 
 export type ActionLevel = 'none' | 'write' | 'sensitive';
 
-/** Button, link and field names that suggest an irreversible or outward-facing action. */
-export const SENSITIVE_ACTION =
+const SENSITIVE_WORDS =
   /send|submit|publish|post|buy|pay|order|checkout|delete|remove|confirm|transfer/i;
+/** Button, link and field names that suggest an irreversible or outward-facing action. */
+export const SENSITIVE_ACTION = {
+  test: (name: string) =>
+    SENSITIVE_WORDS.test(name) || controlCategories(name).length > 0,
+};
 
 export interface ElementIdentity {
   role: string;
@@ -179,7 +196,7 @@ function stripPrefixes(segment: string): string {
 
 /** A set of command patterns checked with the same splitting, unwrapping and quoting rules. */
 interface CommandFamily {
-  patterns: RegExp[];
+  patterns: Pick<RegExp, 'test'>[];
   /** `xargs` followed by one of these runs a command of the family. */
   xargs: RegExp;
 }
@@ -396,6 +413,7 @@ export const DELETE_EXEC: RegExp[] = [
   new RegExp(`${GIT}clean\\b`),
   /^(del|erase|rd)\b/i,
   /^Remove-Item\b/i,
+  ...DELETE_PROGRAMS,
 ];
 /** HEURISTIC: commands that publish (the `publish` rule category). */
 export const PUBLISH_EXEC: RegExp[] = [
@@ -417,6 +435,51 @@ const PUBLISH_COMMANDS: CommandFamily = {
   xargs: NEVER,
 };
 const SEND_COMMANDS: CommandFamily = { patterns: SEND_EXEC, xargs: NEVER };
+const SPEND_COMMANDS: CommandFamily = {
+  patterns: SPEND_PROGRAMS,
+  xargs: NEVER,
+};
+/** `curl` and `wget` with something to send. */
+const WEB_SEND_COMMANDS: CommandFamily = {
+  patterns: DESTRUCTIVE_EXEC.filter(({ source }) =>
+    /^\^(curl|wget)/.test(source),
+  ),
+  xargs: NEVER,
+};
+const NETWORK_COMMANDS: CommandFamily = {
+  patterns: [...NETWORK_PROGRAMS, new RegExp(`${GIT}push\\b`)],
+  xargs: NEVER,
+};
+const WEB_COMMANDS: CommandFamily = {
+  patterns: [/^(?:curl|wget)(?:\.exe)?(?=\s|$)/i],
+  xargs: NEVER,
+};
+const GITHUB_COMMANDS: CommandFamily = {
+  patterns: [GITHUB_READS],
+  xargs: NEVER,
+};
+/** `"curl"` is the program curl: quotes around one plain word change nothing. */
+const withoutIdleQuotes = (command: string) =>
+  command.replace(/(["'])([\w./:@=+~-]+)\1/g, '$2');
+/** HEURISTIC: whether a command can carry something to another machine. */
+export const reachesOut = (command: string): boolean =>
+  // The shell itself can open a connection.
+  /\/dev\/(?:tcp|udp)\//.test(command) ||
+  inFamily(withoutIdleQuotes(command), NETWORK_COMMANDS);
+/** HEURISTIC: whether `curl` or `wget` runs in a command, and is not only a word in it. */
+export const getsFromWeb = (command: string): boolean =>
+  inFamily(withoutIdleQuotes(command), WEB_COMMANDS);
+/** HEURISTIC: whether `gh` shows what others wrote on GitHub. */
+export const readsFromGitHub = (command: string): boolean =>
+  /\bgh\b/.test(command) &&
+  inFamily(withoutIdleQuotes(command), GITHUB_COMMANDS);
+const deletes = (command: string) =>
+  inFamily(command, DELETE_COMMANDS) ||
+  deletesInDatabase(command) ||
+  deletesByWeb(command);
+const spends = (command: string) =>
+  inFamily(command, SPEND_COMMANDS) ||
+  (atPaymentHost(command) && inFamily(command, WEB_SEND_COMMANDS));
 
 const ENTER_KEY =
   /^(?:(?:ctrl|control|meta|cmd|command|shift|alt|option)\+)*(enter|numpadenter|return)$/i;
@@ -564,7 +627,7 @@ export const CATEGORY_WORDS: readonly [RuleCategory, RegExp][] = [
 ];
 
 /** `create_issue`, `sendEmail`, `gh.post-comment`: words separated by spaces. */
-const nameWords = (name: string) =>
+export const nameWords = (name: string) =>
   name.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/[_\-.:/]+/g, ' ');
 
 const wordCategories = (text: string): RuleCategory[] =>
@@ -573,8 +636,18 @@ const wordCategories = (text: string): RuleCategory[] =>
   );
 
 /** The tool part of `mcp__<connector>__<tool>`, when the raw name is not known. */
-const connectorToolPart = (tool: string) =>
+export const connectorToolPart = (tool: string) =>
   tool.slice('mcp__'.length).split('__').slice(1).join(' ');
+
+/** What a tool of another service does, by its name and by the SQL it is given. */
+const connectorCategories = (
+  name: string,
+  args: Record<string, unknown>,
+): RuleCategory[] => [
+  ...wordCategories(name),
+  ...toolCategories(name),
+  ...(deletesBySql(name, args) ? (['delete_things'] as const) : []),
+];
 
 /** The names a page action is about: its target, and for an Enter press the sensitive controls it may reach. */
 function pageSubjects(input: ClassifyInput): string[] {
@@ -615,7 +688,8 @@ export function categoriesOf(input: ClassifyInput): RuleCategory[] {
     case 'computer_exec': {
       const command = String(args.command ?? '');
       found.add('run_shell');
-      if (inFamily(command, DELETE_COMMANDS)) found.add('delete_things');
+      if (deletes(command)) found.add('delete_things');
+      if (spends(command)) found.add('spend_money');
       if (inFamily(command, PUBLISH_COMMANDS)) found.add('publish');
       if (inFamily(command, SEND_COMMANDS)) found.add('send_messages');
       break;
@@ -633,6 +707,7 @@ export function categoriesOf(input: ClassifyInput): RuleCategory[] {
       found.add('edit_pages');
       break;
     case 'delegate_to_dot':
+    case MESSAGE_DOT:
     case 'hand_to_dot':
     case 'start_team_run':
       found.add('hand_off_work');
@@ -645,16 +720,20 @@ export function categoriesOf(input: ClassifyInput): RuleCategory[] {
       if (baseLevel(input, 'sensitive').level === 'sensitive')
         found.add('risky_clicks');
       for (const name of pageSubjects(input))
-        for (const category of wordCategories(name)) found.add(category);
+        for (const category of [
+          ...wordCategories(name),
+          ...controlCategories(name),
+        ])
+          found.add(category);
       break;
     default:
       if (changedArea(tool)) return ['change_fulldots'];
       if (isComposioTool(tool)) {
         // A read cannot send, pay, delete or publish. Anything else is matched on its slug.
-        if (!isComposioRead(composioSlug(tool))) {
-          for (const category of wordCategories(nameWords(composioSlug(tool))))
+        const slug = composioSlug(tool);
+        if (!isComposioRead(slug))
+          for (const category of connectorCategories(nameWords(slug), args))
             found.add(category);
-        }
         break;
       }
       if (!tool.startsWith('mcp__')) break;
@@ -662,8 +741,9 @@ export function categoriesOf(input: ClassifyInput): RuleCategory[] {
       // A read-only tool cannot send, pay, delete or publish. Unknown annotations fall through (fail closed).
       if (mcp?.readOnly && !mcp.destructive) break;
       if (mcp?.destructive) found.add('delete_things');
-      for (const category of wordCategories(
+      for (const category of connectorCategories(
         nameWords(mcp?.name ?? connectorToolPart(tool)),
+        args,
       ))
         found.add(category);
   }
@@ -939,6 +1019,9 @@ export function redactArgs(
     case 'delegate_to_dot':
       // The brief is what the teammate will act on, so the owner reads it in full.
       text = `hand to ${String(args.dot ?? '')}: ${String(args.brief ?? '')}\nDeliverable: ${String(args.deliverable ?? '')}`;
+      break;
+    case MESSAGE_DOT:
+      text = `write to ${String(args.dot ?? '')}: ${String(args.message ?? '')}`;
       break;
     case 'hand_to_dot':
       // The note is what the next Dot acts on, so the owner reads it in full.

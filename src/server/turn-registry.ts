@@ -10,7 +10,7 @@ export class DotBusyError extends Error {
     readonly threadId: string,
   ) {
     super(
-      `This Dot is busy with ${source === 'chat' ? 'another conversation' : `background work (${source})`}. Stop it or wait for it to finish.`,
+      `This Dot is busy with ${source === 'chat' || source === 'channel' ? 'another conversation' : `background work (${source})`}. Stop it or wait for it to finish.`,
     );
     this.name = 'DotBusyError';
   }
@@ -23,6 +23,14 @@ export class DotBusyError extends Error {
 export const isDotBusy = (error: unknown): boolean =>
   error instanceof DotBusyError ||
   (error instanceof Error && /^This Dot is busy with /.test(error.message));
+
+/**
+ * True when a turn did not begin, so its task can wait and try again. The lock of a Dot is released a moment
+ * before the runner has stored the turn and frees its chat, so the next task can come too early.
+ */
+export const couldNotStart = (error: unknown): boolean =>
+  isDotBusy(error) ||
+  (error instanceof Error && /^Thread already running/.test(error.message));
 
 export interface RunningTurn {
   dotId: string;

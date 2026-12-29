@@ -8,6 +8,7 @@ import type { SpeechModel } from './voice-notes.js';
 import type { FileReader } from './file-reader.js';
 import type { NewFact } from './whats-new.js';
 import type { OutsideSource } from './outside-text.js';
+import type { ConnectKey, SignIn } from './connect.js';
 import type { ManageArea, ProposedChange, RoleTry } from './managing.js';
 import type { Temporary } from './temporary-dots.js';
 export type Status =
@@ -63,12 +64,20 @@ export interface Delegation {
   /** The hand-off this one tries again (the owner's Try again on a failed or stopped lane). */
   retryOf: string | null;
   /**
-   * Who started it: a Dot's own delegate_to_dot ('dot'), a step of a team run the lead started
-   * ('team'), or the owner's message sent straight to a team ('owner').
+   * Who started it: a Dot's own delegate_to_dot ('dot'), its message_dot ('message', many of which can share
+   * one conversation), a step of a team run the lead started ('team'), or the owner's message sent straight
+   * to a team ('owner').
    */
   origin: DelegationOrigin;
+  /** What the other Dot could do when the owner allowed this message on a card, as a hash; else null. */
+  allowedAs: string | null;
+  /**
+   * What it belongs to: `owner:…` for something the owner asked for, `channel:…` when they wrote it in
+   * Slack or Telegram, `auto:…` for a routine, a trigger and the like. Null for rows from before messages.
+   */
+  work: string | null;
 }
-export type DelegationOrigin = 'dot' | 'owner' | 'team';
+export type DelegationOrigin = 'dot' | 'owner' | 'team' | 'message';
 export type TriggerKind = 'webhook' | 'poll';
 /** bearer: Authorization header; query: ?token= in the URL; hmac: a signature of the body. */
 export type TriggerAuth = 'bearer' | 'query' | 'hmac';
@@ -321,8 +330,10 @@ export interface Dot {
   richReplies?: boolean | null;
   /** Set for a Dot that another one made for one job: FullDots pauses it at the end. */
   temporary?: Temporary;
-  /** Empty by default: the parts of FullDots this Dot may change, each time after its owner agrees. */
+  /** All by default: the parts of FullDots this Dot may change, each time after its owner agrees. */
   manages?: ManageArea[];
+  /** Off by default: it may use everything the owner has. Its own settings stay, and count again without it. */
+  fullAccess?: boolean;
   /** The Dot that made this one; missing or null when the owner did. */
   createdBy?: string | null;
   /** The Dot that wrote the role, while `wroteAfter` is set. */
@@ -431,6 +442,9 @@ export const TURN_SOURCES: readonly TurnSource[] = [
   'signing',
   'connector',
 ];
+/** What FullDots started a message with. Undefined when the owner wrote it, also in Slack or Telegram. */
+export const startedWith = (source: unknown): TurnSource | undefined =>
+  TURN_SOURCES.find((known) => known === source && known !== 'channel');
 /** What a Dot gets in place of the older messages of a long chat. The chat itself keeps them all. */
 export interface ChatSummary {
   text: string;
@@ -542,6 +556,8 @@ export type ConnectorState =
 export interface ConnectorStatus {
   state: ConnectorState;
   error?: string;
+  /** The service did not accept the key, or asked for one. */
+  refused?: true;
   missing?: string[];
   /** One of the missing is a pasted key that cannot be used any more; `.env` does not take its place. */
   pasteAgain?: true;
@@ -562,9 +578,19 @@ export interface ConnectorView extends Omit<Connector, 'headers' | 'env'> {
 }
 /** A connector a Dot asked for, as the card under its reply shows it. */
 export interface AskedConnector {
+  id: string;
+  name: string;
   presetId: string | null;
+  /** The server it connects to, and the only place its key goes to. */
+  host: string;
   state: ConnectorState;
   error?: string;
+  /** The service did not accept the key, or asked for one. */
+  refused?: true;
+  /** How the owner signs in, as it is set now. */
+  signIn: SignIn;
+  /** What they can paste. Missing for a service that only has a sign-in in the browser. */
+  key?: ConnectKey;
   /** The Dot goes on by itself once it is connected. */
   waiting: boolean;
   /** The Dot has what only reads, and the server says that of none of its tools. */

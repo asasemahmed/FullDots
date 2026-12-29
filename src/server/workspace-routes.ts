@@ -78,6 +78,8 @@ const dotSchema = z
     // Tables, charts and forms in replies. null leaves it to the model.
     richReplies: z.boolean().nullable().optional(),
     manages: z.array(z.enum(MANAGE_AREAS)).optional(),
+    // Everything the owner has, at once. The other settings here stay as they are saved.
+    fullAccess: z.boolean().optional(),
     composioAllowed: z.boolean().optional(),
     composioToolkits: z
       .array(z.string().regex(/^[a-z0-9_]{1,64}$/))
@@ -398,6 +400,8 @@ export function workspaceRoutes(platform: Platform, voice: VoiceService) {
       platform.workspace.setRichReplies(created.id, data.data.richReplies);
     if (data.data.manages)
       platform.workspace.setManages(created.id, data.data.manages);
+    if (data.data.fullAccess)
+      platform.workspace.setFullAccess(created.id, true);
     if (!('unchanged' in endpointError))
       platform.workspace.setAgentEndpoint(
         created.id,
@@ -439,6 +443,7 @@ export function workspaceRoutes(platform: Platform, voice: VoiceService) {
       showGuesses,
       richReplies,
       manages,
+      fullAccess,
       fallbackModel,
       fallbackProviderId,
       reasoningEffort,
@@ -448,6 +453,9 @@ export function workspaceRoutes(platform: Platform, voice: VoiceService) {
     void learningContainerId;
     void skillDeliveryEnabled;
     void agentAuthSet;
+    const { workspace } = platform;
+    const hadFullAccess = workspace.hasFullAccess(current.id);
+    const managed = workspace.actingDot(current.id)?.manages ?? [];
     const endpointError = applyAgentEndpoint(platform, current.id, {
       agentEndpoint,
       agentAuth,
@@ -464,14 +472,19 @@ export function workspaceRoutes(platform: Platform, voice: VoiceService) {
       platform.workspace.setShowGuesses(updated.id, showGuesses);
     if (richReplies !== undefined)
       platform.workspace.setRichReplies(updated.id, richReplies);
-    if (manages !== undefined) {
-      platform.workspace.setManages(updated.id, manages);
-      // What still waits for a yes can no longer be done.
-      platform.workspace.approvals.withdraw(
-        updated.id,
-        changeToolsOf(MANAGE_AREAS.filter((area) => !manages.includes(area))),
-      );
-    }
+    if (manages !== undefined) workspace.setManages(updated.id, manages);
+    if (fullAccess !== undefined)
+      workspace.setFullAccess(updated.id, fullAccess);
+    // What still waits for a yes in a part that it may no longer change cannot be done. With Full access it
+    // may change them all, whatever is ticked.
+    const manageable = workspace.actingDot(updated.id)?.manages ?? [];
+    workspace.approvals.withdraw(
+      updated.id,
+      changeToolsOf(managed.filter((area) => !manageable.includes(area))),
+    );
+    if (hadFullAccess && !workspace.hasFullAccess(updated.id))
+      for (const { id } of platform.team.outOfReach(updated.id))
+        platform.lanes.stop(id, 'Cancelled: Full access was switched off.');
     applyComposioFields(platform.workspace.composio, updated.id, {
       composioAllowed,
       composioToolkits,

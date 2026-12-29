@@ -5,6 +5,7 @@ import type { Page } from '../server/pages';
 import { Chat } from './Chat';
 import { PageChatRequests } from './page-chat-requests';
 import { api } from './api';
+import { mayUseSpace } from './dot-access';
 export function PageConversation({
   page,
   workspace,
@@ -26,9 +27,7 @@ export function PageConversation({
   onCreateDot: () => void;
   onOpenChange: (value: boolean) => void;
 }) {
-  const dots = workspace.dots.filter((dot) =>
-    dot.spaceIds.includes(page.spaceId),
-  );
+  const dots = workspace.dots.filter((dot) => mayUseSpace(dot, page.spaceId));
   const [dotId, setDotId] = useState('');
   const dot = dots.find((dot) => dot.id === dotId) ?? dots[0];
   const [thread, setThread] = useState<Conversation>();

@@ -114,6 +114,7 @@ function Waiting({
       <DesktopTypePreview approval={approval} />
       <ApprovalDecision
         id={approval.id}
+        dotId={approval.dotId}
         onDecide={onDecide}
         change={approval.change}
         leaveOut={leftOut}

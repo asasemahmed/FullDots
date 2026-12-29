@@ -362,7 +362,7 @@ describe('importing a Dot pack', () => {
     );
     const before = workspace.dots().length;
     expect(() => importDotPack(workspace, pack)).toThrow(
-      'Spend money can only be Inherit, Ask me first or Never.',
+      'Spend money can only be Default, Ask me first or Never.',
     );
     expect(workspace.dots().length).toBe(before);
   });

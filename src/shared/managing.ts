@@ -1,7 +1,9 @@
-// What a Dot may change in FullDots itself, once its owner lets it. Every change waits for the owner, who
-// sees on a card how it is now and how it will be.
+// What a Dot may change in FullDots itself, where its owner lets it. The owner sees on a card how it is now
+// and how it will be, and decides. Only a Dot with Full access makes most changes without that.
 
-/** The parts of FullDots a Dot can be allowed to change. Each is off until the owner turns it on. */
+import type { ConnectOffer } from './connect.js';
+
+/** The parts of FullDots a Dot can be allowed to change. A new Dot has all of them, one from a pack none. */
 export const MANAGE_AREAS = ['routines', 'dots', 'connectors'] as const;
 export type ManageArea = (typeof MANAGE_AREAS)[number];
 
@@ -152,6 +154,12 @@ export interface ProposedChange {
   later?: string[];
   /** What goes with it, or cannot come back. */
   note?: string;
+  /** Something goes away with it. A Dot with Full access asks before that too. */
+  deletes?: boolean;
+  /** It is about a Dot that may do more than the one that asks, or that has Full access itself. */
+  stronger?: boolean;
+  /** What is left to do for a connector, so that the same click can do that too. */
+  connect?: ConnectOffer;
   /** It can be put back for `CHANGES_KEPT_DAYS` days. */
   undo: boolean;
 }
@@ -195,7 +203,7 @@ export const changeText = ({ rows, note, later }: ProposedChange): string =>
     ...(later?.length ? [`Left for you: ${later.join('; ')}`] : []),
   ].join('\n');
 
-/** A change that a Dot made and its owner had approved, in the list "Changed by Dots". */
+/** A change that a Dot made, in the list "Changed by Dots". */
 export interface ManagedChange {
   id: string;
   dotId: string;

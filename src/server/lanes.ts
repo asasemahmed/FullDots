@@ -3,15 +3,10 @@
 // delegation row, its task, the turn registry, approvals, handoffs, questions, budgets, and the
 // teammate's runs (stored ones incrementally, the running one from memory).
 import { EventType, type BaseEvent } from '@ag-ui/client';
-import {
-  previewLines,
-  type LaneProgress,
-  type LaneWait,
-} from '../shared/lanes.js';
-import { toolStepLabel } from '../shared/step-label.js';
+import { previewLines, type LaneProgress } from '../shared/lanes.js';
 import { readableAttachments } from '../shared/attachments.js';
 import type { Delegation } from '../shared/types.js';
-import { runUsage } from './costs/turn-usage.js';
+import { digest, laneState } from './lane-state.js';
 import type { SqliteAgentRunner } from './sqlite-runner.js';
 import type { Store } from './store.js';
 import type { TeamService } from './team-service.js';
@@ -37,7 +32,12 @@ export interface LaneDeps {
   store: Store;
   turns: Pick<TurnRegistry, 'running' | 'stop'>;
   runner: Pick<SqliteAgentRunner, 'liveRun' | 'runsAfter'>;
-  team: Pick<TeamService, 'delegate'> & Partial<Pick<TeamService, 'stopped'>>;
+  team: Pick<TeamService, 'delegate'> &
+    Partial<Pick<TeamService, 'stopped' | 'settle'>>;
+  /** Sends a message between two Dots once more. */
+  again?: (message: Delegation, batchKey: string | null) => Delegation;
+  /** Takes back what the owner was asked in a chat whose work they stop. */
+  dropRequests?: (threadId: string) => void;
   /** Aborts the background run of a task at once (the runner would notice the cancel in 100 ms). */
   abortTask?: (taskId: string) => void;
   /**
@@ -47,6 +47,7 @@ export interface LaneDeps {
   cancelRuns?: (threadId: string) => number;
 }
 
+/** What the runs of one hand-off or message came to. */
 interface RunDigest {
   /** Tokens reported by the runs read so far; null while none reported any. */
   tokens: number | null;
@@ -54,60 +55,34 @@ interface RunDigest {
   text: string;
 }
 
-/** Text written per message, the newest message last, and the tokens of a finished run. */
-function digest(events: readonly BaseEvent[]) {
-  const texts = new Map<string, string>();
-  let tokens: number | null = null;
-  let tool: { id: string; name: string; done: boolean } | undefined;
-  let last: 'text' | 'tool' | undefined;
-  let current = '';
-  for (const event of events) {
-    const data = event as BaseEvent & {
-      messageId?: string;
-      delta?: string;
-      toolCallId?: string;
-      toolCallName?: string;
-    };
-    switch (event.type) {
-      case EventType.TEXT_MESSAGE_START:
-        current = data.messageId ?? current;
-        break;
-      case EventType.TEXT_MESSAGE_CONTENT:
-      case EventType.TEXT_MESSAGE_CHUNK: {
-        const id = data.messageId ?? current;
-        current = id;
-        if (data.delta) {
-          // Re-insert so the message written to last is the newest one.
-          const text = (texts.get(id) ?? '') + data.delta;
-          texts.delete(id);
-          texts.set(id, text);
-          last = 'text';
-        }
-        break;
+/** The runs of a chat that were read so far: one or more for each hand-off and message in it. */
+interface ChatDigest {
+  lastId: number;
+  /** The one that the newest run belongs to. */
+  current?: string;
+  rows: Map<string, RunDigest>;
+}
+
+/** The hand-off or message that a run was started for, by the message it began with. */
+function startedFor(events: readonly BaseEvent[]): string | undefined {
+  const begun = events.find(({ type }) => type === EventType.RUN_STARTED) as
+    | {
+        input?: {
+          messages?: {
+            role: string;
+            metadata?: { source?: string; ref?: string };
+          }[];
+        };
       }
-      case EventType.TOOL_CALL_START:
-      case EventType.TOOL_CALL_CHUNK:
-        if (data.toolCallName && data.toolCallId) {
-          tool = { id: data.toolCallId, name: data.toolCallName, done: false };
-          last = 'tool';
-        }
-        break;
-      case EventType.TOOL_CALL_RESULT:
-        if (tool && data.toolCallId === tool.id) tool.done = true;
-        break;
-      case EventType.RUN_FINISHED: {
-        const usage = runUsage(event);
-        if (usage) tokens = (tokens ?? 0) + usage.input + usage.output;
-        break;
-      }
-    }
-  }
-  const text = [...texts.values()].filter((value) => value.trim()).at(-1);
-  return { text: text ?? '', tokens, tool, last };
+    | undefined;
+  const asked = begun?.input?.messages?.findLast(({ role }) => role === 'user');
+  return asked?.metadata?.source === 'delegation'
+    ? asked.metadata.ref
+    : undefined;
 }
 
 export class LaneService {
-  private runs = new Map<string, RunDigest & { lastId: number }>();
+  private chats = new Map<string, ChatDigest>();
 
   constructor(private deps: LaneDeps) {}
 
@@ -118,22 +93,28 @@ export class LaneService {
       .map((delegation) => this.lane(delegation, now));
   }
 
-  /** The stored runs of a teammate's chat, read once each. */
-  private stored(threadId: string): RunDigest {
-    const known = this.runs.get(threadId) ?? {
+  /** What the stored runs of one hand-off came to. Each run of a teammate's chat is read once. */
+  private stored({ id, childThreadId }: Delegation): RunDigest | undefined {
+    const { team } = this.deps.workspace;
+    const known = this.chats.get(childThreadId) ?? {
       lastId: 0,
-      tokens: null,
-      text: '',
+      rows: new Map<string, RunDigest>(),
     };
-    for (const run of this.deps.runner.runsAfter(threadId, known.lastId)) {
+    for (const run of this.deps.runner.runsAfter(childThreadId, known.lastId)) {
       const read = digest(run.events);
       known.lastId = run.id;
-      if (read.tokens !== null)
-        known.tokens = (known.tokens ?? 0) + read.tokens;
-      if (read.text.trim()) known.text = read.text;
+      const ref = startedFor(run.events);
+      // A turn that only goes on, after an approval or with the answer of another Dot, is part of the same.
+      if (ref && team.get(ref)?.childThreadId === childThreadId)
+        known.current = ref;
+      known.current ??= team.byChildThread(childThreadId)?.id ?? id;
+      const row = known.rows.get(known.current) ?? { tokens: null, text: '' };
+      if (read.tokens !== null) row.tokens = (row.tokens ?? 0) + read.tokens;
+      if (read.text.trim()) row.text = read.text;
+      known.rows.set(known.current, row);
     }
-    this.runs.set(threadId, known);
-    return known;
+    this.chats.set(childThreadId, known);
+    return known.rows.get(id);
   }
 
   private attempt(delegation: Delegation): number {
@@ -148,94 +129,18 @@ export class LaneService {
   }
 
   private lane(delegation: Delegation, now: number): LaneProgress {
-    const { workspace, store, turns, runner } = this.deps;
-    const child = delegation.childThreadId;
-    const live = runner.liveRun(child);
-    const stored = this.stored(child);
-    const liveRead = live ? digest(live.events) : undefined;
-    const running = turns.running().find((turn) => turn.threadId === child);
-    let status: LaneProgress['status'] =
-      delegation.status === 'running' ? 'queued' : delegation.status;
-    let wait: LaneWait | null = null;
-    let step: string | null = null;
-    if (delegation.status === 'running') {
-      const dotId = delegation.childDotId;
-      const dot = workspace.dot(dotId);
-      const task = store.task(delegation.taskId);
-      // The reasons a teammate that has not (re)started yet is held back, most specific first.
-      const heldBack = (): LaneWait | null =>
-        store.settings().paused || dot?.paused || task?.status === 'paused'
-          ? { kind: 'paused' }
-          : workspace.usage.overBudgetDots(now).includes(dotId)
-            ? { kind: 'budget' }
-            : turns
-                  .running()
-                  .some(
-                    (turn) => turn.dotId === dotId && turn.threadId !== child,
-                  )
-              ? { kind: 'busy' }
-              : null;
-      const approval = workspace.approvals.list({
-        status: 'pending',
-        threadId: child,
-        limit: 1,
-      })[0];
-      const handoff = workspace.handoffs
-        .list({ status: 'waiting', dotId, limit: 20 })
-        .find((row) => row.threadId === child);
-      if (running || live) {
-        status = 'working';
-        step =
-          liveRead?.tool && !liveRead.tool.done
-            ? toolStepLabel(liveRead.tool.name)
-            : liveRead?.last === 'text'
-              ? 'Writing'
-              : 'Thinking';
-      } else if (approval) {
-        status = 'waiting';
-        wait = { kind: 'approval', approval };
-      } else if (handoff) {
-        status = 'waiting';
-        wait = {
-          kind: 'handoff',
-          handoff: {
-            id: handoff.id,
-            kind: handoff.kind,
-            reason: handoff.reason,
-            dotId: handoff.dotId,
-          },
-        };
-      } else if (workspace.inbox.openQuestion(child)) {
-        status = 'waiting';
-        wait = { kind: 'question' };
-      } else if (
-        task &&
-        ['queued', 'paused', 'interrupted', 'running'].includes(task.status)
-      ) {
-        wait = heldBack();
-        status = wait
-          ? 'waiting'
-          : task.status === 'running'
-            ? 'working'
-            : 'queued';
-        if (status === 'working') step = 'Starting';
-      } else if (
-        workspace.resumes.all().some((marker) => marker.threadId === child)
-      ) {
-        // The owner answered; its resume turn is about to run.
-        wait = heldBack();
-        status = wait ? 'waiting' : 'working';
-        if (!wait) step = 'Picking up again';
-      } else {
-        status = 'waiting';
-        wait = { kind: 'stalled' };
-      }
-    }
     const finished = delegation.status !== 'running';
-    const text = liveRead?.text.trim() ? liveRead.text : stored.text;
+    const child = delegation.childThreadId;
+    // One of the messages in a chat runs at a time, and the live run is for that one.
+    const live = finished ? undefined : this.deps.runner.liveRun(child);
+    const stored = this.stored(delegation);
+    const liveText = live ? digest(live.events).text : '';
+    const { status, wait, step } = laneState(this.deps, delegation, now);
+    const text = liveText.trim() ? liveText : (stored?.text ?? '');
     const start = delegation.startedAt ?? delegation.createdAt;
     return {
       id: delegation.id,
+      origin: delegation.origin,
       parentThreadId: delegation.parentThreadId,
       parentDotId: delegation.parentDotId,
       childThreadId: child,
@@ -253,7 +158,7 @@ export class LaneService {
       finishedAt: delegation.finishedAt,
       deliveredAt: delegation.deliveredAt,
       elapsedMs: Math.max(0, (delegation.finishedAt ?? now) - start),
-      tokens: stored.tokens,
+      tokens: stored?.tokens ?? null,
       preview: previewLines(
         finished && delegation.status !== 'stopped'
           ? (delegation.result ?? text)
@@ -294,6 +199,8 @@ export class LaneService {
     for (const marker of workspace.resumes.all())
       if (marker.threadId === delegation.childThreadId)
         workspace.resumes.remove(marker.id);
+    // The chat can go on with a later message, and an old card would hold that up.
+    this.deps.dropRequests?.(delegation.childThreadId);
     if (
       turns
         .running()
@@ -304,6 +211,8 @@ export class LaneService {
         )
     )
       turns.stop(delegation.childDotId);
+    // A Dot that only waited for this one has nothing left to wait for.
+    this.deps.team.settle?.(delegation.parentThreadId);
     return stopped;
   }
 
@@ -312,6 +221,12 @@ export class LaneService {
     let stopped = this.deps.cancelRuns?.(parentThreadId) ?? 0;
     for (const delegation of this.deps.workspace.team.forParent(parentThreadId))
       stopped += this.stop(delegation.id);
+    // What came back and was not read yet would start the next turn.
+    const { resumes } = this.deps.workspace;
+    for (const { id, kind, threadId } of resumes.all())
+      if (kind === 'delegation' && threadId === parentThreadId)
+        resumes.remove(id);
+    this.deps.team.settle?.(parentThreadId);
     return stopped;
   }
 
@@ -327,6 +242,10 @@ export class LaneService {
       throw new LaneError('Only failed or stopped work can be tried again.');
     if (workspace.team.retryOfThis(id))
       throw new LaneError('This work was already tried again.');
+    if (workspace.team.newestIn(delegation.childThreadId)?.id !== id)
+      throw new LaneError(
+        'A newer message followed in this conversation. Ask for it again in the chat instead.',
+      );
     if (this.attempt(delegation) >= MAX_ATTEMPTS)
       throw new LaneError(
         `This work was tried ${MAX_ATTEMPTS} times. Hand it over again in the chat instead.`,
@@ -339,9 +258,13 @@ export class LaneService {
       throw new LaneError(
         `${member.paused ? member.name : lead.paused ? lead.name : 'Every Dot'} is paused. Resume it first.`,
       );
+    if (!store.settings().researchAllowed)
+      throw new LaneError(
+        'Public-page research is off in Settings, and work between Dots needs it. Switch it on first.',
+      );
     if (workspace.rules.get(lead.id).hand_off_work === 'never')
       throw new LaneError(
-        `${lead.name}'s rules say it never hands work over. Change the rule first.`,
+        `${lead.name}'s rules say it never hands work over. Change that first in its settings, under When it asks you.`,
       );
     // Joins its batch while the others still work, so the results go back together.
     const batchKey =
@@ -352,6 +275,8 @@ export class LaneService {
         ? delegation.batchKey
         : null;
     try {
+      if (delegation.origin === 'message' && this.deps.again)
+        return this.deps.again(delegation, batchKey);
       return this.deps.team.delegate({
         fromDotId: lead.id,
         threadId: delegation.parentThreadId,
@@ -360,6 +285,8 @@ export class LaneService {
         deliverable: delegation.deliverable,
         batchKey,
         retryOf: delegation.id,
+        ...(delegation.work ? { work: delegation.work } : {}),
+        holdOutgoing: !!store.task(delegation.taskId)?.holdOutgoing,
       });
     } catch (error) {
       throw new LaneError(

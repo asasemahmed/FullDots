@@ -1,4 +1,11 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import {
+  useContext,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import {
   Clock,
   Hand,
@@ -20,12 +27,16 @@ import type {
   PendingApprovalResult,
   UnseenFact,
 } from '../shared/types';
+import { prettyName } from '../shared/connector-presets';
 import { keptParts, type ProposedChange } from '../shared/managing';
 import { TAKE_BACK_TOOLS } from '../shared/take-back';
 import type { ApprovalToolResult } from './chat-turns';
 import { api } from './api';
 import { ConnectorLogo } from './connector-logos';
 import { ChangeCard, type LeaveOut } from './managing/ChangeCard';
+import { RunNote } from './managing/ConnectCard';
+import { afterApproval, ConnectingContext } from './managing/connecting';
+import { KeyField } from './managing/KeyField';
 import { setLeftOut, useLeftOut } from './managing/left-out';
 import { OutsideNote } from './outside-text/OutsideNote';
 import { escapePreviewText } from './visible-text';
@@ -248,9 +259,12 @@ export function ApprovalDecision({
   defaultNoteOpen = false,
   change,
   leaveOut = [],
+  dotId,
 }: {
   id: string;
   onDecide: DecideApproval;
+  /** The Dot that asked. A connector is connected with the same click when it is known. */
+  dotId?: string;
   idPrefix?: string;
   /** Extra content at the start of the button row (for example "Open conversation"). */
   leading?: ReactNode;
@@ -263,6 +277,9 @@ export function ApprovalDecision({
   const [noteOpen, setNoteOpen] = useState(defaultNoteOpen);
   const [busy, setBusy] = useState<'approve' | 'deny'>();
   const [error, setError] = useState('');
+  const [key, setKey] = useState('');
+  const connecting = useContext(ConnectingContext);
+  const offer = connecting && dotId ? change?.connect : undefined;
   const uid = useId();
   // "Add a note" disappears when pressed: the field it opens takes the focus.
   const noteField = useRef<HTMLTextAreaElement>(null);
@@ -272,16 +289,35 @@ export function ApprovalDecision({
     focusNote.current = false;
     noteField.current?.focus();
   }, [noteOpen]);
+  const answer = (decision: 'approve' | 'deny') =>
+    onDecide(
+      id,
+      decision,
+      note.trim() || undefined,
+      leaveOut.length ? leaveOut : undefined,
+    );
+  /** The yes and what comes after it, in one click. It goes on when this card has lost its buttons. */
+  const connect = () => {
+    if (!offer || !connecting || !dotId) return;
+    setBusy('approve');
+    setError('');
+    const find = async () => {
+      try {
+        await answer('approve');
+      } finally {
+        setBusy(undefined);
+      }
+      return afterApproval(dotId, id);
+    };
+    if (offer.signIn === 'browser') connecting.signIn(id, find);
+    else connecting.connect(id, find, key.trim() || undefined);
+    setKey('');
+  };
   const decide = async (decision: 'approve' | 'deny') => {
     setBusy(decision);
     setError('');
     try {
-      await onDecide(
-        id,
-        decision,
-        note.trim() || undefined,
-        leaveOut.length ? leaveOut : undefined,
-      );
+      await answer(decision);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not save your answer.');
     } finally {
@@ -292,8 +328,24 @@ export function ApprovalDecision({
   const parts = change?.parts ?? [];
   const kept = keptParts(parts, leaveOut).size;
   const some = kept < parts.length;
+  const yes = offer
+    ? offer.signIn === 'browser'
+      ? `Sign in${offer.presetId ? ` to ${prettyName(offer.presetId)}` : ''}`
+      : 'Connect'
+    : some && kept
+      ? `Approve ${kept} of ${parts.length}`
+      : 'Approve';
   return (
     <div className="approval-decision" aria-busy={!!busy}>
+      {offer?.key && (
+        <KeyField
+          keyOf={offer.key}
+          host={offer.host}
+          value={key}
+          disabled={!!busy}
+          onChange={setKey}
+        />
+      )}
       {noteOpen && (
         <div className="approval-note-field">
           <label htmlFor={field} className="approval-note-label">
@@ -331,6 +383,16 @@ export function ApprovalDecision({
               Add a note
             </button>
           )}
+          {offer?.key && (
+            <button
+              type="button"
+              className="approval-link"
+              disabled={!!busy}
+              onClick={() => void decide('approve')}
+            >
+              Add it, paste the key later
+            </button>
+          )}
         </div>
         <div className="approval-buttons">
           <button
@@ -351,8 +413,10 @@ export function ApprovalDecision({
           <button
             type="button"
             className="approval-btn is-primary"
-            disabled={!!busy || (some && !kept)}
-            onClick={() => void decide('approve')}
+            disabled={
+              !!busy || (some && !kept) || (!!offer?.key && !key.trim())
+            }
+            onClick={() => (offer ? connect() : void decide('approve'))}
           >
             {busy === 'approve' && (
               <LoaderCircle
@@ -361,11 +425,7 @@ export function ApprovalDecision({
                 aria-hidden="true"
               />
             )}
-            {busy === 'approve'
-              ? 'Approving…'
-              : some && kept
-                ? `Approve ${kept} of ${parts.length}`
-                : 'Approve'}
+            {busy === 'approve' ? (offer ? 'Connecting…' : 'Approving…') : yes}
           </button>
         </div>
       </div>
@@ -838,6 +898,12 @@ export function ApprovalCard({
     result.status === 'handoff' ? 'pending' : (approval?.status ?? 'pending');
   const approvalId = result.status === 'handoff' ? '' : result.approvalId;
   const leftOut = useLeftOut(approvalId);
+  const connecting = useContext(ConnectingContext);
+  // Until the Dot has made the connector; then the card under its reply tells how it goes on.
+  const run =
+    approvalId && connecting?.run?.ref === approvalId
+      ? connecting.run
+      : undefined;
   useEffect(() => {
     if (status !== 'pending') setLeftOut(approvalId, []);
   }, [status, approvalId]);
@@ -924,6 +990,16 @@ export function ApprovalCard({
           onDecide={onDecide}
           change={approval?.change}
           leaveOut={leftOut}
+          dotId={approval?.dotId}
+        />
+      )}
+      {run && !run.connectorId && (
+        // The yes is given, so only the sign-in can be left.
+        <RunNote
+          run={run}
+          onCancel={
+            run.phase === 'waiting' ? () => connecting?.cancel() : undefined
+          }
         />
       )}
     </section>

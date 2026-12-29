@@ -23,6 +23,11 @@ const GOES_ON: readonly string[] = [
 
 /** The owner asked by voice and hears the answer. */
 export const SPOKEN = { spoken: true } as const;
+export const wasSpoken = (messages: readonly Asked[]): boolean =>
+  !!(
+    messages.findLast(({ role }) => role === 'user')?.metadata as
+      Origin | undefined
+  )?.spoken;
 
 /** Only where the owner reads the reply in FullDots: not in Slack, by voice, or for another Dot. */
 export function mayDraw({

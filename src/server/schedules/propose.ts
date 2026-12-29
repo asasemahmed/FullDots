@@ -22,7 +22,7 @@ const UNITS = {
 const YEAR_SECONDS = 31_536_000;
 
 export const KINDS_TEXT =
-  'check: you only look, and the owner hears from you only when there is something to tell. repeat: you do the work each time and report it.';
+  'check: you look, and the owner hears from you only when there is something to tell. repeat: you do it and report each time.';
 /** What to do and when, as a Dot writes it down. */
 export const scheduleFields = {
   task: z
@@ -31,21 +31,19 @@ export const scheduleFields = {
     .min(3)
     .max(4000)
     .describe(
-      'What to do in each run, in the owner\'s language, complete enough to be understood weeks from now: name the pages, links and people instead of "this". For a check also say what the owner wants to hear about.',
+      "What to do in each run, in the owner's language, clear also weeks from now: name pages, links and people. For a check also what the owner wants to hear about.",
     ),
   time: z
     .string()
     .refine(isClockTime, 'Write the time as HH:MM.')
     .optional()
-    .describe("A time of day on the owner's clock, as HH:MM."),
+    .describe("HH:MM on the owner's clock."),
   days: z
     .array(z.number().int().min(1).max(7))
     .min(1)
     .max(7)
     .optional()
-    .describe(
-      'With `time`: the days it runs, 1 is Monday and 7 is Sunday. Leave it out for every day.',
-    ),
+    .describe('With `time`: 1 is Monday, 7 is Sunday. None means every day.'),
   every: z
     .object({
       amount: z.number().int().min(1).max(100_000),
@@ -56,9 +54,7 @@ export const scheduleFields = {
       message: 'Wait at most one year between two runs.',
     })
     .optional()
-    .describe(
-      'Instead of `time`: how long to wait between two runs, for example 30 days.',
-    ),
+    .describe('Instead of `time`: how long to wait between two runs.'),
 };
 interface When {
   time?: string;

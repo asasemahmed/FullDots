@@ -6,7 +6,6 @@ import {
 } from '../shared/connector-config.js';
 import { connectorPresets } from '../shared/connector-presets.js';
 import type {
-  AskedConnector,
   Connector,
   ConnectorConfig,
   ConnectorView,
@@ -20,12 +19,16 @@ import {
 import type { ConnectorStore } from './connector-store.js';
 import type { ConnectorRegistry } from './connectors.js';
 import type { WorkspaceStore } from './workspace.js';
+import { askedConnector } from './new-connectors/asked.js';
 import { RegistryError, searchRegistry } from './registry-client.js';
 
 export interface ConnectorRoutesDeps {
   store: ConnectorStore;
   registry: ConnectorRegistry;
-  workspace: Pick<WorkspaceStore, 'dot' | 'connectorAsks'>;
+  workspace: Pick<
+    WorkspaceStore,
+    'dot' | 'actingDot' | 'hasFullAccess' | 'connectorAsks'
+  >;
   /** Changing a connector's url or auth drops its stored authorization. */
   connectorAuth: Pick<ConnectorAuthStore, 'clear'>;
   /** Keys the owner pastes. They come in with a connector and never go out again. */
@@ -178,6 +181,7 @@ const invalidMessage = (error: z.ZodError) =>
 export function connectorRoutes(deps: ConnectorRoutesDeps) {
   const { store, registry, workspace, connectorAuth, connectorKeys } = deps;
   const { allowStdio } = deps;
+  const { connectorAsks } = workspace;
   const registrySearch = !!deps.registrySearch;
   const app = new Hono();
 
@@ -199,9 +203,11 @@ export function connectorRoutes(deps: ConnectorRoutesDeps) {
   ) => send(c, { error, errors, warnings }, status);
   /** With the Dot that waits for it, so that its page can lead back to the chat. */
   const withDot = (view: ConnectorView): ConnectorView => {
-    const { connectorAsks } = workspace;
-    const ask = connectorAsks.isWaiting(view.id) && connectorAsks.get(view.id);
-    if (!ask || !workspace.dot(ask.dotId)?.manages?.includes('connectors'))
+    const ask = connectorAsks.waiting(view.id).at(-1);
+    if (
+      !ask ||
+      !workspace.actingDot(ask.dotId)?.manages?.includes('connectors')
+    )
       return view;
     const { dotId, threadId } = ask;
     return { ...view, waitingDot: { dotId, threadId } };
@@ -386,27 +392,39 @@ export function connectorRoutes(deps: ConnectorRoutesDeps) {
   app.get('/dots/:id/connectors', (c) => {
     const id = c.req.param('id');
     if (!workspace.dot(id)) return fail(c, 404, 'Dot not found.');
-    return send(c, { grants: store.grants(id) }, 200);
+    return send(
+      c,
+      {
+        grants: store.grants(id),
+        // It may use every connector now, whatever the list says.
+        ...(workspace.hasFullAccess(id) ? { full: true } : {}),
+      },
+      200,
+    );
   });
 
-  /** A connector this Dot asked for; null once it is gone. */
+  /** A connector this Dot asked for in a chat; null once it is gone. */
   app.get('/dots/:id/connectors/:connectorId', (c) => {
-    const { id, connectorId } = c.req.param();
-    if (!workspace.dot(id)) return fail(c, 404, 'Dot not found.');
-    const view = registry.view(connectorId);
-    if (!view) return send(c, { connector: null }, 200);
-    const { state, error, tools } = view.status;
-    const connector: AskedConnector = {
-      presetId: view.presetId,
-      state,
-      ...(error ? { error } : {}),
-      waiting: workspace.connectorAsks.isWaiting(connectorId),
-      noneRead:
-        tools.length > 0 &&
-        store.grant(id, connectorId)?.tools === '*' &&
-        !tools.some((tool) => tool.readOnly),
-    };
-    return send(c, { connector }, 200);
+    const { id: dotId, connectorId } = c.req.param();
+    if (!workspace.dot(dotId)) return fail(c, 404, 'Dot not found.');
+    const threadId = c.req.query('threadId') ?? '';
+    return send(
+      c,
+      {
+        connector: askedConnector(
+          {
+            workspace: {
+              connectors: store,
+              connectorAsks,
+              actingDot: (id) => workspace.actingDot(id),
+            },
+            registry,
+          },
+          { connectorId, dotId, threadId },
+        ),
+      },
+      200,
+    );
   });
 
   app.put('/dots/:id/connectors', async (c) => {

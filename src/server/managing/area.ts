@@ -21,6 +21,8 @@ export interface Author {
   turnId: string;
   /** The approval that this turn makes use of. */
   approvalId?: string;
+  /** Nobody was asked: the Dot has Full access. */
+  notAsked?: boolean;
 }
 
 /** The outside text a Dot had in front of it when it wrote something; an empty list when there was none. */
@@ -91,6 +93,11 @@ export interface Area {
     args: Record<string, unknown>,
     by: Author,
   ): Plan | { error: string };
+  /** The result of a call that changes nothing by itself, such as one that opens a card to choose on. */
+  answer?(
+    tool: string,
+    args: Record<string, unknown>,
+  ): Record<string, unknown> | undefined;
   /** The same call without the pieces that the owner left out. */
   without?(
     tool: string,

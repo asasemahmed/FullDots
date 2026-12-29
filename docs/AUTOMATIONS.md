@@ -23,16 +23,18 @@ Repeats, checks and goals take an optional run limit ("Stop after"). When it is 
 
 ### Just say it
 
-You can also ask for it in a chat: "Look at our status page every weekday at 8 and tell me when something is wrong." The Dot fills in the form and shows it as a card under its reply, with what it will do and when. **Turn on** starts it, and **Change** opens the form with everything filled in. Nothing is scheduled before you press the button, and the card shows later whether it is on.
+You can also ask for it in a chat: "Look at our status page every weekday at 8 and tell me when something is wrong." The Dot fills in what it will do and when, and asks for your approval on a card. **Approve** starts it, and nothing is scheduled before that. A Dot can plan repeating work, checks and goals this way, with a limit on the number of runs if you want one, and work for one later time within a week: "Tomorrow at 9, collect the news on X." See [Let a Dot change its routines](#let-a-dot-change-its-routines).
 
-A Dot can propose repeating work and checks. For a goal and for a limit on the number of runs, use the clock button. It cannot propose anything in background work, in a group chat or in Slack and Telegram. A Dot that may [change its routines](#let-a-dot-change-its-routines) asks for your approval instead. It can also set goals and limits, and work for one later time within a week: "Tomorrow at 9, collect the news on X."
+When you have turned off **Routines** for a Dot, it can still propose repeating work and checks. The card under its reply then has **Turn on**, which starts it, and **Change**, which opens the form with everything filled in. For a goal or a limit on the number of runs, use the clock button.
+
+A Dot cannot do this in background work, in a group chat or in Slack and Telegram.
 
 ### Let a Dot change its routines
 
-A routine is work that a Dot does by itself at set times: a schedule, a [check](#checks), a goal, or work for one later time within a week. Turn on **Managing FullDots → Routines** in the Dot form, and you can ask the Dot in a chat to create, change, pause, resume, run or delete its routines. It is off for every Dot until you turn it on, and it does not travel in an exported Dot.
+A routine is work that a Dot does by itself at set times: a schedule, a [check](#checks), a goal, or work for one later time within a week. You can ask a Dot in a chat to create, change, pause, resume, run or delete its routines. This is on for every Dot. To keep a Dot from it, open its form and turn off **Routines** under **Other Dots → Managing FullDots**. A Dot that you imported from a file starts with it off.
 
-- **You see every change first.** The card shows the task, the time and the end of the routine as they are and as they would be, and when it runs next, in FullDots' words and not in the Dot's. It asks in every approval mode, and there is no **Allow** for it. See [Changes in FullDots](APPROVALS.md#changes-in-fulldots).
-- **FullDots makes the change itself**, exactly as you approved it. When something else changed the routine in between, nothing happens and you get a new card.
+- **You see every change first.** The card shows the task, the time and the end of the routine as they are and as they would be, and when it runs next, in FullDots' words and not in the Dot's. It asks in every approval mode, and there is no **Allow** for it. Only a Dot with [Full access](APPROVALS.md#full-access) makes and changes its routines without a card, and still asks before it deletes one. See [Changes in FullDots](APPROVALS.md#changes-in-fulldots).
+- **FullDots makes the change itself**, exactly as the card says. When something else changed the routine in between, nothing happens and you get a new card.
 - **Only in your own chat with the Dot.** Not in background work, so a routine cannot plan more routines, and not for a teammate, in a group chat, in Slack or in Telegram.
 - **Only its own.** A Dot reaches the routines of the chats it runs, no triggers and no other Dot's work. It can have made 20 at most at the same time.
 - **Ask why it did not run.** The Dot sees the last run of its routines, what went wrong and whether one waits for you.
@@ -133,7 +135,7 @@ You also get it as one or two sentences through the [notification webhook](APPRO
 
 ## Results and questions in the Inbox
 
-When a background turn finishes (a scheduled task, a [check](#checks) with news, a goal run, a trigger, the turn in which a Dot receives its teammates' results, the turn after you answered a question, or the one that did what you signed), FullDots writes one **Finished work** item in the [Inbox](APPROVALS.md#the-inbox): a short title such as "Scout finished a scheduled task" and the first 600 characters of the Dot's final reply. If the Dot had to guess something, [its guesses](UI.md#in-a-chat) are listed there too. Nothing else from the turn is copied. Your own chat turns write nothing, and neither does a teammate's turn on handed-over work (its result goes to the Dot that asked). A turn that ended waiting for you (an approval, a handoff or a question) writes no result: its own Inbox item stands for it.
+When a background turn finishes (a scheduled task, a [check](#checks) with news, a goal run, a trigger, the turn in which a Dot receives its teammates' results or the last answer of another Dot, the turn after you answered a question, or the one that did what you signed), FullDots writes one **Finished work** item in the [Inbox](APPROVALS.md#the-inbox): a short title such as "Scout finished a scheduled task" and the first 600 characters of the Dot's final reply. If the Dot had to guess something, [its guesses](UI.md#in-a-chat) are listed there too. Nothing else from the turn is copied. Your own chat turns write nothing, and neither does a Dot's turn on work or a message from another Dot (its result goes to the Dot that asked). A turn that ended waiting for you (an approval, a handoff or a question) writes no result: its own Inbox item stands for it.
 
 A Dot working in the background can ask you something with `ask_owner({ question })`. The question lands in the Inbox under **Questions**, the turn ends with a short note, and scheduled work in that conversation waits. Your answer starts one new turn in the same conversation; skipping the question starts one too, telling the Dot there is no answer. A Dot cannot use `ask_owner` in a chat with you: there it simply asks in its reply.
 

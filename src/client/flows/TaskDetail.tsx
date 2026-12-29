@@ -24,7 +24,7 @@ export function TaskDetail({
   onOpenThread,
 }: {
   task: ListedTask;
-  dots: readonly Pick<Dot, 'id' | 'name'>[];
+  dots: readonly Pick<Dot, 'id' | 'name' | 'fullAccess'>[];
   settings: Settings;
   mutate: Mutate;
   onOpenThread: (id: string) => void;
@@ -57,11 +57,13 @@ export function TaskDetail({
     setBusy(false);
     return saved;
   };
+  const maker = dots.find(({ id }) => id === task.createdBy);
   return (
     <section className="task-detail-card">
       <TaskText
         task={task}
-        madeBy={dots.find(({ id }) => id === task.createdBy)?.name}
+        madeBy={maker?.name}
+        fullAccess={!!maker?.fullAccess}
         busy={busy}
         change={change}
       />

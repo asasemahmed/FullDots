@@ -5,7 +5,7 @@ const api = vi.hoisted(() => vi.fn());
 const menu = vi.hoisted(() => ({
   items: [] as { label: string; action: () => unknown }[],
 }));
-vi.mock('../src/client/api', () => ({ api }));
+vi.mock('../src/client/api', () => ({ api, authHeaders: () => ({}) }));
 vi.mock('../src/client/editor/DocumentMenu', () => ({
   DocumentMenu: ({ items }: { items: typeof menu.items }) => {
     menu.items = items;

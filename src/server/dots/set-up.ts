@@ -47,7 +47,7 @@ export const setUpInput = z
         z
           .object({
             name: dotName.describe(
-              'A new name for a new Dot. The name of a Dot that is there puts that one in the team; then give only what it `does`.',
+              'A new name. That of a Dot that is there puts it in the team; then give only what it `does`.',
             ),
             ...newDotFields,
             does: z
@@ -69,7 +69,7 @@ export const setUpInput = z
         name: z.string().trim().min(1).max(TEAM_NAME_MAX),
         about: z.string().trim().max(TEAM_DESCRIPTION_MAX).optional(),
         lead: dotName.describe(
-          'The name of the Dot that gets a request, hands the parts out and puts the results together.',
+          'The name of the Dot that gets a request and puts the results together.',
         ),
       })
       .strict()
@@ -79,7 +79,7 @@ export const setUpInput = z
       .max(5)
       .optional()
       .describe(
-        'What only the owner can do afterwards, such as connecting an app for a Dot. One short line each.',
+        'What only the owner can do afterwards, such as connecting an app. Short lines.',
       ),
   })
   .strict();
@@ -169,7 +169,10 @@ export class SetUp {
     const fresh = members.filter(({ there }) => !there);
     const parts = this.parts(input, members);
     const common = newDots.standard(asker).map(({ label, after }) => ({
-      label: `Each new Dot ${label.charAt(0).toLowerCase()}${label.slice(1)}`,
+      label:
+        label === 'Model'
+          ? 'The model of each new Dot'
+          : `Each new Dot ${label.charAt(0).toLowerCase()}${label.slice(1)}`,
       after,
     }));
     const routines = fresh.filter(({ routine }) => routine).length;
@@ -197,7 +200,7 @@ export class SetUp {
         common,
         tryable: tryableIn(members),
         ...(input.later?.length ? { later: input.later } : {}),
-        ...(note ? { note } : {}),
+        ...(note ? { note, stronger: true } : {}),
         undo: true,
       },
       input,
@@ -206,7 +209,7 @@ export class SetUp {
         members.map(({ there }) => there && this.deps.stampOf(there.id)),
       ]),
       make: () => {
-        const { targets, start } = this.make(input, members, by);
+        const { targets, start, made } = this.make(input, members, by);
         changed();
         return {
           targetId: `${SETUP}${targets.join(',')}`,
@@ -215,11 +218,12 @@ export class SetUp {
           more: {
             ...(input.later?.length
               ? {
-                  note: 'It is done. Tell the owner so in one short sentence, and then what is left for them to do. Do not call it again.',
+                  note: 'It is done; do not call it again. If the owner asked for more that needs this, go on with it now in this same reply, for example write to a new Dot with message_dot. Then tell the owner in one short sentence that it is set up, and what is left for them to do.',
                   leftForTheOwner: input.later,
                 }
               : {}),
             start,
+            newDots: made,
           },
         };
       },
@@ -406,7 +410,11 @@ export class SetUp {
     input: SetUpInput,
     members: Member[],
     by: Author,
-  ): { targets: string[]; start: SetUpStart } {
+  ): {
+    targets: string[];
+    start: SetUpStart;
+    made: { id: string; name: string }[];
+  } {
     const { workspace, newDots, routines, teamTarget } = this.deps;
     const dots: string[] = [];
     const tasks: string[] = [];
@@ -421,11 +429,15 @@ export class SetUp {
       members.forEach(({ routine }, at) => {
         if (routine) tasks.push(routine.make(ids[at]!));
       });
+      const made = members.flatMap((member, at) =>
+        member.there ? [] : [{ id: ids[at]!, name: nameOf(member) }],
+      );
       if (!input.team) {
         const first = members.findIndex(({ there }) => !there);
         return {
           targets: dots,
           start: { is: 'dot', id: ids[first]!, name: nameOf(members[first]!) },
+          made,
         };
       }
       // The last one, because it is the only piece that cannot be erased.
@@ -448,6 +460,7 @@ export class SetUp {
       return {
         targets: [...dots, teamTarget(team.id)],
         start: { is: 'team', id: team.id, name },
+        made,
       };
     } catch (error) {
       each(teams, (id) => workspace.teams.archive(id));

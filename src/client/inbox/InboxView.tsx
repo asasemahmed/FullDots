@@ -35,6 +35,7 @@ import { BriefButton, BriefForm } from '../brief/BriefSchedule';
 import { ComingReminders } from '../reminders/ComingReminders';
 import { ReminderCard } from '../reminders/ReminderCard';
 import type { ReminderActions } from '../reminders/ReminderForm';
+import { ConnectNews } from '../managing/ConnectNews';
 import { SigningFolderCard } from '../signing/SigningFolderCard';
 import {
   VoiceNoteCard,
@@ -422,6 +423,10 @@ export function InboxView(props: InboxViewProps) {
         />
       )}
 
+      <ConnectNews
+        approvals={inbox?.approvals ?? []}
+        onOpenThread={props.onOpenThread}
+      />
       {present.length > 1 && (
         <nav className="inbox-jump" aria-label="Inbox sections">
           {present.map((section) => (

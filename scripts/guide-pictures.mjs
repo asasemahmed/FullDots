@@ -355,25 +355,23 @@ root = Form("Offer for a website", [Field("Client"), Field("Package", "choice", 
       await say(
         'Every weekday at 8, look at the status page of our host and tell me when something is wrong.',
         [
-          use('propose_schedule', {
+          use('change_routine', {
+            action: 'create',
             kind: 'check',
             task: 'Look at the status page of our host (status.example.com). Tell me about outages in our region, and when they are over.',
             time: '08:00',
             days: [1, 2, 3, 4, 5],
           }),
-          'I filled it in for you. Turn it on when it fits.',
+          { job: 'I filled it in for you. It starts when you approve it.' },
         ],
       );
-      await page.waitForSelector('.sched-card');
+      await page.waitForSelector('text=It starts when');
+      await page.getByText('Needs your approval').scrollIntoViewIfNeeded();
       await take('flow-card');
-      await page
-        .locator('.sched-card')
-        .getByRole('button', { name: 'Turn on' })
-        .click();
-      await page.waitForSelector('.sched-card-on');
+      await page.getByRole('button', { name: 'Approve' }).click();
+      await page.waitForSelector('text=Done.');
 
       // A Dot changes its routine
-      await api(`/dots/${scout.id}`, 'PUT', { manages: ['routines'] });
       const [routine] = (await api('/state')).tasks;
       next.push(
         use('change_routine', {
@@ -399,9 +397,6 @@ root = Form("Offer for a website", [Field("Client"), Field("Package", "choice", 
       await wait(2500);
 
       // A Dot makes another Dot
-      await api(`/dots/${scout.id}`, 'PUT', {
-        manages: ['dots', 'connectors'],
-      });
       await newChat();
       await say('Make me a Dot that reads the press for our studio.', [
         use('change_dot', {

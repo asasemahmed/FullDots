@@ -163,8 +163,18 @@ describe('a lesson', () => {
     settings.paused = true;
     expect(await why()).toContain('is paused');
     settings = { paused: false, memoryAllowed: false };
-    expect(await why()).toContain('may not use saved memories');
+    expect(await why()).toContain('Turn them on in Settings → General first.');
     settings.memoryAllowed = true;
+    const own = {
+      name: dot.name,
+      instructions: dot.instructions,
+      researchAllowed: dot.researchAllowed,
+    };
+    ws.updateDot(dot.id, { ...own, memoryAllowed: false });
+    expect(await why()).toContain(
+      'Turn them on in its settings, under Memory, first.',
+    );
+    ws.updateDot(dot.id, { ...own, memoryAllowed: true });
     ws.usage.setBudget(dot.id, 1);
     ws.usage.record(dot.id, used(5, 5));
     expect(await why()).toContain('token budget');

@@ -1,0 +1,224 @@
+/* Settings of a Dot as rows: one surface for a topic, hairlines between its rows, names at the left and what
+   is set at the right. The parts of the Dot form and the panel beside the chat share them. Doubled class
+   names win over the rules for plain elements, which load later. */
+.dot-list {
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--surface-6);
+  border-radius: 12px;
+  background: var(--surface-0);
+  list-style: none;
+}
+.dot-list > * + * {
+  box-shadow: 0 -1px var(--surface-6);
+}
+/* What a row paints on hover stays inside the round corners. */
+.dot-list > :first-child {
+  border-top-left-radius: 11px;
+  border-top-right-radius: 11px;
+}
+.dot-list > :last-child {
+  border-bottom-right-radius: 11px;
+  border-bottom-left-radius: 11px;
+}
+.dot-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: 44px;
+  padding: 6px 16px;
+}
+.dot-row-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+.dot-row-title {
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+}
+.dot-row-help,
+.dot-list-note {
+  color: var(--text-muted);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 20px;
+  text-wrap: pretty;
+}
+.dot-list-note {
+  margin: 0;
+}
+.dot-list-note.is-problem {
+  color: var(--danger);
+}
+/* One line, cut where the room ends. */
+.dot-cut {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dot-vh {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* The choice at the end of a row: plain text with an arrow, both where the other rows have theirs. */
+:root {
+  --dot-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23636363' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+}
+[data-theme='dark'] {
+  --dot-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23999999' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+}
+select.dot-select.dot-select {
+  flex: none;
+  width: auto;
+  max-width: 60%;
+  height: 32px;
+  margin: 0 -8px 0 0;
+  padding: 0 32px 0 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent var(--dot-arrow) no-repeat right 4px center / 16px;
+  color: var(--text-muted);
+  font-size: 13px;
+  line-height: 20px;
+  text-align: right;
+  text-align-last: right;
+  text-overflow: ellipsis;
+  appearance: none;
+  /* As wide as what is chosen, where the browser can do that. */
+  field-sizing: content;
+  cursor: pointer;
+}
+select.dot-select.dot-select:hover:not(:disabled) {
+  background-color: var(--surface-3);
+  color: var(--text);
+}
+select.dot-select.dot-select:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: 0;
+}
+select.dot-select.dot-select:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+select.dot-select.dot-select[data-set='true'] {
+  color: var(--text);
+  font-weight: 500;
+}
+.dot-select option {
+  background: var(--surface-0);
+  color: var(--text);
+  font-weight: 400;
+}
+
+/* Drawn here: with a dark accent colour, browsers fill the box of what is not ticked. */
+input.dot-check.dot-check {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  padding: 0;
+  border: 1.5px solid var(--faint-3);
+  border-radius: 5px;
+  background: var(--surface-0);
+  appearance: none;
+  cursor: inherit;
+}
+input.dot-check.dot-check:checked {
+  border-color: var(--solid-1);
+  background: var(--solid-1);
+}
+input.dot-check.dot-check:checked::before {
+  width: 12px;
+  height: 12px;
+  background: var(--on-solid);
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+  content: '';
+}
+input.dot-check.dot-check:disabled {
+  opacity: 0.45;
+}
+input.dot-check.dot-check:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: 2px;
+}
+
+/* An action that is there when somebody looks for it. */
+button.dot-quiet.dot-quiet {
+  flex: none;
+  gap: 4px;
+  height: 32px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 20px;
+}
+.dot-row > button.dot-quiet.dot-quiet:last-child {
+  margin-right: -8px;
+}
+button.dot-quiet.dot-quiet:hover:not(:disabled) {
+  background: var(--surface-3);
+  color: var(--text);
+}
+button.dot-quiet.dot-quiet:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: 0;
+}
+
+/* A setting with a choice, among the switches of the form or under a list of models. */
+.dlg-switch-row.dot-choice-row.dot-choice-row.dot-choice-row {
+  background: none;
+  cursor: default;
+}
+/* A name without help stays on one line, and a long choice is cut instead. */
+.dlg-switch-row.dot-choice-row > .dlg-switch-text:not(:has(small)) {
+  flex: 1 0 auto;
+}
+.dot-choice-row
+  > .dlg-switch-text:not(:has(small))
+  + select.dot-select.dot-select {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+.mp-foot > .dlg-switch-row.dot-choice-row.dot-choice-row {
+  flex: 1;
+  min-height: 0;
+  padding: 0;
+  background: none;
+}
+.mp-foot > .dot-choice-row small {
+  display: none;
+}
+
+@media (max-width: 640px) {
+  select.dot-select.dot-select,
+  button.dot-quiet.dot-quiet {
+    height: 40px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .dot-select,
+  .dot-quiet {
+    transition:
+      background-color 0.15s,
+      color 0.15s;
+  }
+}

@@ -7,7 +7,7 @@ import { randomUUID } from 'node:crypto';
 import { defineTool } from '@copilotkit/runtime/v2';
 import type { RunAgentInput } from '@ag-ui/core';
 import { z } from 'zod';
-import { TURN_SOURCES, type Dot, type TurnSource } from '../shared/types.js';
+import { startedWith, type Dot } from '../shared/types.js';
 import type { NewResumeMarker } from './resume-store.js';
 import { DELEGATIONS_PER_TURN, type HandOffCounter } from './team-service.js';
 import type { WorkspaceStore } from './workspace.js';
@@ -43,7 +43,7 @@ export function dotTurnsInARow(messages: Messages): number {
     if (message.role !== 'user') continue;
     const source = sourceOf(message);
     if (source === 'relay') relays++;
-    else if (!TURN_SOURCES.includes(source as TurnSource)) break;
+    else if (!startedWith(source)) break;
   }
   return relays + 1;
 }

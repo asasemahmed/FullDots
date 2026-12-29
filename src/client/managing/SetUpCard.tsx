@@ -17,17 +17,19 @@ export function SetUpCard({
   const label = is === 'team' ? 'Open the team' : `Open ${name}`;
   return (
     <section className="connect-card" aria-label={label}>
-      <div>
-        <strong>{name}</strong>
-        <span>
-          {is === 'team'
-            ? 'Your team is ready. Give it its first job.'
-            : 'Your new Dot is ready. Give it its first job.'}
-        </span>
+      <div className="connect-head">
+        <div>
+          <strong>{name}</strong>
+          <span>
+            {is === 'team'
+              ? 'Your team is ready. Give it its first job.'
+              : 'Your new Dot is ready. Give it its first job.'}
+          </span>
+        </div>
+        <button type="button" className="connect-button" onClick={onOpen}>
+          {label}
+        </button>
       </div>
-      <button type="button" onClick={onOpen}>
-        {label}
-      </button>
     </section>
   );
 }

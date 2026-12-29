@@ -7,6 +7,7 @@ import { Store } from '../../src/server/store.js';
 import { WorkspaceStore } from '../../src/server/workspace.js';
 import type { ManageArea } from '../../src/shared/managing.js';
 import type { Approval, ApprovalMode } from '../../src/shared/types.js';
+import { fakeTransport, type FakeComputer } from './fake-computer.js';
 import { completion } from './model-stream.js';
 
 /** Run after each test, the last one first. */
@@ -26,10 +27,13 @@ export function managedDot({
   areas,
   mode = 'sensitive',
   file = ':memory:',
+  computer,
 }: {
   areas: ManageArea[];
   mode?: ApprovalMode;
   file?: string;
+  /** Sets up computers on this install; the Dot gets this one. */
+  computer?: FakeComputer;
 }) {
   const store = new Store(file);
   const workspace = new WorkspaceStore(file, 'owner');
@@ -41,6 +45,13 @@ export function managedDot({
       model: 'custom-model',
       baseUrl: 'https://unused.invalid/v1',
       voiceName: 'marin',
+      ...(computer
+        ? {
+            computerSupervisorUrl: 'http://127.0.0.1:4312',
+            computerSupervisorToken: 'supervisor-secret',
+            computerToken: 'master-secret',
+          }
+        : {}),
     },
     file,
   );
@@ -63,8 +74,11 @@ export function managedDot({
     system: string;
     last: string;
   }[] = [];
-  const replies: Reply[] = [];
-  vi.spyOn(globalThis, 'fetch').mockImplementation(async (_url, init) => {
+  /** A function runs when the model is asked, in the middle of the turn. */
+  const replies: (Reply | (() => Reply | Promise<Reply>))[] = [];
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
+    if (computer && !String(url).startsWith('https://unused.invalid'))
+      return fakeTransport(computer, workspace.dots()[0]!.id)(url, init);
     const { tools = [], messages } = JSON.parse(String(init?.body)) as {
       tools?: { function: { name: string } }[];
       messages: { role: string; content: unknown }[];
@@ -77,7 +91,8 @@ export function managedDot({
       system: String(messages[0]!.content),
       last: `${messages.at(-1)!.role}: ${JSON.stringify(messages.at(-1)!.content)}`,
     });
-    const reply = replies.shift() ?? 'Done.';
+    const next = replies.shift() ?? 'Done.';
+    const reply = typeof next === 'function' ? await next() : next;
     if (typeof reply === 'string')
       return completion({ role: 'assistant', content: reply });
     return completion(

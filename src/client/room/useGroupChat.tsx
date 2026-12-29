@@ -251,12 +251,12 @@ export function useGroupChat({
   };
 
   /** Stops the turn running in this thread, whoever's it is, and those of the message that wait behind it. */
-  const stopThread = async () => {
+  const stopThread = async (goOnLater = false) => {
     stopQueue.current?.abort();
     await api(
       `/conversations/${encodeURIComponent(threadId)}/stop`,
       'POST',
-      {},
+      goOnLater ? { goOnLater } : {},
     );
   };
 
@@ -265,7 +265,7 @@ export function useGroupChat({
   };
   const stopAndRetry = async () => {
     try {
-      await stopThread();
+      await stopThread(true);
       setError('');
       setTimeout(retry, 800);
     } catch (e) {

@@ -6,6 +6,7 @@ import {
   type ReasoningEffort,
 } from '../shared/reasoning-effort';
 import { api } from './api';
+import { DotChoiceRow } from './dot-form';
 
 interface Providers {
   providers: { id: string; name: string; presetId: string }[];
@@ -40,32 +41,24 @@ export function ReasoningEffortField({
   const unavailable =
     !!provider && !modelPreset(provider.presetId)?.effortField;
   return (
-    <>
-      <label className="dlg-label" htmlFor={fieldId}>
-        Thinking effort
-      </label>
-      <select
-        id={fieldId}
-        className="dlg-input dlg-select"
-        value={unavailable ? '' : (value ?? '')}
-        disabled={unavailable}
-        aria-describedby={`${fieldId}-help`}
-        onChange={(event) =>
-          onChange((event.target.value || null) as ReasoningEffort | null)
-        }
-      >
-        <option value="">Model default</option>
-        {reasoningEfforts.map((effort) => (
-          <option key={effort} value={effort}>
-            {effortNames[effort]}
-          </option>
-        ))}
-      </select>
-      <p className="dlg-hint" id={`${fieldId}-help`}>
-        {unavailable
-          ? `FullDots cannot set this for ${provider.name}. The model decides itself how long it thinks.`
-          : 'Low answers sooner and costs less; High takes longer and suits hard problems. Only for models that think before they answer.'}
-      </p>
-    </>
+    <DotChoiceRow
+      id={fieldId}
+      title="Thinking effort"
+      description={
+        unavailable
+          ? `${provider.name} does not take this. The model decides itself.`
+          : 'Low is faster and costs less, High suits hard problems'
+      }
+      value={unavailable ? '' : (value ?? '')}
+      disabled={unavailable}
+      onChange={(next) => onChange((next || null) as ReasoningEffort | null)}
+    >
+      <option value="">Model default</option>
+      {reasoningEfforts.map((effort) => (
+        <option key={effort} value={effort}>
+          {effortNames[effort]}
+        </option>
+      ))}
+    </DotChoiceRow>
   );
 }

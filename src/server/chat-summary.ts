@@ -11,7 +11,7 @@
 import type { RunAgentInput } from '@ag-ui/core';
 import type { DatabaseSync } from 'node:sqlite';
 import {
-  TURN_SOURCES,
+  startedWith,
   type ChatSummary,
   type Dot,
   type DotModels,
@@ -102,7 +102,7 @@ function describe(message: Item, nameOf: (id: string) => string): string {
   if (message.role === 'user') {
     const { source } =
       (message as { metadata?: { source?: unknown } }).metadata ?? {};
-    const who = TURN_SOURCES.some((known) => known === source)
+    const who = startedWith(source)
       ? `Automatic message (${String(source)})`
       : 'Owner';
     return text && `${who}: ${clip(text, MESSAGE_CHARS)}`;

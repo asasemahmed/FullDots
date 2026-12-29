@@ -2313,10 +2313,7 @@ h3 {
   color: #a3a3a3;
 }
 
-/* connectors: the settings UI lives in connectors.css; these are shared with the Dot form's grants */
-.modal:has(.cn-grants) {
-  max-width: 600px;
-}
+/* connectors: the settings UI lives in connectors.css */
 .cn-set {
   color: var(--accent);
 }
@@ -2325,9 +2322,6 @@ h3 {
 }
 .cn-note-warn {
   color: var(--amber-ink);
-}
-.cn-grants {
-  margin: 14px 0;
 }
 
 .task-row > div > .task-wait {

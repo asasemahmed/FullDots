@@ -1,5 +1,11 @@
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it, vi } from 'vitest';
+import {
+  act,
+  create,
+  type ReactTestInstance,
+  type ReactTestRenderer,
+} from 'react-test-renderer';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 vi.mock('../src/client/api', () => ({
   api: vi.fn(),
   authHeaders: () => ({}),
@@ -368,47 +374,107 @@ describe('DotConnectorGrants', () => {
         onChange={() => {}}
       />,
     );
-  const input = (html: string, name: string) =>
-    html.match(
-      new RegExp(
-        `<input[^>]*>(?=<span class="dp-tool-text"><code>${name}</code>)`,
-      ),
-    )?.[0] ?? '';
+  /** The same with its tools opened, and what was changed in it. */
+  async function open(value: GrantInput[]) {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    let root!: ReactTestRenderer;
+    await act(async () => {
+      root = create(
+        <DotConnectorGrants
+          connectors={[github]}
+          value={value}
+          onChange={() => {}}
+        />,
+      );
+    });
+    roots.push(root);
+    const choose = root.root.findByProps({
+      'aria-label': 'Choose tools for GitHub',
+    });
+    if (!choose.props['aria-expanded'])
+      await act(async () => choose.props.onClick());
+    return {
+      root,
+      group: (kind: string) => root.root.findByProps({ 'data-kind': kind }),
+      ticked: () =>
+        root.root
+          .findAllByProps({ type: 'checkbox' })
+          .filter((item) => item.props.role !== 'switch' && item.props.checked)
+          .map((item) => item.parent!.findByType('code').children.join('')),
+    };
+  }
+  const words = (node: ReactTestInstance): string =>
+    node.children
+      .map((child) => (typeof child === 'string' ? child : words(child)))
+      .join(' ');
+  const roots: ReactTestRenderer[] = [];
+  afterEach(async () => {
+    await act(async () => roots.splice(0).forEach((root) => root.unmount()));
+    vi.unstubAllGlobals();
+  });
 
-  it('ticks read-only tools by default and leaves write tools unticked with a warning', () => {
-    const html = render([github], [{ connectorId: github.id, tools: '*' }]);
-    expect(input(html, 'get_issue')).toContain('checked=""');
-    expect(input(html, 'create_issue')).not.toContain('checked');
-    expect(input(html, 'delete_repo')).not.toContain('checked');
-    expect(html).toContain('Reads');
-    expect(html).toContain('Changes data');
-    expect(html).toContain('Destructive');
-    expect(html).toContain('This can change things outside FullDots');
-    expect(html).toContain('dp-dot-writes');
-    expect(html).toContain('dp-dot-destructive');
-    expect(html).toContain('Use this connector');
-    // The reads group carries no warning.
-    const reads = html.split('Changes data')[0]!;
+  it('ticks read-only tools by default and leaves write tools unticked with a warning', async () => {
+    const f = await open([{ connectorId: github.id, tools: '*' }]);
+    expect(f.ticked()).toEqual(['get_issue']);
+    const reads = words(f.group('reads'));
+    expect(reads).toContain('Reads');
     expect(reads).toContain('get_issue');
+    // The reads group carries no warning.
     expect(reads).not.toContain('outside FullDots');
+    const writes = words(f.group('writes'));
+    expect(writes).toContain('Changes data');
+    expect(writes).toContain('This can change things outside FullDots');
+    expect(writes).toContain('create_issue');
+    const deletes = words(f.group('destructive'));
+    expect(deletes).toContain('Deletes');
+    expect(deletes).toContain('These can delete or overwrite data');
+    expect(deletes).toContain('delete_repo');
     // Everything read-only is ticked, so there is nothing to select.
-    expect(html).not.toContain('Select all reads');
+    expect(words(f.root.root)).not.toContain('Select all reads');
   });
 
-  it('offers "Select all reads" once a read-only tool is unticked', () => {
-    const html = render([github], [{ connectorId: github.id, tools: [] }]);
-    expect(html).toContain('Select all reads');
-    expect(input(html, 'get_issue')).not.toContain('checked');
+  it('offers "Select all reads" once a read-only tool is unticked', async () => {
+    const f = await open([{ connectorId: github.id, tools: ['create_issue'] }]);
+    expect(words(f.group('reads'))).toContain('Select all reads');
+    expect(f.ticked()).toEqual(['create_issue']);
   });
 
-  it('renders a logo tile per connector and a switch that starts off', () => {
+  it('keeps the tools closed until somebody asks for them', () => {
+    const html = render([github], [{ connectorId: github.id, tools: '*' }]);
+    expect(html).toContain('1 of 3 tools');
+    expect(html).toMatch(
+      /<button[^>]*aria-expanded="false"[^>]*aria-label="Choose tools for GitHub"/,
+    );
+    expect(html).not.toContain('get_issue');
+  });
+
+  it('opens them at once when it is on and can do nothing', () => {
+    const none = render([github], [{ connectorId: github.id, tools: [] }]);
+    expect(none).toContain('0 of 3 tools');
+    expect(none).toContain('aria-expanded="true"');
+    expect(none).toContain('get_issue');
+    // Nothing can be chosen while it is not connected.
+    const notion = connector('notion', {
+      state: 'missing_env',
+      missing: ['X'],
+      tools: [],
+    });
+    expect(
+      render([notion], [{ connectorId: notion.id, tools: '*' }]),
+    ).not.toContain('aria-expanded');
+  });
+
+  it('renders a logo per connector and a switch that starts off', () => {
     const notion = connector('notion', { state: 'connected', tools: [] });
     const html = render([github, notion]);
     expect(html.match(/connector-logo"/g)).toHaveLength(2);
-    expect(html).toContain('role="switch"');
+    expect(html.match(/role="switch"/g)).toHaveLength(2);
+    expect(html).toContain('aria-label="Use GitHub"');
     expect(html).not.toMatch(/role="switch"[^>]*checked/);
-    expect(html).toContain('Off');
+    expect(html.match(/data-on="false"/g)).toHaveLength(2);
     // Tools only appear once the connector is switched on.
+    expect(html).toContain('3 tools');
+    expect(html).not.toContain('Choose tools');
     expect(html).not.toContain('get_issue');
   });
 
@@ -466,23 +532,24 @@ describe('DotConnectorGrants', () => {
 });
 
 describe('ApprovalModeField', () => {
-  it('shows three option cards with titles and descriptions as a radio group', () => {
+  it('shows three choices with titles and descriptions as a radio group', () => {
     const html = renderToStaticMarkup(
       <ApprovalModeField value="sensitive" onChange={() => {}} />,
     );
     expect(html).toContain('id="dot-approval-mode"');
     expect(html).toContain('role="radiogroup"');
     expect(html.match(/type="radio"/g)).toHaveLength(3);
-    expect(html.match(/class="dp-option"/g)).toHaveLength(3);
+    // The title of the page says it already, so this one is for screen readers.
+    expect(html).toMatch(/<h3 class="dot-vh"[^>]*>When should it ask you\?</);
     expect(html).toContain('Ask before sensitive actions');
     expect(html).toContain('Ask before any change');
     expect(html).toContain('Never ask');
     expect(html).toContain(
-      'Paying, deleting, Send buttons and destructive commands wait for you. A connector tool that sends asks only when it is marked as risky.',
+      'Paying, deleting, Send buttons and risky commands or tools wait for you',
     );
-    expect(html).toContain('Anything that changes data waits for you.');
+    expect(html).toContain('Anything that changes data waits for you');
     expect(html).toContain(
-      'The Dot acts without asking, except paying and deleting. Password and code steps still come to you.',
+      'Paying, deleting and changes in FullDots still wait for you',
     );
   });
 
@@ -501,7 +568,7 @@ describe('ApprovalModeField', () => {
       <ApprovalModeField value="off" onChange={() => {}} />,
     );
     expect(off).toContain(
-      'The Dot will send and publish without asking. Paying and deleting still ask; handoff for passwords and codes still applies.',
+      'It will send and publish without asking. Passwords and codes, what you set to ask, and a first message to a Dot that is not its teammate still come to you.',
     );
     expect(off).toContain('dp-warning');
     const sensitive = renderToStaticMarkup(

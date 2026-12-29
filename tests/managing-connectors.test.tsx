@@ -1,6 +1,5 @@
 // A Dot looks for a connector and asks its owner to add it. The owner approves the address, signs in or pastes
 // the key on a page of FullDots, and the Dot goes on in the same chat with the tools that read.
-import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { factsOf } from '../src/server/fact-check.js';
 import {
@@ -16,80 +15,19 @@ import {
   addedConnector,
 } from '../src/shared/managing.js';
 import type { RegistrySearchResult } from '../src/shared/registry.js';
-import type {
-  ApprovalMode,
-  Connector,
-  ConnectorView,
-} from '../src/shared/types.js';
+import type { ConnectorView } from '../src/shared/types.js';
 import { connectorHash, parseAppHash } from '../src/client/app-hash';
 import { buildTranscriptItems } from '../src/client/chat-turns';
 import {
-  ConnectCard,
-  ConnectorsContext,
-} from '../src/client/managing/ConnectCard';
-import { createMcpFixture } from './fixtures/mcp-server.js';
+  SHOP,
+  WIKI,
+  connectingDot as install,
+} from './fixtures/connecting-dot.js';
 import {
   changeRow as row,
-  cleanups,
   managedDot,
   type Args,
 } from './fixtures/managed-dot.js';
-
-const SHOP = { url: 'https://mcp.shop.example/mcp', name: 'Shop' };
-const WIKI = { preset: 'deepwiki' };
-
-function install(
-  options: {
-    mode?: ApprovalMode;
-    file?: string;
-    routines?: boolean;
-  } = {},
-) {
-  const { routines, ...rest } = options;
-  const t = managedDot({
-    areas: routines ? ['routines', 'connectors'] : ['connectors'],
-    ...rest,
-  });
-  const mcp = createMcpFixture();
-  cleanups.push(async () => {
-    // A Dot goes on by itself here, also after the last line of a test.
-    await vi.waitFor(() => expect(t.platform.turns.running()).toEqual([]));
-    await mcp.close();
-  });
-  (
-    t.platform.connectors as unknown as { options: Record<string, unknown> }
-  ).options.transport = (connector: Connector) => mcp.transport(connector);
-  /** Has the Dot ask; the card, or what the model was told instead. */
-  const ask = async (args: Args) => {
-    t.replies.push([ADD_CONNECTOR, args], 'Shall I?');
-    await t.say();
-    const [approval] = t.waiting();
-    if (!approval) t.replies.length = 0;
-    return { approval, told: t.requests.at(-1)!.last };
-  };
-  const agreed = async (args: Args) => {
-    const { approval, told } = await ask(args);
-    if (!approval) throw new Error(told);
-    await t.answer();
-    return t.changes()[0]!;
-  };
-  const { connectors } = t.workspace;
-  const only = () => connectors.list()[0]!;
-  const connect = (id = only().id) => t.platform.connectors.status(id);
-  const paste = (key = 'shop-key-123456') =>
-    t.request(`/connectors/${only().id}`, 'PATCH', {
-      keys: { KEY_MCP_SHOP_EXAMPLE: key },
-    });
-  const messages = () => t.platform.runner.getThreadMessages('chat');
-  /** The turns that a connector started. */
-  const wentOn = () =>
-    messages().filter(
-      ({ role, metadata }) =>
-        role === 'user' &&
-        (metadata as { source?: string })?.source === 'connector',
-    );
-  return { ...t, ask, agreed, connectors, only, connect, paste, wentOn };
-}
 
 describe('the tools', () => {
   const TOOLS = [FIND_CONNECTOR, ADD_CONNECTOR];
@@ -172,7 +110,7 @@ describe('the public registry', () => {
     const t = managedDot({ areas: [] });
     const connectors = new NewConnectors({
       workspace: t.workspace,
-      stateOf: () => undefined,
+      statusOf: () => undefined,
       refresh: () => {},
       search,
       inEnv: () => false,
@@ -330,7 +268,7 @@ describe('a connector that a Dot asks for', () => {
       ).connectors.map((connector) => connector.waitingDot);
     expect(await waitingDot()).toEqual([{ dotId: t.dot.id, threadId: 'chat' }]);
     const asked = async () => {
-      const path = `/dots/${t.dot.id}/connectors/${t.only().id}`;
+      const path = `/dots/${t.dot.id}/connectors/${t.only().id}?threadId=chat`;
       return (await t.request(path)).body as { connector: unknown };
     };
     expect(await asked()).toMatchObject({
@@ -369,7 +307,6 @@ describe('a connector that a Dot asks for', () => {
   });
 
   it.each([
-    [{}, 'Give a'],
     [{ preset: 'nope' }, 'no such preset'],
     [{ preset: 'filesystem' }, 'Only the owner can add it'],
     [{ ...SHOP, url: 'http://mcp.shop.example/mcp' }, 'only https'],
@@ -545,6 +482,35 @@ describe('a Dot that waits for a connector', () => {
     await vi.waitFor(() => expect(t.wentOn()).toHaveLength(1));
   });
 
+  it.each([
+    ['approval', 1, 0],
+    // What the owner writes in between is another matter: only that is stopped.
+    ['chat', 1, 1],
+  ])(
+    'has it when the owner stops a turn of the kind %s meanwhile',
+    async (source, grants, turns) => {
+      const t = install();
+      const { approval } = await t.ask(WIKI);
+      if (source === 'chat') await t.answer();
+      t.replies.push(async () => {
+        await t.connect();
+        expect(t.connectors.grants(t.dot.id)).toEqual([]);
+        await t.request('/conversations/chat/stop', 'POST', {});
+        return 'Too late.';
+      });
+      await (source === 'chat' ? t.say() : t.answer()).catch(() => undefined);
+      await vi.waitFor(() => {
+        expect(t.platform.turns.running()).toEqual([]);
+        expect(t.workspace.resumes.all()).toEqual([]);
+        expect(t.connectors.grants(t.dot.id)).toHaveLength(grants);
+      });
+      expect(t.wentOn()).toHaveLength(turns);
+      expect(t.workspace.connectorAsks.byRef(t.dot.id, approval!.id)).toEqual(
+        expect.objectContaining({ waiting: 0 }),
+      );
+    },
+  );
+
   it('gets it only when it is resumed', async () => {
     const t = install();
     await t.agreed(WIKI);
@@ -587,7 +553,7 @@ describe('a Dot that waits for a connector', () => {
     await t.connect();
     await vi.waitFor(() => expect(t.wentOn()).toHaveLength(1));
     expect(JSON.stringify(t.wentOn())).toContain('Choose tools');
-    const path = `/dots/${t.dot.id}/connectors/${t.only().id}`;
+    const path = `/dots/${t.dot.id}/connectors/${t.only().id}?threadId=chat`;
     expect((await t.request(path)).body).toMatchObject({
       connector: { waiting: false, noneRead: true },
     });
@@ -666,60 +632,6 @@ describe('on the screen', () => {
       connectorId: 'c 1',
     });
     expect(parseAppHash('#/store')).toEqual({ view: 'store' });
-  });
-
-  const wait = { waiting: true, noneRead: false };
-  const after = { waiting: false, noneRead: false };
-  it.each([
-    [{ state: 'needs_auth', ...wait }, 'Sign in'],
-    [{ state: 'missing_env', ...wait }, 'Paste the key'],
-    [{ state: 'connecting', ...wait }, undefined],
-    [{ state: 'error', error: 'It said no.', ...wait }, 'Open it'],
-    [{ state: 'connected', ...wait }, undefined],
-    [{ state: 'connected', ...after, noneRead: true }, 'Choose tools'],
-    // Nothing left to do: it went on, it lost the connection later, or it is deleted.
-    [{ state: 'connected', ...after }, null],
-    [{ state: 'needs_auth', ...after }, null],
-    [null, null],
-  ])('says what is left to do: %j', async (connector, button) => {
-    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
-    cleanups.push(() => void vi.useRealTimers());
-    vi.stubGlobal('document', { visibilityState: 'visible' });
-    const fetched = vi.fn(async (path: string) =>
-      path.endsWith('/dots/d1/connectors/c1')
-        ? Response.json({ connector })
-        : new Response(null, { status: 404 }),
-    );
-    vi.stubGlobal('fetch', fetched);
-    const chooseTools = vi.fn();
-    let card!: ReactTestRenderer;
-    await act(async () => {
-      card = create(
-        <ConnectorsContext value={{ dotId: 'd1', chooseTools }}>
-          <ConnectCard id="c1" name="Shop" />
-        </ConnectorsContext>,
-      );
-    });
-    cleanups.push(async () => {
-      await act(async () => card.unmount());
-    });
-    await act(async () => {
-      vi.advanceTimersByTime(4000);
-    });
-    // It looks again only as long as there is something to wait for.
-    const looks = fetched.mock.calls.filter(([path]) => path.includes('/c1'));
-    expect(looks).toHaveLength(connector?.waiting ? 2 : 1);
-    if (button === null) return expect(card.toJSON()).toBeNull();
-    const [link] = card.root.findAll(
-      ({ type }) => type === 'a' || type === 'button',
-    );
-    expect(link?.props.children).toBe(button);
-    if (button === 'Choose tools') {
-      act(() => link!.props.onClick());
-      expect(chooseTools).toHaveBeenCalled();
-    } else if (button) expect(link!.props.href).toBe('#/store/connectors/c1');
-    if (connector?.state === 'error')
-      expect(JSON.stringify(card.toJSON())).toContain('It said no.');
   });
 
   it('counts an address as seen when the search showed it', () => {

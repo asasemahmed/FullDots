@@ -3,7 +3,7 @@ import type { Result, Memory, Task, TaskKind } from '../shared/types.js';
 import type { Claim } from './store.js';
 import { research, type Config } from './research.js';
 import { hasTimeLimit } from './limits.js';
-import { isDotBusy } from './turn-registry.js';
+import { couldNotStart } from './turn-registry.js';
 
 /** Renewed while a run goes on, so a task is free again soon after a crash, however long it may run. */
 const LEASE_MS = 180_000;
@@ -196,8 +196,9 @@ export class Runner {
       controller.signal.throwIfAborted();
       this.store.finish(claim, result);
     } catch (error) {
-      // A chat turn took the Dot between the claim and the turn: try again later, not a failure.
-      if (isDotBusy(error)) {
+      // A chat turn took the Dot between the claim and the turn, or still ends in this chat: try again
+      // later, not a failure.
+      if (couldNotStart(error)) {
         busy = true;
         this.requeueing = true;
         try {

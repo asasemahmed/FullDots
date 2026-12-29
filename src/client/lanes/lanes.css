@@ -348,6 +348,19 @@
   align-items: center;
   gap: var(--space-2);
 }
+.fd-band-said {
+  display: -webkit-box;
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow-wrap: anywhere;
+}
 .fd-band-chips {
   display: flex;
   flex-wrap: wrap;
@@ -453,12 +466,25 @@
   -webkit-box-orient: vertical;
   overflow-wrap: anywhere;
 }
+.fd-result-summary.is-answer {
+  color: var(--ink);
+  -webkit-line-clamp: 4;
+  line-clamp: 4;
+}
 .fd-result-body {
   font-size: var(--text-md);
   overflow-wrap: anywhere;
 }
 .fd-result-body > :first-child {
   margin-top: 0;
+}
+.fd-result-body > :last-child {
+  margin-bottom: 0;
+}
+.fd-result-body a {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 .fd-result-error {
   color: var(--danger);

@@ -558,6 +558,7 @@ export class ComputerService {
             }
           : { where: 'local', own: false },
       permissions: this.workspace.computers.permissions(id),
+      saved: this.workspace.computers.saved(id),
       audit: this.workspace.computers.audit(id),
       limits: this.inputLimits,
     };
@@ -727,7 +728,7 @@ export class ComputerService {
   async permissions(id: string, input: unknown) {
     const patch = computerPermissionsSchema.partial().parse(input);
     if (patch.kind !== undefined) {
-      const current = this.workspace.computers.permissions(id);
+      const current = this.workspace.computers.saved(id);
       if (patch.kind !== (current.kind ?? 'browser')) {
         const state = await this.existing(id);
         if (state && state.status === 'running')
@@ -746,6 +747,7 @@ export class ComputerService {
     await this.audited(id, 'start', 'owner', async () => {
       this.allowed(id, undefined, 'owner');
       const policy = this.workspace.computers.permissions(id);
+      this.workspace.computers.started(id);
       await this.endpoint(
         id,
         await this.supervisor(id, `/computers/${id}/ensure`, {

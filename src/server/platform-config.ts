@@ -30,6 +30,8 @@ export interface PlatformConfig extends WebConfig {
   dailyTokenWarn?: number;
   /** TEAM_MAX_DEPTH, default 2: how many hand-offs between Dots may chain. */
   teamMaxDepth?: number;
+  /** TEAM_MESSAGES_MAX, default 20: messages and hand-offs between Dots for one thing the owner asked for. */
+  teamMessagesMax?: number;
   /** TEAM_RESULT_BATCH_MS, default 1500: how long one turn's hand-off results wait for each other. */
   teamResultBatchMs?: number;
   /** TEAM_RELAY_MAX, default 4: consecutive Dot turns in a group chat without an owner message. */

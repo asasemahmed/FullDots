@@ -192,7 +192,7 @@ export class TeamRunService {
     const tools =
       team.mode === 'lead' &&
       team.members.length > 0 &&
-      (input.source === 'chat' || input.source === 'approval')
+      ['chat', 'channel', 'approval'].includes(input.source)
         ? [this.tool(team.id, input.threadId)]
         : [];
     return { prompt: this.prompt(team), tools };
@@ -677,7 +677,14 @@ export class TeamRunService {
     const use = review?.checked
       ? 'Continue from here: start from the reviewed result, use the raw results for detail, and tell the owner what it means for their request.'
       : 'Continue from here: combine the results and tell the owner what they mean for their request.';
-    return `Your team ${label} finished the run you started (${TEAM_STYLE_LABELS[run.style].toLowerCase()}, ${done} of ${steps.length} done).${reviewed}\n\n${sections.join('\n\n')}\n\n${use} Do not start another team run for the same request.${done < steps.length ? ' For the parts that did not finish, do them yourself or tell the owner.' : ''}`;
+    const stopped = steps.filter(
+      ({ status, delegationId }) =>
+        status === 'cancelled' &&
+        !!delegationId &&
+        this.deps.team.get(delegationId)?.status === 'stopped',
+    ).length;
+    const last = `${done + stopped < steps.length ? ' For the parts that did not finish, do them yourself or tell the owner.' : ''}${stopped ? ' Do not redo the work the owner stopped unless they ask.' : ''}`;
+    return `Your team ${label} finished the run you started (${TEAM_STYLE_LABELS[run.style].toLowerCase()}, ${done} of ${steps.length} done).${reviewed}\n\n${sections.join('\n\n')}\n\n${use} Do not start another team run for the same request.${last}`;
   }
 
   /** The Results message a direct run posts into its chat. */

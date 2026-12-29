@@ -1,9 +1,8 @@
 // What teammates handed back: the "Delegated work" turn shows as one card per teammate (folded to a
 // summary, the whole result one click away), and the reply built from them names who it used.
 import { useState, type CSSProperties, type ReactNode } from 'react';
-import ReactMarkdown from 'react-markdown';
-import remarkGfm from 'remark-gfm';
-import type { LaneProgress } from '../../shared/lanes';
+import { previewLines, type LaneProgress } from '../../shared/lanes';
+import { Markdown } from '../Markdown';
 import { Mascot, dotPalette, dotLook } from '../Mascot';
 import { deliveredWith } from './lane-model';
 import { useLanesContext, type LanesValue } from './lanes-context';
@@ -15,6 +14,9 @@ const STATUS: Record<string, string> = {
   failed: 'Could not finish',
   stopped: 'Stopped by you',
 };
+/** An answer of up to this many characters and lines is there in full, with nothing to unfold. */
+const SHORT_ANSWER = 220;
+const SHORT_LINES = 3;
 
 /** The cards of a "Delegated work" turn, or `fallback` when the lanes do not know its results. */
 export function DelegatedWork({
@@ -31,17 +33,23 @@ export function DelegatedWork({
       deliveredWith(refId, lanes.lanes))
     : [];
   if (!lanes || !group.length) return <>{fallback}</>;
+  // The card of an answer says who it is from.
+  const onlyAnswers = group.every(({ origin }) => origin === 'message');
   return (
     <div
       className="fd-results"
       role="group"
-      aria-label="Results from teammates"
+      aria-label={
+        onlyAnswers ? 'Answers from other Dots' : 'Results from teammates'
+      }
     >
-      <span className="fd-results-label">
-        {group.length === 1
-          ? 'A teammate reported back'
-          : `${group.length} teammates reported back`}
-      </span>
+      {!onlyAnswers && (
+        <span className="fd-results-label">
+          {group.length === 1
+            ? 'A teammate reported back'
+            : `${group.length} teammates reported back`}
+        </span>
+      )}
       {group.map((lane) => (
         <ResultCard key={lane.id} lane={lane} lanes={lanes} />
       ))}
@@ -73,6 +81,21 @@ function ResultCard({
     }
   };
   const body = full ?? lane.result ?? '';
+  const message = lane.origin === 'message';
+  // An answer is read from its start; of a long result the end says the most.
+  const lines = message
+    ? previewLines(lane.result ?? '', Infinity, 400)
+    : lane.preview;
+  const status =
+    message && lane.status === 'done'
+      ? 'Answered'
+      : (STATUS[lane.status] ?? lane.status);
+  const isLong =
+    !message ||
+    lane.resultLength > SHORT_ANSWER ||
+    body.trim().split('\n').length > SHORT_LINES;
+  // As one line it would lose its links and lists, and it has no button that shows them.
+  const inFull = open || (!isLong && !!body.trim());
   return (
     <article
       className={`fd-result-card is-${lane.status}`}
@@ -82,7 +105,7 @@ function ResultCard({
           '--lane-light': palette.light,
         } as CSSProperties
       }
-      aria-label={`${name}: ${STATUS[lane.status] ?? lane.status}`}
+      aria-label={`${name}: ${status}`}
     >
       <header className="fd-result-head">
         <Mascot
@@ -100,32 +123,33 @@ function ResultCard({
           }
         />
         <strong>{name}</strong>
-        <span className="fd-result-status">{STATUS[lane.status]}</span>
+        <span className="fd-result-status">{status}</span>
       </header>
-      {open ? (
+      {inFull ? (
         <div className="fd-result-body">
-          <ReactMarkdown
-            remarkPlugins={[remarkGfm]}
-            components={{ img: ({ alt }) => <span>{alt}</span> }}
-          >
-            {body}
-          </ReactMarkdown>
+          <Markdown content={body} />
           {error && <p className="fd-result-error">{error}</p>}
         </div>
       ) : (
-        <p className="fd-result-summary">
-          {lane.preview.length ? lane.preview.join(' · ') : lane.brief}
+        <p className={`fd-result-summary${message ? ' is-answer' : ''}`}>
+          {lines.length ? lines.join(message ? ' ' : ' · ') : lane.brief}
         </p>
       )}
       <div className="fd-result-actions">
-        {(lane.result || whole) && (
+        {(lane.result || whole) && isLong && (
           <button
             type="button"
             className="fd-lane-link"
             aria-expanded={open}
             onClick={() => void show()}
           >
-            {open ? 'Fold the result' : 'Show full result'}
+            {message
+              ? open
+                ? 'Fold the answer'
+                : 'Show the whole answer'
+              : open
+                ? 'Fold the result'
+                : 'Show full result'}
           </button>
         )}
         {lanes.onOpenThread && (
@@ -142,14 +166,17 @@ function ResultCard({
   );
 }
 
-/** "Built from: Marketer, Engineer" under the reply that used the teammates' results. */
+/**
+ * "Built from: Marketer, Engineer" under the reply that used the teammates' results. After an answer to a
+ * message the reply is one more turn of that talk, and the card above has said whose it was.
+ */
 export function BuiltFrom({ refId }: { refId: string }) {
   const lanes = useLanesContext();
   if (!lanes) return null;
   const used = (
     runResultLanes(refId, lanes.runs, lanes.lanes) ??
     deliveredWith(refId, lanes.lanes)
-  ).filter((lane) => lane.status === 'done');
+  ).filter((lane) => lane.status === 'done' && lane.origin !== 'message');
   if (!used.length) return null;
   return (
     <p className="fd-built-from">

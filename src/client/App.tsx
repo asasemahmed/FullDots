@@ -72,6 +72,7 @@ import { latestChat } from './sidebar/chat-groups';
 import { ComputerPanel } from './ComputerPanel';
 import { ResultPane } from './ResultPane';
 import { ConnectorsContext } from './managing/ConnectCard';
+import { ConnectingContext, useConnecting } from './managing/connecting';
 import {
   SchedulesContext,
   type ChatSchedules,
@@ -120,6 +121,7 @@ const VIEW_TITLES: Record<Exclude<NavView, 'chat'>, string> = {
 };
 
 export function App() {
+  const connecting = useConnecting();
   const [state, setState] = useState<State>();
   const [savedWorkspace, setWorkspace] = useState<WorkspaceState>();
   const [selectedDot, setSelectedDot] = useState('');
@@ -922,6 +924,7 @@ export function App() {
                 <ConnectorsContext.Provider
                   value={{
                     dotId: dot.id,
+                    threadId: thread.id,
                     chooseTools: () =>
                       setDialog({
                         type: 'dot',
@@ -1177,6 +1180,7 @@ export function App() {
               workspace={workspace}
               onClose={() => setView('chat')}
               mutate={mutate}
+              problem={notices.action}
               teams={teams.teams}
               onTeam={(team) => void refresh().then(() => teams.open(team.id))}
               onDot={(made) => void refresh().then(() => chooseDot(made))}
@@ -1280,6 +1284,7 @@ export function App() {
           workspace={workspace}
           onClose={() => setDialog(undefined)}
           mutate={mutate}
+          problem={notices.action}
           onDot={(made) => void refresh().then(() => chooseDot(made))}
         />
       )}
@@ -1319,15 +1324,19 @@ export function App() {
       />
     </div>
   );
-  return configured ? (
-    <CopilotKitProvider
-      runtimeUrl="/api/copilotkit"
-      headers={authHeaders()}
-      enableInspector={false}
-    >
-      {content}
-    </CopilotKitProvider>
-  ) : (
-    content
+  return (
+    <ConnectingContext.Provider value={connecting}>
+      {configured ? (
+        <CopilotKitProvider
+          runtimeUrl="/api/copilotkit"
+          headers={authHeaders()}
+          enableInspector={false}
+        >
+          {content}
+        </CopilotKitProvider>
+      ) : (
+        content
+      )}
+    </ConnectingContext.Provider>
   );
 }

@@ -1,13 +1,14 @@
 // In the form of a Dot: whether it asks before it sends something out after reading text from outside, and
 // which sources its owner trusts. A change is saved at once.
 import { useEffect, useState } from 'react';
-import { X } from 'lucide-react';
 import {
   sourceText,
   type OutsideTextSettings,
 } from '../../shared/outside-text';
 import type { ApprovalMode } from '../../shared/types';
 import { api } from '../api';
+import { DotSwitchRow } from '../dot-form';
+import '../dot-list.css';
 import './outside-text.css';
 
 export function OutsideTextField({
@@ -43,48 +44,46 @@ export function OutsideTextField({
   };
   return (
     <div className="outside-field">
-      <label>
-        <input
-          type="checkbox"
+      <div className="dot-list">
+        <DotSwitchRow
+          title="Ask after it has read a web page or an email"
+          description={
+            mode === 'off'
+              ? 'No effect while it never asks. This switch is saved at once.'
+              : 'Before it sends anything out, also under Allow. This switch is saved at once.'
+          }
           checked={settings?.alarm ?? true}
           disabled={!settings}
-          onChange={(event) => void change({ alarm: event.target.checked })}
+          onChange={(alarm) => void change({ alarm })}
         />
-        <span>
-          <strong>
-            Ask me before it sends something out after reading text from outside
-          </strong>
-          <small>
-            A web page or an email can hold words written to steer a Dot. This
-            is stronger than Allow.
-            {mode === 'off' &&
-              ' With approvals switched off it has no effect.'}{' '}
-            A change here is saved at once.
-          </small>
-        </span>
-      </label>
-      {!!settings?.trusted.length && settings.alarm && (
-        <>
-          <p id="outside-trusted">
-            Sources you trust, which do not make it ask:
-          </p>
-          <ul aria-labelledby="outside-trusted">
-            {settings.trusted.map((source) => (
-              <li key={`${source.kind} ${source.name}`}>
-                {sourceText(source)}
-                <button
-                  type="button"
-                  aria-label={`Stop trusting ${sourceText(source)}`}
-                  onClick={() => void change({ distrust: [source] })}
-                >
-                  <X size={13} aria-hidden="true" />
-                </button>
-              </li>
-            ))}
-          </ul>
-        </>
+        {!!settings?.trusted.length && settings.alarm && (
+          <div className="outside-trusted">
+            <p className="dot-list-note" id="outside-trusted">
+              Sources you trust, which do not make it ask
+            </p>
+            <ul aria-labelledby="outside-trusted">
+              {settings.trusted.map((source) => (
+                <li key={`${source.kind} ${source.name}`}>
+                  <span>{sourceText(source)}</span>
+                  <button
+                    type="button"
+                    className="dot-quiet"
+                    aria-label={`Stop trusting ${sourceText(source)}`}
+                    onClick={() => void change({ distrust: [source] })}
+                  >
+                    Remove
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </div>
+      {error && (
+        <p className="dot-list-note is-problem" role="alert">
+          {error}
+        </p>
       )}
-      {error && <p role="alert">{error}</p>}
     </div>
   );
 }

@@ -138,6 +138,8 @@ function install() {
     );
   });
   const dot = workspace.dots()[0]!;
+  // A Dot that may change its routines makes one instead of proposing it.
+  workspace.setManages(dot.id, []);
   workspace.bindThread('chat', dot.id, 'Our host');
   const say = (source?: TurnSource) =>
     platform.turn('chat', 'Watch our host', new AbortController().signal, {

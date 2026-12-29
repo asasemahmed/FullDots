@@ -123,10 +123,10 @@ async function open(dot?: Dot) {
 
   const section = (id: string) =>
     root.root.find((node) => node.props['aria-labelledby'] === `dot-sec-${id}`);
-  const radio = (category: string, rule: string) =>
+  const rule = (category: string) =>
     section('rules')
       .find((node) => node.props['data-category'] === category)
-      .find((node) => node.type === 'input' && node.props.value === rule);
+      .findByType('select');
   const teammate = (name: string) =>
     section('team')
       .findAllByType('label')
@@ -134,11 +134,11 @@ async function open(dot?: Dot) {
       .findByType('input');
   /** Like a browser: a disabled control does not react. */
   const use = async (
-    control: () => ReturnType<typeof radio>,
-    checked = true,
+    control: () => ReturnType<typeof rule>,
+    target: { value: string } | { checked: boolean },
   ) => {
     if (control().props.disabled) return;
-    await act(async () => control().props.onChange({ target: { checked } }));
+    await act(async () => control().props.onChange({ target }));
   };
   const withRole = (id: string, role: string) =>
     section(id).findAll(
@@ -148,11 +148,11 @@ async function open(dot?: Dot) {
     root,
     mutate,
     onClose,
-    radio,
+    rule,
     teammate,
-    pickRule: (category: string, rule: string) =>
-      use(() => radio(category, rule)),
-    tick: (name: string) => use(() => teammate(name)),
+    pickRule: (category: string, value: string) =>
+      use(() => rule(category), { value }),
+    tick: (name: string) => use(() => teammate(name), { checked: true }),
     alerts: (id: string) => withRole(id, 'alert'),
     statuses: (id: string) => withRole(id, 'status'),
     retry: async (id: string) => {
@@ -189,9 +189,9 @@ describe('Edit Dot when saved rules or teammates do not load', () => {
         f.alerts(id)[0]!.findByType('span').props.children.join(''),
       ).toContain('Fixture load failed.');
     }
-    // An unknown rule must not look like Inherit.
-    expect(f.radio('send_messages', 'inherit').props.checked).toBe(false);
-    expect(f.radio('publish', 'ask').props.disabled).toBe(true);
+    // An unknown rule must not look like Default.
+    expect(f.rule('send_messages').props.value).toBe('');
+    expect(f.rule('publish').props.disabled).toBe(true);
     expect(f.teammate('Critic').props.disabled).toBe(true);
 
     await f.pickRule('publish', 'ask');
@@ -261,7 +261,7 @@ describe('Edit Dot when saved rules or teammates do not load', () => {
       answerTeam({ delegateIds: savedTeam, implied: [] });
     });
     expect(f.statuses('rules')).toHaveLength(0);
-    expect(f.radio('run_shell', 'never').props.checked).toBe(true);
+    expect(f.rule('run_shell').props.value).toBe('never');
     expect(f.teammate('Scout').props.checked).toBe(true);
     expect(f.root.root.findByProps({ id: 'entity-name' }).props.value).toBe(
       'Captain',
@@ -277,7 +277,7 @@ describe('Edit Dot when saved rules or teammates do not load', () => {
     answers[RULES] = () => ({ rules: savedRules });
     await f.retry('rules');
     expect(f.alerts('rules')).toHaveLength(0);
-    expect(f.radio('send_messages', 'never').props.checked).toBe(true);
+    expect(f.rule('send_messages').props.value).toBe('never');
     await f.pickRule('publish', 'ask');
     await f.submit();
     expect(f.sent(RULES)).toEqual({ rules: { ...savedRules, publish: 'ask' } });
@@ -290,7 +290,7 @@ describe('Edit Dot when saved rules or teammates do not load', () => {
     const f = await open();
     expect(f.alerts('rules')).toHaveLength(0);
     expect(f.statuses('rules')).toHaveLength(0);
-    expect(f.radio('publish', 'inherit').props.checked).toBe(true);
+    expect(f.rule('publish').props.value).toBe('inherit');
     await f.pickRule('publish', 'never');
     await f.tick('Scout');
     await f.submit();
@@ -321,7 +321,7 @@ describe('Edit Dot when saved rules or teammates do not load', () => {
     const f = await open(lead);
     await f.show(other);
     await act(async () => answerRules({ rules: savedRules }));
-    expect(f.radio('publish', 'never').props.checked).toBe(true);
-    expect(f.radio('send_messages', 'inherit').props.checked).toBe(true);
+    expect(f.rule('publish').props.value).toBe('never');
+    expect(f.rule('send_messages').props.value).toBe('inherit');
   });
 });

@@ -422,7 +422,7 @@ export class ChannelService {
             event.command.replace(/^\//, '').split('@')[0].toLowerCase() ===
             'stop'
           )
-            this.platform.turns.stop(config.dotId);
+            this.platform.stopTurn(config.dotId);
         },
         onWelcome() {},
         onThreadStarted() {},
@@ -497,7 +497,13 @@ export class ChannelService {
       try {
         if (recording && (await this.sorted(thread, text, abort.signal)))
           return;
-        await this.platform.turnAs(thread.id, thread.dotId, text, abort.signal);
+        await this.platform.turnAs(
+          thread.id,
+          thread.dotId,
+          text,
+          abort.signal,
+          { source: 'channel' },
+        );
       } catch (error) {
         console.error(`${provider} channel turn failed: ${safeFailure(error)}`);
         if (!this.closed && isDotBusy(error))

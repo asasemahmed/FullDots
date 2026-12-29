@@ -348,10 +348,10 @@ it('knows when a saved key would be deleted', () => {
 it('leads back to the chat of the Dot that waited for it', async () => {
   stored = [view({ waitingDot: { dotId: 'scout', threadId: 'chat 1' } })];
   server.routes['/connectors/c1/authorize'] = { authorized: true };
-  server.routes['/connectors/c1/reload'] = () => {
+  server.routes['/connectors/c1/test'] = () => {
     // The Dot goes on at once, so nothing waits any more.
     stored = [view({ status: CONNECTED })];
-    return stored[0];
+    return CONNECTED;
   };
   await show();
   await press('Connect with browser');

@@ -57,6 +57,7 @@ services:
       DELEGATION_TIMEOUT: ${DELEGATION_TIMEOUT:-}
       TEAM_MAX_DEPTH: ${TEAM_MAX_DEPTH:-}
       TEAM_RELAY_MAX: ${TEAM_RELAY_MAX:-}
+      TEAM_MESSAGES_MAX: ${TEAM_MESSAGES_MAX:-}
       DOT_DAILY_TOKEN_WARN: ${DOT_DAILY_TOKEN_WARN:-}
       COMPUTER_REPLAY_FRAMES: ${COMPUTER_REPLAY_FRAMES:-}
       # Page reader (the `browser` service below): lets Dots read search results in full.

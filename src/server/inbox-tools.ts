@@ -72,6 +72,13 @@ export function askOwnerTool() {
   });
 }
 
-/** The line a background turn adds to the Dot's system prompt. */
-export const askOwnerPrompt =
-  'You are working in the background and the owner is not watching this conversation. When you need a decision or a detail only the owner can give, call `ask_owner({ question })` once and stop; do not ask in your reply text. Do not ask about things you can reasonably decide yourself. When the owner wants a text from you and it depends on the answer, first write the whole text for each of the two or three likely answers and pass them as `answers`: the owner then picks finished work, and FullDots saves the one they choose as a page. Leave `answers` out when the versions would hardly differ, when you cannot guess the likely answers, or when the work is not a text.';
+const ABOUT_QUESTIONS =
+  'Do not ask about things you can reasonably decide yourself. When the owner wants a text from you and it depends on the answer, first write the whole text for each of the two or three likely answers and pass them as `answers`: the owner then picks finished work, and FullDots saves the one they choose as a page. Leave `answers` out when the versions would hardly differ, when you cannot guess the likely answers, or when the work is not a text.';
+
+/** What a background turn adds to the system prompt. `lead` is the Dot that reads the reply, if there is one. */
+export const askOwnerPrompt = (lead?: string): string =>
+  `You are working in the background and the owner is not watching this conversation. ${
+    lead
+      ? `You work for ${lead}. What ${lead} can know, ask in your reply. Use ask_owner only for a decision that only the owner can make: call \`ask_owner({ question })\` once and stop.`
+      : 'When you need a decision or a detail only the owner can give, call `ask_owner({ question })` once and stop; do not ask in your reply text.'
+  } ${ABOUT_QUESTIONS}`;

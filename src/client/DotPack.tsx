@@ -74,7 +74,15 @@ async function errorMessage(response: Response): Promise<string> {
 }
 
 /** Saves the Dot as a pack file. Nothing is sent anywhere but the browser's download. */
-export function ExportDotButton({ dot }: { dot: Dot }) {
+export function ExportDotButton({
+  dot,
+  label = 'Export',
+  className = 'dlg-btn',
+}: {
+  dot: Dot;
+  label?: string;
+  className?: string;
+}) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const exportPack = async () => {
@@ -106,11 +114,11 @@ export function ExportDotButton({ dot }: { dot: Dot }) {
     <span className="dlg-pack-export">
       <button
         type="button"
-        className="dlg-btn"
+        className={className}
         disabled={busy}
         onClick={() => void exportPack()}
       >
-        {busy ? 'Exporting…' : 'Export'}
+        {busy ? 'Exporting…' : label}
       </button>
       {error && (
         <span className="dlg-hint" role="alert">
@@ -203,7 +211,7 @@ export function ImportDotPanel({
                   {' '}
                   The pack also wants to do this without asking you:{' '}
                   {summary.notAllowed.join(', ')}. The Dot starts without that;
-                  you can allow it in its rules.
+                  you can allow it in its settings, under When it asks you.
                 </span>
               )}
             </dd>

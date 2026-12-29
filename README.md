@@ -13,7 +13,7 @@
 
 AI coworkers with their own roles, tools and computers. They run on your machine, use any model, and ask before anything risky.
 
-[![Version 2.15.1](https://img.shields.io/badge/version-2.15.1-4f46e5.svg)](docs/CHANGELOG.md)
+[![Version 2.16.0](https://img.shields.io/badge/version-2.16.0-4f46e5.svg)](docs/CHANGELOG.md)
 [![CI](https://github.com/asasemahmed/FullDots/actions/workflows/ci.yml/badge.svg)](https://github.com/asasemahmed/FullDots/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 ![Node.js 24+](https://img.shields.io/badge/node-%3E%3D24-339933.svg)
@@ -30,7 +30,7 @@ AI coworkers with their own roles, tools and computers. They run on your machine
 
 <sub>Free and open source. The download buttons open the latest release: take the <code>.msi</code> for Windows, <code>arm64.dmg</code> (Apple silicon) or <code>x64.dmg</code> (Intel) for a Mac, and <code>.deb</code> for Linux.</sub>
 
-[Run it in your browser](#run-it-in-your-browser) · [What's new](#whats-new-in-28) · [Features](#features) · [Documentation](#documentation)
+[Run it in your browser](#run-it-in-your-browser) · [What's new](#whats-new-in-216) · [Features](#features) · [Documentation](#documentation)
 
 </div>
 
@@ -59,13 +59,12 @@ Each **Dot** is a coworker with a role, a model, the tools you grant it and, if 
 > [!NOTE]
 > FullDots is built for a single owner: there are no user accounts or shared workspaces. It started as a fork of [CopilotKit OpenDots](https://github.com/CopilotKit/OpenDots); see [FullDots and OpenDots](#fulldots-and-opendots).
 
-## What's new in 2.8
+## What's new in 2.16
 
-- **Replies that say what happened.** Cut off, blocked or empty: the chat tells you. If the connection breaks, the reply comes back by itself.
-- **Errors you can act on.** No credit, a wrong key or a chat too long for the model, in plain words.
-- **Code, formulas and diagrams** are drawn in the chat, and Arabic and Hebrew run from the right.
-- **A new Dot from one sentence.** Say what it should do, or start from a ready-made one.
-- **A Store that gets you to the end.** Connectors offer the sign-in they need, and a skill can come from a GitHub link.
+- **Dots that talk to each other.** A Dot writes to another one, gets the answer and writes again, or makes a new Dot for the work. You see every message.
+- **Connect a service in the chat.** Ask a Dot to connect something, and a card opens: sign in, paste a key, or give the address of your own MCP server.
+- **Full access for a Dot you trust.** It uses everything you have and hardly ever asks. Off until you switch it on; read first [what it opens](docs/APPROVALS.md#full-access).
+- **Simple settings.** One short page for each Dot, and a small page for each topic.
 
 ## What's new in 2.7
 
@@ -181,7 +180,7 @@ A walk through an ordinary day, using nothing but the features in this repositor
 
 **Yours.** One SQLite file holds conversations, pages, files, settings and the audit trail. Keys and tokens are encrypted at rest with AES-256-GCM and never sent to the browser. Back everything up with `npm run backup`, even while FullDots runs.
 
-**Asked first.** Paying, deleting, Send and Publish buttons and destructive commands pause for you. With the rule **Send messages: Ask me first**, connector tools that send do too. An approval covers that exact action, once, and survives a restart. Dots reach only the Spaces, connectors and tools you grant, and connectors are read-only by default.
+**Asked first.** Paying, deleting, Send and Publish buttons and destructive commands pause for you. With the rule **Send messages: Ask me first**, connector tools that send do too. An approval covers that exact action, once, and survives a restart. Dots reach only the Spaces, connectors and tools you grant, and connectors are read-only by default. A Dot you give [Full access](docs/APPROVALS.md#full-access) reaches all of them and hardly ever asks.
 
 **Any model.** Seventeen provider presets, from ChatGPT, OpenAI, Anthropic, Gemini and OpenCode to Ollama and LM Studio, plus any OpenAI-compatible server. Each Dot can use its own model.
 
@@ -220,7 +219,7 @@ FullDots has one look, shared by the app and its website, and it opens in the da
 | **Budgets**       | Tokens per Dot per day from the provider's own counts, a daily warning and an optional hard budget                                                                           |
 | **Limits**        | Steps, time, shell command time and file size, all set in `.env`                                                                                                             |
 | **Notifications** | Optional webhook for new approvals, hand-offs and usage warnings (title, text and link only)                                                                                 |
-| **Tests**         | 3,873 tests, including a planted-secret leak test that fails if a key reaches a response, log or webhook                                                                     |
+| **Tests**         | 5,359 tests, including a planted-secret leak test that fails if a key reaches a response, log or webhook                                                                     |
 
 ## Quick start
 
@@ -300,6 +299,7 @@ All settings live in `.env`. [`.env.example`](.env.example) lists every variable
 | `BACKGROUND_CONCURRENCY`                            | Background tasks running at once (different Dots). Default 4, at most 8.                                          |
 | `DOT_DAILY_TOKEN_WARN`                              | Tokens per Dot per day before you are warned. Default 2,000,000.                                                  |
 | `TEAM_MAX_DEPTH`, `DELEGATION_TIMEOUT`              | How many hand-offs may chain (default 2) and how long a teammate may work (default: no limit).                    |
+| `TEAM_MESSAGES_MAX`                                 | Messages and hand-offs between Dots for one request, before the Dot asks you how to go on. Default 20.            |
 
 ## Security
 

@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { deriveTitle, hasDefaultTitle } from '../shared/conversation-title.js';
 import type { OwnerTurnMetadata } from '../shared/types.js';
 import type { Platform } from './platform.js';
+import { goesOnLater } from './turn-routes.js';
 import { DotBusyError } from './turn-registry.js';
 
 /** Room for the page context the chat puts in front of the owner's text. */
@@ -240,7 +241,10 @@ export function groupRoutes(platform: Platform) {
   app.post('/conversations/:id/stop', async (c) => {
     const thread = owned(c.req.param('id'));
     if (!thread) return c.json({ error: 'Conversation not found.' }, 404);
-    return c.json({ stopped: !!(await runner.stop({ threadId: thread.id })) });
+    const turn = turns.running().find((item) => item.threadId === thread.id);
+    if (turn && (await goesOnLater(c)))
+      return c.json({ stopped: turns.stop(turn.dotId) });
+    return c.json({ stopped: await platform.stopChat(thread.id) });
   });
   return app;
 }

@@ -57,14 +57,24 @@ import type { TurnBudget } from './turn-budget.js';
 import type { FactLog } from './fact-check.js';
 import { askOwnerInput, type QuestionResult } from './inbox-tools.js';
 import type { InboxService } from './inbox-service.js';
-import { sendsOut, sourcesOf } from './outside-text/tools.js';
+import {
+  fileSource,
+  opensUnread,
+  reasonsToAsk,
+  sendsOut,
+  sourcesOf,
+  typesMuch,
+} from './outside-text/tools.js';
 import { factsOf, type ActionFact } from './whats-new/action-facts.js';
 import {
+  ADD_CONNECTOR,
   changeText,
   changedArea,
   type ProposedChange,
 } from '../shared/managing.js';
-import type { ManagingTurn, Proposal } from './managing/turn.js';
+import type { ManagingTurn, NoProposal, Proposal } from './managing/turn.js';
+import { MESSAGE_DOT } from '../shared/writing.js';
+import type { WritingTurn } from './dots/writing.js';
 import { zodText } from './zod-text.js';
 import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -78,6 +88,57 @@ import { unsafePermissionOption } from './agents/acp-policy.js';
 
 export type { GateComputer };
 
+/**
+ * What a coding agent asks for, as an action of the Dot itself. Undefined when the request does not say
+ * enough, and for a file that could change what the coding agent asks about.
+ */
+export function codingActions({
+  kind,
+  rawInput,
+  locations,
+}: RequestPermissionRequest['toolCall']): ClassifyInput[] | undefined {
+  const { command } = isRecord(rawInput) ? rawInput : {};
+  if (kind === 'execute') {
+    const parts = Array.isArray(command) ? command : [command];
+    if (
+      !parts.length ||
+      !parts.every((part) => typeof part === 'string' && part.trim())
+    )
+      return undefined;
+    // `bash -lc "<script>"` comes as a list, where the script is one of its parts.
+    return [
+      ...new Set([parts.join(' '), ...parts.filter((part) => /\s/.test(part))]),
+    ].map((command) => ({ tool: 'computer_exec', args: { command } }));
+  }
+  if (kind !== 'edit' || command !== undefined || !locations?.length)
+    return undefined;
+  const inside = locations.every(({ path }) => {
+    const parts = path.replaceAll('\\', '/').split('/');
+    return (
+      (!path.startsWith('/') || path.startsWith('/workspace/')) &&
+      !parts.some((part) => ['..', '~', '.claude', '.codex'].includes(part))
+    );
+  });
+  return inside
+    ? locations.map(({ path }) => ({
+        tool: 'computer_files_write',
+        args: { path },
+      }))
+    : undefined;
+}
+
+/** What a coding agent wants to get from the web, as an action of the Dot; undefined for anything else. */
+function fetches({
+  kind,
+  rawInput,
+}: RequestPermissionRequest['toolCall']): ClassifyInput[] | undefined {
+  if (kind !== 'fetch') return undefined;
+  const { url } = isRecord(rawInput) ? rawInput : {};
+  return typeof url === 'string' && url
+    ? [{ tool: 'read_public_page', args: { url } }]
+    : [{ tool: 'search_web', args: {} }];
+}
+
 /** ACP requests remain inside their live turn; only this path consumes its own resume marker. */
 export async function codingPermission(
   deps: {
@@ -89,6 +150,10 @@ export async function codingPermission(
     redact: (text: string) => string;
     timeoutMs?: number;
     modes?: readonly string[];
+    /** Whether the Dot may do these actions itself without asking, because it has Full access. */
+    mayRun?: (actions: ClassifyInput[]) => boolean;
+    /** Hears what the owner has allowed on a card. */
+    allowed?: (toolCall: RequestPermissionRequest['toolCall']) => void;
   },
   request: RequestPermissionRequest,
 ): Promise<RequestPermissionResponse> {
@@ -110,6 +175,9 @@ export async function codingPermission(
       !unsafePermissionOption(item.optionId, deps.modes),
   );
   if (deps.signal.aborted) return deny();
+  const actions = allow && deps.mayRun && codingActions(request.toolCall);
+  if (allow && actions && deps.mayRun?.(actions))
+    return { outcome: { outcome: 'selected', optionId: allow.optionId } };
   const title = deps
     .redact(request.toolCall.title ?? 'Coding agent action')
     .slice(0, 240);
@@ -153,9 +221,9 @@ export async function codingPermission(
           hash,
           approval.id,
         );
-        return consumed && allow
-          ? { outcome: { outcome: 'selected', optionId: allow.optionId } }
-          : deny();
+        if (!consumed || !allow) return deny();
+        deps.allowed?.(request.toolCall);
+        return { outcome: { outcome: 'selected', optionId: allow.optionId } };
       }
       if (!current || current.status !== 'pending') return deny();
       await delay(100, undefined, { signal: deps.signal }).catch(
@@ -230,7 +298,16 @@ export interface GateDeps {
   /** The actions the owner has signed, on the turn that does them. */
   signed?: Pick<SignedTurn, 'take'>;
   /** What this Dot may change in FullDots itself, on a turn where it may. */
-  managing?: Pick<ManagingTurn, 'propose' | 'allow'>;
+  managing?: Pick<ManagingTurn, 'propose' | 'allow'> & {
+    /** False when something else than the owner's own words started the turn. */
+    direct?: boolean;
+  };
+  /** What this Dot may write to other Dots, on a turn where it can reach one. */
+  writing?: Pick<WritingTurn, 'propose' | 'allow'>;
+  /** Whether the Dot has Full access now. */
+  fullAccess?: () => boolean;
+  /** Whether it works for a Dot that has it, which reads the answer and could have it do what it asks about itself. */
+  worksForFullAccess?: () => boolean;
   /** A check: it never waits for the owner, whose answer would start a turn that can do more than look. */
   looksOnly?: boolean;
 }
@@ -306,6 +383,12 @@ const FOCUS_FIRST =
 const DENIED = 'The owner denied this tool for this Dot.';
 const NOT_HERE =
   'You cannot change this from here. The owner has to ask for it in a chat with you.';
+const CALL_IT =
+  'This needs no approval of its own: call message_dot. FullDots asks the owner when that is needed.';
+const NOT_NEEDED = {
+  status: 'not_needed',
+  note: 'You need no approval for this. Make the call itself now.',
+};
 const NOT_IN_A_CHECK =
   'This needs the owner, and a check does not wait for them. Go on without it and tell the owner what you could not look at.';
 /** A rule set to Never: the same refusal as a `deny` override, naming the rule. */
@@ -313,6 +396,13 @@ const ruleDenied = (classification: Classification) =>
   `The owner does not allow this Dot to do this (rule: ${
     classification.category ? RULE_LABELS[classification.category] : 'unknown'
   }: Never). Do not try another way; tell the owner what you could not do.`;
+
+/** With Full access nobody chose the tools one by one, so one that FullDots cannot place now asks. */
+const UNKNOWN_TOOL: McpToolMeta = {
+  readOnly: false,
+  destructive: false,
+  override: 'ask',
+};
 
 const clip = (text: string, max: number) => {
   const flat = text.replace(/\s+/g, ' ').trim();
@@ -342,6 +432,9 @@ function describeAction(
       return 'run a shell command';
     case 'computer_files_write':
       return 'write a file';
+    case 'computer_navigate':
+    case 'read_public_page':
+      return `open ${clip(String(args.url ?? 'a page'), 120)}`;
     case 'save_space_file':
       return `save ${clip(String(args.name ?? 'a file'), 60)} in a Space`;
     case 'copy_computer_file_to_space':
@@ -354,6 +447,8 @@ function describeAction(
       return 'edit a page';
     case 'delegate_to_dot':
       return `hand work to ${clip(String(args.dot ?? 'a teammate'), 40)}`;
+    case MESSAGE_DOT:
+      return `write to ${clip(String(args.dot ?? 'another Dot'), 40)}`;
     case 'hand_to_dot':
       return `hand this chat to ${clip(String(args.dot ?? 'another Dot'), 40)}`;
     case 'start_team_run': {
@@ -413,6 +508,10 @@ const exactForModel = (text: string) =>
 export function approvalGate(deps: GateDeps): {
   middleware: ChatMiddleware;
   gate: TurnGate;
+  /** For a coding agent that works for the Dot. Only Full access lets it go on without a card. */
+  mayRun(actions: ClassifyInput[]): boolean;
+  /** The owner let the coding agent do this. What it reads comes back in its answer, as with `mayRun`. */
+  allowed(toolCall: RequestPermissionRequest['toolCall']): void;
 } {
   const gate: TurnGate = {
     paused: undefined,
@@ -434,9 +533,26 @@ export function approvalGate(deps: GateDeps): {
       return {};
     }
   };
+  /** Whether the Dot has read this address nowhere. When that cannot be told, it has not. */
+  const unread = (link: string) => {
+    try {
+      return !!facts()?.unseen('', link).length;
+    } catch {
+      return true;
+    }
+  };
+  /** Whether more of what it does counts as sending something out, and what its coding agent reads. */
+  const looksCloser = () =>
+    !!(deps.fullAccess?.() || deps.worksForFullAccess?.());
   /** The outside text that could have talked the Dot into an action, when that can send something out. */
-  const outsideOf = (action: ClassifyInput) =>
-    (sendsOut(action) && deps.outside?.doubtful()) || [];
+  const outsideOf = (action: ClassifyInput) => {
+    const full = looksCloser();
+    const outside =
+      (sendsOut(action, full) ||
+        (full && (opensUnread(action, unread) || typesMuch(action)))) &&
+      deps.outside?.doubtful();
+    return outside ? reasonsToAsk(action, outside) : [];
+  };
   /** What the owner should look at before deciding about an action. */
   const marksOf = (action: ClassifyInput, outside: OutsideSource[]) => ({
     ...unseenIn(action.tool, action.args),
@@ -606,18 +722,39 @@ export function approvalGate(deps: GateDeps): {
   }
   // end handoff hooks
 
+  /** Why the owner is asked although the Dot has Full access; undefined when the change can be made. */
+  function whyAskAnyway(
+    tool: string,
+    { deletes, stronger }: ProposedChange,
+    outside: readonly OutsideSource[],
+  ): string | undefined {
+    if ((deps.rules?.().change_fulldots ?? 'inherit') !== 'inherit')
+      return `because of your rule for “${RULE_LABELS.change_fulldots}”`;
+    if (deletes) return 'before it deletes something';
+    if (tool === ADD_CONNECTOR) return 'before it adds a connector';
+    if (stronger)
+      return 'because this is about a Dot with Full access, or one that may do more than it may itself';
+    if (outside.length)
+      return 'because it has read text from outside in this chat';
+    return deps.managing?.direct === false
+      ? 'because you did not start this turn yourself'
+      : undefined;
+  }
+
   /**
    * A change of FullDots itself: the owner sees what is there now and what would be there, whatever the
-   * approval mode and whatever sources they trust.
+   * approval mode and whatever sources they trust. Only Full access can do without that.
    */
   function changeFullDots(
     toolCallId: string,
     tool: string,
-    proposal: Proposal | { error: string } | undefined,
+    proposal: Proposal | NoProposal | undefined,
   ) {
     if (!proposal) return skip({ error: NOT_HERE });
+    if ('answer' in proposal) return skip(proposal.answer);
     if ('error' in proposal) return skip({ error: proposal.error });
-    const { change, args, hash } = proposal;
+    const { args, hash } = proposal;
+    let { change } = proposal;
     if (
       deps.source === 'approval' &&
       deps.ref &&
@@ -627,6 +764,18 @@ export function approvalGate(deps: GateDeps): {
       return undefined;
     }
     const outside = deps.outside?.all() ?? [];
+    if (deps.fullAccess?.()) {
+      const why = whyAskAnyway(tool, change, outside);
+      if (!why) {
+        deps.managing?.allow(proposal, { notAsked: true });
+        return undefined;
+      }
+      const reason = `${deps.dotName} has Full access, and still asks ${why}.`;
+      change = {
+        ...change,
+        note: change.note ? `${reason} ${change.note}` : reason,
+      };
+    }
     return pendApproval({
       toolCallId,
       tool,
@@ -635,7 +784,37 @@ export function approvalGate(deps: GateDeps): {
       argsRedacted: changeText(change),
       change,
       args,
-      ...unseenIn(tool, args),
+      ...(change.connect?.yours ? {} : unseenIn(tool, args)),
+      ...(outside.length ? { outside } : {}),
+    });
+  }
+
+  /**
+   * A message to another Dot. The owner reads all of it before the first one goes to a Dot that this one
+   * may not write to by itself. Undefined lets the call run, which also says why a message cannot go out.
+   */
+  function writeToDot(toolCallId: string, args: Record<string, unknown>) {
+    const proposal = deps.writing?.propose(args);
+    if (!proposal) return undefined;
+    if (
+      deps.source === 'approval' &&
+      deps.ref &&
+      deps.approvals.consume(deps.threadId, proposal.hash, deps.ref)
+    ) {
+      deps.writing?.allow(proposal);
+      return undefined;
+    }
+    if (!proposal.asks) return undefined;
+    if (deps.looksOnly) return skip({ error: NOT_IN_A_CHECK });
+    const outside = deps.outside?.all() ?? [];
+    return pendApproval({
+      toolCallId,
+      tool: MESSAGE_DOT,
+      argsHash: proposal.hash,
+      summary: `${deps.dotName} wants to ${proposal.what}`,
+      argsRedacted: proposal.exact,
+      args: proposal.args,
+      ...unseenIn(MESSAGE_DOT, args),
       ...(outside.length ? { outside } : {}),
     });
   }
@@ -679,11 +858,15 @@ export function approvalGate(deps: GateDeps): {
     const ruled = classify(action, deps.mode, deps.rules?.());
     if (ruled.denied) return skip({ error: ruleDenied(ruled) });
     if (changedArea(intent.tool))
-      return changeFullDots(
-        toolCallId,
-        intent.tool,
-        deps.managing?.propose(intent.tool, parsed),
+      return (
+        changeFullDots(
+          toolCallId,
+          intent.tool,
+          deps.managing?.propose(intent.tool, parsed),
+        ) ?? skip(NOT_NEEDED)
       );
+    if (intent.tool === MESSAGE_DOT)
+      return writeToDot(toolCallId, parsed) ?? skip({ error: CALL_IT });
     const outside = outsideOf(action);
     const kept = keep(action, true, outside);
     if (kept) return kept;
@@ -759,7 +942,11 @@ export function approvalGate(deps: GateDeps): {
       if (detection) return beginHandoff(detection);
     }
 
-    const mcp = deps.mcpInfo(toolName);
+    const mcp =
+      deps.mcpInfo(toolName) ??
+      (toolName.startsWith('mcp__') && deps.fullAccess?.()
+        ? UNKNOWN_TOOL
+        : undefined);
     if (mcp?.override === 'deny') return skip({ error: DENIED });
     const focus =
       toolName === 'computer_key' ? computer?.presumedFocus() : undefined;
@@ -783,9 +970,12 @@ export function approvalGate(deps: GateDeps): {
         toolName,
         deps.managing?.propose(toolName, parsed),
       );
+    if (toolName === MESSAGE_DOT) return writeToDot(toolCallId, parsed);
     // The owner signed exactly this action, and FullDots itself asks for it now.
     if (deps.signed?.take(toolCallId, toolName, parsed)) return undefined;
     const outside = outsideOf(action);
+    if (deps.looksOnly && outside.length)
+      return skip({ error: NOT_IN_A_CHECK });
     const gated = classification.gated || outside.length > 0;
     const kept = keep(action, gated, outside);
     if (kept) return kept;
@@ -840,12 +1030,13 @@ export function approvalGate(deps: GateDeps): {
       return;
     }
     facts()?.result(tool, args, result, ok);
-    deps.outside?.wasRead(
-      sourcesOf(
+    deps.outside?.wasRead([
+      ...sourcesOf(
         { tool, args, mcp: deps.mcpInfo(tool) },
         deps.computer?.latestUrl(),
       ),
-    );
+      ...fileSource(tool, args, result),
+    ]);
   }
 
   const middleware = defineChatMiddleware({
@@ -867,5 +1058,33 @@ export function approvalGate(deps: GateDeps): {
     },
   });
 
-  return { middleware, gate };
+  function mayRun(actions: ClassifyInput[]) {
+    if (!deps.fullAccess?.() || deps.looksOnly) return false;
+    const runs = actions.every((action) => {
+      const { gated, denied } = classify(action, deps.mode, deps.rules?.());
+      return !gated && !denied && !outsideOf(action).length;
+    });
+    if (runs) readThere(actions);
+    return runs;
+  }
+
+  /** What a coding agent reads comes back to the Dot in its answer. */
+  function readThere(actions: ClassifyInput[]) {
+    const read = actions.flatMap((one) => sourcesOf(one));
+    deps.outside?.wasRead(
+      looksCloser()
+        ? read
+        : // It does not count for this Dot, but for one with Full access that it writes to.
+          read.map(({ name }) => ({
+            kind: 'command',
+            name: name || 'a web search',
+          })),
+    );
+  }
+
+  function allowed(toolCall: RequestPermissionRequest['toolCall']) {
+    readThere(fetches(toolCall) ?? codingActions(toolCall) ?? []);
+  }
+
+  return { middleware, gate, mayRun, allowed };
 }

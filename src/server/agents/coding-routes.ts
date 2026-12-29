@@ -33,7 +33,9 @@ export function codingRoutes(platform: Platform) {
       parsed.data.enabled,
       parsed.data.provider,
     );
-    if (!parsed.data.enabled) platform.turns.stop(id);
+    // With Full access it may go on with its coding agent.
+    if (!parsed.data.enabled && !platform.workspace.hasFullAccess(id))
+      platform.turns.stop(id);
     return c.json(result);
   });
   return app;

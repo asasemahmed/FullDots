@@ -2,7 +2,8 @@
 // the chat that handed it over. GET /api/conversations/:id/delegations/progress serves these (owner
 // only); the live event feed only says when to fetch them again.
 import type { TeamRunBand } from './teams.js';
-import type { Approval, Handoff } from './types.js';
+import type { Approval, DelegationOrigin, Handoff } from './types.js';
+import { MESSAGE_DOT } from './writing.js';
 
 /** What a lane shows: waiting to start, working, waiting for something, or finished. */
 export type LaneStatus =
@@ -16,6 +17,8 @@ export type LaneWait =
   | { kind: 'budget' }
   /** The teammate (or every Dot) is paused. */
   | { kind: 'paused' }
+  /** Public-page research is off in Settings, and no background work starts without it. */
+  | { kind: 'research' }
   /** The teammate asked for an approval in its chat. */
   | { kind: 'approval'; approval: Approval }
   /** The teammate asked the owner to take over its computer. */
@@ -25,12 +28,20 @@ export type LaneWait =
     }
   /** The teammate asked the owner a question (answered in the inbox). */
   | { kind: 'question' }
+  /** The teammate waits for the answers of Dots it wrote to, or handed work to, itself. */
+  | { kind: 'dots'; names: string[] }
   /** Nothing will move it on by itself (its run ended without a result): try again or stop. */
   | { kind: 'stalled' };
 
 export interface LaneProgress {
   /** The delegation id. */
   id: string;
+  /**
+   * 'message' for one that a Dot wrote with message_dot. The messages two Dots wrote to each other are
+   * those with the same `childThreadId`, the oldest first; `brief` is what was written, `deliverable` is
+   * empty and `result` is the answer.
+   */
+  origin: DelegationOrigin;
   parentThreadId: string;
   parentDotId: string;
   childThreadId: string;
@@ -77,6 +88,7 @@ export interface LaneProgressResponse {
  */
 export const LANE_TOOLS = [
   'delegate_to_dot',
+  MESSAGE_DOT,
   'check_delegation',
   'start_team_run',
   'team_dispatch',

@@ -16,7 +16,7 @@ Before a risky step, such as paying, deleting or sending a form, the Dot stops a
 
 The Dot then goes on by itself. An approval counts once, and only for exactly this action.
 
-When a Dot wants to change something in FullDots, such as [one of its routines](routines.md#let-the-dot-change-it-later), the card shows what is there now and what it would become. FullDots then makes exactly that change, and you can undo it for 30 days.
+When a Dot wants to change something in FullDots, such as [one of its routines](routines.md#let-the-dot-change-it-later), the card shows what is there now and what it would become. FullDots then makes exactly that change, and you can undo it for 30 days. A Dot can also ask to write to another of your Dots; see [Build a team](first-team.md#let-dots-ask-each-other).
 
 ## The Inbox
 
@@ -30,17 +30,26 @@ The number on the Inbox icon at the left says how many things wait for you: appr
 
 ## How often it asks
 
-Open the Dot's menu, choose **Edit Dot**, and go to **Approvals**:
+Open the Dot's menu, choose **Edit Dot**, and open **When it asks you**:
 
-| Choice                           | It asks before                                       |
-| -------------------------------- | ---------------------------------------------------- |
-| **Ask before sensitive actions** | Risky steps. This is the start setting.              |
-| **Ask before any change**        | Everything that changes something                    |
-| **Never ask**                    | Only paying, deleting, and what you put under a rule |
+| Choice                           | It asks before                                                                                                          |
+| -------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| **Ask before sensitive actions** | Risky steps. This is the start setting.                                                                                 |
+| **Ask before any change**        | Everything that changes something                                                                                       |
+| **Never ask**                    | Paying, deleting, changes in FullDots, a first message to a Dot that is not its teammate, and what you put under a rule |
+| **Full access**                  | Paying, deleting and a few more things. It may also use everything you have                                             |
 
-**Do you want to see every message before it goes out?** With the start setting, a connector that can send mail asks only when its maker marked the tool as risky, or when the Dot has read text from outside in that chat. For most tools it is enough to open **Rules** and set **Send messages** to **Ask me first**. FullDots knows such a tool only by its name, so to be sure choose **Ask before any change**.
+**Do you want to see every message before it goes out?** With the start setting, a connector that can send mail asks only when its maker marked the tool as risky, or when the Dot has read text from outside in that chat. For most tools it is enough to open **Rules for single actions** there and set **Send messages** to **Ask me first**. FullDots knows such a tool only by its name, so to be sure choose **Ask before any change**.
 
-In **Rules** you can also set an action to **Never**.
+Under **Rules for single actions** you can also set an action to **Never**.
+
+## Full access
+
+Choose it for a Dot that you trust with everything. It may then use all your Spaces and connectors, its computer, your memories and its past chats, and it works with every other Dot. It hardly ever asks, also in its routines and in Slack or Telegram.
+
+It still asks before it pays or deletes, adds a connector, or sends something out after it has read a web page, a mail or a file. Typing a long text into a page counts as sending. In your chats it changes routines and Dots without asking, and you can undo that for 30 days in **Settings → Changed by Dots**.
+
+FullDots knows paying and deleting by the names of buttons, tools and commands. A script, or work on the full desktop, can get around that. So give Full access only to a Dot that you would let work alone. To switch it off, choose another answer in the same place. See [Full access](../APPROVALS.md#full-access).
 
 [Approvals](../APPROVALS.md) has every detail, and what the checks cannot see.
 

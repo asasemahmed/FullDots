@@ -34,14 +34,18 @@ export interface CodingToolDeps {
   check: () => void;
   progress: (value: CodingProgressSnapshot) => void;
   timeoutMs?: number;
+  mayRun?: Parameters<typeof codingPermission>[0]['mayRun'];
+  allowed?: Parameters<typeof codingPermission>[0]['allowed'];
   connect?: typeof connectCodingBridge;
   run?: (options: AcpRunOptions) => ReturnType<typeof runAcp>;
 }
 
 export async function codingTools(deps: CodingToolDeps) {
   const { store, workspace, dotId, threadId } = deps;
+  const enabled = () =>
+    workspace.hasFullAccess(dotId) || store.codingSessions.enabled(dotId);
   if (
-    !store.codingSessions.enabled(dotId) ||
+    !enabled() ||
     !deps.computer.configuredFor(dotId) ||
     workspace.dot(dotId)?.paused ||
     !workspace.computers.permissions(dotId).enabled
@@ -62,8 +66,7 @@ export async function codingTools(deps: CodingToolDeps) {
         .strict(),
       execute: async ({ task }) => {
         deps.check();
-        if (!store.codingSessions.enabled(dotId))
-          throw new Error('Coding agents are disabled.');
+        if (!enabled()) throw new Error('Coding agents are disabled.');
         const controller = new AbortController();
         const timeout = AbortSignal.timeout(deps.timeoutMs ?? 600_000);
         const signal = AbortSignal.any([
@@ -93,10 +96,7 @@ export async function codingTools(deps: CodingToolDeps) {
         const watcher = setInterval(() => {
           try {
             deps.check();
-            if (
-              !store.codingSessions.enabled(dotId) ||
-              !workspace.computers.permissions(dotId).enabled
-            )
+            if (!enabled() || !workspace.computers.permissions(dotId).enabled)
               controller.abort();
           } catch {
             controller.abort();
@@ -144,6 +144,8 @@ export async function codingTools(deps: CodingToolDeps) {
                   signal: AbortSignal.any([signal, permissionSignal]),
                   modes,
                   redact: target.redact,
+                  ...(deps.mayRun ? { mayRun: deps.mayRun } : {}),
+                  ...(deps.allowed ? { allowed: deps.allowed } : {}),
                 },
                 request,
               ),

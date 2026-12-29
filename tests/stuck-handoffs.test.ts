@@ -138,7 +138,8 @@ describe('a hand-off that ends outside its own turn', () => {
     expect(s.store.task(delegation.taskId)!.status).toBe('interrupted');
     expect(s.workspace.team.get(delegation.id)!.status).toBe('failed');
     expect(s.told()).toHaveLength(1);
-    expect(s.told()[0]).toContain('interrupted before it finished');
+    // The reason that is stored with the task, without what it tells the owner to do.
+    expect(s.told()[0]).toContain('(FullDots stopped during this run.)');
     const retry = await s.call(`/delegations/${delegation.id}/retry`, 'POST');
     expect(retry.status).toBe(201);
   });
