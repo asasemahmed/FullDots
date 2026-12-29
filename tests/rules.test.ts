@@ -167,6 +167,7 @@ describe('categories', () => {
       'publish',
       'run_shell',
       'send_messages',
+      'spend_money',
     ]);
 
     const click = (name: string) =>
@@ -275,7 +276,7 @@ describe('classify with rules: category × rule × mode', () => {
     expect(classify(SAMPLES.spend_money.input, 'off').gated).toBe(true);
   });
 
-  it('agrees with what the editor says Inherit means', () => {
+  it('agrees with what the editor says Default means', () => {
     for (const category of RULE_CATEGORIES)
       for (const mode of MODES) {
         const outcome = inheritOutcome(category, mode);
@@ -806,7 +807,7 @@ describe('rule storage', () => {
     );
     expect(() =>
       workspace.rules.set(dot.id, { delete_things: 'allow' }),
-    ).toThrow('Delete things can only be Inherit, Ask me first or Never.');
+    ).toThrow('Delete things can only be Default, Ask me first or Never.');
     // The refused write changed nothing.
     expect(workspace.rules.get(dot.id).run_shell).toBe('allow');
     workspace.rules.deleteDot(dot.id);
@@ -913,7 +914,7 @@ describe('rules API', () => {
       });
       expect(refused.status).toBe(400);
       expect(((await refused.json()) as { error: string }).error).toContain(
-        'can only be Inherit, Ask me first or Never',
+        'can only be Default, Ask me first or Never',
       );
     }
     expect(

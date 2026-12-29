@@ -42,6 +42,7 @@ import {
   modelIdProblem,
   pickerGroups,
   pickerOptions,
+  rowLabel,
   type ModelsData,
   type PickerProvider,
 } from '../src/client/ModelPicker';
@@ -1303,6 +1304,15 @@ describe('Model picker', () => {
     expect(html).toContain('data-stale="true"');
   });
 
+  it('says Default once in a closed row, and names the model without its maker', () => {
+    expect(rowLabel('Default · Default (from .env) · acme/model-1')).toBe(
+      'Default · model-1',
+    );
+    expect(rowLabel('Default · acme/model-1')).toBe('Default · model-1');
+    expect(rowLabel('OpenRouter · openai/gpt-5')).toBe('OpenRouter · gpt-5');
+    expect(rowLabel('None')).toBe('None');
+  });
+
   it('opens onto an accessible listbox with groups, the default and a custom row', () => {
     const html = renderToStaticMarkup(
       <ModelPicker
@@ -1319,9 +1329,7 @@ describe('Model picker', () => {
     expect(html).toMatch(/aria-activedescendant="[^"]+-opt-0"/);
     expect(html).toContain('placeholder="Search models"');
     // Default first.
-    expect(html).toContain(
-      'Use default (Default (from .env) · deepseek/deepseek-v4)',
-    );
+    expect(html).toContain('Use default (deepseek/deepseek-v4)');
     const options = html.match(/role="option"/g)!;
     expect(options).toHaveLength(1 + 4 + 1);
     // Groups with their provider names and a refresh button each.
@@ -1468,10 +1476,9 @@ describe('Settings and Dot dialogs', () => {
       approvalMode: 'sensitive',
     } as unknown as Dot;
     const html = render({ type: 'dot', dot, spaceId: 's1' });
-    expect(html).toContain('>Model</h3>');
+    expect(html).toContain('id="dot-sec-model"');
     expect(html).toContain('id="dot-model"');
     expect(html).toContain('p-groq · llama-3.3-70b-versatile');
-    expect(html).toContain('Settings → Models');
     expect(html).not.toContain('<datalist');
     expect(html).not.toContain('list="dot-model-options"');
   });

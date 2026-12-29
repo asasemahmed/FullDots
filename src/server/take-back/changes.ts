@@ -149,6 +149,16 @@ export class SpaceChanges {
     });
   }
 
+  /** The chats in which Dots wrote this page or file. What was taken back is not in it any more. */
+  writtenIn(kind: ChangedKind, id: string): string[] {
+    return this.db
+      .prepare(
+        'SELECT DISTINCT threadId FROM space_changes WHERE kind=? AND itemId=? AND takenBackAt IS NULL',
+      )
+      .all(kind, id)
+      .map(({ threadId }) => String(threadId));
+  }
+
   private rows(turnId: string): Row[] {
     return this.db
       .prepare(

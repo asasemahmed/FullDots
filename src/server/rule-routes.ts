@@ -40,7 +40,7 @@ export function ruleRoutes(workspace: WorkspaceStore) {
     if (locked)
       return c.json(
         {
-          error: `${RULE_LABELS[locked]} can only be Inherit, Ask me first or Never.`,
+          error: `${RULE_LABELS[locked]} can only be Default, Ask me first or Never.`,
         },
         400,
       );

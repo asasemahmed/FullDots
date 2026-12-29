@@ -11,6 +11,7 @@ import {
   LIST_ROUTINES,
 } from './managing.js';
 import type { TurnSource } from './types.js';
+import { MESSAGE_DOT } from './writing.js';
 
 export const COMPUTER_STEP_LABELS: Record<string, string> = {
   navigate: 'Opening website',
@@ -35,6 +36,7 @@ const OTHER_STEP_LABELS: Record<string, string> = {
   search_images: 'Finding pictures',
   read_public_page: 'Reading a web page',
   delegate_to_dot: 'Handing work on',
+  [MESSAGE_DOT]: 'Writing to another Dot',
   check_delegation: 'Checking on a teammate',
   hand_to_dot: 'Passing the chat on',
   read_space_page: 'Reading a page',

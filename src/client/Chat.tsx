@@ -492,6 +492,8 @@ export function Chat({
   const [approvals, setApprovals] = useState<Map<string, Approval>>(
     () => new Map(),
   );
+  // A card gets its fields and buttons only with its approval, which makes the chat longer.
+  useEffect(follow, [approvals.size]);
   const askedIds = approvalIds(toolResults(agent.messages));
   const idsKey = askedIds.join(',');
   const refreshApprovals = useCallback(async () => {
@@ -653,8 +655,8 @@ export function Chat({
   const stopBackground = async () => {
     try {
       // In a group chat the other turn may be another Dot's, in this very chat.
-      if (busy === 'thread') await room.stopThread();
-      else await api(`/dots/${dot.id}/turn/stop`, 'POST', {});
+      if (busy === 'thread') await room.stopThread(true);
+      else await api(`/dots/${dot.id}/turn/stop`, 'POST', { goOnLater: true });
       setError('');
       setTimeout(() => void runTurn(), 800);
     } catch (e) {

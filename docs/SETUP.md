@@ -80,7 +80,7 @@ Keep backups private: they hold your conversations. The same goes for the data a
 
 ## Dot notes
 
-Each Dot has one note, "What _Dot_ remembers about you". Open it from **Notes** in the chat header or the Notes section of the Dot's settings. You write it, edit it and clear it; nothing is ever stored in it without your click. Every edit and every clear keeps the previous text under **History**, where **Restore** brings it back. The note is limited to 8,000 characters and goes into the Dot's instructions as untrusted preferences, next to the saved memories, so it follows the same rules: it is used only while saved memories are allowed for the workspace and for that Dot, and it never counts as an instruction.
+Each Dot has one note with what it remembers about you. Open it from **Notes** in the chat header, or as **Notes about you** under **Memory** in the Dot's settings. You write it, edit it and clear it; nothing is ever stored in it without your click. Every edit and every clear keeps the previous text under **History**, where **Restore** brings it back. The note is limited to 8,000 characters and goes into the Dot's instructions as untrusted preferences, next to the saved memories, so it follows the same rules: it is used only while saved memories are allowed for the workspace and for that Dot, and it never counts as an instruction.
 
 **Let _Dot_ propose notes** is off by default. When you turn it on, the Dot gets one extra tool, `remember_preference`, to suggest a short line (up to 300 characters). A suggestion changes nothing and unlocks nothing: it appears in the Inbox under **Memory**, and only **Save** adds the line to the note (a version of the old text is kept). **Discard** just archives it. Neither wakes the Dot. With the switch off the tool is not offered at all. Notes live in the `dot_notes` and `dot_note_versions` tables of the workspace database.
 
@@ -88,7 +88,7 @@ Each Dot has one note, "What _Dot_ remembers about you". Open it from **Notes** 
 
 ## Searching past chats
 
-**Search past chats** in a Dot's settings is off by default. When you turn it on, the Dot gets one extra tool, `search_past_chats`, so it can look up something you told it before instead of asking again. It answers with short excerpts and says which chat or page a fact comes from.
+**Search past chats** in a Dot's settings, under **Memory**, is off by default. When you turn it on, the Dot gets one extra tool, `search_past_chats`, so it can look up something you told it before instead of asking again. It answers with short excerpts and says which chat or page a fact comes from.
 
 - It searches only the Dot's own chats (those it hosts) and the pages in Spaces you granted it. It cannot see another Dot's chats, and a chat about a page the Dot may no longer read is left out.
 - It finds what you and the Dot wrote. Tool results, reasoning, system text and the prompts of scheduled work are not searched.
@@ -119,7 +119,7 @@ Select a Space to open its page library. Search for a document, switch between g
 
 Page actions include creating subpages, moving a page within its Space, deleting a page (its subpages move up to the deleted page's parent), and editing Markdown source. Existing documents with unsupported visual-editor syntax stay in source mode to preserve their content. Manual editing works without a model key.
 
-Open a page's chat and choose a specialist with access to that Space. Grant access from the Dot’s settings in the sidebar. The server creates or reuses a local conversation for that page and specialist. The Dot receives the current saved page as context and can read, create, and edit pages in its authorized Spaces. The page conversation uses that page’s Space by default; other chats use the Dot’s default page destination. Save your manual edits before asking it to revise the document. Revision checks reject stale writes; a conflict keeps your local draft available for recovery. Failed saves stop automatic retries until you retry or resolve the conflict, so a disconnected session does not silently replace newer content.
+Open a page's chat and choose a specialist with access to that Space. Grant access in the Dot’s settings, under **What it may use**. The server creates or reuses a local conversation for that page and specialist. The Dot receives the current saved page as context and can read, create, and edit pages in its authorized Spaces. The page conversation uses that page’s Space by default; other chats use the Space under **Save new pages in**, which you choose in the same place once the Dot has more than one Space. Save your manual edits before asking it to revise the document. Revision checks reject stale writes; a conflict keeps your local draft available for recovery. Failed saves stop automatic retries until you retry or resolve the conflict, so a disconnected session does not silently replace newer content.
 
 Use the conversation's save-to-page action to create a document from its saved text history. This requires a configured model. Pages retain a link to the source conversation, and page links in chat open the document workspace.
 
@@ -234,14 +234,14 @@ Each release publishes the app and the page reader to GitHub Container Registry,
 
 | Image                                  | Tags                                                                                         |
 | -------------------------------------- | -------------------------------------------------------------------------------------------- |
-| `ghcr.io/asasemahmed/fulldots`         | the version (for example `2.15.1`), the minor line (`2.15`) and `latest` for stable releases |
+| `ghcr.io/asasemahmed/fulldots`         | the version (for example `2.16.0`), the minor line (`2.16`) and `latest` for stable releases |
 | `ghcr.io/asasemahmed/fulldots-browser` | the same tags                                                                                |
 
-A pre-release gets only its exact version tag. Each image carries a signed build provenance attestation; `gh attestation verify oci://ghcr.io/asasemahmed/fulldots:2.15.1 --owner asasemahmed` checks it. To run them instead of building, check out the same release tag (the compose files come from it), then set both images in `.env` with the same tag:
+A pre-release gets only its exact version tag. Each image carries a signed build provenance attestation; `gh attestation verify oci://ghcr.io/asasemahmed/fulldots:2.16.0 --owner asasemahmed` checks it. To run them instead of building, check out the same release tag (the compose files come from it), then set both images in `.env` with the same tag:
 
 ```env
-FULLDOTS_IMAGE=ghcr.io/asasemahmed/fulldots:2.15.1
-FULLDOTS_BROWSER_IMAGE=ghcr.io/asasemahmed/fulldots-browser:2.15.1
+FULLDOTS_IMAGE=ghcr.io/asasemahmed/fulldots:2.16.0
+FULLDOTS_BROWSER_IMAGE=ghcr.io/asasemahmed/fulldots-browser:2.16.0
 ```
 
 ```sh

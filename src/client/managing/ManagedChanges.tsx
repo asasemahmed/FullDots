@@ -142,9 +142,10 @@ export function ManagedChanges({ turnId }: { turnId?: string }) {
       )}
       {changes?.length === 0 && (
         <p className="sheet-hint">
-          Nothing in the last {CHANGES_KEPT_DAYS} days. A Dot can change its
-          routines, your other Dots and your connectors once you turn that on in
-          its settings, under Managing FullDots. You approve every change first.
+          Nothing in the last {CHANGES_KEPT_DAYS} days. Ask a Dot to change its
+          routines, your other Dots or your connectors, and it shows up here.
+          You approve every change first, unless the Dot has Full access. To
+          keep a Dot from this, open its settings and look under Other Dots.
         </p>
       )}
       {!!changes?.length && (
@@ -174,8 +175,7 @@ export function ManagedChangesSheet({
   return (
     <SideSheet title="Changed in FullDots" onClose={onClose}>
       <p className="sheet-hint">
-        What this turn changed, after you approved it. Undo puts it back as it
-        was.
+        What this turn changed. Undo puts it back as it was.
       </p>
       <ManagedChanges turnId={turnId} />
     </SideSheet>

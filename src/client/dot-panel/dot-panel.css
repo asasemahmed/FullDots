@@ -23,22 +23,25 @@
   gap: 2px;
 }
 .dot-panel-body {
-  padding: 4px 18px 28px;
+  padding: 4px 16px 24px;
   color: var(--text);
-  font-size: 13.5px;
+  font-size: 14px;
 }
 .dot-panel-hero {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 6px;
-  padding: 14px 0 6px;
+  gap: 4px;
+  padding: 12px 0 8px;
 }
 .dot-panel button.dot-panel-face {
   position: relative;
   padding: 0;
   border: 0;
   background: transparent;
+}
+.dot-panel button.dot-panel-face:hover:not(:disabled) {
+  background: none;
 }
 .dot-panel-face .mascot {
   width: 104px;
@@ -81,17 +84,14 @@
   outline: none;
 }
 .dot-panel-state {
-  padding: 2px 10px;
-  border-radius: var(--radius-pill);
-  background: var(--surface-4);
   color: var(--text-muted);
-  font-size: 12px;
+  font-size: 13px;
+  line-height: 20px;
 }
 .dot-panel-state.busy {
   color: var(--accent);
 }
 .dot-panel-state.needs {
-  background: var(--amber-100);
   color: var(--amber-ink);
 }
 .dot-panel-quick {
@@ -105,13 +105,14 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 6px;
-  padding: 11px 4px 9px;
-  border: 1px solid var(--line-1);
+  gap: 4px;
+  padding: 12px 4px 8px;
+  border: 1px solid var(--surface-6);
   border-radius: 12px;
   background: var(--surface-0);
   color: var(--text);
-  font-size: 12.5px;
+  font-size: 13px;
+  line-height: 20px;
 }
 .dot-panel-quick button:hover {
   background: var(--surface-3);
@@ -119,100 +120,149 @@
 .dot-panel-look {
   display: grid;
   gap: 16px;
-  margin-top: 14px;
-  padding: 14px;
-  border: 1px solid var(--line-1);
-  border-radius: 14px;
-  background: var(--surface-0);
+  margin-top: 16px;
+}
+.dot-panel .dot-panel-look .dot-look-picker .dlg-label {
+  margin: 0;
+}
+/* The face above shows the choice already. */
+.dot-panel-look .dcp-preview {
+  display: none;
 }
 .dot-panel-group {
   margin-top: 24px;
 }
 .dot-panel-group h3 {
   margin: 0 0 8px;
-  color: var(--text-muted);
-  font-size: 12px;
-  font-weight: 600;
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0;
+  line-height: 20px;
 }
 .dot-panel-role {
   display: block;
   width: 100%;
   padding: 10px 12px;
-  border: 1px solid var(--line-1);
+  border: 1px solid var(--surface-6);
   border-radius: 12px;
   background: var(--surface-0);
   color: var(--text);
   font: inherit;
-  line-height: 1.55;
+  line-height: 1.5;
   resize: vertical;
 }
 .dot-panel-hint {
   display: flex;
   justify-content: space-between;
-  margin: 5px 2px 0;
+  margin: 4px 0 0;
   color: var(--text-muted);
-  font-size: 11.5px;
+  font-size: 13px;
+  line-height: 20px;
 }
 .dot-panel .is-problem {
   color: var(--danger);
 }
-.dot-panel :is(button.dot-panel-row, .dot-panel-select) {
-  display: flex;
-  align-items: center;
+.dot-panel-body > .dot-list {
+  margin-top: 16px;
+}
+.dot-panel-body .dot-row {
+  gap: 12px;
+}
+.dot-panel-body .dot-row > .dot-row-title {
+  flex: none;
+}
+.dot-panel-body .dot-row > .dot-select {
+  margin-left: auto;
+}
+.dot-panel button.dot-panel-row {
   justify-content: flex-start;
-  gap: 11px;
   width: 100%;
-  min-height: 42px;
-  padding: 0 8px;
-  border: 0;
-  border-radius: 9px;
+  border-width: 0;
+  border-radius: 0;
   background: transparent;
   color: var(--text);
-  font-size: 13.5px;
   text-align: left;
 }
-.dot-panel button.dot-panel-row:hover {
-  background: var(--surface-4);
+.dot-panel button.dot-panel-row:first-child {
+  border-radius: 11px 11px 0 0;
 }
-.dot-panel-row > svg,
-.dot-panel-select > svg {
-  flex-shrink: 0;
-  color: var(--text-muted);
+.dot-panel button.dot-panel-row:last-child {
+  border-radius: 0 0 11px 11px;
+}
+.dot-panel button.dot-panel-row:hover {
+  background: var(--surface-1);
+}
+.dot-panel button.dot-panel-row:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: -2px;
 }
 .dot-panel-row > small {
+  flex: 1;
   min-width: 0;
-  margin-left: auto;
-  overflow: hidden;
-  color: var(--text-muted);
-  font-size: 12.5px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  text-align: right;
 }
-.dot-panel-row > span:last-of-type {
-  flex-shrink: 0;
+.dot-panel-row > svg {
+  flex: none;
+  margin: 0 -4px 0 auto;
+  color: var(--text-faint);
 }
-.dot-panel-row > svg:last-child {
-  margin-left: auto;
+/* The picker is the value of its row, and its list is as wide as the row. */
+.dot-panel-model {
+  position: relative;
 }
-.dot-panel-row > small + svg:last-child {
-  margin-left: -5px;
+.dot-panel-model .mp-picker {
+  position: static;
+  flex: 1;
 }
-.dot-panel-select select {
-  min-width: 0;
-  margin-left: auto;
-  padding: 6px 8px;
-  border: 1px solid var(--line-1);
+.dot-panel-model .mp-picker .mp-trigger {
+  gap: 12px;
+  justify-content: flex-end;
+  width: auto;
+  max-width: calc(100% + 8px);
+  height: 32px;
+  margin: 0 -8px 0 auto;
+  padding: 0 4px 0 8px;
+  border: 0;
   border-radius: 8px;
-  background: var(--surface-0);
-  color: var(--text);
-  font: inherit;
+  background: transparent;
+  color: var(--text-muted);
   font-size: 13px;
 }
-.dot-panel-group .dlg-switch-row.dlg-switch-row {
-  padding-inline: 8px;
+.dot-panel-model .mp-picker .mp-trigger:hover:not(:disabled) {
+  background: var(--surface-3);
+  color: var(--text);
 }
-.dot-panel-notes {
-  padding: 4px 8px 12px;
+.dot-panel-model .mp-picker .mp-trigger[aria-expanded='true'] {
+  box-shadow: none;
+}
+.dot-panel-model .mp-picker .mp-trigger:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: 0;
+  box-shadow: none;
+}
+.dot-panel-model .mp-picker .mp-chevron {
+  color: var(--text-faint);
+}
+.dot-panel-model .mp-pop {
+  left: 0;
+}
+/* A warning about the model stands under the name and the value, as in the form. */
+.dot-panel-model:has(.mp-stale) {
+  flex-wrap: wrap;
+  row-gap: 0;
+}
+.dot-panel-model:has(.mp-stale) .mp-picker {
+  display: contents;
+}
+.dot-panel-model:has(.mp-stale) .mp-picker .mp-trigger {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.dot-panel-model .mp-stale {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: 13px;
+  line-height: 20px;
 }
 @media (max-width: 700px) {
   .template-app .chat-workspace.split > .result-pane.dot-panel {
@@ -220,5 +270,20 @@
   }
   .dot-panel :is(input, textarea, select) {
     font-size: 16px;
+  }
+  .dot-panel-body .dot-row {
+    min-height: 48px;
+    padding-block: 4px;
+  }
+  .dot-panel-model .mp-picker .mp-trigger {
+    height: 40px;
+  }
+}
+/* An iPhone zooms in on a field with smaller letters. */
+@supports (-webkit-touch-callout: none) {
+  @media (max-width: 700px) {
+    .dot-panel select.dot-select.dot-select {
+      font-size: 16px;
+    }
   }
 }

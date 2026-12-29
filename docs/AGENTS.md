@@ -6,7 +6,7 @@ A Dot normally thinks with a model you added in Settings → Models. You can ins
 
 ## Set the endpoint
 
-Open the Dot (its menu in the sidebar, **Edit Dot**) and open **Advanced**.
+Open the form of the Dot (its menu in the sidebar, **Edit Dot**) and choose **Advanced → Your own agent**.
 
 - **Agent endpoint** is an https address, such as `https://agent.example/ag-ui`.
 - **Authorization header** is optional. FullDots sends it only as the `Authorization` header on the request to that address. It is encrypted with the same key as connector sign-ins, and the app never sends it back to the browser. Leave the field blank to keep a header you already saved.

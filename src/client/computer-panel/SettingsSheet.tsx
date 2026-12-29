@@ -1,6 +1,7 @@
 import type { KeyboardEvent, Ref } from 'react';
 import { ArrowLeft, Check, ExternalLink } from 'lucide-react';
 import type { Dot } from '../../shared/types';
+import { actsWithFullAccess } from '../dot-access';
 import type {
   ComputerKind,
   ComputerPermissions,
@@ -110,10 +111,10 @@ export function SettingsSheet({
   onServerChanged?: () => void;
 }) {
   const running = status.state === 'running';
-  const currentKind: ComputerKind =
-    optimistic.kind ?? status.permissions.kind ?? 'browser';
-  const currentEnabled =
-    optimistic.enabled ?? status.permissions.enabled ?? false;
+  // With Full access the Dot may do more than what was chosen here, which counts again without it.
+  const chosen = status.saved ?? status.permissions;
+  const currentKind: ComputerKind = optimistic.kind ?? chosen.kind ?? 'browser';
+  const currentEnabled = optimistic.enabled ?? chosen.enabled ?? false;
   return (
     <div
       id={id}
@@ -208,6 +209,12 @@ export function SettingsSheet({
         </p>
       )}
       <h4 className="cp-section-title">What {dot.name} can use</h4>
+      {actsWithFullAccess(dot) && (
+        <p className="cp-hint">
+          {dot.name} has Full access, so it can use all of this now. The
+          switches count again when you take that back.
+        </p>
+      )}
       <ul className="cp-settings">
         {PERMISSION_COPY.map(({ key, title, description }) =>
           settingSwitch({
@@ -217,8 +224,8 @@ export function SettingsSheet({
             note: notes[key],
             checked:
               key === 'desktop'
-                ? !!(optimistic.desktop ?? status.permissions.desktop)
-                : !!(optimistic[key] ?? status.permissions[key]),
+                ? !!(optimistic.desktop ?? chosen.desktop)
+                : !!(optimistic[key] ?? chosen[key]),
             disabled:
               !status.configured ||
               busy ||
@@ -229,11 +236,11 @@ export function SettingsSheet({
         )}
       </ul>
       {(currentKind === 'desktop' ||
-        Boolean(optimistic.desktop ?? status.permissions.desktop)) && (
+        Boolean(optimistic.desktop ?? chosen.desktop)) && (
         <p className="cp-hint">
           Full desktop includes a terminal. The Dot can run commands in its own
-          computer through it, even with Terminal off. Every key press and typed
-          text still asks you first.
+          computer through it, even with Terminal off. Key presses and typed
+          text normally ask you first, but not with Never ask or Full access.
         </p>
       )}
       <h4 className="cp-section-title">Replay</h4>
@@ -242,20 +249,17 @@ export function SettingsSheet({
           id: `${id}-replay`,
           title: 'Keep a replay',
           help: `Save a small picture of the screen after each computer step ${dot.name} takes, so you can step back through it. The oldest go first, and a conversation’s pictures go when you delete it.${
-            status.permissions.browser || Boolean(status.permissions.desktop)
+            chosen.browser || Boolean(chosen.desktop)
               ? ''
               : ' Turn on Browser or Full desktop to use it.'
           }`,
           note: notes.replay,
           checked:
             optimistic.replay ??
-            ((status.permissions.browser ||
-              Boolean(status.permissions.desktop)) &&
-              status.permissions.replay !== false),
+            ((chosen.browser || Boolean(chosen.desktop)) &&
+              chosen.replay !== false),
           disabled:
-            !status.configured ||
-            busy ||
-            (!status.permissions.browser && !status.permissions.desktop),
+            !status.configured || busy || (!chosen.browser && !chosen.desktop),
           onChange: (value) => onSetPermission('replay', value),
         })}
       </ul>

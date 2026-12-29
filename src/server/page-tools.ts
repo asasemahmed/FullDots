@@ -2,8 +2,9 @@ import { defineTool } from '@copilotkit/runtime/v2';
 import { z } from 'zod';
 import type { Dot } from '../shared/types.js';
 import type { WorkspaceStore } from './workspace.js';
-import { pageInput, pagePatch } from './pages.js';
+import { pageInput, pagePatch, type Page } from './pages.js';
 import type { Recorder } from './take-back/changes.js';
+import { pageWasRead } from './outside-text/pages.js';
 /**
  * The pages one Dot may use from a conversation. `dot` is the Dot that takes the turn. In a group
  * chat that can be a guest, and then the guest's own Space access counts, not the host's.
@@ -34,6 +35,9 @@ export function pageAccess(
       throw new Error('Space access has been revoked or was not granted.');
     return target;
   };
+  /** The Dot gets the whole text of this page. */
+  const shown = (page: Page) =>
+    pageWasRead(workspace, page, { dotId, threadId });
   const linked = <T extends { id: string; spaceId: string }>(page: T) => ({
     ...page,
     // The Space's name is for the card the owner sees in the chat.
@@ -49,9 +53,10 @@ export function pageAccess(
       workspace.spaces().find((space) => space.id === id)?.name ?? '',
     context: () => {
       const target = resolve();
-      return openSpace()
+      const page = openSpace()
         ? workspace.pages.forThread(threadId, target)
         : undefined;
+      return page && shown(page);
     },
     spaces: () => {
       check();
@@ -66,7 +71,7 @@ export function pageAccess(
           linked({ id, spaceId, title, parentId, revision }),
         ),
     read: (id: string, requested?: string) =>
-      linked(workspace.pages.get(resolve(requested), id)),
+      linked(shown(workspace.pages.get(resolve(requested), id))),
     create: (input: z.input<typeof pageInput>, requested?: string) => {
       const space = resolve(requested);
       return linked(
@@ -82,8 +87,10 @@ export function pageAccess(
     ) => {
       const space = resolve(requested);
       return linked(
-        record('page', space, id, () =>
-          workspace.pages.update(space, id, input, dotId),
+        shown(
+          record('page', space, id, () =>
+            workspace.pages.update(space, id, input, dotId),
+          ),
         ),
       );
     },

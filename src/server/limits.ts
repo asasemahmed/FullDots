@@ -177,6 +177,8 @@ export interface IntegrationSettings {
   dailyTokenWarn: number;
   /** How many hand-offs between Dots may chain. */
   teamMaxDepth: number;
+  /** Messages and hand-offs between Dots for one thing the owner asked for. */
+  teamMessagesMax: number;
   /** How long the results of one turn's hand-offs wait for each other before going back. */
   teamResultBatchMs: number;
   /** Consecutive Dot turns in a group chat without an owner message; then the chat waits for the owner. */
@@ -210,6 +212,7 @@ export function readIntegrationSettings(
       number(env, 'APPROVAL_TTL', 7 * 24 * 3600, 60, 31_536_000) * 1000,
     backgroundConcurrency: number(env, 'BACKGROUND_CONCURRENCY', 4, 1, 8),
     teamMaxDepth: number(env, 'TEAM_MAX_DEPTH', 2, 1, 5),
+    teamMessagesMax: number(env, 'TEAM_MESSAGES_MAX', 20, 1, 200),
     teamResultBatchMs: number(env, 'TEAM_RESULT_BATCH_MS', 1500, 0, 60_000),
     teamRelayMax: number(env, 'TEAM_RELAY_MAX', 4, 1, 20),
     dailyTokenWarn: number(

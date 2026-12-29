@@ -50,9 +50,22 @@ export function composioFields(row: {
  * this store only reads and writes them.
  */
 export class ComposioStore {
-  constructor(private db: DatabaseSync) {}
+  constructor(
+    private db: DatabaseSync,
+    /** Whether the Dot has Full access. */
+    private full: (dotId: string) => boolean = () => false,
+  ) {}
 
+  /** What the Dot may use now. An empty list means every app. */
   get(dotId: string): ComposioRecord | undefined {
+    const saved = this.saved(dotId);
+    return saved && this.full(dotId)
+      ? { ...saved, allowed: true, toolkits: [] }
+      : saved;
+  }
+
+  /** What the owner chose for this Dot. */
+  saved(dotId: string): ComposioRecord | undefined {
     const row = this.db
       .prepare(
         'SELECT composioAllowed, composioToolkits, composioSessionId, composioPolicyHash FROM dots WHERE id=?',
@@ -106,7 +119,7 @@ export function applyComposioFields(
     patch.composioToolkits === undefined
   )
     return;
-  const current = store.get(dotId);
+  const current = store.saved(dotId);
   store.savePolicy(dotId, {
     allowed: patch.composioAllowed ?? current?.allowed ?? false,
     toolkits: patch.composioToolkits ?? current?.toolkits ?? [],

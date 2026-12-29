@@ -47,19 +47,12 @@ const changeRoutineInput = z
   .object({
     action: z
       .enum(['create', 'change', 'pause', 'resume', 'run', 'delete'])
-      .describe(
-        'resume: a paused routine goes on at its next time. run: one run now, once this turn is over.',
-      ),
-    id: z
-      .string()
-      .min(1)
-      .max(100)
-      .optional()
-      .describe('From list_routines. Not for create.'),
+      .describe('run: one run now, once this turn is over.'),
+    id: z.string().optional().describe('Not for create.'),
     kind: z
       .enum(['check', 'repeat', 'goal'])
       .optional()
-      .describe(`${KINDS_TEXT} goal: you work on it until it is reached.`),
+      .describe(`${KINDS_TEXT} goal: until it is reached.`),
     ...scheduleFields,
     task: scheduleFields.task.optional(),
     maxRuns: z
@@ -70,7 +63,7 @@ const changeRoutineInput = z
       .max(100_000)
       .nullable()
       .optional()
-      .describe('Stop after this many runs in all; null for no end.'),
+      .describe('Runs in all; null for no end.'),
   })
   .strict()
   .refine(({ time, every }) => !time || !every, {
@@ -81,15 +74,11 @@ const changeRoutineInput = z
   });
 type ChangeInput = z.infer<typeof changeRoutineInput>;
 
-/** A routine for a Dot that is made in the same step. The long words about it are in the other tools. */
+/** A routine for a Dot that is made in the same step. */
 export const newRoutineInput = z
   .object({
     kind: z.enum(['check', 'repeat']).describe(KINDS_TEXT),
-    task: scheduleFields.task,
-    time: scheduleFields.time,
-    days: scheduleFields.days.describe(
-      'With `time`: 1 is Monday, 7 is Sunday.',
-    ),
+    ...scheduleFields,
     every: scheduleFields.every.describe('Instead of `time`.'),
   })
   .strict();
@@ -113,6 +102,8 @@ const RESEARCH_OFF =
 
 const nameOf = (prompt: string) => `“${clip(prompt, NAME_MAX)}”`;
 const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+const agreed = ({ notAsked }: Author) =>
+  notAsked ? ', with Full access.' : '. You approved it.';
 /** When a new routine runs that does its work once, at a time of day; undefined for all others. */
 const onlyRun = (
   { clock, maxRuns }: Pick<Task, 'clock' | 'maxRuns'>,
@@ -149,7 +140,7 @@ export class Routines implements Area {
     {
       name: CHANGE_ROUTINE,
       description:
-        'Create, change, pause, resume, run or delete one of your routines: work you do by yourself every day, each Monday, or until a goal is reached. The owner sees the change and decides. When they name a day but no time, use 08:00. For a change give only what becomes different. For work done once at a later time within a week, use repeat with `time`, its day in `days` (without one it can run today) and `maxRuns` 1. For a single reminder use set_reminder instead.',
+        'Create, change, pause, resume, run or delete a routine of yours: work you do by yourself at set times or until a goal is reached. For a change give only what becomes different. A day without a time means 08:00. For work done once within a week use repeat with `time`, its day in `days` (without one it can run today) and `maxRuns` 1. For a single reminder use set_reminder.',
       parameters: changeRoutineInput,
     },
   ];
@@ -161,10 +152,8 @@ export class Routines implements Area {
       defineTool({
         name: LIST_ROUTINES,
         description:
-          'Your routines, with their ids: what each one does, when, whether it is on, its last run, and what went wrong or holds it up. A long text is cut; give the id to get all of it.',
-        parameters: z
-          .object({ id: z.string().min(1).max(100).optional() })
-          .strict(),
+          'Your routines with their ids, times, state, last run and problems. A long text is cut; give the id to get all of it.',
+        parameters: z.object({ id: z.string().optional() }).strict(),
         execute: async ({ id }) => {
           check();
           const now = Date.now();
@@ -281,7 +270,7 @@ export class Routines implements Area {
         rows: [
           ...this.rows(undefined, setup, undefined, now),
           // Otherwise "When" says it already.
-          ...(setup.clock && !once ? [this.nextRow(setup, now)] : []),
+          ...(setup.clock && !once ? [this.nextRow(setup, now, by)] : []),
         ],
         undo: true,
       },
@@ -295,11 +284,7 @@ export class Routines implements Area {
           wroteAfter: readBefore(workspace, by),
         });
         workspace.bindTask(id, by.threadId);
-        store.event(
-          id,
-          null,
-          `Created by ${this.dotName(by)}. You approved it.`,
-        );
+        store.event(id, null, `Created by ${this.dotName(by)}${agreed(by)}`);
         return {
           targetId: id,
           text: `Created the routine ${nameOf(prompt)}`,
@@ -340,11 +325,7 @@ export class Routines implements Area {
             clip(prompt, NAME_MAX),
           );
           workspace.bindTask(id, chat.id);
-          store.event(
-            id,
-            null,
-            `Created by ${this.dotName(by)}. You approved it.`,
-          );
+          store.event(id, null, `Created by ${this.dotName(by)}${agreed(by)}`);
         } catch (error) {
           // Without its chat it would run for the first Dot in the list.
           this.delete(id);
@@ -412,6 +393,7 @@ export class Routines implements Area {
         this.nextRow(
           next,
           at,
+          by,
           dayAndTime(
             task.nextRunAt,
             task.clock?.timeZone ?? this.deps.timeZone(),
@@ -446,6 +428,7 @@ export class Routines implements Area {
           what: `delete the routine ${name}`,
           rows: this.rows(now, undefined, task.id),
           note: 'The record of its runs goes with it and does not come back. What they wrote in the chat stays.',
+          deletes: true,
           undo: true,
         },
         input,
@@ -480,7 +463,10 @@ export class Routines implements Area {
         : this.set(task, input, { ...now, state: 'on' }, by, {
             what: `turn the routine ${name} on again`,
             done: `Turned the routine ${name} on again`,
-            rows: [...same, this.nextRow(task, Date.now(), 'None, it is off')],
+            rows: [
+              ...same,
+              this.nextRow(task, Date.now(), by, 'None, it is off'),
+            ],
           });
     if (now.state === 'paused')
       return { error: 'It is paused. Resume it first.' };
@@ -536,7 +522,7 @@ export class Routines implements Area {
         this.deps.store.setUp(
           id,
           next,
-          `${done} (${this.dotName(by)}, approved by you).`,
+          `${done} (${this.dotName(by)}, ${by.notAsked ? 'with Full access' : 'approved by you'}).`,
         );
         return { targetId: id, text: done, before };
       },
@@ -631,15 +617,16 @@ export class Routines implements Area {
   private nextRow(
     { clock, intervalSeconds }: Pick<Task, 'clock' | 'intervalSeconds'>,
     now: number,
+    { notAsked }: Author,
     before?: string,
   ): ChangeRow {
     return {
       label: 'Next run',
       ...(before ? { before } : {}),
       after: clock
-        ? `${dayAndTime(nextClockRun(clock, now), clock.timeZone, now)}, if you approve before then`
+        ? `${dayAndTime(nextClockRun(clock, now), clock.timeZone, now)}${notAsked ? '' : ', if you approve before then'}`
         : intervalSeconds
-          ? `${intervalText(intervalSeconds)} after you approve`
+          ? `${intervalText(intervalSeconds)} after ${notAsked ? 'this change' : 'you approve'}`
           : 'Right away',
     };
   }

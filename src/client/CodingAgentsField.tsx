@@ -1,4 +1,5 @@
 import { useId } from 'react';
+import { DotChoiceRow } from './dot-form';
 
 export type CodingProviderChoice = 'claude' | 'codex';
 const providerLabels: Record<CodingProviderChoice, string> = {
@@ -38,9 +39,7 @@ export function CodingAgentsField({
         <span className="dlg-switch-text">
           <strong>Coding agents</strong>
           <small id={descId}>
-            Run a coding worker in this Dot&apos;s computer. Requires a running
-            computer and separate sign-in. You approve the worker&apos;s
-            permission requests.
+            Claude Code or Codex writes code for it, while its computer is on
           </small>
         </span>
         <input
@@ -58,31 +57,20 @@ export function CodingAgentsField({
         <span className="dlg-switch-track" aria-hidden="true" />
       </label>
       {enabled && onProviderChange && (
-        <>
-          <label className="dlg-label" htmlFor={selectId}>
-            Coding agent
-          </label>
-          <select
-            id={selectId}
-            className="dlg-input dlg-select"
-            value={provider}
-            disabled={isDisabled}
-            onChange={(e) =>
-              onProviderChange(e.target.value as CodingProviderChoice)
-            }
-          >
-            {(Object.keys(providerLabels) as CodingProviderChoice[]).map(
-              (id) => (
-                <option key={id} value={id}>
-                  {providerLabels[id]}
-                </option>
-              ),
-            )}
-          </select>
-          <p className="dlg-hint">
-            You sign in to the one you choose inside this Dot&apos;s computer.
-          </p>
-        </>
+        <DotChoiceRow
+          id={selectId}
+          title="Coding agent"
+          description="You sign in to it on that computer"
+          value={provider}
+          disabled={isDisabled}
+          onChange={(id) => onProviderChange(id as CodingProviderChoice)}
+        >
+          {(Object.keys(providerLabels) as CodingProviderChoice[]).map((id) => (
+            <option key={id} value={id}>
+              {providerLabels[id]}
+            </option>
+          ))}
+        </DotChoiceRow>
       )}
       {loading && (
         <p className="dlg-hint" role="status" aria-live="polite">
@@ -91,7 +79,7 @@ export function CodingAgentsField({
       )}
       {error && (
         <div className="dlg-error" role="alert">
-          <span>{error}</span>
+          <span>Could not load this. {error}</span>
           {onRetry && (
             <button type="button" className="dlg-btn" onClick={onRetry}>
               Retry

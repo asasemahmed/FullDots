@@ -335,6 +335,16 @@ export class ApprovalStore {
       .map(this.toApproval);
   }
 
+  /** The owner stopped the work of this chat: what still waits there is no longer asked. */
+  close(threadId: string): Approval[] {
+    return this.db
+      .prepare(
+        "UPDATE approvals SET status='expired', argsPreview=NULL WHERE threadId=? AND status IN ('pending', 'approved') RETURNING *",
+      )
+      .all(threadId)
+      .map(this.toApproval);
+  }
+
   /** The text from outside that the Dot has read, for a card that waits. */
   nameOutside(id: string, outside: readonly OutsideSource[]) {
     const row = this.db

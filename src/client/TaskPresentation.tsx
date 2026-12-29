@@ -5,6 +5,7 @@ import {
   LoaderCircle,
   MessageCircle,
 } from 'lucide-react';
+import { messageIn } from '../shared/writing';
 import type { Approval, Handoff, ListedTask, Task } from '../shared/types';
 import { repeatText as repeatTextIn } from '../shared/routine';
 import { Mascot } from './Mascot';
@@ -35,7 +36,9 @@ export const taskTitle = (task: Task) =>
   task.kind === 'event'
     ? task.prompt.split('\n')[0]
     : task.kind === 'delegation'
-      ? (task.prompt.match(/^Brief: (.*)$/m)?.[1] ?? task.prompt)
+      ? (messageIn(task.prompt)?.message ??
+        task.prompt.match(/^Brief: (.*)$/m)?.[1] ??
+        task.prompt)
       : task.prompt;
 
 /** What kind of work this is and how far it got, for the task list. */
@@ -59,6 +62,9 @@ export function taskSchedule(task: Task): string {
   if (task.kind === 'check')
     return `Check · looks ${when || 'on request'}${runs}${limit}${next}`;
   if (task.kind === 'event') return 'From a trigger';
+  const written =
+    task.kind === 'delegation' ? messageIn(task.prompt) : undefined;
+  if (written) return `Message from ${written.from}`;
   if (task.kind === 'delegation')
     return `Handed over by ${task.prompt.split(' handed you this work.')[0]}`;
   if (when)

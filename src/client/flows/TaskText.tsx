@@ -1,5 +1,6 @@
 // What a task does, in words the owner can change. A text that a Dot wrote says so until its owner has read it.
 import { useId, useState } from 'react';
+import { thatCount } from '../../shared/outside-text';
 import { isRoutineKind } from '../../shared/routine';
 import type { ListedTask } from '../../shared/types';
 import { ReadOnce } from '../managing/ReadOnce';
@@ -7,12 +8,15 @@ import { ReadOnce } from '../managing/ReadOnce';
 export function TaskText({
   task,
   madeBy,
+  fullAccess = false,
   busy,
   change,
 }: {
   task: ListedTask;
   /** The Dot that made it. */
   madeBy?: string;
+  /** Whether that Dot has Full access. */
+  fullAccess?: boolean;
   busy: boolean;
   change: (path: string, method: string, body?: unknown) => Promise<boolean>;
 }) {
@@ -54,6 +58,7 @@ export function TaskText({
       </form>
     );
   const who = madeBy ?? 'A Dot';
+  const wroteAfter = task.wroteAfter && thatCount(task.wroteAfter, fullAccess);
   const keep = (
     <button
       type="button"
@@ -68,7 +73,7 @@ export function TaskText({
       <h3>{task.prompt}</h3>
       {isRoutineKind(task.kind) && (
         <p className="task-text-about">
-          {task.wroteAfter ? (
+          {wroteAfter ? (
             <span>{who} wrote this text.</span>
           ) : (
             madeBy && <span>Made by {madeBy}.</span>
@@ -80,15 +85,11 @@ export function TaskText({
           >
             Edit text
           </button>
-          {task.wroteAfter?.length === 0 && keep}
+          {wroteAfter?.length === 0 && keep}
         </p>
       )}
-      {!!task.wroteAfter?.length && (
-        <ReadOnce
-          who={who}
-          does="what this task does"
-          sources={task.wroteAfter}
-        >
+      {!!wroteAfter?.length && (
+        <ReadOnce who={who} does="what this task does" sources={wroteAfter}>
           {keep}
         </ReadOnce>
       )}

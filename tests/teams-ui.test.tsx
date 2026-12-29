@@ -439,6 +439,11 @@ describe('Dot dialog: Can hand work to', () => {
     expect(locked).toContain('checked=""');
     expect(locked).toContain('disabled=""');
     expect(html).toContain('via 🚀 Launch crew');
+    // Each with its face, its name and what it does, on one line.
+    expect(html.match(/class="mascot[^"]*"/g)).toHaveLength(3);
+    expect(html).toMatch(
+      /dot-cut">Scout<\/strong><small class="[^"]*dot-cut">Scout helps\./,
+    );
     expect(html).toContain('Make a team from these teammates');
     expect(html).not.toContain('>Captain<');
     expect(madeTeamName('Captain', 0)).toBe("Captain's team");

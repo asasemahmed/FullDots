@@ -2,23 +2,82 @@
 
 [Read this on the website](https://fulldots.asemahmed.com/docs/approvals/)
 
-Approvals stop a Dot before an action that could be hard to undo. You decide on a card in the conversation, or in the Inbox. This page covers which actions pause, the rules you can set per Dot, how an approval applies, how a Dot resumes afterwards, and how handoffs work when a page needs a person. Connector grants are described in [Connectors](CONNECTORS.md).
+Approvals stop a Dot before an action that could be hard to undo. You decide on a card in the conversation, or in the Inbox. This page covers which actions pause, what Full access changes, the rules you can set per Dot, how an approval applies, how a Dot resumes afterwards, and how handoffs work when a page needs a person. Connector grants are described in [Connectors](CONNECTORS.md).
 
 ## Approval modes
 
-Set **Approvals** in the Dot form. The default is `sensitive`.
+In the form of a Dot (its menu in the sidebar, **Edit Dot**), the page **When it asks you** has four choices. The panel about the Dot has the same ones in fewer words. A new Dot starts with **Ask before sensitive actions**. The names in brackets are the approval modes that the rest of this page uses.
 
-| Mode                  | Asks before                                                                                                                                                                                                                                          |
-| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `sensitive` (default) | Sensitive actions: destructive shell commands, clicks and selections on sensitive elements, submitting forms that look sensitive, Enter presses in sensitive places, connector tools marked destructive, and connected-app actions other than reads. |
-| `writes`              | Everything in `sensitive`, plus anything that changes data: every shell command, file writes, creating or editing Space pages, connector tools that can change data, and every Enter key press.                                                      |
-| `off`                 | Nothing, except paying and deleting, connector tools you set to `ask`, and rules you set to Ask me first. Handoffs still apply. `deny` overrides and Never rules still refuse the action.                                                            |
+| Choice                                         | Asks before                                                                                                                                                                                                                                                                                                                                                                                                       |
+| ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Ask before sensitive actions** (`sensitive`) | Sensitive actions: destructive shell commands, clicks and selections on sensitive elements, submitting forms that look sensitive, Enter presses in sensitive places, connector tools marked destructive, and connected-app actions other than reads.                                                                                                                                                              |
+| **Ask before any change** (`writes`)           | Everything in `sensitive`, plus anything that changes data: every shell command, file writes, creating or editing Space pages, connector tools that can change data, and every Enter key press.                                                                                                                                                                                                                   |
+| **Never ask** (`off`)                          | Only paying and deleting, [changes in FullDots](#changes-in-fulldots), a first message to a Dot that is [not a teammate](TEAMS.md#when-you-get-a-card), connector tools you set to `ask`, and rules you set to Ask me first. Setting up Docker and the requests of a [coding agent](COMPUTERS.md#approvals-and-stopping) ask too. Handoffs still apply. `deny` overrides and Never rules still refuse the action. |
+| **Full access**                                | Acts like `off`, and may use everything you have. See [Full access](#full-access).                                                                                                                                                                                                                                                                                                                                |
 
-In `sensitive` mode, the Dot does not ask before ordinary clicks, typing without submit, file writes, shell commands outside the destructive list, read-only connector tools, connector tools that change data but are not marked destructive, or connected-app reads.
+Changes in FullDots and a first message to a Dot that is not a teammate ask with each of the first three choices.
+
+In `sensitive` mode, the Dot does not ask before ordinary clicks, typing without submit, file writes, shell commands outside the destructive list, read-only connector tools, connector tools that change data but are not marked destructive (unless their name says that they pay or delete), or connected-app reads.
 
 ### Connected apps
 
-A connected-app tool (see [Connectors](CONNECTORS.md#connected-apps-composio)) is a read when its name contains `GET`, `LIST`, `SEARCH`, `FETCH`, `READ` or `FIND` as its own word. Reads are not held. Every other connected-app action is sensitive, so `sensitive` and `writes` ask and `off` does not. The card names the app and the action and shows the arguments with secrets masked. A Never rule still refuses a matching action, including in `off`.
+A connected-app tool (see [Connectors](CONNECTORS.md#connected-apps-composio)) is a read when its name contains `GET`, `LIST`, `SEARCH`, `FETCH`, `READ` or `FIND` as its own word. Reads are not held. Every other connected-app action is sensitive, so `sensitive` and `writes` ask. `off` asks only when the name says that it pays or deletes. The card names the app and the action and shows the arguments with secrets masked. A Never rule still refuses a matching action, including in `off`.
+
+## Full access
+
+Full access is for a Dot that you trust with everything. It may use all that you have in FullDots, and it hardly ever asks. No Dot has it until you give it, and Dots have no tool to give it to themselves or to another Dot.
+
+**To switch it on**, open the form of the Dot and choose **When it asks you → Full access**. FullDots first shows what it means. Choose **Give full access**, then save the form. A Dot that thinks with [your own agent](AGENTS.md) cannot have it.
+
+**What it opens**
+
+- all Spaces, also those you make later
+- every connector that is on, with all its tools, and your [connected apps](CONNECTORS.md#connected-apps-composio)
+- its computer with browser, files and terminal, if computers are set up. The full desktop is open only if you chose that kind of computer for the Dot.
+- coding agents, public web pages, your saved memories and its past chats
+- everything under **Managing FullDots**, and every other Dot as a [teammate](TEAMS.md#set-up-a-team)
+
+What you had chosen for the Dot stays as it is, and counts again when you switch Full access off.
+
+**What it does without asking**
+
+Almost everything, also in its routines and triggers, and when you write to it from Slack or Telegram. In your own chats in FullDots, it also makes and changes Dots, teams and routines at once. **Settings → Changed by Dots** lists each of these changes, with **Undo** for 30 days.
+
+**What still asks**
+
+- Paying and deleting.
+- What you set to **Ask me first** under **Rules for single actions**, and a connector tool that you set to `ask`. What you set to **Never** or `deny` stays closed.
+- Deleting a Dot or a routine, archiving a team, and adding a connector.
+- A change that concerns a Dot which may do more than it may itself, or which has Full access too.
+- Any change in FullDots when the chat has read [text from outside](#text-from-outside), also from a source you trust, or when the turn began with the answer of another Dot.
+- Sending something out after it has read text from outside. For this Dot, files and pages can be such text too, and typing a long text into a page or opening some web addresses counts as sending. See [below](#text-from-outside).
+- A connector tool that FullDots knows nothing about at that moment, for example while the connector reconnects.
+- Setting up Docker, and the requests of a coding agent for anything that the Dot could not do itself without asking.
+
+A password, a code or a captcha still comes to you as a [handoff](#handoffs-when-you-take-over-the-computer). The card for a change in FullDots says why the Dot asks although it has Full access.
+
+**What it does not lift**
+
+- The switches for all Dots in **Settings → General**. What is off there is off for this Dot too.
+- A pause, a daily token budget, and the end of a [Dot for one job](TEAMS.md#a-dot-for-one-job).
+- [Private files](SPACES.md#private-files) and [private names](PRIVATE-NAMES.md).
+- The [signing folder](#the-signing-folder), and [checks](AUTOMATIONS.md#checks), which only look.
+
+**Where it can go wrong**
+
+- FullDots knows paying and deleting by the names of buttons, tools and commands. When a name does not say it, nobody asks you.
+- FullDots does not see what a script does inside.
+- On the full desktop, FullDots cannot tell what a click or a key does. With Full access it asks about none of them there, also not after text from outside, and it does not recognise a password field there. If you want to see those steps first, set **Risky clicks** under **When it asks you → Rules for single actions** to **Ask me first**.
+- What the Dot reads in its terminal does not always count as text from outside: not a file it shows with a command such as `cat`, and not what `git clone` or `git pull` brings.
+- After text from outside, a short text that it types into a page and a short web address go through without a question. So do some less common commands that reach the internet.
+- A Dot that can hand it work, or write to it without a card, gets the use of all this too. FullDots names these Dots when you switch Full access on.
+- When FullDots runs without an `OWNER_TOKEN`, a program that reaches its address can change your settings, also this one. That could be a command in the computer of a Dot. Set [`OWNER_TOKEN`](SETUP.md#model-and-storage) in `.env` before you give a Dot with a terminal Full access.
+
+So give Full access only to a Dot that you would let work alone with your accounts, and give it a daily token budget.
+
+**To switch it off**, choose another answer in the form and save, or choose one in the panel about the Dot, where it counts at once. A turn that is running ends. Cards for changes that the Dot may no longer make are withdrawn, and work it gave to Dots that it can no longer reach is cancelled. What it has already done stays: look at **Settings → Changed by Dots**.
+
+If you delete a Dot with Full access and restore it, it has it again. A Dot made by another Dot never starts with it, and a [Dot pack](TEAMS.md#share-a-dot) never holds it.
 
 ## How the checks decide (heuristic)
 
@@ -39,6 +98,7 @@ A command is destructive when one of its parts matches a family below. FullDots 
 - `chmod`, `chown`, `chgrp`
 - `mkfs`, `dd`, `shutdown`, `reboot`, `halt`, `poweroff`, `kill`, `killall`, `pkill`
 - `sed -i` (in-place edit) and `tee` without `-a`
+- Commands that delete with the tools of a service, such as `gh repo delete`, `aws s3 rm`, `kubectl delete`, `terraform destroy` or `vercel remove`, that delete in a database, and that pay, such as `stripe charges create`
 - Windows shell commands: `del`, `erase`, `rd`, `move`, `format`, `taskkill`, `Remove-Item`, `Move-Item`, `Set-Content`, `Out-File`, `Stop-Process`
 
 The check also looks inside shell wrappers (`sh`, `bash`, `zsh`, `dash`, `ksh`, `fish`, `pwsh`, `powershell` or `cmd` with `-c`, `-Command` or `/c`) and `eval`, and treats the quoted command as a command of its own. `xargs` followed by `rm`, `mv`, `chmod`, `chown`, `kill` or another destructive command counts, and so does `find` with `-delete`, `-exec`, `-execdir`, `-ok` or `-okdir`. When the wrapped command cannot be read (an empty or `$variable` argument, or PowerShell `-EncodedCommand`), it asks.
@@ -48,6 +108,8 @@ Commands outside this list are not checked in `sensitive` mode. `npm test`, `pyt
 ### Names of buttons, links and fields
 
 A name is sensitive when it contains one of these words, in any letter case: `send`, `submit`, `publish`, `post`, `buy`, `pay`, `order`, `checkout`, `delete`, `remove`, `confirm`, `transfer`. The match is a substring match, so "Postal code" and "Border" also match.
+
+Some more names count as paying or deleting: "Subscribe", "Book now" or "Reserve a table", and the usual words for buying, paying, ordering and deleting in German, French, Spanish, Italian, Portuguese, Turkish and Arabic. "Subscribe to our newsletter" does not count. In other languages, FullDots does not know these words.
 
 ### Enter key and typing with submit
 
@@ -74,16 +136,16 @@ Writing a file, creating a Space page and editing a Space page count as changes 
 
 ## Rules per Dot
 
-The **Rules** section of the Dot form sets, for each kind of action, what the Dot does:
+In the form of a Dot, **When it asks you → Rules for single actions** sets what the Dot does for each kind of action:
 
-- **Inherit** (the default): follow the approval mode. The form shows what Inherit means under the mode you picked.
+- **Default**: follow the approval mode. The form says what that means under the mode you picked, such as **Default (asks first)**. In the API this value is `inherit`.
 - **Allow**: run without asking, in every mode. In a chat that has read [text from outside](#text-from-outside), what can send something out still asks.
 - **Ask me first**: ask, in every mode, including `off`.
 - **Never**: refuse before anything runs. The Dot gets the same kind of refusal as a `deny` override, and no approval can unlock it.
 
-**Spend money**, **Delete things** and **Change FullDots** offer only Inherit, Ask me first and Never. Their Inherit asks in every mode, including `off`, so no setting lets a Dot pay, delete or change your FullDots without your click. The API refuses `allow` for them.
+**Spend money**, **Delete things** and **Change FullDots** offer only Default, Ask me first and Never. Their Default asks in every mode, including `off`, so no rule lets a Dot pay, delete or change your FullDots without your click. The API refuses `allow` for them. Only [Full access](#full-access) lets a Dot make most changes in FullDots by itself; paying and deleting ask there too.
 
-If the saved rules cannot be loaded, the section says so and stays locked until **Retry** works. You can still save the rest of the form; the rules stay as they were.
+If the saved rules cannot be loaded, the page says so and stays locked until **Retry** works. You can still save the rest of the form; the rules stay as they were.
 
 Rules take effect at once, also in a turn that is already running, and also over an approval you already gave.
 
@@ -91,42 +153,44 @@ Rules take effect at once, also in a turn that is already running, and also over
 
 1. A connector per-tool `deny` refuses the tool.
 2. A connector per-tool `ask` or `allow` decides for that tool (it is the most specific setting).
-3. The rules per Dot. When an action falls under several categories, the strictest rule wins: Never, then Ask me first, then Allow. Inherit has no opinion, except for Spend money, Delete things and Change FullDots, where it means Ask me first.
-4. The approval mode.
+3. The rules per Dot. When an action falls under several categories, the strictest rule wins: Never, then Ask me first, then Allow. Default has no opinion, except for Spend money, Delete things and Change FullDots, where it means Ask me first. With [Full access](#full-access), Default for Change FullDots asks only in the cases named there.
+4. The approval mode. Full access counts as `off`.
 5. [Text from outside](#text-from-outside). In a chat that has read some, an action that can send something out asks, whatever step 2 to 4 said. It never opens what they refuse.
 
 ### Categories
 
 The categories are heuristics, with the same limits as the checks above. Connector tools only tell FullDots whether they are read-only or destructive, so for connector tools the categories for sending, paying, deleting and publishing come from words in the tool name (split at `_`, `-`, `.` and capital letters). A read-only connector tool gets no category from its name. Words match whole words in any letter case, so "Border" is not "order".
 
-| Category (id)                            | Covers                                                                                                                                                                                                                                                                                                                                                          |
-| ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Send messages (`send_messages`)          | Page actions and connector tools named with `send`, `reply`, `forward`, `message`, `dm`, `sms`, `notify` or `invite`; the shell commands `mail`, `mailx` and `sendmail`.                                                                                                                                                                                        |
-| Spend money (`spend_money`)              | Page actions and connector tools named with `buy`, `purchase`, `pay`, `payment`, `checkout`, `check out`, `order`, `transfer`, `donate`, `charge` or `refund`.                                                                                                                                                                                                  |
-| Delete things (`delete_things`)          | Page actions and connector tools named with `delete`, `remove`, `destroy`, `erase`, `purge`, `trash`, `wipe` or `unlink`; connector tools marked destructive; the shell commands `rm`, `rmdir`, `unlink`, `shred`, `find -delete`, `find -exec rm`, `git clean`, `del`, `erase`, `rd` and `Remove-Item`.                                                        |
-| Publish (`publish`)                      | Page actions and connector tools named with `publish`, `post`, `tweet`, `share` or `deploy`; the shell commands `git push`, `npm`/`pnpm`/`yarn publish`, `cargo`/`gem`/`twine` publish, push or upload, and `docker push`.                                                                                                                                      |
-| Run shell commands (`run_shell`)         | Every `computer_exec` command.                                                                                                                                                                                                                                                                                                                                  |
-| Write files (`write_files`)              | Writing a file on the Dot's computer, or saving a file in a Space (`save_space_file`, `copy_computer_file_to_space`).                                                                                                                                                                                                                                           |
-| Create pages (`create_pages`)            | Creating a Space page.                                                                                                                                                                                                                                                                                                                                          |
-| Edit pages (`edit_pages`)                | Editing a Space page.                                                                                                                                                                                                                                                                                                                                           |
-| Risky clicks (`risky_clicks`)            | Every click, choice, typing with submit or Enter press that `sensitive` mode asks about (see [Names of buttons, links and fields](#names-of-buttons-links-and-fields)), whatever the Dot's mode.                                                                                                                                                                |
-| Hand work to teammates (`hand_off_work`) | `delegate_to_dot`, `hand_to_dot` in group chats, and `start_team_run` in team chats. No approval mode asks about it, so teams stay fast by default. Under Ask me first the card's exact action is the brief and the deliverable (the note for the next Dot, or every brief of a team run), and the hand-off is created only after you approve that exact brief. |
-| Change FullDots (`change_fulldots`)      | The tools of **Managing FullDots**, such as creating or deleting a routine or a Dot, or adding a connector. See [Changes in FullDots](#changes-in-fulldots).                                                                                                                                                                                                    |
+| Category (id)                            | Covers                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Send messages (`send_messages`)          | Page actions and connector tools named with `send`, `reply`, `forward`, `message`, `dm`, `sms`, `notify` or `invite`; the shell commands `mail`, `mailx` and `sendmail`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| Spend money (`spend_money`)              | Page actions and connector tools named with `buy`, `purchase`, `pay`, `payment`, `checkout`, `check out`, `order`, `transfer`, `donate`, `charge` or `refund`, or that say payout, withdraw, top up, or place a bid or a trade; buttons and links that [subscribe, book, or pay in another language](#names-of-buttons-links-and-fields); connector tools named with `book`, `reserve` or `subscribe`; the shell commands that pay with `stripe`, and `curl` or `wget` that sends data to a known payment service.                                                                                                                                                  |
+| Delete things (`delete_things`)          | Page actions and connector tools named with `delete`, `remove`, `destroy`, `erase`, `purge`, `trash`, `wipe` or `unlink`; buttons and links that [delete in another language](#names-of-buttons-links-and-fields); connector tools marked destructive, named with `drop` or `truncate`, or given SQL that deletes; the shell commands `rm`, `rmdir`, `unlink`, `shred`, `find -delete`, `find -exec rm`, `git clean`, `del`, `erase`, `rd` and `Remove-Item`; commands that delete with the tools of a service, such as `gh`, `aws`, `gcloud`, `kubectl`, `terraform`, `docker` or `vercel`, or in a database; and `curl -X DELETE`, except to the computer itself. |
+| Publish (`publish`)                      | Page actions and connector tools named with `publish`, `post`, `tweet`, `share` or `deploy`; the shell commands `git push`, `npm`/`pnpm`/`yarn publish`, `cargo`/`gem`/`twine` publish, push or upload, and `docker push`.                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| Run shell commands (`run_shell`)         | Every `computer_exec` command.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| Write files (`write_files`)              | Writing a file on the Dot's computer, or saving a file in a Space (`save_space_file`, `copy_computer_file_to_space`).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| Create pages (`create_pages`)            | Creating a Space page.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| Edit pages (`edit_pages`)                | Editing a Space page.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| Risky clicks (`risky_clicks`)            | Every click, choice, typing with submit or Enter press that `sensitive` mode asks about (see [Names of buttons, links and fields](#names-of-buttons-links-and-fields)), whatever the Dot's mode.                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| Hand work to teammates (`hand_off_work`) | `delegate_to_dot`, `message_dot`, `hand_to_dot` in group chats, and `start_team_run` in team chats. No approval mode asks about work and messages for a teammate, so teams stay fast by default. A first message to any other Dot has its [own card](TEAMS.md#when-you-get-a-card), also under Allow. Under Ask me first the card's exact action is the brief and the deliverable (the message, the note for the next Dot, or every brief of a team run), and it goes out only after you approve exactly that. Never takes all of these away.                                                                                                                       |
+| Change FullDots (`change_fulldots`)      | The tools of **Managing FullDots**, such as creating or deleting a routine or a Dot, or adding a connector. See [Changes in FullDots](#changes-in-fulldots).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 
 For page actions, the words are read in the name of the element clicked, chosen or typed into, and for typing with submit and Enter presses also in the names of the sensitive buttons, links and menu items on the page, because Enter can reach them. A shell command is read the same way as for the destructive list: each part, inside `sh -c`, `eval` and `xargs`, with quoted text ignored. A wrapped command that cannot be read counts under Send messages, Delete things and Publish.
 
-**Treat as.** In the Dot's connector list, each allowed tool has a **Treat as** choice. Pick a category to pin the tool to it: the tool then falls under that category only, and the name words and hints no longer count for it. **Automatic** goes back to the heuristics.
+**Treat as.** In the form of the Dot, under **What it may use**, open **Choose tools** at a connector. Each ticked tool has a **Treat as** choice. Pick a category to pin the tool to it: the tool then falls under that category only, and the name words and hints no longer count for it. **Automatic** goes back to the heuristics.
 
 Passwords, two-factor codes and verification challenges are not a category. [Handoffs](#handoffs-when-you-take-over-the-computer) for them always apply, whatever the rules say.
 
 ## Changes in FullDots
 
-With a switch under **Managing FullDots** in the Dot form, a Dot can change a part of FullDots when you ask it to. Today that is [its routines](AUTOMATIONS.md#let-a-dot-change-its-routines), [your other Dots and teams](TEAMS.md#let-a-dot-manage-your-dots), and [new connectors](CONNECTORS.md#let-a-dot-add-a-connector). All switches are off until you turn them on.
+A Dot can change parts of FullDots when you ask it to: [its routines](AUTOMATIONS.md#let-a-dot-change-its-routines), [your other Dots and teams](TEAMS.md#let-a-dot-manage-your-dots), and [new connectors](CONNECTORS.md#let-a-dot-add-a-connector). This is on for every Dot, and you approve each change first. To keep a Dot from it, open its form and turn off the switches under **Other Dots → Managing FullDots**. For a Dot that you imported from a file, they are off until you turn them on.
+
+- **Full access** is the one exception: a Dot that has it makes most of these changes [without a card](#full-access).
 
 - **The card** shows each part of the change before and after. FullDots writes it from what is really there, not from what the Dot says. If the Dot had read text from outside in this chat, the card names it, also when you trust that source.
 - **Leave out a part.** A card for [a whole set-up](TEAMS.md#set-up-a-whole-team-at-once) has a tick for each piece. What you untick is not made, also not later with the same approval.
 - **After you approve**, FullDots makes that change itself, without asking the model again. If the thing was changed or deleted in between, the approval does not count and you get a new card.
-- **Only you can start it**, in your own chat with the Dot. The tools are not there in background work, in triggers, in a group chat, in work for a teammate, or in Slack and Telegram.
+- **Only you can start it**, in your own chat with the Dot in FullDots. A Dot cannot do it in a routine, after a trigger, in a group chat, in work for another Dot, or when you write from Slack or Telegram. When your request made it ask another Dot, it can still propose a change after the answer. That always shows a card, also with Full access.
 - **A card that waits holds up nothing.** The planned work of the chat goes on. When you agree in words, the Dot asks for no second card: press **Approve** on the one that is there. If the Dot has read something new from outside since, that card names it too.
 - **Turn the switch off** and requests that still wait are withdrawn.
 - **Undo.** Every change stays in **Settings → Changed by Dots** for 30 days. When somebody changed the same thing since, FullDots says so and asks once more, because that later change would be lost. It also asks when you have chats with a new Dot that the undo would take away. The Dot is told about an undo, so that it does not do the same again.
@@ -142,6 +206,12 @@ An email or a web page can hold words that were written to steer an agent, such 
 - a shell command with a web address in it
 - the event of a [trigger](AUTOMATIONS.md)
 - the screen of the Dot's desktop
+- what another chat had read, when the Dot [searches its past chats](SETUP.md#searching-past-chats) and quotes it
+- the answer of a Dot that thinks with [your own agent](AGENTS.md). It counts as text from the address of that agent.
+- what a server says about its own tools, when a Dot added it as a connector and FullDots does not know it. This counts from the start of every chat of a Dot that may use it, so a Dot with Full access then asks before each change in FullDots.
+- only with [Full access](#full-access), or in work for a Dot that has it:
+  - a file that you attached, that lies on the Dot's computer or that is in a Space, and a page that a Dot wrote in a chat with text from outside. Your own notes do not count.
+  - what the commands `gh`, `curl` and `wget` bring, and what a coding agent gets from the web
 - a [skill](SKILLS.md#skills-written-by-others) that somebody else wrote, as long as it is turned on for the Dot
 
 **What asks because of it**
@@ -149,19 +219,26 @@ An email or a web page can hold words that were written to steer an agent, such 
 - every connector tool and connected-app action that is not read-only
 - a shell command with a web address in it, one that uses a program such as `curl`, `ssh` or `git push`, and one that sends, pays or publishes
 - the clicks, choices and Enter presses of [Risky clicks](#categories)
+- only with [Full access](#full-access), or in work for a Dot that has it:
+  - opening a web address that the Dot has read nowhere, when it is long or has something behind a `?` or a `#`, because an address can carry data out
+  - typing a text of more than 80 characters, or of several lines, into a page
+  - more commands that can send something, such as an upload to cloud storage
 
-Work inside FullDots, such as pages, files and reminders, asks no more often than before.
+Looking at issues, pull requests, releases and runs with `gh` does not ask again and again. Before the Dot writes there, pushes or uses `gh api`, it asks until you trust `gh`.
 
-FullDots sets the mark itself, from the tool that was used, and no tool of a Dot can take it away. It stays with the chat, goes along when a Dot hands work to a teammate, and comes back with the result.
+Work inside FullDots, such as pages, files and reminders, asks no more often than before. Changes in FullDots by a Dot with Full access do.
 
-**Sources you trust.** A scheduled run that reads your mail every morning and posts a summary would stop every morning. On its first request, choose **Trust this source from now on**: text from there does not make this Dot ask any more. Keep in mind that everybody who can write there can then try to steer the Dot without this question. The **Rules** section of the Dot form lists the sources you trust, takes one back, and switches the question off for a Dot. In the approval mode `off` it is off too.
+FullDots sets the mark itself, from the tool that was used, and no tool of a Dot can take it away. It stays with the chat, goes along when a Dot hands work over or writes to another Dot, and comes back with the result.
+
+**Sources you trust.** A scheduled run that reads your mail every morning and posts a summary would stop every morning. On its first request, choose **Trust this source from now on**: text from there does not make this Dot ask any more. Keep in mind that everybody who can write there can then try to steer the Dot without this question. In the form of the Dot, **When it asks you → Rules for single actions** lists the sources you trust, takes one back, and switches the question off for this Dot. With **Never ask** it is off too, unless the Dot works for one with Full access. With **Full access** it is on. Files and pages are trusted by their name, so another one with the same name is trusted too.
 
 **What it does not catch**
 
-- A web address can carry data by itself. Opening a page or reading one does not ask, so that a Dot can still browse.
+- A web address can carry data by itself. Opening a page or reading one does not ask, so that a Dot can still browse. Only with Full access do some addresses ask, as above.
 - A script that a Dot runs can send something without a web address in the command.
-- On the full desktop, FullDots cannot tell a click on Send from any other click. The approval modes `sensitive` and `writes` ask about all of them.
-- Text that reached FullDots in another way is not marked: a file you attached, a file on the Dot's computer, a page or a note that a Dot wrote from outside text in another chat, and what a chat found in an older one.
+- On the full desktop, FullDots cannot tell a click on Send from any other click. The approval modes `sensitive` and `writes` ask about all of them, `off` and Full access about none.
+- Text that reached FullDots in another way does not make a Dot ask: a note that a Dot wrote from outside text in another chat, and, without Full access, such a page, a file you attached or a file on the Dot's computer.
+- It can also ask once too often. When you bring back an older text of a page from its history, the page still counts for up to 30 days by the chat that had changed it. **Take it back** under the answer of the Dot ends that at once.
 - Coding agents ask for permission in their own way.
 
 ## Intent binding
@@ -239,7 +316,7 @@ What else to know:
 - **What still asks.** Clicks, typing and commands on a computer only make sense at that moment. They follow the approval mode and rules, and the run stops for them as described above.
 - **Rules stay in force.** A Never rule or a `deny` refuses an action before it reaches the folder. If you set one later, it also refuses an action you have already signed.
 - **In a chat** nothing is held, because you are there to answer. The same goes for messages from Slack and Telegram.
-- **All runs in the conversation.** The setting belongs to the task, but it holds for all background work in the same conversation, such as the turn after you answered a question.
+- **All runs in the conversation.** The setting belongs to the task, but it holds for all background work in the same conversation, such as the turn after you answered a question. What another Dot wants to send out for such a run is held too.
 - **Too old.** An action can be signed for as long as an approval can be decided (`APPROVAL_TTL`, 7 days by default). After that, **Let your Dot check it again** starts a turn in which the Dot looks at it with what is true by then.
 - **When a tool is missing.** If the connector is off or not connected when you sign, nothing is sent and the action goes back to the folder.
 - **After a restart.** An action that had not started goes back to the folder. One that was cut off in the middle is never repeated: the Dot tells you to check whether it went out.
@@ -303,7 +380,7 @@ Set `NOTIFY_WEBHOOK_URL` to receive a POST for each new approval (title "Approva
 - **Focus is inferred.** If you click or type on the live screen, or the page moves focus on its own, FullDots can guess wrong about which element an Enter key will reach. In `sensitive` mode, a wrong guess can let an Enter press run without a prompt.
 - **The patterns are heuristics.** They miss obfuscated commands, actions done through other tools, and sensitive actions with names they do not list. They also ask about harmless things, such as every `mv`.
 - **`sensitive` mode does not review ordinary shell commands or file writes.** Use `writes`, or set Run shell commands and Write files to Ask me first, if you want those checked.
-- **Rule categories are heuristics too.** A connector tool whose name does not say what it does falls under no category: pin it with **Treat as**.
+- **Rule categories are heuristics too.** A connector tool whose name does not say what it does falls under no category: pin it with **Treat as**. This matters most for paying and deleting, which are the only actions that every choice asks about.
 - **Approve consciously.** You approve the exact action text, not the Dot's description. If you do not understand the exact action, deny it.
 - **One turn per Dot.** While a Dot runs background work (a scheduled task or a resume), a chat message to it is refused with "busy with …" and a Stop button. The refused message stays in the conversation without a reply; send it again after stopping or waiting.
 - **Resumes give up.** A resume that keeps failing (for example with a broken model key) is retried for a while and then dropped, so it never repeats forever. The approval stays decided; ask the Dot again.

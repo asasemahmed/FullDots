@@ -2,12 +2,15 @@
 // the cap on live child transcripts and the throttle of the screen reader announcements.
 import type { ToolCall } from '@ag-ui/core';
 import type { LaneProgress } from '../../shared/lanes';
+import { MESSAGE_DOT } from '../../shared/writing';
 
-/** One `delegate_to_dot` call of a turn, with what its result said. */
+/** One `delegate_to_dot` or `message_dot` call of a turn, with what its result said. */
 export interface HandOffCall {
   callId: string;
   /** The teammate the Dot named (its name or id), from the call's arguments. */
   to: string;
+  /** It wrote to the other Dot, and gave it no work to hand back. */
+  message: boolean;
   brief: string;
   /** The delegation it started. */
   id?: string;
@@ -31,26 +34,36 @@ function parse(raw: string | undefined): Record<string, unknown> | undefined {
 
 const text = (value: unknown) => (typeof value === 'string' ? value : '');
 
+/** The tools that start a lane, with the argument that holds the words for the other Dot. */
+const GIVES: Record<string, string> = {
+  delegate_to_dot: 'brief',
+  [MESSAGE_DOT]: 'message',
+};
+
 /** The hand-offs among a band's tool calls, in call order (check_delegation calls are skipped). */
 export function handOffCalls(
   calls: readonly ToolCall[],
   results: ReadonlyMap<string, string>,
 ): HandOffCall[] {
   return calls
-    .filter((call) => call.function.name === 'delegate_to_dot')
+    .filter(({ function: { name } }) => name in GIVES)
     .map((call) => {
       const args = parse(call.function.arguments) ?? {};
       const raw = results.get(call.id);
       const result = parse(raw);
       const id = text(result?.id);
+      const message = call.function.name === MESSAGE_DOT;
       const error =
         result && result.started !== true
-          ? text(result.error) || 'Could not hand over.'
+          ? text(result.error) ||
+            (message ? 'Could not send.' : 'Could not hand over.')
           : undefined;
       return {
         callId: call.id,
-        to: text(args.dot),
-        brief: text(args.brief),
+        // The name, also where the call that FullDots makes itself has the id.
+        to: text(result?.to) || text(args.dot),
+        message,
+        brief: text(args[GIVES[call.function.name]!]),
         ...(id && result?.started === true ? { id } : {}),
         ...(error ? { error } : {}),
         pending: raw === undefined,
@@ -70,6 +83,20 @@ export function latestAttempt(
     current = next;
   }
   return current;
+}
+
+/**
+ * Something later went into the same chat, so the two Dots went on there: what failed before is settled, and
+ * the server does not try it again. `lanes` are all of this chat, the oldest first.
+ */
+export function overtaken(
+  lane: LaneProgress,
+  lanes: readonly LaneProgress[],
+): boolean {
+  const newest = lanes.findLast(
+    ({ childThreadId }) => childThreadId === lane.childThreadId,
+  );
+  return !!newest && newest.id !== lane.id;
 }
 
 export type LaneTone = 'neutral' | 'active' | 'attention' | 'done' | 'failed';
@@ -108,15 +135,17 @@ export function laneView(lane: LaneProgress, name: string): LaneView {
         tone: 'active',
         line: lane.step ?? 'Working',
       };
-    case 'done':
+    case 'done': {
+      const word = lane.origin === 'message' ? 'Answered' : 'Done';
       return {
         mascot: 'complete',
-        chip: 'Done',
+        chip: word,
         tone: 'done',
-        line: 'Done',
+        line: word,
         finished: true,
         stoppable: false,
       };
+    }
     case 'failed':
       return {
         mascot: 'needs-input',
@@ -162,6 +191,14 @@ export function laneView(lane: LaneProgress, name: string): LaneView {
             tone: 'attention',
             line: 'Waiting for your answer in the inbox',
           };
+        case 'dots':
+          return {
+            ...base,
+            mascot: 'idle',
+            chip: 'Waiting',
+            tone: 'neutral',
+            line: `Waits for ${wait.names.join(', ')}`,
+          };
         case 'busy':
           return {
             ...base,
@@ -185,6 +222,14 @@ export function laneView(lane: LaneProgress, name: string): LaneView {
             chip: 'Paused',
             tone: 'neutral',
             line: `Waiting: ${name} is paused`,
+          };
+        case 'research':
+          return {
+            ...base,
+            mascot: 'paused',
+            chip: 'Waiting',
+            tone: 'attention',
+            line: 'Waiting: Public-page research is off in Settings',
           };
         default:
           return {
@@ -333,26 +378,33 @@ export function deliveredWith(
   );
 }
 
+export interface BandEntry {
+  call: HandOffCall;
+  lane?: LaneProgress;
+  /** See `overtaken`. */
+  over?: boolean;
+}
+
 /** The hand-offs a band shows, newest attempt of each, in call order. */
 export function bandLanes(
   calls: readonly HandOffCall[],
   lanes: readonly LaneProgress[],
-): { call: HandOffCall; lane?: LaneProgress }[] {
-  return calls.map((call) => ({
-    call,
-    ...(call.id ? { lane: latestAttempt(call.id, lanes) } : {}),
-  }));
+): BandEntry[] {
+  return calls.map((call) => {
+    const lane = call.id ? latestAttempt(call.id, lanes) : undefined;
+    return { call, ...(lane ? { lane, over: overtaken(lane, lanes) } : {}) };
+  });
 }
 
-/** A band is settled when every lane finished (failed ones only once skipped or retried). */
+/** A band is settled when every lane finished (failed ones only once skipped, retried or overtaken). */
 export function bandSettled(
-  entries: readonly { call: HandOffCall; lane?: LaneProgress }[],
+  entries: readonly BandEntry[],
   skipped: ReadonlySet<string>,
 ): boolean {
-  return entries.every(({ call, lane }) => {
+  return entries.every(({ call, lane, over }) => {
     if (call.error) return true;
     if (!lane) return false;
-    if (lane.status === 'failed') return skipped.has(lane.id);
+    if (lane.status === 'failed') return over || skipped.has(lane.id);
     return lane.status === 'done' || lane.status === 'stopped';
   });
 }

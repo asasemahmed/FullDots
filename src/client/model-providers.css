@@ -294,19 +294,6 @@
   padding: 8px 12px;
   border-top: 1px solid var(--mp-line);
 }
-.mp-foot .dlg-label.dlg-label {
-  margin: 0;
-  white-space: nowrap;
-}
-.mp-foot .dlg-select.dlg-select {
-  width: auto;
-  height: 32px;
-  padding-block: 0;
-  font-size: 13px;
-}
-.mp-foot .dlg-hint.dlg-hint {
-  display: none;
-}
 .mp-group {
   margin-top: 6px;
 }

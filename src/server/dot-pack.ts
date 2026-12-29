@@ -123,7 +123,7 @@ export function importDotPack(
   for (const [category, rule] of Object.entries(pack.rules)) {
     if (isRuleCategory(category) && isLocked(category) && rule === 'allow')
       throw new DotPackError(
-        `${RULE_LABELS[category]} can only be Inherit, Ask me first or Never.`,
+        `${RULE_LABELS[category]} can only be Default, Ask me first or Never.`,
       );
   }
   const space = workspace.spaces()[0];
@@ -152,6 +152,8 @@ export function importDotPack(
       species: pack.species ?? null,
       gear: pack.gear,
     },
+    // Somebody else wrote its role, so it changes nothing in FullDots until the owner lets it.
+    [],
   );
   workspace.rules.set(
     dot.id,

@@ -20,7 +20,13 @@ Some jobs need more than one role: one looks things up, one writes, one checks. 
 
 You can also build one from your own Dots: drag them onto the stage or press **Add**. The first one leads.
 
-Or ask a Dot: "Set up a team for my newsletter." You get one card with the Dots, their work and the team, and untick what you do not want. A Dot may do this once you allow it: open its menu in the side column, choose **Edit Dot**, and turn on **Other Dots and teams** under **Managing FullDots**. See [Set up a whole team at once](../TEAMS.md#set-up-a-whole-team-at-once).
+Or ask a Dot: "Set up a team for my newsletter." You get one card with the Dots, their work and the team, and untick what you do not want. See [Set up a whole team at once](../TEAMS.md#set-up-a-whole-team-at-once).
+
+## Let Dots ask each other
+
+You do not need a team for a second opinion. Say it to one Dot: "Write the offer, ask Critic what is weak in it, and improve it until Critic is happy." The Dot writes to Critic, the answer comes back by itself, and it goes on.
+
+The first time, you get a card with the whole message. After your yes, the two go on in this chat without asking. To skip the card for good, open the form of the Dot and tick Critic under **Other Dots → Can hand work to**. See [Dots that write to each other](../TEAMS.md#dots-that-write-to-each-other).
 
 ## Give it work
 

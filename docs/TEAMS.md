@@ -2,11 +2,60 @@
 
 [Read this on the website](https://fulldots.asemahmed.com/docs/teams/)
 
-A Dot can hand part of a task to a teammate whose role fits it better. For example, a lead Dot hands research to Scout, Scout hands the writing to Writer, and the result comes back to the conversation where you asked.
+Your Dots can work together. A Dot can [write to another Dot](#dots-that-write-to-each-other), read its answer and write back. It can also hand part of a task to a teammate whose role fits it better. For example, a lead Dot hands research to Scout, Scout hands the writing to Writer, and the result comes back to the conversation where you asked.
+
+## Dots that write to each other
+
+"Ask Critic what is weak in this plan, improve it, and ask again until Critic is happy with it." You say this to one Dot in an ordinary chat. It writes to the other one, waits for the answer and goes on. There is nothing to set up first.
+
+1. **The Dot writes a message**, of up to 4,000 characters, with the tool `message_dot`. The other Dot does not see your chat, so the message has to say what it needs to know.
+2. **The other Dot answers in a chat of its own**, titled "_Lead_ → _Critic_: _first line of the message_". You can open it and watch. It works with its own settings: its model, connectors, approvals and token budget.
+3. **The answer comes back by itself**, as a new turn in the chat where you asked. The Dot reads it and can write again, go on with the work, or tell you the result.
+4. **They go on in the same chat.** The next message goes to the same chat of the other Dot, so it still knows what the two said before. If you deleted that chat, a new one opens. Each run of a routine or a trigger starts a new one too.
+
+A Dot can also make a new Dot and write to it in one go: "Make me a Dot that checks contracts, and ask it about this one." You approve the new Dot, and the message follows. From Slack or Telegram a Dot can write to others as well, and what comes of it is sent there.
+
+For a bigger piece of work with one result, a Dot [hands the work over](#how-a-hand-off-works) instead. It can do that only with its teammates. In a [group chat](#group-chats), the Dots of that chat take turns there and do not write to each other this way.
+
+### When you get a card
+
+No card is needed when a Dot writes to:
+
+- a Dot that you ticked for it under [**Can hand work to**](#set-up-a-team), or a member of a team it leads
+- a Dot that it made itself, as long as that one may do no more than it may
+- any Dot, when it has [Full access](APPROVALS.md#full-access)
+
+For every other Dot you get a card first, such as "Scout wants to write to Writer". It shows the whole message, and what Writer may do that Scout may not. After your yes, FullDots sends exactly this text. Scout can then go on writing to Writer in this chat without asking.
+
+Scout asks again when what Writer may do has changed, or when this chat has read [text from outside](APPROVALS.md#text-from-outside) that Writer has not. In a routine or a trigger, a yes counts for that one run.
+
+The rule [**Hand work to teammates**](APPROVALS.md#categories) counts for messages too. **Ask me first** gives you a card for every message, also to a teammate and also with Full access. With **Never** the Dot cannot write to other Dots. **Allow** and the choice **Never ask** do not take away the card for a Dot that is not a teammate.
+
+### When the other Dot asks somebody else
+
+Critic may need Scout for its answer, and writes to Scout itself. The lane of Critic then says "Waits for _Scout_", and Critic answers once it has read what Scout wrote. If you stop the part of Scout, what Critic said last is its answer. Such a chain goes as deep as `TEAM_MAX_DEPTH` allows. A Dot cannot write to a Dot above it in the chain: that one gets its reply anyway.
+
+You get one result in the Inbox at the end, not one for each message.
+
+### How much they write
+
+- **One message at a time** to each Dot. The next one can go out when the answer is there.
+- **Three in one turn**, messages and hand-offs together.
+- **Twenty for one request of yours**, or for one run of a routine, messages and hand-offs together. Then the Dot sums up what it has and asks you how to go on. In your own chat, a new count begins when you write again, or decide or answer something on the way. The steps of a [team run](#team-chats-and-modes) do not count. Change the number with `TEAM_MESSAGES_MAX`.
+
+Each message is a turn of the other Dot, and each answer one more turn of the Dot that asked. Both use tokens like any other turn.
+
+When a message cannot go out, the Dot is told why and can tell you: the other Dot is paused, its job is over, or it waits for your answer to a card or a question. A Dot that has used its tokens for today gets the message and answers tomorrow.
+
+When **Public-page research** is off in **Settings → General**, Dots cannot write to each other or hand work over, because no background work starts then. The Dot says so, and a lane that waits shows "Waiting: Public-page research is off in Settings".
+
+While you are in a voice call with a Dot, the answers of other Dots wait until the call is over. A card that you decide during the call goes on at once.
+
+A Dot that thinks with [your own agent](AGENTS.md) cannot write to others. Others can write to it, and the message then goes to the address of that agent. Its answer counts as [text from outside](APPROVALS.md#text-from-outside).
 
 ## Set up a team
 
-Open a Dot's settings (its menu in the sidebar, **Edit Dot**) and tick the Dots it may hand work to under **Can hand work to**. A Dot with no teammates never sees the hand-off tools. A Dot that leads a [named team](#named-teams) may also hand work to that team's members. If the saved teammates cannot be loaded, the list stays locked until **Retry** works, and saving the rest of the form leaves them as they were.
+Open a Dot's settings (its menu in the sidebar, **Edit Dot**), open **Other Dots** and tick its teammates under **Can hand work to**. It may then hand work to them and write to them without asking you. A Dot that leads a [named team](#named-teams) may do the same with that team's members, and a Dot with [Full access](APPROVALS.md#full-access) with every Dot. A Dot without teammates cannot hand work over, but it can still [write to your other Dots](#dots-that-write-to-each-other). If the saved teammates cannot be loaded, the list stays locked until **Retry** works, and saving the rest of the form leaves them as they were.
 
 ## How a hand-off works
 
@@ -16,11 +65,11 @@ Open a Dot's settings (its menu in the sidebar, **Edit Dot**) and tick the Dots 
 4. **The teammate replies with the deliverable.** Its brief asks for the deliverable only: no preamble, no plan, no "I am ready".
 5. **The result comes back.** When the teammate finishes, its final answer is posted to the original conversation as a new turn labelled **Delegated work**. The Dot that asked continues from there. If the teammate fails, that Dot is told why and decides what to do next.
 
-A Dot can also call `check_delegation` to see whether handed work is still running.
+A Dot can also call `check_delegation` to see whether handed work or a message is still open, and what it waits for.
 
 ## Several hand-offs at once
 
-When a Dot hands work to several teammates in one turn, they work in parallel (up to `BACKGROUND_CONCURRENCY` at once, one turn per Dot) and their results come back together in **one** turn, with a section per teammate, including the ones that failed. The results wait for each other for at most `TEAM_RESULT_BATCH_MS` (1.5 seconds) after the first one arrived; what has arrived by then goes back together, and a result that arrives later gets a turn of its own. Waiting results are stored, so a restart neither loses nor repeats them.
+When a Dot hands work to several teammates in one turn, they work in parallel (up to `BACKGROUND_CONCURRENCY` at once, one turn per Dot) and their results come back together in **one** turn, with a section per teammate, including the ones that failed. Answers to several messages come back the same way. The results wait for each other for at most `TEAM_RESULT_BATCH_MS` (1.5 seconds) after the first one arrived; what has arrived by then goes back together, and a result that arrives later gets a turn of its own. Waiting results are stored, so a restart neither loses nor repeats them.
 
 The lead's reply starts as soon as its conversation is free: the end of any turn in that conversation, or of any turn of that Dot, retries the waiting results at once instead of on the 30 second safety sweep.
 
@@ -28,29 +77,32 @@ Each hand-off records when the teammate started (`startedAt`) and when its resul
 
 ## Watching teammates work
 
-Where a Dot hands work over, the chat shows a **work band**: one lane per teammate, in the teammate's colour. A small packet in the lead's colour flies to each lane as the work is handed over.
+Where a Dot hands work over or writes to another Dot, the chat shows a **work band**, such as "Lead handed work to Scout and wrote to Critic": one lane per Dot, in its colour. A small packet in the lead's colour flies to each lane as the work is handed over.
 
-Each lane shows the teammate's character, its name, the first line of the brief (**Whole brief** opens the rest), what it is doing right now ("Opening website", "Using github", "Thinking"), the last two lines it wrote, how long it has worked and how many tokens it used. Every state is written out as well as shown:
+Each lane shows the teammate's character, its name, the first line of the brief or the message (**Whole brief** or **Whole message** opens the rest), what it is doing right now ("Opening website", "Using github", "Thinking"), the last two lines it wrote, how long it has worked and how many tokens it used. Every state is written out as well as shown:
 
-| Lane says                                | Meaning                                                                                              |
-| ---------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| Queued                                   | The hand-off waits for a free background slot.                                                       |
-| Working, or the current step             | The teammate is working on it.                                                                       |
-| Waiting: _Scout_ is busy in another chat | The teammate finishes a turn elsewhere first. Nothing there is interrupted.                          |
-| Waiting: daily budget reached            | The teammate spent its token budget for today (UTC).                                                 |
-| Waiting: _Scout_ is paused               | Resume the Dot to let it start.                                                                      |
-| Waiting for your approval                | The approval card is in the lane: approve or deny it there.                                          |
-| Your turn on the computer                | **Take over** opens the teammate's chat and its computer.                                            |
-| Failed                                   | The error, with **Try again** (the same brief to the same teammate, as a new hand-off) and **Skip**. |
-| Stopped by you                           | You stopped it. **Try again** is offered here too.                                                   |
+| Lane says                                | Meaning                                                                                                                                             |
+| ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Queued                                   | The hand-off waits for a free background slot.                                                                                                      |
+| Working, or the current step             | The teammate is working on it.                                                                                                                      |
+| Waiting: _Scout_ is busy in another chat | The teammate finishes a turn elsewhere first. Nothing there is interrupted.                                                                         |
+| Waiting: daily budget reached            | The teammate spent its token budget for today (UTC).                                                                                                |
+| Waiting: _Scout_ is paused               | Resume the Dot to let it start.                                                                                                                     |
+| Waiting for your approval                | The approval card is in the lane: approve or deny it there.                                                                                         |
+| Your turn on the computer                | **Take over** opens the teammate's chat and its computer.                                                                                           |
+| Waits for _Scout_                        | The teammate wrote to Scout or handed it work, and goes on when the answer is there.                                                                |
+| Failed                                   | The error, with **Try again** (the same brief to the same teammate, as a new hand-off; a message goes out once more in the same chat) and **Skip**. |
+| Stopped by you                           | You stopped it. **Try again** is offered here too.                                                                                                  |
 
-A teammate that stops to wait for you (an approval, a takeover, a question) does not report back yet: its result is the reply it gives after you answered.
+A teammate that stops to wait for you (an approval, a takeover, a question) or for another Dot does not report back yet: its result is the reply it gives after that. If a card runs out without your answer, the Dot that asked hears that you did not answer.
 
 **Watching the chat itself.** The chevron on a lane opens the teammate's chat inside the lane and streams it live; **Open chat** goes to it. At most two lanes stream at once (opening a third closes the oldest), so the browser keeps connections free for the rest of the app.
 
-**Stopping.** **Stop** on a lane, or **Stop everything** in the chat header, cancels the hand-off and anything it handed on. A teammate's turn is stopped only when it runs in that hand-off's own chat: a Dot that is busy in another chat keeps going there. The lead hears which work you stopped, together with the results that still come back, and is told not to redo it unless you ask.
+**Stopping.** **Stop** on a lane, or **Stop everything** in the chat header, cancels the hand-off or the message and anything it handed on. A card, a question or a takeover that waits in that chat is closed too. A teammate's turn is stopped only when it runs in that hand-off's own chat: a Dot that is busy in another chat keeps going there. The lead hears which work you stopped, together with the results that still come back, and is told not to redo it unless you ask. It cannot write to a Dot whose last message you stopped before you ask for something new. **Stop everything** also drops the answers that the Dot has not read yet. A Dot that you stop while it reads an answer does not start again by itself. **Stop** in the chat of a teammate, in Mission control, or with `/stop` in Slack or Telegram ends the work for the other Dot as well, when that is what the teammate is doing at that moment.
 
 **When the results return** the band folds into one chip per teammate (**Show the work** opens it again), the **Delegated work** turn shows a card per teammate with a summary and **Show full result**, and the lead's combined answer below it says which teammates it was **Built from**.
+
+A single message that was answered becomes one line with **Show details**. Its answer is a card marked **Answered**, and a long one has **Show the whole answer**.
 
 **Sidebar.** In the lead's list of chats, a teammate's chat sits under the chat that handed the work over (the arrow folds it), with the teammate's character; it is also in the teammate's own list. A small pulse marks any chat with work running in it or under it, and each Dot row says whether the Dot is **Working** or **Needs you**.
 
@@ -60,7 +112,7 @@ The lanes read `GET /api/conversations/:id/delegations/progress` (owner only) an
 
 ## Time limit
 
-A teammate's turn on handed-over work has no time limit; you can stop it from its lane. To set one, use `DELEGATION_TIMEOUT` (seconds), which counts there instead of `AGENT_TURN_TIMEOUT`. Shortly before the limit it is asked to wrap up; at the limit it stops and the Dot that asked receives what it has, with a note that it ran out of time. Other turns keep their usual limits.
+A teammate's turn on handed-over work or on a message has no time limit; you can stop it from its lane. To set one, use `DELEGATION_TIMEOUT` (seconds), which counts there instead of `AGENT_TURN_TIMEOUT`. Shortly before the limit it is asked to wrap up; at the limit it stops and the Dot that asked receives what it has, with a note that it ran out of time. Other turns keep their usual limits.
 
 ## Speed check
 
@@ -68,13 +120,16 @@ A teammate's turn on handed-over work has no time limit; you can stop it from it
 
 ## Limits
 
-- **Depth:** hand-offs chain at most `TEAM_MAX_DEPTH` levels (default 2). A Dot that is already two levels down does its part itself.
-- **No loops:** a Dot cannot hand work back to a Dot above it in the same chain.
-- **Per turn:** a turn can hand over at most three pieces of work.
-- **Usual rules:** hand-off tasks wait like any other background work, for paused Dots, busy Dots, pending approvals and spent budgets.
-- **Deleted conversation:** if you delete the conversation that asked, its running hand-offs are cancelled.
+These hold for hand-offs and for messages.
+
+- **Depth:** they chain at most `TEAM_MAX_DEPTH` levels (default 2). A Dot that is already two levels down does its part itself.
+- **No loops:** a Dot cannot hand work back or write to a Dot above it in the same chain.
+- **Per turn:** at most three, both kinds together.
+- **Per request:** at most `TEAM_MESSAGES_MAX` (default 20) for one request of yours or one run of a routine, both kinds together. See [How much they write](#how-much-they-write).
+- **Usual rules:** the tasks wait like any other background work, for paused Dots, busy Dots, pending approvals and spent budgets.
+- **Deleted conversation:** if you delete the conversation that asked, what still runs for it is cancelled.
 - **Work that is cut off:** when you cancel a hand-off's task in the task list, delete the teammate's chat, or the server restarts during its turn, the hand-off counts as failed. The lead is told, and a team run goes on with the other results.
-- **Try again:** one hand-off can be tried at most five times in all; after that, ask the lead to hand it over again.
+- **Try again:** one hand-off or message can be tried at most five times in all; after that, ask the lead to do it again. A message can be tried again only while it is the newest one between the two Dots. When things changed since you agreed to it, FullDots says so, and the Dot has to ask you again.
 
 ## Group chats
 
@@ -84,7 +139,7 @@ A conversation can have more than one Dot. The Dot you started it with is its **
 - **Adding asks once.** Mentioning a Dot that is not in the chat yet asks "Add _Writer_ to this chat? It will see the whole conversation." Nothing is sent until you choose **Add**; **Cancel** keeps your message in the box. You can also add a Dot with **+** in the chat header, and remove a participant with the small cross on its picture there.
 - **Several mentions.** `@Scout find the dates, @Writer draft the post` gives each mentioned Dot its own turn in this chat, one after another in the order you mentioned them. The queue lives in your open page: each Dot starts once the previous one finished, and closing the page drops the Dots still waiting. Your message is stored once per Dot and shown once ("Also to Writer").
 - **One turn at a time.** A chat runs one turn at a time. While a Dot answers, Send is disabled; if a message still meets a running turn, the chat names the Dot that is answering and offers **Send again** or **Stop the other work and send**.
-- **Passing the baton.** A Dot can pass the chat to another Dot in it with `hand_to_dot` (the host counts as a member too). The next Dot takes the following turn in the same chat with the whole history, and the chat shows "_Scout_ handed to _Writer_". A hand-off counts against the three hand-offs per turn shared with `delegate_to_dot`, and it follows the **Hand work to teammates** rule: under Ask me first you approve each pass first.
+- **Passing the baton.** A Dot can pass the chat to another Dot in it with `hand_to_dot` (the host counts as a member too). The next Dot takes the following turn in the same chat with the whole history, and the chat shows "_Scout_ handed to _Writer_". A hand-off counts against the three per turn shared with `delegate_to_dot` and `message_dot`, and it follows the **Hand work to teammates** rule: under Ask me first you approve each pass first.
 - **Relay cap.** At most `TEAM_RELAY_MAX` Dot turns (default 4) run in a row without a message from you: the turn your message started plus the passes after it, queued ones included. Beyond that the Dot is told to finish its reply and the chat waits for you.
 
 Safety:
@@ -107,7 +162,7 @@ The lead is not a member row: `teams.leadDotId` names it and `team_members.posit
 
 ### Who may hand work to whom
 
-A Dot's teammates are now the Dots ticked for it under **Can hand work to** in its settings **plus** the members of every active team it leads. Nothing is stored or migrated: the team-given entries are computed each time and shown in the Dot dialog as locked rows ("via 🚀 Launch crew"); change them on the team. Members get **nothing** from a team: being on the same team does not let them hand work to each other or to the lead. Archiving the team takes the lead's team-given teammates away again. A Dot with two or more ticked teammates can press **Make a team from these teammates** to create a team it leads; the ticks stay as they are.
+A Dot's teammates are the Dots ticked for it under **Other Dots → Can hand work to** in its settings **plus** the members of every active team it leads. With [Full access](APPROVALS.md#full-access), every Dot is its teammate. Nothing is stored or migrated: the team-given entries are computed each time and shown in the Dot dialog as locked rows ("via 🚀 Launch crew"); change them on the team. Members get **nothing** from a team: being on the same team does not let them hand work to each other or to the lead. Archiving the team takes the lead's team-given teammates away again. A Dot with two or more ticked teammates can press **Make a team from these teammates** to create a team it leads; the ticks stay as they are.
 
 ### Team chats and modes
 
@@ -122,7 +177,7 @@ A Dot's teammates are now the Dots ticked for it under **Can hand work to** in i
 - **Step by step**: steps run strictly in member order, whatever order the briefs came in; members without a brief are skipped; each member's brief carries the previous member's result. A step that fails ends the chain: the remaining steps are skipped and the lead hears what was done.
 - **With a reviewer**: the members work at once, then the team's reviewer checks and improves their combined work before the lead hears back. See [The reviewer](#the-reviewer).
 
-The lead hears back **once**, when the run ends: one resume turn with every result, a section per member, including the ones that failed or were skipped. Each Dot takes part at most once per run, and the lead is never a step. Every step is an ordinary hand-off (its own conversation "_Lead_ → _Member_: …", task, model, approvals, budget and `DELEGATION_TIMEOUT`); `delegations.origin` says `team` for a lead's run and `owner` for a direct message (`dot` for everything else). Depth and loop limits apply as for any hand-off.
+The lead hears back **once**, when the run ends: one resume turn with every result, a section per member, including the ones that failed or were skipped. Each Dot takes part at most once per run, and the lead is never a step. Every step is an ordinary hand-off (its own conversation "_Lead_ → _Member_: …", task, model, approvals, budget and `DELEGATION_TIMEOUT`); `delegations.origin` says `team` for a lead's run and `owner` for a direct message (`message` for what one Dot wrote to another, `dot` for every other hand-off). Depth and loop limits apply as for any hand-off.
 
 ### Runs, cancel and archive
 
@@ -189,11 +244,11 @@ API: `GET /api/teams` (`?archived=1` for archived ones too; also lists the Dots 
 
 ## Let a Dot manage your Dots
 
-Turn on **Managing FullDots → Other Dots and teams** in the form of a Dot, and you can ask it in a chat to make a Dot, give a Dot another role or name, pause, resume or delete one, and to put Dots in a team, change a team or archive it. "Make me a Dot that reads the press for our studio, and put it in a team with Scout." It is off for every Dot until you turn it on.
+Ask a Dot in a chat to make a Dot, give a Dot another role or name, pause, resume or delete one, or to put Dots in a team, change a team or archive it. "Make me a Dot that reads the press for our studio, and put it in a team with Scout." Every Dot can do this from the start. To keep a Dot from it, open its form and turn off **Other Dots and teams** under **Other Dots → Managing FullDots**.
 
-- **You approve every change**, in every approval mode. The card shows the whole role before and after, and what that Dot may do and see, such as act without asking, through its approval mode or a rule you set to **Allow**, or use its computer, a connector or a Space. When it may do more than the Dot that asks, the card says so, because a new role could make use of that. The same goes for a team whose lead gets members that may do more. See [Changes in FullDots](APPROVALS.md#changes-in-fulldots).
-- **A new Dot starts small.** It gets the standard settings: the default model, the Space of the Dot that made it, no connector, no computer, no teammates, and an approval mode that asks. Web search and saved memories are on only if the Dot that made it has them. What that Dot may never do, or has to ask you first, holds for the new one too, and so does its daily budget; the card then says **Keeps to**. The rest is yours to give, in its form.
-- **A Dot can never change what a Dot may do**: no approval mode, rule, budget, connector, Space, computer, or switch under Managing FullDots. It can ask you to.
+- **You approve every change**, whatever you chose for when it asks. Only a Dot with [Full access](APPROVALS.md#full-access) makes most of these changes without a card, and still asks before it deletes a Dot or archives a team. The card shows the whole role before and after, and what that Dot may do and see, such as act without asking, through its approval mode or a rule you set to **Allow**, or use its computer, a connector or a Space. When it may do more than the Dot that asks, the card says so, because a new role could make use of that. The same goes for a team whose lead gets members that may do more. See [Changes in FullDots](APPROVALS.md#changes-in-fulldots).
+- **A new Dot starts small.** It gets the model and the backup model of the Dot that made it, the Space of that Dot, no connector, no computer, no teammates, and an approval mode that asks. The card names the model when it is not the usual one. Web search, saved memories and the switches under **Managing FullDots** are on only as far as the Dot that made it has them. What that Dot may never do, or has to ask you first, holds for the new one too, and so does its daily budget; the card then says **Keeps to**. The rest is yours to give, in its form.
+- **A Dot can never change what a Dot may do**: no approval mode, Full access, rule, budget, connector, Space, computer, or switch under Managing FullDots. It can ask you to.
 - **Limits.** Dots can make five new Dots a day, all of them together. A Dot you deleted still counts for that day; one that you took back with **Undo** does not. A Dot cannot pause or delete itself, and the last Dot stays. A member can only join a team that has a Space of its own when it can use that Space already.
 - **Who wrote the role.** When a Dot wrote the role of a Dot, its form and its panel say so. If the writer had read a web page or a mail before, they name it, and FullDots does not count an email address or a link in that role as yours until you choose **I have read it, keep it** or write the role yourself.
 - **Undo** is under the reply and for 30 days in **Settings → Changed by Dots**. A Dot made by mistake goes to **Deleted Dots**; a deleted one comes back with its chats, until it is gone for good. When you have already used a new Dot, FullDots asks once more, because its chats go with it.
@@ -230,35 +285,36 @@ The try has the role, the job and a web search, and nothing else: no pages, no m
 
 A Dot pack is a small JSON file that holds a Dot's role, look, approval mode, rules and saved prompts. Use one to copy a Dot to another FullDots install, or to keep a backup of a Dot's setup.
 
-**To export:** open the Dot, then choose **Export** at the bottom of the form. The browser saves a file named after the Dot, such as `market-scout.dot-pack.json`.
+**To export:** open the form of the Dot and choose **Advanced → Export this Dot**. The browser saves a file named after the Dot, such as `market-scout.dot-pack.json`.
 
-**To import:** choose **Create Dot** in the sidebar, then choose the file under **Import a Dot pack**. FullDots shows the name, the role, how many rules are set, the approval mode and the saved prompts of the file. A pack cannot make a Dot act without asking: a rule set to **Allow** follows the approvals of the new Dot instead, and the preview names it. Choose **Create this Dot** to make the copy. Nothing is created until then.
+**To import:** press **+** beside **Dots** in the side column, choose **Import a file** at the top of the form, and pick the file. FullDots shows the name, the role, how many rules are set, the approval mode and the saved prompts of the file. A pack cannot make a Dot act without asking: a rule set to **Allow** follows the approvals of the new Dot instead, and the preview names it. Choose **Create this Dot** to make the copy. Nothing is created until then.
 
 What a pack holds:
 
 - The name, the role, the colour, the penguin and its gear.
-- Whether research and memory are allowed.
+- Whether it may read public web pages and use saved memories.
 - The approval mode.
-- The rules you set for the Dot. Rules left on Inherit are not written.
+- The rules you set for the Dot. Rules left on **Default** are not written.
 - The saved prompts that belong to this Dot. Prompts for everyone are not included.
 
-What a pack never holds: the Dot's id, its conversations, notes, memories, [skills](SKILLS.md), connector access, Connected apps settings, computer access, the model and its keys, and any token or password.
+What a pack never holds: the Dot's id, its conversations, notes, memories, [skills](SKILLS.md), connector access, Connected apps settings, computer access, Full access, the switches under **Managing FullDots**, the model and its keys, and any token or password.
 
 Rules to know about:
 
 - **A copy is always a new Dot.** Importing never changes a Dot that already exists, and importing the same file twice makes two Dots.
-- **No access comes with it.** The new Dot starts with no connector grants, no Connected apps access and no computer access. It uses the default model. Grant what it needs on the Dot's form.
+- **No access comes with it.** The new Dot starts with no connector grants, no Connected apps access and no computer access. It uses the default model. It cannot change FullDots either: its switches under **Other Dots → Managing FullDots** are off. Turn on what it needs in its form.
 - **Approvals can be stricter, not looser.** A pack that asks for **Writes** or **Sensitive** keeps that choice. A pack that asks for **Off** starts on **Sensitive**, because a file cannot turn approvals off.
-- **Locked rules stay locked.** A pack that sets Spend money or Delete things to Allow is refused. Those rules can only be Inherit, Ask me first or Never.
+- **Locked rules stay locked.** A pack that sets Spend money or Delete things to Allow is refused. Those rules can only be Default, Ask me first or Never.
 - **Secrets are removed.** Text that looks like a key, token or password is replaced with `[redacted]` when a pack is exported and again when it is imported. Check the role of an imported Dot before you rely on it.
 - **Limits.** A pack holds at most 100 prompts. The role is at most 2,000 characters, the name 40, and a file at most 200 KB. A Dot that does not fit is not exported, and the reason is shown. A file with an unknown field, a file for another kind of tool, or a pack version this FullDots does not read is refused, with the reason shown.
 
 ## Settings
 
-| Variable                 | Default | Purpose                                                                  |
-| ------------------------ | ------- | ------------------------------------------------------------------------ |
-| `TEAM_MAX_DEPTH`         | 2       | How many hand-offs may chain (1 to 5).                                   |
-| `DELEGATION_TIMEOUT`     | 0       | Seconds a teammate's turn on handed-over work may take (0 = no limit).   |
-| `TEAM_RESULT_BATCH_MS`   | 1500    | Milliseconds one turn's results wait for each other (0 to 60000).        |
-| `BACKGROUND_CONCURRENCY` | 4       | Background tasks, hand-offs included, running at once on different Dots. |
-| `TEAM_RELAY_MAX`         | 4       | Dot turns in a row in a group chat without your message (1 to 20).       |
+| Variable                 | Default | Purpose                                                                                           |
+| ------------------------ | ------- | ------------------------------------------------------------------------------------------------- |
+| `TEAM_MAX_DEPTH`         | 2       | How many hand-offs and messages between Dots may chain (1 to 5).                                  |
+| `TEAM_MESSAGES_MAX`      | 20      | Messages and hand-offs between Dots for one request of yours, or one run of a routine (1 to 200). |
+| `DELEGATION_TIMEOUT`     | 0       | Seconds a teammate's turn on handed-over work or a message may take (0 = no limit).               |
+| `TEAM_RESULT_BATCH_MS`   | 1500    | Milliseconds one turn's results wait for each other (0 to 60000).                                 |
+| `BACKGROUND_CONCURRENCY` | 4       | Background tasks, hand-offs included, running at once on different Dots.                          |
+| `TEAM_RELAY_MAX`         | 4       | Dot turns in a row in a group chat without your message (1 to 20).                                |

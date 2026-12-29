@@ -92,8 +92,8 @@ describe('what the switch costs', () => {
     const names = [LIST_DOTS, CHANGE_DOT, 'change_team', SET_UP];
     const total = names.reduce((sum, name) => sum + sizes[name]!, 0);
     expect(total).toBeGreaterThan(0);
-    // About 1,600 tokens. Shorten a text before you raise this.
-    expect(total).toBeLessThan(7000);
+    // About 1,400 tokens. Shorten a text before you raise this.
+    expect(total).toBeLessThan(5700);
     t.workspace.setManages(t.dot.id, []);
     t.replies.push('Hello.');
     await t.say();
@@ -104,7 +104,7 @@ describe('what the switch costs', () => {
 
   it('is said by a Dot that may not do it yet, in a chat with the owner only', async () => {
     const t = install();
-    const where = 'turn on Other Dots and teams under Managing FullDots';
+    const where = 'open Other Dots, and turn on Other Dots and teams';
     const system = async (metadata: Args = {}) => {
       t.replies.push('Hello.');
       await t.say(metadata);
@@ -174,7 +174,11 @@ describe('a whole set-up', () => {
         { dotId: t.named('Writer')!.id, role: 'Writes it', position: 1 },
       ],
     });
-    expect(reader).toMatchObject({ createdBy: t.dot.id, manages: [] });
+    expect(reader).toMatchObject({
+      createdBy: t.dot.id,
+      manages: ['dots'],
+      fullAccess: false,
+    });
     expect(t.changes()).toHaveLength(1);
     expect(t.changes()[0]).toMatchObject({
       text: 'Set up the team “Newsletter” with 3 new Dots and 1 routine',

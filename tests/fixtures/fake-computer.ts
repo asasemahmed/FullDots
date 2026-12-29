@@ -320,18 +320,20 @@ export class FakeComputer {
 }
 
 /** The supervisor and the computer behind one fetch, as ComputerService sees them. */
-export function fakeTransport(fake: FakeComputer, id: string): typeof fetch {
+/** `ids` are the Dots whose computer this is. */
+export function fakeTransport(
+  fake: FakeComputer,
+  ...ids: string[]
+): typeof fetch {
   return async (input, init) => {
     const url = String(input);
     if (url.endsWith('/computers'))
       return Response.json({
-        computers: [
-          {
-            botId: id,
-            container: `opendots-computer-${id}`,
-            status: 'running',
-          },
-        ],
+        computers: ids.map((id) => ({
+          botId: id,
+          container: `opendots-computer-${id}`,
+          status: 'running',
+        })),
       });
     return fake.handle(url, init);
   };

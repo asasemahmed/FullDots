@@ -93,6 +93,8 @@ export function TriggerDialog({
   const [auth, setAuth] = useState<TriggerAuth>('bearer');
   const [connectors, setConnectors] = useState<ConnectorView[]>([]);
   const [grants, setGrants] = useState<DotConnectorGrant[]>([]);
+  /** With Full access it may use every connector, whatever it was given. */
+  const [full, setFull] = useState(false);
   const [connectorId, setConnectorId] = useState('');
   const [tool, setTool] = useState('');
   const [args, setArgs] = useState('{}');
@@ -114,12 +116,15 @@ export function TriggerDialog({
     let live = true;
     void Promise.all([
       api<{ connectors: ConnectorView[] }>('/connectors'),
-      api<{ grants: DotConnectorGrant[] }>(`/dots/${dotId}/connectors`),
+      api<{ grants: DotConnectorGrant[]; full?: boolean }>(
+        `/dots/${dotId}/connectors`,
+      ),
     ])
       .then(([list, granted]) => {
         if (!live) return;
         setConnectors(list.connectors);
         setGrants(granted.grants);
+        setFull(!!granted.full);
       })
       .catch((e) => live && setError(e.message));
     return () => {
@@ -133,18 +138,18 @@ export function TriggerDialog({
       connectors
         .map((connector) => {
           const grant = grants.find((g) => g.connectorId === connector.id);
-          const tools = grant
-            ? connector.status.tools.filter(
-                (item) =>
-                  item.readOnly &&
-                  grant.overrides[item.name] !== 'deny' &&
-                  (grant.tools === '*' || grant.tools.includes(item.name)),
-              )
-            : [];
+          const tools = connector.status.tools.filter(
+            (item) =>
+              item.readOnly &&
+              grant?.overrides[item.name] !== 'deny' &&
+              (full ||
+                grant?.tools === '*' ||
+                grant?.tools.includes(item.name)),
+          );
           return { connector, tools };
         })
         .filter((entry) => entry.tools.length),
-    [connectors, grants],
+    [connectors, grants, full],
   );
   const toolChoices =
     pollable.find((entry) => entry.connector.id === connectorId)?.tools ?? [];
@@ -364,8 +369,8 @@ export function TriggerDialog({
                 <>
                   {!pollable.length && (
                     <p className="dlg-hint">
-                      This Dot has no read-only connector tools yet. Grant a
-                      connector in the Dot settings, then come back.
+                      This Dot has no read-only connector tools yet. Choose some
+                      in its settings, under What it may use, then come back.
                     </p>
                   )}
                   <label className="field-label" htmlFor="trigger-connector">

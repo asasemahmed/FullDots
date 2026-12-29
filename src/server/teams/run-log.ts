@@ -10,6 +10,7 @@ import {
   type TeamRun,
   type TeamStepStatus,
 } from '../../shared/teams.js';
+import { startedWith } from '../../shared/types.js';
 
 /** Pages hold at most 100,000 characters; the log keeps room for its frame. */
 const PAGE_MAX = 100_000;
@@ -186,7 +187,7 @@ export function requestFor(
       message.role === 'user' &&
       typeof message.content === 'string' &&
       message.content.trim() &&
-      (sourceOf(message) === undefined || sourceOf(message) === 'chat')
+      !startedWith(sourceOf(message))
     )
       return message.content;
   }

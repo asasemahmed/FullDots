@@ -154,6 +154,7 @@ function tapApprovals(approvals: ApprovalStore, bus: EventBus) {
   tap(approvals, 'consume', changed);
   tap(approvals, 'nameOutside', changed);
   tap(approvals, 'withdraw', (rows) => rows.forEach(changed));
+  tap(approvals, 'close', (rows) => rows.forEach(changed));
   tap(approvals, 'lapse', (lapsed, id) => {
     if (lapsed) changed(approvals.get(id));
   });

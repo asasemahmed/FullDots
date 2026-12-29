@@ -5,6 +5,7 @@ import { dockerSetupRoutes } from './docker-setup-routes.js';
 import type { DockerSetup } from './docker-setup.js';
 import { computerReplayRoutes } from './computer-replay-routes.js';
 import { connectorRoutes } from './connector-routes.js';
+import { connectRoutes } from './new-connectors/routes.js';
 import { composioRoutes } from './composio-routes.js';
 import { connectorAuthRoutes } from './connector-auth-routes.js';
 import { modelSignInRoutes } from './model-sign-in/routes.js';
@@ -19,7 +20,6 @@ import { usageRoutes } from './usage-routes.js';
 import { hookRoutes, triggerRoutes } from './trigger-routes.js';
 import { teamRoutes } from './team-routes.js';
 import { laneRoutes } from './lane-routes.js';
-import { LaneService } from './lanes.js';
 import { namedTeamRoutes } from './teams/named-team-routes.js';
 import { teamGroups } from './teams/team-groups.js';
 import { groupRoutes } from './group-routes.js';
@@ -233,6 +233,7 @@ export function createApp({
         (dotId) =>
           interruptRuns(store, platform.workspace, dotId, 'the Dot was paused'),
         () => platform.goOn(),
+        (dotId) => platform.stopTurn(dotId),
       ),
     );
     app.route(
@@ -245,6 +246,15 @@ export function createApp({
         connectorKeys: platform.workspace.connectorKeys,
         allowStdio: !!platform.config.connectorsAllowStdio,
         registrySearch: !!platform.config.connectorsRegistrySearch,
+      }),
+    );
+    app.route(
+      '/api',
+      connectRoutes({
+        workspace: platform.workspace,
+        registry: platform.connectors,
+        goOn: () => platform.goOn(),
+        changed: () => platform.events.emit('workspace.changed', {}),
       }),
     );
     app.route(
@@ -350,23 +360,15 @@ export function createApp({
     );
   }
   if (platform) app.route('/api', teamRoutes(platform.workspace));
-  if (platform)
+  if (platform) {
+    platform.abortTask = (taskId) => runner.abort(taskId);
     app.route(
       '/api',
-      laneRoutes(
-        new LaneService({
-          workspace: platform.workspace,
-          store,
-          turns: platform.turns,
-          runner: platform.runner,
-          team: platform.team,
-          abortTask: (taskId) => runner.abort(taskId),
-          cancelRuns: (threadId) => platform.teamRuns.cancelThread(threadId),
-        }),
-        platform.workspace,
-        (threadId) => platform.teamRuns.bands(threadId),
+      laneRoutes(platform.lanes, platform.workspace, (threadId) =>
+        platform.teamRuns.bands(threadId),
       ),
     );
+  }
   if (platform)
     app.route(
       '/api',
@@ -559,6 +561,16 @@ export function createApp({
     if (!parsed.success) return c.json({ error: 'Unknown task action.' }, 400);
     if (parsed.data.action === 'run' && !store.settings().researchAllowed)
       return c.json({ error: 'Research is disabled in Settings.' }, 403);
+    // Its result would go nowhere: the Dot that asked has its answer.
+    const handed = platform?.workspace.team.byTask(c.req.param('id'));
+    if (parsed.data.action === 'run' && handed && handed.status !== 'running')
+      return c.json(
+        {
+          error:
+            'This was work for another Dot, and it is over. Ask for it again in the chat it came from.',
+        },
+        409,
+      );
     const task = store.action(c.req.param('id'), parsed.data.action);
     if (parsed.data.action !== 'run') runner.abort(c.req.param('id'));
     return task ? c.json(task) : c.json({ error: 'Task not found.' }, 404);

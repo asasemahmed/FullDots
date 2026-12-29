@@ -4,6 +4,52 @@
 
 All notable changes to FullDots are listed here. The project follows [Semantic Versioning](https://semver.org), and releases before 1.0 may have changed without notice.
 
+## 2.16.0 (2026-12-29)
+
+Your Dots can write to each other and answer, you can give a Dot you trust Full access, and you connect a service with one click in the chat.
+
+### Upgrading from 2.15.1
+
+Nothing to set. On a server, pull the new version, then run `npm ci` (from source), or rebuild or pull the images. The Dot computer images have not changed.
+
+- **The Dots you have.** Where none of the three switches under **Managing FullDots** was on, all three are on now. This also goes for Dots that you imported from a file before. Where you had turned on one or two, only those stay on. Everything else about your Dots stays as it was, and none has Full access.
+- **Dots from a file.** A Dot that you import from now on starts with the three switches off.
+
+### Added
+
+- **Dots write to each other.** "Write the offer, ask Critic what is weak in it, and improve it until Critic is happy." The Dot writes to the other one, the answer comes back by itself, and it can write again. The two go on in the same chat, so they remember what was said. You see each message and each answer in the chat, and one result in the Inbox at the end. See [Dots that write to each other](TEAMS.md#dots-that-write-to-each-other).
+- **You decide who writes to whom.** A Dot writes without a card to the Dots you ticked under **Can hand work to**, to the members of a team it leads, and to a Dot it made itself. For any other Dot you first get a card with the whole message. After 20 messages and hand-offs for one request, the Dot sums up and asks you how to go on. On a server, `TEAM_MESSAGES_MAX` changes that number.
+- **Full access for a Dot you trust.** It is a new choice under **When it asks you** in the form of a Dot. The Dot may then use all your Spaces and connectors, its computer, coding agents, your memories and its past chats, and work with every other Dot. It hardly ever asks, also in its routines and in Slack or Telegram. It still asks before it pays or deletes, adds a connector, or sends something out after it has read text from outside. It is off for every Dot until you switch it on. Read first [what it opens, what still asks and where it can go wrong](APPROVALS.md#full-access).
+- **Connect a service in the chat.** Tell a Dot to connect something, and a card opens. Sign in, paste a key or token, or choose a service from the Store or the address of your own MCP server. One click is enough, and the Dot goes on with your work. Before, the card led to a page in the Store. The key goes from the card to FullDots, and never into the chat or to the model. A Dot can now also ask for a connector you already have. See [Let a Dot add a connector](CONNECTORS.md#let-a-dot-add-a-connector).
+
+### Changed
+
+- **Every Dot can help you run FullDots.** When you ask it to, a Dot changes its routines, your other Dots and teams, and your connectors. This was off until now, and is on also for the Dots you have. You still approve each change on a card, and **Undo** works for 30 days. To switch it off, open the form of the Dot and turn off the switches under **Other Dots → Managing FullDots**. See [Changes in FullDots](APPROVALS.md#changes-in-fulldots).
+- **Simpler settings for a Dot.** **Edit Dot** is now one short page, with a row for each topic that says what is set and opens a page of its own. The rules are under **When it asks you**, where **Inherit** is now called **Default**, and export and delete are under **Advanced**. **Save changes** now also saves a note that you typed there.
+- **A new Dot made by a Dot** gets the model and the backup model of the Dot that made it, no longer the default model. The card names the model when it is not the usual one.
+
+### Security
+
+- **Slack and Telegram can no longer change FullDots.** A message there could make a Dot propose changes to its routines, your other Dots and your connectors. Now this works only in a chat in FullDots, as the docs said, and the Dot tells you so. See [What a Dot can do from here](CHANNELS.md#what-a-dot-can-do-from-here).
+- **Paying and deleting are recognised in more cases.** Dots now also ask before buttons such as "Subscribe" or "Book now", before the usual words for paying and deleting in seven more languages, before commands that delete in the cloud or in a database, and before more connector tools. Payouts, withdrawals, top-ups, bids and trades count as spending money. This holds for every choice, also for **Never ask**. FullDots still goes by names, so it can miss one.
+- **Text from outside** is noticed in more places. A Dot that quotes one of its past chats now also takes over what that chat had read, and the results of connector tools that read messages or posts now count too. So does the answer of a Dot that thinks with your own agent.
+- **Hold what goes out** now also holds what another Dot wants to send for the same run.
+
+### Fixed
+
+- **Work that went on to a third Dot.** The first Dot got "I asked Writer" as the result, and never the real answer. A Dot in the middle now reports only when it has its own answers. Its lane says whom it waits for.
+- **Stop on a Dot that reads a result** did not last: the same turn could start again by itself. Now it stays stopped. **Stop** on the work of another Dot also closes the card or the question that waits in its chat.
+- **"Thread already running".** A message or a routine that came due in a chat where a turn had just ended failed with these words. It now simply runs next.
+- **Answers during a voice call.** When a teammate finished its work while you were talking, the note about the call was lost. The answer now waits until the call is over. A call that was cut off by a restart is shown as failed.
+- **Short results of a teammate** keep their links and lists, and the links can be seen.
+- **A card that ran out** in a teammate's chat left the work open for good. The Dot that asked now hears that you did not answer.
+
+### Good to know
+
+- A Dot that may change FullDots gets about 2,000 tokens of instructions for it in each turn of your own chats with it. Switches that you turn off save their part. Writing to other Dots takes about 300 more, also in routines.
+- When you ask for a schedule in a chat, the card now has **Approve** in place of **Turn on** and **Change**. The old card comes only from a Dot whose switch **Routines** is off.
+- FullDots 2.15.1 does not know Full access. If you go back, a Dot that has it acts with its other settings again and asks as before. In a chat where a Dot had read a file or used `gh` or `curl`, that version also asks before something goes out. The switches under **Managing FullDots** stay on, and each change shows a card. When you update again, Full access is on for that Dot again.
+
 ## 2.15.1 (2026-12-29)
 
 A new install window on the Mac, and updates that an unsigned Mac app cannot install are no longer downloaded.

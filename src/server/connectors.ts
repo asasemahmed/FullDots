@@ -167,6 +167,15 @@ function httpStatus(error: unknown): number | undefined {
   return posted ? Number(posted[1]) : undefined;
 }
 
+/** A server can repeat the path that it was asked for, and some addresses hold a key there. */
+function withoutAddress({ url }: Connector, text: string): string {
+  if (!url || !URL.canParse(url)) return text;
+  const { pathname, search } = new URL(url);
+  return [search, pathname]
+    .filter((part) => part.length >= MIN_SECRET_LENGTH)
+    .reduce((all, part) => all.split(part).join('…'), text);
+}
+
 /**
  * The connector's own headers go to its own address only. The sign-in uses the same fetch, and its server can
  * belong to somebody else.
@@ -374,7 +383,7 @@ export class ConnectorRegistry {
     if (status >= 500) return `The server has a problem right now (${status}).`;
     if (HTTP_ERRORS[status]) return HTTP_ERRORS[status];
     // Redacted before it is cut, so that no half of a secret stays.
-    const text = this.redact(messageOf(error));
+    const text = withoutAddress(connector, this.redact(messageOf(error)));
     const plain =
       error instanceof McpError
         ? text
@@ -705,6 +714,7 @@ export class ConnectorRegistry {
       entry.status = {
         state: 'error',
         error: this.errorText(connector, error),
+        ...(entry.refused && { refused: true as const }),
         tools: [],
       };
       this.log(`connector ${connector.name} failed: ${entry.status.error}`);

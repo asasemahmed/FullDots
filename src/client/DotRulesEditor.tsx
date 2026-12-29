@@ -1,20 +1,7 @@
-import { useId } from 'react';
+import { useId, useRef } from 'react';
+import { TriangleAlert } from 'lucide-react';
 import {
-  CreditCard,
-  FilePen,
-  FilePlus2,
-  Handshake,
-  Megaphone,
-  MousePointerClick,
-  PencilLine,
-  Send,
-  Settings2,
-  SquareTerminal,
-  Trash2,
-  TriangleAlert,
-  type LucideIcon,
-} from 'lucide-react';
-import {
+  emptyRules,
   inheritOutcome,
   isLocked,
   RULE_CATEGORIES,
@@ -26,108 +13,103 @@ import {
   type RuleCategory,
 } from '../shared/rules';
 import type { ApprovalMode } from '../shared/types';
+import './dot-list.css';
 import './dot-rules.css';
 
-const CATEGORY_INFO: Record<
-  RuleCategory,
-  { icon: LucideIcon; example: string }
-> = {
-  send_messages: {
-    icon: Send,
-    example: 'Reply in a chat, press Send, or message someone.',
-  },
-  spend_money: {
-    icon: CreditCard,
-    example: 'Pay, buy, place an order or transfer money.',
-  },
-  delete_things: {
-    icon: Trash2,
-    example: 'Delete a file, remove an item, run rm.',
-  },
-  publish: {
-    icon: Megaphone,
-    example: 'Post publicly, share, git push or publish a package.',
-  },
-  run_shell: {
-    icon: SquareTerminal,
-    example: 'Run a command on its computer, like npm test.',
-  },
-  write_files: {
-    icon: FilePen,
-    example: 'Save or overwrite a file on its computer.',
-  },
-  create_pages: {
-    icon: FilePlus2,
-    example: 'Add a new page to a Space.',
-  },
-  edit_pages: {
-    icon: PencilLine,
-    example: 'Change a page that is already in a Space.',
-  },
-  risky_clicks: {
-    icon: MousePointerClick,
-    example: 'Click Confirm or Submit, or a button it cannot identify.',
-  },
-  hand_off_work: {
-    icon: Handshake,
-    example: 'Hand part of a task to a teammate Dot.',
-  },
-  change_fulldots: {
-    icon: Settings2,
-    example: 'Make, change or delete a routine.',
-  },
+const EXAMPLES: Record<RuleCategory, string> = {
+  send_messages: 'Reply in a chat, or press Send',
+  spend_money: 'Pay, buy, order or transfer money',
+  delete_things: 'Delete a file or remove an item, also by command',
+  publish: 'Post publicly, share, push code',
+  run_shell: 'A command on its computer, like npm test',
+  write_files: 'Save a file on its computer',
+  create_pages: 'Add a page to a Space',
+  edit_pages: 'Change a page that is in a Space',
+  risky_clicks: 'Press Confirm, Submit, or a button it does not know',
+  hand_off_work: 'Give a task, or write to a teammate',
+  change_fulldots: 'Change a routine or a Dot, add a connector',
 };
 
-const RULE_OPTIONS: { value: Rule; label: string }[] = [
-  { value: 'inherit', label: 'Inherit' },
-  { value: 'allow', label: 'Allow' },
+const DEFAULT_LABELS: Record<InheritOutcome, string> = {
+  ask: 'Default (asks first)',
+  allow: 'Default (does not ask)',
+  some: 'Default (asks for risky ones)',
+};
+
+/**
+ * The choices of a category. The first one, stored as `inherit`, says what happens without a rule. Allow is
+ * never offered for the locked ones, such as spending money.
+ */
+export const ruleOptions = (
+  category: RuleCategory,
+  mode: ApprovalMode,
+  fullAccess = false,
+): { value: Rule; label: string }[] => [
+  {
+    value: 'inherit',
+    label:
+      // With Full access, a change of FullDots asks only in the cases that always ask.
+      fullAccess && category === 'change_fulldots'
+        ? 'Default (mostly does not ask)'
+        : DEFAULT_LABELS[inheritOutcome(category, mode)],
+  },
+  ...(isLocked(category) ? [] : [{ value: 'allow' as const, label: 'Allow' }]),
   { value: 'ask', label: 'Ask me first' },
   { value: 'never', label: 'Never' },
 ];
 
-export const INHERIT_TEXT: Record<InheritOutcome, string> = {
-  ask: 'asks you first',
-  allow: 'runs without asking',
-  some: 'asks for the risky ones',
-};
-
-/** The choices a category offers: Allow is never offered for the locked ones, such as spending money. */
-export const ruleOptions = (category: RuleCategory) =>
-  RULE_OPTIONS.filter(
-    (option) => !(option.value === 'allow' && isLocked(category)),
-  );
-
-/** One row per category: what it covers, and a segmented Inherit / Allow / Ask me first / Never choice. */
+/** One row per kind of action, with what the Dot does about it. */
 export function DotRulesEditor({
   value,
   mode,
+  fullAccess = false,
   onChange,
   disabled = false,
 }: {
   value: DotRules;
-  /** The approval mode chosen in the dialog, so Inherit shows what it resolves to right now. */
+  /** The approval mode chosen in the dialog, so Default says what it means right now. */
   mode: ApprovalMode;
+  fullAccess?: boolean;
   onChange: (value: DotRules) => void;
-  /** The saved rules are not known (yet): show no choice rather than a wrong Inherit. */
+  /** The saved rules are not known (yet): show no choice rather than a wrong Default. */
   disabled?: boolean;
 }) {
+  const list = useRef<HTMLUListElement>(null);
+  const someSet =
+    !disabled &&
+    RULE_CATEGORIES.some(
+      (category) => (value[category] ?? 'inherit') !== 'inherit',
+    );
   return (
     <div className="dr-root">
-      <p className="dr-intro">
-        Rules are more specific than the approval mode. Inherit follows the
-        mode. Password, code and human-check steps always come to you.
+      <p className="dot-list-note">
+        A rule wins over the general choice. Passwords and codes always come to
+        you.
       </p>
-      <ul className="dr-list">
+      <ul className="dot-list" ref={list}>
         {RULE_CATEGORIES.map((category) => (
           <RuleRow
             key={category}
             category={category}
             rule={disabled ? null : (value[category] ?? 'inherit')}
-            mode={mode}
+            options={ruleOptions(category, mode, fullAccess)}
             onChange={(rule) => onChange({ ...value, [category]: rule })}
           />
         ))}
       </ul>
+      {someSet && (
+        <button
+          type="button"
+          className="dot-quiet dr-reset"
+          onClick={() => {
+            onChange(emptyRules());
+            // This button goes away, and the focus would go with it.
+            list.current?.querySelector('select')?.focus();
+          }}
+        >
+          Reset all to default
+        </button>
+      )}
     </div>
   );
 }
@@ -135,76 +117,51 @@ export function DotRulesEditor({
 function RuleRow({
   category,
   rule,
-  mode,
+  options,
   onChange,
 }: {
   category: RuleCategory;
   /** Null while the saved rule is not known; the row is locked then. */
   rule: Rule | null;
-  mode: ApprovalMode;
+  options: { value: Rule; label: string }[];
   onChange: (rule: Rule) => void;
 }) {
   const uid = useId();
-  const labelId = `${uid}-label`;
-  const exampleId = `${uid}-example`;
-  const inheritId = `${uid}-inherit`;
-  const { icon: Icon, example } = CATEGORY_INFO[category];
   const label = RULE_LABELS[category];
   const warn = rule === 'allow' && WARN_ON_ALLOW.includes(category);
   return (
-    <li
-      className="dr-row"
-      data-category={category}
-      data-rule={rule ?? undefined}
-    >
-      <span className="dr-icon" aria-hidden="true">
-        <Icon size={17} strokeWidth={1.9} />
-      </span>
-      <span className="dr-text">
-        <span className="dr-label" id={labelId}>
-          {label}
-        </span>
-        <span className="dr-example" id={exampleId}>
-          {example}
-        </span>
-      </span>
-      <div
-        className="dr-segments"
-        role="radiogroup"
-        aria-labelledby={labelId}
-        aria-describedby={`${exampleId} ${inheritId}`}
-      >
-        {ruleOptions(category).map((option) => (
-          <label
-            className="dr-segment"
-            key={option.value}
-            data-value={option.value}
-            data-checked={rule === option.value ? 'true' : 'false'}
-          >
-            <input
-              type="radio"
-              className="dr-sr"
-              name={`${uid}-rule`}
-              value={option.value}
-              checked={rule === option.value}
-              disabled={rule === null}
-              onChange={() => onChange(option.value)}
-            />
-            <span>{option.label}</span>
-          </label>
-        ))}
-      </div>
-      <span className="dr-inherit" id={inheritId}>
-        Inherit {INHERIT_TEXT[inheritOutcome(category, mode)]}
-        {isLocked(category) ? ' in every mode' : ' with this approval mode'}.
-      </span>
-      {warn && (
-        <p className="dr-warning">
-          <TriangleAlert size={14} strokeWidth={2} aria-hidden="true" />
-          <span>
-            This Dot will {label.toLowerCase()} without asking you, in every
-            mode.
+    <li data-category={category} data-rule={rule ?? undefined}>
+      <div className="dot-row dr-row">
+        <label className="dot-row-text" htmlFor={`${uid}-rule`}>
+          <span className="dot-row-title" id={`${uid}-label`}>
+            {label}
           </span>
+          <span className="dot-row-help" id={`${uid}-example`}>
+            {EXAMPLES[category]}
+          </span>
+        </label>
+        <select
+          id={`${uid}-rule`}
+          className="dot-select"
+          data-set={rule !== null && rule !== 'inherit'}
+          value={rule ?? ''}
+          disabled={rule === null}
+          aria-labelledby={`${uid}-label`}
+          aria-describedby={`${uid}-example${warn ? ` ${uid}-warning` : ''}`}
+          onChange={(event) => onChange(event.target.value as Rule)}
+        >
+          {rule === null && <option value="">Not loaded</option>}
+          {options.map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.label}
+            </option>
+          ))}
+        </select>
+      </div>
+      {warn && (
+        <p className="dr-warning" id={`${uid}-warning`}>
+          <TriangleAlert size={14} strokeWidth={2} aria-hidden="true" />
+          This Dot will {label.toLowerCase()} without asking you, in every mode
         </p>
       )}
     </li>

@@ -75,6 +75,7 @@ describe('what brings text in', () => {
       'search_past_chats',
       'computer_files_read',
       'delegate_to_dot',
+      'message_dot',
     ])
       expect(from(tool, {}, undefined, 'https://a.com'), tool).toEqual([]);
     expect(from('computer_exec', { command: 'npm test' })).toEqual([]);
@@ -533,7 +534,8 @@ describe('the setting', () => {
       mail,
     ]);
     expect(page.text()).toContain('Sources you trust');
-    expect(page.text()).not.toContain('it has no effect');
+    expect(page.text()).toContain('Before it sends anything out');
+    expect(page.text()).toContain('This switch is saved at once.');
     await page.click(/Stop trusting mail/);
     expect(page.bodies).toEqual([{ distrust: [mail] }]);
     expect(page.text()).not.toContain('Sources you trust');
@@ -544,6 +546,12 @@ describe('the setting', () => {
     await act(async () => box().props.onChange({ target: { checked: true } }));
     expect(box().props.checked).toBe(false);
     expect(page.text()).toContain('Could not save that');
+  });
+
+  it('says when it does nothing, and lists sources only when there are some', async () => {
+    const page = await render(<OutsideTextField dotId="d" mode="off" />, []);
+    expect(page.text()).toContain('No effect while it never asks.');
+    expect(page.text()).not.toContain('Sources you trust');
   });
 
   it('can be changed on the request, which still needs its answer', async () => {

@@ -34,7 +34,8 @@ export function trackRecord(
 ): { work: TrackRecord; outside: OutsideSource[] } {
   const since = now - DAYS * DAY_MS;
   // What the work was about stays in its Space. The numbers say nothing about that.
-  const open = [dot.spaceId, ...dot.spaceIds].every((spaceId) =>
+  const { spaceIds = [] } = workspace.actingDot(dot.id) ?? {};
+  const open = [dot.spaceId, ...spaceIds].every((spaceId) =>
     workspace.canAccessSpace(askerId, spaceId),
   );
   const runs = store

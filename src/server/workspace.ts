@@ -67,7 +67,12 @@ import {
 } from '../shared/types.js';
 import type { FileReader } from '../shared/file-reader.js';
 import type { ReasoningEffort } from '../shared/reasoning-effort.js';
-import { readAreas, type ManageArea } from '../shared/managing.js';
+import {
+  MANAGE_AREAS,
+  readAreas,
+  type ManageArea,
+} from '../shared/managing.js';
+import { asItActs, hasFullAccess } from './dots/full-access.js';
 import type { ChannelProvider } from '../shared/channels.js';
 import type { DeletedDot } from '../shared/deleted-dots.js';
 import { DOT_NAME_MAX } from '../shared/dot-draft.js';
@@ -216,7 +221,7 @@ export class WorkspaceStore {
       ['dots', 'showGuesses', 'INTEGER NOT NULL DEFAULT 1'],
       // NULL: FullDots decides by the model.
       ['dots', 'richReplies', 'INTEGER'],
-      // The parts of FullDots the Dot may change, as a JSON list.
+      // The parts of FullDots the Dot may change, as a JSON list. A new Dot has them all.
       ['dots', 'manages', "TEXT NOT NULL DEFAULT '[]'"],
       // The Dot that made this one, the Dot that wrote its role, and what that one had read before.
       ['dots', 'createdBy', 'TEXT'],
@@ -246,6 +251,7 @@ export class WorkspaceStore {
       )
         this.db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
     }
+    this.addFullAccess();
     // Migrate only once: restarting must never restore a revoked grant.
     if (
       !this.db
@@ -259,9 +265,9 @@ export class WorkspaceStore {
         INSERT INTO dot_spaces SELECT id, spaceId FROM dots;
         COMMIT;`);
     }
-    this.computers = new ComputerStore(this.db);
+    this.computers = new ComputerStore(this.db, this.hasFullAccess);
     this.frames = new ComputerFrameStore(this.db);
-    this.connectors = new ConnectorStore(this.db);
+    this.connectors = new ConnectorStore(this.db, this.hasFullAccess);
     const connectorKey =
       options.connectorKey ??
       loadConnectorKey({ env: process.env, databasePath: path });
@@ -298,6 +304,9 @@ export class WorkspaceStore {
       (id) => this.space(id)?.name ?? '',
     );
     this.managedChanges = new ManagedChangeStore(this.db);
+    // While an owner had gone back to 2.15.1, only this list says which connectors a Dot came with.
+    for (const { targetId } of this.managedChanges.list())
+      if (this.connectors.get(targetId)) this.connectorAsks.setFound(targetId);
     this.attachments = new AttachmentStore(this.db);
     this.prompts = new PromptStore(this.db);
     this.skills = new SkillStore(this.db, this.outsideText);
@@ -318,7 +327,7 @@ export class WorkspaceStore {
     this.notes = new DotNotesStore(this.db);
     this.practice = new PracticeStore(this.db);
     this.workTimes = new WorkTimeStore(this.db);
-    this.composio = new ComposioStore(this.db);
+    this.composio = new ComposioStore(this.db, this.hasFullAccess);
     if (
       !this.db
         .prepare('PRAGMA table_info(calls)')
@@ -338,6 +347,32 @@ export class WorkspaceStore {
         true,
         true,
       );
+    }
+  }
+  /**
+   * Came with 2.16.0, together with a change of what a Dot starts with: before, no Dot could change FullDots
+   * until its owner allowed it. Where nothing was chosen, all of it is on from now on, once.
+   */
+  private addFullAccess() {
+    if (
+      this.db
+        .prepare('PRAGMA table_info(dots)')
+        .all()
+        .some(({ name }) => name === 'fullAccess')
+    )
+      return;
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      this.db.exec(
+        'ALTER TABLE dots ADD COLUMN fullAccess INTEGER NOT NULL DEFAULT 0',
+      );
+      this.db
+        .prepare("UPDATE dots SET manages=? WHERE manages='[]'")
+        .run(JSON.stringify(MANAGE_AREAS));
+      this.db.exec('COMMIT');
+    } catch (error) {
+      this.db.exec('ROLLBACK');
+      throw error;
     }
   }
   close() {
@@ -442,6 +477,7 @@ export class WorkspaceStore {
             showGuesses: !!row.showGuesses,
             richReplies: row.richReplies === null ? null : !!row.richReplies,
             manages: readAreas(row.manages),
+            fullAccess: !!row.fullAccess,
             wroteAfter:
               typeof row.wroteAfter === 'string'
                 ? (JSON.parse(row.wroteAfter) as OutsideSource[])
@@ -451,8 +487,27 @@ export class WorkspaceStore {
         ) as unknown as Dot[]
     );
   }
+  /** The Dot with its own settings, as the owner made them. */
   dot(id: string) {
     return this.dots().find((dot) => dot.id === id);
+  }
+  /** The Dot with what it may do now. It is for acting only: saving it would lose its own settings. */
+  actingDot(id: string): Dot | undefined {
+    const dot = this.dot(id);
+    return (
+      dot &&
+      asItActs(
+        dot,
+        this.spaces().map((space) => space.id),
+      )
+    );
+  }
+  hasFullAccess = (dotId: string): boolean => hasFullAccess(this.db, dotId);
+  /** Whether a Dot has Full access, or does the work of this chat for one that has it. */
+  underFullAccess = (dotId: string, threadId: string): boolean =>
+    [dotId, ...this.team.ancestors(threadId)].some(this.hasFullAccess);
+  setFullAccess(dotId: string, on: boolean) {
+    this.db.prepare('UPDATE dots SET fullAccess=? WHERE id=?').run(+on, dotId);
   }
   createDot(
     spaceId: string,
@@ -465,6 +520,7 @@ export class WorkspaceStore {
     approvalMode: ApprovalMode = 'sensitive',
     modelProviderId: string | null = null,
     look: DotLook = {},
+    manages: readonly ManageArea[] = MANAGE_AREAS,
   ): Dot {
     const color = look.color ?? null;
     const species = look.species ?? null;
@@ -486,7 +542,8 @@ export class WorkspaceStore {
       historySearch: false,
       showGuesses: true,
       richReplies: null,
-      manages: [],
+      manages: [...manages],
+      fullAccess: false,
       ...(color ? { color } : {}),
       ...(species ? { species } : {}),
       ...(gear ? { gear } : {}),
@@ -496,7 +553,7 @@ export class WorkspaceStore {
     try {
       this.db
         .prepare(
-          'INSERT INTO dots (id, spaceId, name, instructions, researchAllowed, memoryAllowed, createdAt, model, approvalMode, modelProviderId, color, species, gear) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+          'INSERT INTO dots (id, spaceId, name, instructions, researchAllowed, memoryAllowed, createdAt, model, approvalMode, modelProviderId, color, species, gear, manages) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
         )
         .run(
           dot.id,
@@ -512,6 +569,7 @@ export class WorkspaceStore {
           color,
           species,
           gear,
+          JSON.stringify(manages),
         );
       for (const id of dot.spaceIds)
         this.db.prepare('INSERT INTO dot_spaces VALUES (?, ?)').run(dot.id, id);
@@ -696,7 +754,15 @@ export class WorkspaceStore {
       .prepare('UPDATE dots SET historySearch=? WHERE id=?')
       .run(+allowed, dotId);
   }
+  /** Whether the Dot may use the Space now. */
   canAccessSpace(dotId: string, spaceId: string) {
+    return (
+      this.hasSpace(dotId, spaceId) ||
+      (this.hasFullAccess(dotId) && !!this.space(spaceId))
+    );
+  }
+  /** Whether the owner gave the Dot this Space, also when it can use every Space for now. */
+  hasSpace(dotId: string, spaceId: string) {
     return !!this.db
       .prepare('SELECT 1 FROM dot_spaces WHERE dotId=? AND spaceId=?')
       .get(dotId, spaceId);
@@ -867,6 +933,19 @@ export class WorkspaceStore {
         }),
       );
   }
+  /** Everything in `run` is written, or nothing of it. */
+  transaction<T>(run: () => T): T {
+    if (this.db.isTransaction) return run();
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      const value = run();
+      this.db.exec('COMMIT');
+      return value;
+    } catch (error) {
+      this.db.exec('ROLLBACK');
+      throw error;
+    }
+  }
   bindThread(id: string, dotId: string, title: string): Conversation {
     const dot = this.dot(dotId);
     if (!dot) throw new Error('Dot not found.');
@@ -983,9 +1062,19 @@ export class WorkspaceStore {
   }
   /** A call that has not ended and is recent enough to still be live. */
   hasLiveCall(threadId: string, now = Date.now()): boolean {
-    return this.calls(threadId).some(
-      (call) => call.endedAt === null && now - call.startedAt < LIVE_CALL_MS,
-    );
+    return !!this.db
+      .prepare(
+        'SELECT 1 FROM calls WHERE threadId=? AND endedAt IS NULL AND startedAt>?',
+      )
+      .get(threadId, now - LIVE_CALL_MS);
+  }
+  /** At the start no call can go on: the process that held its line is gone. */
+  closeOpenCalls(why: string) {
+    this.db
+      .prepare(
+        "UPDATE calls SET status='failed', error=?, endedAt=? WHERE endedAt IS NULL",
+      )
+      .run(why, Date.now());
   }
   /**
    * Removes a conversation and everything that exists only because of it:

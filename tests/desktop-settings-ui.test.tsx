@@ -68,7 +68,7 @@ it('defaults the kind selector to browser and refuses changing it while running'
 });
 it('shows desktop terminal note only when currentKind is desktop or desktop permission is on', () => {
   const noteText =
-    'Full desktop includes a terminal. The Dot can run commands in its own computer through it, even with Terminal off. Every key press and typed text still asks you first.';
+    'Full desktop includes a terminal. The Dot can run commands in its own computer through it, even with Terminal off. Key presses and typed text normally ask you first, but not with Never ask or Full access.';
 
   const browserOff = sheet({
     ...status,

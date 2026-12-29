@@ -184,6 +184,7 @@ describe('which tools only read', () => {
       'save_space_file',
       'ask_owner',
       'delegate_to_dot',
+      'message_dot',
       'computer_navigate',
       'computer_exec',
       'made_up_tool',

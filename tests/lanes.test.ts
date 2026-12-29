@@ -412,7 +412,9 @@ describe('trying again', () => {
     expect(() => lanes.retry(current.id)).toThrow('Scout is paused');
     workspace.setDotPaused(scout.id, false);
     workspace.rules.set(lead.id, { hand_off_work: 'never' });
-    expect(() => lanes.retry(current.id)).toThrow('never hands work over');
+    expect(() => lanes.retry(current.id)).toThrow(
+      'never hands work over. Change that first in its settings, under When it asks you',
+    );
     workspace.rules.set(lead.id, { hand_off_work: 'inherit' });
     for (let attempt = 1; attempt < MAX_ATTEMPTS; attempt++) {
       current = lanes.retry(current.id);

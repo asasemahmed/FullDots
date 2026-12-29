@@ -1,19 +1,16 @@
 // Changes that a Dot makes in FullDots itself. The owner has agreed to every one of them; this is where
 // they are worked out, made, noted, and undone.
 import type { Message } from '@ag-ui/core';
+import { callIn } from '../../shared/connect.js';
 import {
   changedArea,
   keptParts,
   type ManageArea,
   type ManagedChange,
 } from '../../shared/managing.js';
-import {
-  TURN_SOURCES,
-  type Approval,
-  type TurnMetadata,
-  type TurnSource,
-} from '../../shared/types.js';
+import type { Approval, TurnSource } from '../../shared/types.js';
 import type { ApprovalStore, NarrowedApproval } from '../approval-store.js';
+import { isOwnersWork, turnStart } from '../turn-start.js';
 import {
   GONE,
   UndoError,
@@ -31,6 +28,8 @@ export interface ManagingDeps {
   changes: ManagedChangeStore;
   approvals: Pick<ApprovalStore, 'approvedCall' | 'get'>;
   dotName: (dotId: string) => string | undefined;
+  /** The work that a hand-off or message to another Dot belongs to. See Delegation.work. */
+  workOf?: (delegationId: string) => string | null | undefined;
 }
 
 const isProblem = (
@@ -45,8 +44,9 @@ export class Managing {
   }
 
   /**
-   * What a Dot may change in this turn. Only in a chat its owner writes in: a page, a trigger or a
-   * teammate never gets a Dot to ask for a change.
+   * What a Dot may change in this turn. Only in a chat its owner writes in, and only as part of what they
+   * asked for there: a page or a trigger never gets a Dot to ask for a change. The answer of another Dot can,
+   * in work that the owner began, but then the turn is not `direct`.
    */
   forTurn({
     by,
@@ -55,6 +55,7 @@ export class Managing {
     ref,
     messages,
     check,
+    full,
   }: {
     by: Author;
     areas: readonly ManageArea[];
@@ -62,6 +63,7 @@ export class Managing {
     ref?: string;
     messages: readonly Message[];
     check: () => void;
+    full?: boolean;
   }): ManagingTurn | undefined {
     const approved =
       source === 'approval' && ref
@@ -69,43 +71,25 @@ export class Managing {
         : undefined;
     const area = changedArea(approved?.tool);
     const isApproved = !!area && areas.includes(area);
-    if (!areas.length || !(isApproved || this.ownerStarted(messages)))
-      return undefined;
+    const start = turnStart(
+      messages,
+      (id) => callIn(id) ?? this.deps.approvals.get(id)?.toolCallId,
+    );
+    const direct = start?.source === 'chat' && !start.receipt;
+    const answers =
+      start?.source === 'delegation' &&
+      !!start.ref &&
+      isOwnersWork(this.deps.workOf?.(start.ref));
+    if (!areas.length || !(isApproved || direct || answers)) return undefined;
     return new ManagingTurn({
       managing: this,
       areas: areas.map((id) => this.area(id)),
       by: isApproved ? { ...by, approvalId: ref } : by,
       check,
+      direct,
+      ...(full ? { full } : {}),
       ...(isApproved ? { approved } : {}),
     });
-  }
-
-  /**
-   * True when a message the owner wrote started this turn, or the work that an approval or a new connector
-   * goes on with. That is the message before the call that asked; the owner may have written something else
-   * since then.
-   */
-  private ownerStarted(messages: readonly Message[]): boolean {
-    let before = messages;
-    for (;;) {
-      const at = before.findLastIndex(({ role }) => role === 'user');
-      if (at < 0) return false;
-      const { source, ref, opendotsSource } =
-        (before[at] as { metadata?: Partial<TurnMetadata> }).metadata ?? {};
-      // What was said in a call comes in as a message too.
-      if (opendotsSource) return false;
-      if (source !== 'approval' && source !== 'connector')
-        return !TURN_SOURCES.includes(source as TurnSource);
-      const call = ref && this.deps.approvals.get(ref)?.toolCallId;
-      const asked = before.findLastIndex(
-        (message, index) =>
-          index < at &&
-          message.role === 'assistant' &&
-          !!message.toolCalls?.some(({ id }) => id === call),
-      );
-      if (asked < 0) return false;
-      before = before.slice(0, asked);
-    }
   }
 
   /** The call that still waits for the owner, with the area it is in and the Dot that asked. */

@@ -1,13 +1,5 @@
-import { useId } from 'react';
-import {
-  Check,
-  PenLine,
-  Plug,
-  ShieldCheck,
-  ShieldOff,
-  TriangleAlert,
-  type LucideIcon,
-} from 'lucide-react';
+import { useEffect, useId, useRef, useState } from 'react';
+import { Check, ChevronDown, TriangleAlert } from 'lucide-react';
 import type {
   ApprovalMode,
   ConnectorToolInfo,
@@ -21,6 +13,7 @@ import {
   type RuleCategory,
 } from '../shared/rules';
 import { ConnectorLogo } from './connector-logos';
+import './dot-list.css';
 import './dot-permissions.css';
 import { connectorTitle } from '../shared/connector-presets';
 
@@ -112,7 +105,7 @@ const TOOL_GROUPS: {
 }[] = [
   { kind: 'reads', title: 'Reads' },
   { kind: 'writes', title: 'Changes data', caption: WRITE_WARNING },
-  { kind: 'destructive', title: 'Destructive', caption: DESTRUCTIVE_WARNING },
+  { kind: 'destructive', title: 'Deletes', caption: DESTRUCTIVE_WARNING },
 ];
 
 function toolKind(tool: ConnectorToolInfo): ToolGroupKind {
@@ -121,7 +114,6 @@ function toolKind(tool: ConnectorToolInfo): ToolGroupKind {
 }
 
 function ToolGroup({
-  connectorId,
   kind,
   title,
   caption,
@@ -131,7 +123,6 @@ function ToolGroup({
   names,
   onChange,
 }: {
-  connectorId: string;
   kind: ToolGroupKind;
   title: string;
   caption?: string;
@@ -142,78 +133,74 @@ function ToolGroup({
   onChange: (grant: GrantInput) => void;
 }) {
   const headingId = useId();
-  const missingReads =
-    kind === 'reads' && tools.some((tool) => !names.has(tool.name));
+  const chosen = tools.filter((tool) => names.has(tool.name)).length;
   return (
-    <div className="dp-tool-group" role="group" aria-labelledby={headingId}>
+    <div
+      className="dp-tool-group"
+      role="group"
+      aria-labelledby={headingId}
+      data-kind={kind}
+    >
       <div className="dp-tool-head">
-        <span className={`dp-dot dp-dot-${kind}`} aria-hidden="true" />
-        <span className="dp-tool-title" id={headingId}>
+        <span className="dot-row-title" id={headingId}>
           {title}
         </span>
         {caption && <span className="dp-tool-caption">{caption}</span>}
-        {missingReads && (
+        {kind === 'reads' && chosen < tools.length && (
           <button
             type="button"
-            className="dp-link"
+            className="dot-quiet"
             onClick={() => onChange(selectAllReads(grant, allTools))}
           >
             Select all reads
           </button>
         )}
+        {chosen > 0 && (
+          <span className="dp-treat-head" aria-hidden="true">
+            Treat as
+          </span>
+        )}
       </div>
-      <div className="dp-tool-grid">
-        {tools.map((tool) => (
-          <div className="dp-tool-cell" key={`${connectorId}:${tool.toolName}`}>
-            <label
-              className="dp-tool"
-              data-kind={kind}
-              title={tool.description || undefined}
+      {tools.map((tool) => (
+        <div className="dp-tool-row" key={tool.toolName}>
+          <label className="dp-tool" title={tool.description || undefined}>
+            <input
+              type="checkbox"
+              className="dot-check"
+              checked={names.has(tool.name)}
+              onChange={(event) =>
+                onChange(
+                  toggleTool(grant, allTools, tool.name, event.target.checked),
+                )
+              }
+            />
+            <span className="dot-row-text">
+              <code className="dot-cut">{tool.name}</code>
+              {tool.description && (
+                <span className="dot-row-help dot-cut">{tool.description}</span>
+              )}
+            </span>
+          </label>
+          {names.has(tool.name) && (
+            <select
+              className="dot-select"
+              data-set={!!grant.categories?.[tool.name]}
+              value={grant.categories?.[tool.name] ?? ''}
+              aria-label={`Treat ${tool.name} as`}
+              onChange={(event) =>
+                onChange(setTreatAs(grant, tool.name, event.target.value))
+              }
             >
-              <input
-                type="checkbox"
-                className="dp-check"
-                checked={names.has(tool.name)}
-                onChange={(event) =>
-                  onChange(
-                    toggleTool(
-                      grant,
-                      allTools,
-                      tool.name,
-                      event.target.checked,
-                    ),
-                  )
-                }
-              />
-              <span className="dp-tool-text">
-                <code>{tool.name}</code>
-                {tool.description && (
-                  <span className="dp-tool-desc">{tool.description}</span>
-                )}
-              </span>
-            </label>
-            {names.has(tool.name) && (
-              <label className="dp-treat">
-                <span>Treat as</span>
-                <select
-                  value={grant.categories?.[tool.name] ?? ''}
-                  aria-label={`Treat ${tool.name} as`}
-                  onChange={(event) =>
-                    onChange(setTreatAs(grant, tool.name, event.target.value))
-                  }
-                >
-                  <option value="">Automatic</option>
-                  {CONNECTOR_CATEGORIES.map((category) => (
-                    <option key={category} value={category}>
-                      {RULE_LABELS[category]}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            )}
-          </div>
-        ))}
-      </div>
+              <option value="">Automatic</option>
+              {CONNECTOR_CATEGORIES.map((category) => (
+                <option key={category} value={category}>
+                  {RULE_LABELS[category]}
+                </option>
+              ))}
+            </select>
+          )}
+        </div>
+      ))}
     </div>
   );
 }
@@ -227,42 +214,31 @@ export function DotConnectorGrants({
   value: GrantInput[];
   onChange: (value: GrantInput[]) => void;
 }) {
-  const labelId = useId();
   const enabled = connectors.filter((connector) => connector.enabled);
-  const replace = (connectorId: string, grant: GrantInput | undefined) =>
-    onChange([
-      ...value.filter((item) => item.connectorId !== connectorId),
-      ...(grant ? [grant] : []),
-    ]);
+  if (!enabled.length)
+    return (
+      <p className="dot-list-note">
+        {connectors.length === 0
+          ? NO_CONNECTORS_HINT
+          : 'All connectors are turned off. Turn one on in Store → Connectors.'}
+      </p>
+    );
   return (
-    <div className="cn-grants dp-root dp-grants">
-      <span className="field-label" id={labelId}>
-        Connectors
-      </span>
-      {enabled.length === 0 ? (
-        <div className="dp-empty">
-          <span className="dp-empty-icon" aria-hidden="true">
-            <Plug size={18} strokeWidth={1.8} />
-          </span>
-          <p>
-            {connectors.length === 0
-              ? NO_CONNECTORS_HINT
-              : 'All connectors are turned off. Turn one on in Store → Connectors.'}
-          </p>
-        </div>
-      ) : (
-        <ul className="dp-connectors" aria-labelledby={labelId}>
-          {enabled.map((connector) => (
-            <ConnectorRow
-              key={connector.id}
-              connector={connector}
-              grant={value.find((item) => item.connectorId === connector.id)}
-              onReplace={(grant) => replace(connector.id, grant)}
-            />
-          ))}
-        </ul>
-      )}
-    </div>
+    <ul className="dot-list dp-connectors" aria-label="Connectors">
+      {enabled.map((connector) => (
+        <ConnectorRow
+          key={connector.id}
+          connector={connector}
+          grant={value.find((item) => item.connectorId === connector.id)}
+          onReplace={(grant) =>
+            onChange([
+              ...value.filter((item) => item.connectorId !== connector.id),
+              ...(grant ? [grant] : []),
+            ])
+          }
+        />
+      ))}
+    </ul>
   );
 }
 
@@ -276,71 +252,80 @@ function ConnectorRow({
   onReplace: (grant: GrantInput | undefined) => void;
 }) {
   const uid = useId();
-  const nameId = `${uid}-name`;
-  const switchId = `${uid}-switch`;
-  const hintId = `${uid}-hint`;
+  const title = connectorTitle(connector);
   const connected = connector.status.state === 'connected';
-  const tools = connector.status.tools;
+  const { tools } = connector.status;
+  const allowed = (given: GrantInput | undefined) => {
+    const names = grantedNames(given, tools);
+    return tools.filter((tool) => names.has(tool.name)).length;
+  };
+  /** It is on, and still the Dot can do nothing with it: the owner has to choose. */
+  const needsTools = (given: GrantInput | undefined) =>
+    !!given && connected && tools.length > 0 && allowed(given) === 0;
+  // Kept apart from `needsTools`, so the list stays open after the first tick.
+  const [open, setOpen] = useState(() => needsTools(grant));
   const names = grantedNames(grant, tools);
-  const allowed = tools.filter((tool) => names.has(tool.name)).length;
-  const hint = !connected
-    ? NOT_CONNECTED_HINT
-    : grant
-      ? `${allowed} of ${tools.length} ${tools.length === 1 ? 'tool' : 'tools'} allowed`
-      : 'Off';
+  const count = `${tools.length} ${tools.length === 1 ? 'tool' : 'tools'}`;
   return (
     <li
       className="dp-connector"
       data-connector={connector.name}
       data-on={grant ? 'true' : 'false'}
     >
-      <div className="dp-connector-head">
+      <div className="dot-row dp-connector-row">
         <ConnectorLogo
           presetId={connector.presetId}
           name={connector.name}
           url={connector.url}
           transport={connector.transport}
-          size={40}
+          size={28}
         />
-        <div className="dp-connector-id">
-          <span className="dp-connector-name" id={nameId}>
-            {connectorTitle(connector)}
+        <span className="dot-row-text">
+          <span className="dot-row-title dot-cut">{title}</span>
+          <span className="dot-row-help dot-cut" id={`${uid}-hint`}>
+            {!connected
+              ? NOT_CONNECTED_HINT
+              : tools.length === 0
+                ? 'No tools'
+                : grant
+                  ? `${allowed(grant)} of ${count}`
+                  : count}
           </span>
-          <span className="dp-connector-hint" id={hintId}>
-            {connected && (
-              <span className="dp-dot dp-dot-live" aria-hidden="true" />
-            )}
-            {hint}
-          </span>
-        </div>
-        <label className="dp-switch" htmlFor={switchId}>
+        </span>
+        {grant && connected && tools.length > 0 && (
+          <button
+            type="button"
+            className="dot-quiet dp-choose"
+            aria-expanded={open}
+            aria-controls={open ? `${uid}-tools` : undefined}
+            aria-label={`Choose tools for ${title}`}
+            onClick={() => setOpen(!open)}
+          >
+            Choose tools
+            <ChevronDown size={16} aria-hidden="true" />
+          </button>
+        )}
+        <label className="dp-switch">
           <input
-            id={switchId}
             type="checkbox"
             role="switch"
             className="dp-sr"
             checked={!!grant}
-            aria-labelledby={`${switchId}-text ${nameId}`}
-            aria-describedby={hintId}
-            onChange={(event) =>
-              onReplace(
-                event.target.checked
-                  ? { connectorId: connector.id, tools: '*' }
-                  : undefined,
-              )
-            }
+            aria-label={`Use ${title}`}
+            aria-describedby={`${uid}-hint`}
+            onChange={(event) => {
+              const next: GrantInput | undefined = event.target.checked
+                ? { connectorId: connector.id, tools: '*' }
+                : undefined;
+              setOpen(needsTools(next));
+              onReplace(next);
+            }}
           />
           <span className="dp-switch-track" aria-hidden="true" />
-          <span className="dp-switch-text" id={`${switchId}-text`}>
-            Use this connector
-          </span>
         </label>
       </div>
-      {grant && connected && (
-        <div className="dp-tools">
-          {tools.length === 0 && (
-            <p className="dp-tools-empty">This connector offers no tools.</p>
-          )}
+      {grant && connected && open && (
+        <div className="dp-tools" id={`${uid}-tools`}>
           {TOOL_GROUPS.map((group) => {
             const groupTools = tools.filter(
               (tool) => toolKind(tool) === group.kind,
@@ -349,7 +334,6 @@ function ConnectorRow({
             return (
               <ToolGroup
                 key={group.kind}
-                connectorId={connector.id}
                 {...group}
                 tools={groupTools}
                 allTools={tools}
@@ -369,97 +353,264 @@ const APPROVAL_OPTIONS: {
   value: ApprovalMode;
   title: string;
   description: string;
-  icon: LucideIcon;
   recommended?: boolean;
 }[] = [
   {
     value: 'sensitive',
     title: 'Ask before sensitive actions',
     description:
-      'Paying, deleting, Send buttons and destructive commands wait for you. A connector tool that sends asks only when it is marked as risky.',
-    icon: ShieldCheck,
+      'Paying, deleting, Send buttons and risky commands or tools wait for you',
     recommended: true,
   },
   {
     value: 'writes',
     title: 'Ask before any change',
-    description: 'Anything that changes data waits for you.',
-    icon: PenLine,
+    description: 'Anything that changes data waits for you',
   },
   {
     value: 'off',
     title: 'Never ask',
-    description:
-      'The Dot acts without asking, except paying and deleting. Password and code steps still come to you.',
-    icon: ShieldOff,
+    description: 'Paying, deleting and changes in FullDots still wait for you',
   },
 ];
+
+/** Full access is a choice beside the approval modes, and is stored apart from them. */
+export interface FullAccessChoice {
+  on: boolean;
+  /** It was on when the form was opened. */
+  saved: boolean;
+  onChange: (on: boolean) => void;
+  dotName: string;
+  /** Why this Dot cannot have it. */
+  blocked?: string;
+  /** The names of the Dots that may hand it work without asking. */
+  worksFor?: readonly string[];
+}
+
+const WITHOUT_ASKING = 'Without asking';
+const FULL_ACCESS_TERMS: [string, string][] = [
+  [
+    'It can use',
+    'All Spaces and connected services, the computer, coding agents, your memories and past chats.',
+  ],
+  [
+    WITHOUT_ASKING,
+    'Almost everything, also in its routines, Slack and Telegram. In your chats it makes and changes Dots and routines; you can undo that for 30 days.',
+  ],
+  [
+    'Still asks before',
+    'Paying, deleting, adding a connector, changing a Dot that may do as much or more, and what you set to ask. Also sending something out or changing FullDots once it has read a web page, an email or a file.',
+  ],
+  [
+    'Good to know',
+    'FullDots knows paying, deleting and sending by the names of buttons, tools and commands. A script or the full desktop can get around that. It does not check short texts and short web addresses.',
+  ],
+];
+const NAMED_MAX = 3;
+const list = new Intl.ListFormat('en', { type: 'conjunction' });
+
+function FullAccessTerms({ worksFor = [] }: { worksFor?: readonly string[] }) {
+  const others =
+    worksFor.length > NAMED_MAX
+      ? `${worksFor.length} other Dots`
+      : list.format(worksFor);
+  return (
+    <dl className="dp-terms">
+      {FULL_ACCESS_TERMS.map(([term, text]) => (
+        <div key={term}>
+          <dt>{term}</dt>
+          <dd>
+            {term === WITHOUT_ASKING && others
+              ? `${text} ${others} can hand it work, and it does all this for ${worksFor.length > 1 ? 'them' : others} too.`
+              : text}
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+function ApprovalOption({
+  name,
+  value,
+  title,
+  description,
+  recommended,
+  selected,
+  disabled = false,
+  onChoose,
+}: {
+  name: string;
+  value: string;
+  title: string;
+  description: string;
+  recommended?: boolean;
+  selected: boolean;
+  disabled?: boolean;
+  onChoose: () => void;
+}) {
+  const descId = `${name}-${value}-desc`;
+  return (
+    <label
+      className="dot-row dp-option"
+      data-selected={selected ? 'true' : 'false'}
+      data-mode={value}
+    >
+      <input
+        type="radio"
+        className="dp-sr"
+        name={name}
+        value={value}
+        checked={selected}
+        disabled={disabled}
+        aria-describedby={descId}
+        onChange={onChoose}
+      />
+      <span className="dot-row-text">
+        <span className="dot-row-title">
+          {title}
+          {recommended && <span className="dp-hint">Recommended</span>}
+        </span>
+        <span className="dot-row-help" id={descId}>
+          {description}
+        </span>
+      </span>
+      <span className="dp-radio" aria-hidden="true">
+        <Check size={12} strokeWidth={3} />
+      </span>
+    </label>
+  );
+}
 
 export function ApprovalModeField({
   value,
   onChange,
+  full,
 }: {
   value: ApprovalMode;
   onChange: (value: ApprovalMode) => void;
+  full?: FullAccessChoice;
 }) {
   const uid = useId();
   const labelId = `${uid}-label`;
+  const confirmId = `${uid}-confirm`;
+  const [asking, setAsking] = useState(false);
+  const field = useRef<HTMLDivElement>(null);
+  const confirm = useRef<HTMLDivElement>(null);
+  const options = useRef<HTMLDivElement>(null);
+  const asked = useRef(false);
+  useEffect(() => {
+    if (asking) {
+      confirm.current?.focus({ preventScroll: true });
+      field.current?.scrollIntoView({ block: 'nearest' });
+    } else if (asked.current)
+      // The button that was pressed is gone, and the focus with it.
+      options.current?.querySelector<HTMLElement>('input:checked')?.focus();
+    asked.current = asking;
+  }, [asking]);
+  const fullOn = !!full?.on && !full.blocked;
   return (
-    <div className="dp-root dp-approval-field">
-      <span className="field-label" id={labelId}>
-        Approvals
-      </span>
+    <div
+      className="dp-root"
+      id="dot-approval-mode"
+      ref={field}
+      // Escape answers the question first: the page would close with the question still open on it.
+      onKeyDown={(event) => {
+        if (!asking || event.key !== 'Escape') return;
+        event.preventDefault();
+        setAsking(false);
+      }}
+    >
+      <h3 className="dot-vh" id={labelId}>
+        When should it ask you?
+      </h3>
       <div
-        className="dp-approval"
-        id="dot-approval-mode"
+        className="dot-list"
         role="radiogroup"
         aria-labelledby={labelId}
+        ref={options}
+        // The question stands in place of the choices, so that its buttons are in view.
+        hidden={asking}
       >
-        {APPROVAL_OPTIONS.map((option) => {
-          const selected = option.value === value;
-          const descId = `${uid}-${option.value}-desc`;
-          const Icon = option.icon;
-          return (
-            <label
-              className="dp-option"
-              data-selected={selected ? 'true' : 'false'}
-              data-mode={option.value}
-              key={option.value}
-            >
-              <input
-                type="radio"
-                className="dp-sr"
-                name={`${uid}-approval`}
-                value={option.value}
-                checked={selected}
-                aria-describedby={descId}
-                onChange={() => onChange(option.value)}
-              />
-              <span className="dp-option-top">
-                <span className="dp-option-icon" aria-hidden="true">
-                  <Icon size={18} strokeWidth={1.8} />
-                </span>
-                {option.recommended && (
-                  <span className="dp-chip">Recommended</span>
-                )}
-                <span className="dp-radio" aria-hidden="true">
-                  <Check size={12} strokeWidth={3} />
-                </span>
-              </span>
-              <span className="dp-option-title">{option.title}</span>
-              <span className="dp-option-desc" id={descId}>
-                {option.description}
-              </span>
-            </label>
-          );
-        })}
+        {APPROVAL_OPTIONS.map((option) => (
+          <ApprovalOption
+            {...option}
+            key={option.value}
+            name={`${uid}-approval`}
+            selected={!fullOn && option.value === value}
+            onChoose={() => {
+              setAsking(false);
+              full?.onChange(false);
+              onChange(option.value);
+            }}
+          />
+        ))}
+        {full && (
+          <ApprovalOption
+            name={`${uid}-approval`}
+            value="full"
+            title="Full access"
+            description={
+              full.blocked ??
+              'It uses everything you have, and hardly ever asks'
+            }
+            selected={fullOn}
+            disabled={!!full.blocked}
+            // The choice counts only after the owner has read what it means.
+            onChoose={() => setAsking(true)}
+          />
+        )}
       </div>
-      {value === 'off' && (
+      {asking && full && (
+        <div
+          className="dp-confirm"
+          role="group"
+          aria-labelledby={confirmId}
+          tabIndex={-1}
+          ref={confirm}
+        >
+          <h4 id={confirmId}>Give {full.dotName} full access?</h4>
+          <FullAccessTerms worksFor={full.worksFor} />
+          <div className="dp-confirm-actions">
+            <button
+              type="button"
+              className="dlg-btn dlg-primary"
+              onClick={() => {
+                setAsking(false);
+                full.onChange(true);
+              }}
+            >
+              Give full access
+            </button>
+            <button
+              type="button"
+              className="dlg-btn"
+              onClick={() => setAsking(false)}
+            >
+              Not now
+            </button>
+          </div>
+        </div>
+      )}
+      {!asking && fullOn && full && (
+        <div className="dp-note" role="status">
+          {full.saved ? (
+            <details>
+              <summary>What full access means</summary>
+              <FullAccessTerms worksFor={full.worksFor} />
+            </details>
+          ) : (
+            `${full.dotName} gets full access when you save`
+          )}
+        </div>
+      )}
+      {!asking && !fullOn && value === 'off' && (
         <p className="dp-warning" role="alert">
-          <TriangleAlert size={16} strokeWidth={1.9} aria-hidden="true" />
+          <TriangleAlert size={16} strokeWidth={1.75} aria-hidden="true" />
           <span>
-            The Dot will send and publish without asking. Paying and deleting
-            still ask; handoff for passwords and codes still applies.
+            It will send and publish without asking. Passwords and codes, what
+            you set to ask, and a first message to a Dot that is not its
+            teammate still come to you.
           </span>
         </p>
       )}

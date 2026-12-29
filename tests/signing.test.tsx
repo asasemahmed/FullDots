@@ -71,6 +71,7 @@ describe('what is held', () => {
       'desktop_type',
       'docker_setup',
       'delegate_to_dot',
+      'message_dot',
     ])
       expect(isHeld(input(tool), true), tool).toBe(false);
   });

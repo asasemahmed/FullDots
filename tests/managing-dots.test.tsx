@@ -122,7 +122,9 @@ describe('a new Dot', () => {
       summary: `${t.dot.name} wants to create the Dot “Press reader”`,
     });
     expect(row(approval!, 'Role')).toEqual({ label: 'Role', after: ROLE });
-    expect(row(approval!, 'May')!.after).not.toContain('search the web');
+    expect(row(approval!, 'May')!.after).toMatch(
+      /^Change FullDots after you agree, use your saved memories, use the Space/,
+    );
     expect(row(approval!, 'Asks you')!.after).toBe(
       'Before it does anything sensitive',
     );
@@ -133,7 +135,9 @@ describe('a new Dot', () => {
       researchAllowed: false,
       approvalMode: 'sensitive',
       composioAllowed: false,
-      manages: [],
+      // The same as the Dot that asked, which has only this one.
+      manages: ['dots'],
+      fullAccess: false,
       createdBy: t.dot.id,
       roleBy: t.dot.id,
       wroteAfter: [],
@@ -239,7 +243,7 @@ describe('another Dot', () => {
       after: ROLE,
     });
     expect(row(approval!, 'May')!.after).toMatch(
-      /^Act without asking you, use its own computer, search the web/,
+      /^Act without asking you, use its own computer, change FullDots after you agree, search the web/,
     );
     expect(approval!.change!.note).toContain('may do more than');
     await t.answer();
@@ -259,6 +263,26 @@ describe('another Dot', () => {
     });
   });
 
+  it('is shown with what it may do on its computer', async () => {
+    const t = install();
+    const may = async (set: object) => {
+      t.workspace.computers.patch(t.scout.id, { enabled: true, ...set });
+      const { approval } = await t.ask(CHANGE_DOT, {
+        action: 'change',
+        id: t.scout.id,
+        role: ROLE,
+      });
+      await t.answer('deny');
+      return row(approval!, 'May')!.after;
+    };
+    expect(await may({ files: true })).toMatch(
+      /^Use its own computer, change files there, /,
+    );
+    expect(await may({ files: false, shell: true })).toMatch(
+      /^Use its own computer, run commands there, change files there, /,
+    );
+  });
+
   it('is shown with what a rule lets it do without asking', async () => {
     const t = install();
     t.workspace.rules.set(t.scout.id, {
@@ -271,7 +295,9 @@ describe('another Dot', () => {
     const rename = { action: 'change', id: t.scout.id, name: 'Finder' };
     const alone = 'end messages and run shell commands without asking you';
     const first = (await t.ask(CHANGE_DOT, rename)).approval!;
-    expect(row(first, 'May')!.after).toMatch(new RegExp(`^S${alone}, search`));
+    expect(row(first, 'May')!.after).toMatch(
+      new RegExp(`^S${alone}, change FullDots after you agree, search`),
+    );
     expect(first.change!.note).toContain(
       `may do more than ${t.dot.name}, who asks for this: s${alone}. Read`,
     );

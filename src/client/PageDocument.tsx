@@ -17,6 +17,7 @@ import {
 import type { Page } from '../server/pages';
 import type { WorkspaceState } from '../shared/types';
 import { api } from './api';
+import { mayUseSpace } from './dot-access';
 import { usePageAutosave } from './editor/use-page-autosave';
 import { inspectMarkdown } from './editor/markdown';
 import { DocumentMenu } from './editor/DocumentMenu';
@@ -387,9 +388,7 @@ export function PageDocument({
         <PracticePanel
           page={{ ...page, title: draft.title, content: draft.content }}
           pages={pages}
-          dots={workspace.dots.filter((dot) =>
-            dot.spaceIds.includes(page.spaceId),
-          )}
+          dots={workspace.dots.filter((dot) => mayUseSpace(dot, page.spaceId))}
           beforeStart={() => controller.flush(true)}
           onPage={(next) => onPage(next.id)}
           onClose={() => setPractice(false)}

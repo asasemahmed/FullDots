@@ -140,7 +140,7 @@ export class LessonService {
       .versions(spaceId, pageId)
       .find(({ author }) => author && author !== OWNER_AUTHOR);
     if (!version) throw new LessonError('No Dot wrote on this page.');
-    const dot = this.deps.workspace.dot(version.author!);
+    const dot = this.deps.workspace.actingDot(version.author!);
     if (!dot)
       throw new LessonError('The Dot that wrote this page was deleted.', 404);
     if (dot.agentEndpoint)
@@ -150,7 +150,7 @@ export class LessonService {
     // The lesson goes into its note, which a Dot reads only while it may use memories.
     if (!dot.memoryAllowed || !this.deps.settings().memoryAllowed)
       throw new LessonError(
-        `${dot.name} may not use saved memories, so it would not remember a lesson. Allow them in the settings first.`,
+        `${dot.name} may not use saved memories, so it would not remember a lesson. Turn them on ${dot.memoryAllowed ? 'in Settings → General' : 'in its settings, under Memory,'} first.`,
       );
     const draft = pages.version(spaceId, pageId, version.id).content;
     if (!changedLines(draft, page.content))

@@ -1,5 +1,6 @@
 // Under the role of a Dot: who wrote it, while that was not its owner.
 import { useState } from 'react';
+import { thatCount } from '../../shared/outside-text';
 import type { Dot } from '../../shared/types';
 import { api } from '../api';
 import { ReadOnce } from '../managing/ReadOnce';
@@ -14,8 +15,9 @@ export function RoleAuthor({
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const { roleBy, wroteAfter } = dot;
-  if (!wroteAfter) return null;
+  const { roleBy } = dot;
+  if (!dot.wroteAfter) return null;
+  const wroteAfter = thatCount(dot.wroteAfter, !!dot.fullAccess);
   const who = dots.find(({ id }) => id === roleBy)?.name ?? 'A Dot';
   const keep = (
     <button

@@ -1,43 +1,35 @@
-// Everything about the open Dot, beside its chat. What people change often is changed right here and
-// saved at once; the rest opens the full form at its section.
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+// The open Dot, beside its chat. What people change often is changed right here and saved at once; the rest
+// has a row that opens the full form at its page. Names and order are those of the form.
+import { useEffect, useId, useRef, useState } from 'react';
 import {
-  Cable,
-  ChartNoAxesColumn,
   ChevronRight,
-  FolderLock,
-  ListChecks,
-  LifeBuoy,
   Monitor,
-  NotebookPen,
   Palette,
   Pause,
   Play,
-  Repeat2,
   Settings2,
-  ShieldCheck,
   SquarePen,
-  Users,
   X,
-  type LucideIcon,
 } from 'lucide-react';
 import type { ApprovalMode, Dot, DotSpend, Task } from '../../shared/types';
 import { costText, tokenText } from '../../shared/costs';
 import { api } from '../api';
+import { actsWithFullAccess } from '../dot-access';
 import { DotColorPicker } from '../DotColorPicker';
 import { DotLookPicker } from '../DotLookPicker';
-import { DotNotes } from '../DotNotes';
-import { DOT_INSTRUCTIONS_MAX, DotSwitchRow } from '../dot-form';
+import { DOT_INSTRUCTIONS_MAX } from '../dot-form';
+import { advancedSummary, memorySummary } from '../dot-form-summary';
 import { RoleAuthor } from '../dots/RoleAuthor';
 import { Mascot, dotLook } from '../Mascot';
 import { dotStatus } from '../sidebar/Sidebar';
 import type { DotLive } from '../sidebar/useDotLive';
 import { DotModel, type SaveDot } from './DotModel';
+import '../dot-list.css';
 import './dot-panel.css';
 
 const APPROVALS: { value: ApprovalMode; label: string }[] = [
   { value: 'sensitive', label: 'Before sensitive actions' },
-  { value: 'writes', label: 'Before every change' },
+  { value: 'writes', label: 'Before any change' },
   { value: 'off', label: 'Never' },
 ];
 
@@ -62,6 +54,7 @@ function useSavedText(
   return {
     text,
     problem,
+    changed: text !== saved,
     /** The save that is running, or the last one. */
     saving,
     change: (next: string) => {
@@ -91,35 +84,32 @@ function scheduledText(tasks: Task[]): string {
   return tasks.some(({ status }) => status === 'paused') ? 'Paused' : 'None';
 }
 
+/** What it may use, as far as the Dot itself says it: its connectors would need a request. */
+function usesText(dot: Dot, full: boolean): string {
+  if (full) return 'Everything';
+  const spaces = dot.spaceIds.length;
+  return `${spaces || 'No'} ${spaces === 1 ? 'Space' : 'Spaces'}${dot.researchAllowed ? ', web pages' : ''}`;
+}
+
 function Row({
-  icon: Icon,
   label,
   value,
   onClick,
 }: {
-  icon: LucideIcon;
   label: string;
   value?: string;
   onClick: () => void;
 }) {
   return (
-    <button type="button" className="dot-panel-row" onClick={onClick}>
-      <Icon size={16} aria-hidden />
-      <span>{label}</span>
-      {value && <small>{value}</small>}
-      <ChevronRight size={14} aria-hidden />
+    <button type="button" className="dot-row dot-panel-row" onClick={onClick}>
+      <span className="dot-row-title">{label}</span>
+      {value && <small className="dot-row-help dot-cut">{value}</small>}
+      <ChevronRight size={16} aria-hidden />
     </button>
   );
 }
 
-function Group({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section className="dot-panel-group">
-      <h3>{title}</h3>
-      {children}
-    </section>
-  );
-}
+const SAVED_LATER = 'Saved when you leave the field';
 
 export function DotPanel({
   dot,
@@ -152,8 +142,8 @@ export function DotPanel({
   onFlows: () => void;
   onUsage: () => void;
 }) {
+  const asksId = useId();
   const [look, setLook] = useState(false);
-  const [notes, setNotes] = useState(false);
   const [spend, setSpend] = useState<DotSpend>();
   const name = useSavedText(
     dot.name,
@@ -183,7 +173,7 @@ export function DotPanel({
       active = false;
     };
   }, [dot.id]);
-  const spaces = dot.spaceIds.length;
+  const full = actsWithFullAccess(dot);
   return (
     <aside className="result-pane dot-panel" aria-label={`About ${dot.name}`}>
       <div className="pane-header">
@@ -242,10 +232,12 @@ export function DotPanel({
             }}
             onBlur={name.settle}
           />
-          {name.problem && (
+          {name.problem ? (
             <p className="dot-panel-hint is-problem" role="alert">
               {name.problem}
             </p>
+          ) : (
+            name.changed && <p className="dot-panel-hint">{SAVED_LATER}</p>
           )}
           <span className={`dot-panel-state ${status.tone}`}>
             {status.tone === 'idle' ? 'Ready' : status.text}
@@ -287,7 +279,8 @@ export function DotPanel({
             />
           </div>
         )}
-        <Group title="What it does">
+        <section className="dot-panel-group">
+          <h3>What it does</h3>
           <textarea
             className="dot-panel-role"
             aria-label="Role instructions"
@@ -297,95 +290,110 @@ export function DotPanel({
             onChange={(event) => role.change(event.target.value)}
             onBlur={role.settle}
           />
-          <p className="dot-panel-hint">
-            {role.problem ? (
-              <span className="is-problem" role="alert">
-                {role.problem}
+          {(role.changed || role.problem) && (
+            <p className="dot-panel-hint">
+              {role.problem ? (
+                <span className="is-problem" role="alert">
+                  {role.problem}
+                </span>
+              ) : (
+                <span>{SAVED_LATER}</span>
+              )}
+              <span>
+                {role.text.length} / {DOT_INSTRUCTIONS_MAX}
               </span>
-            ) : (
-              <span>Saved when you leave the field.</span>
-            )}
-            <span>
-              {role.text.length} / {DOT_INSTRUCTIONS_MAX}
-            </span>
-          </p>
+            </p>
+          )}
           <RoleAuthor dot={dot} dots={dots} />
-        </Group>
-        <Group title="Thinks with">
+        </section>
+        <div className="dot-list">
           {dot.agentEndpoint ? (
-            <Row
-              icon={Cable}
-              label="Your own agent"
-              onClick={() => void edit('agent')}
-            />
+            <Row label="Your own agent" onClick={() => void edit('agent')} />
           ) : (
             <>
-              <DotModel dot={dot} defaultLabel={defaultModel} onSave={onSave} />
-              <Row
-                icon={LifeBuoy}
-                label="Backup model"
-                value={dot.fallbackModel ?? 'None'}
-                onClick={() => void edit('model')}
-              />
+              <div className="dot-row dot-panel-model">
+                <span className="dot-row-title" aria-hidden="true">
+                  Model
+                </span>
+                <DotModel
+                  dot={dot}
+                  defaultLabel={defaultModel}
+                  onSave={onSave}
+                  row
+                />
+              </div>
+              <div className="dot-row">
+                <label className="dot-row-title" htmlFor={asksId}>
+                  When it asks you
+                </label>
+                <select
+                  id={asksId}
+                  className="dot-select"
+                  value={full ? 'full' : (dot.approvalMode ?? 'sensitive')}
+                  onChange={({ target: { value } }) => {
+                    // The form says what full access means before it counts.
+                    if (value === 'full') return void edit('approvals');
+                    void onSave({
+                      approvalMode: value as ApprovalMode,
+                      ...(full ? { fullAccess: false } : {}),
+                    });
+                  }}
+                >
+                  {APPROVALS.map(({ value, label }) => (
+                    <option key={value} value={value}>
+                      {label}
+                    </option>
+                  ))}
+                  <option value="full">
+                    {full ? 'Full access' : 'Full access…'}
+                  </option>
+                </select>
+              </div>
             </>
           )}
-        </Group>
-        <Group title="Knows">
           <Row
-            icon={NotebookPen}
-            label="Notes about you"
-            value={notes ? 'Hide' : 'Show'}
-            onClick={() => setNotes(!notes)}
-          />
-          {notes && (
-            <div className="dot-panel-notes">
-              <DotNotes dot={dot} />
-            </div>
-          )}
-          <Row
-            icon={FolderLock}
-            label="Spaces it can open"
-            value={String(spaces)}
-            onClick={() => void edit('access')}
-          />
-          <DotSwitchRow
-            title="Use saved memories"
-            description="Your preferences go into new turns."
-            checked={dot.memoryAllowed}
-            onChange={(memoryAllowed) => void onSave({ memoryAllowed })}
-          />
-          <DotSwitchRow
-            title="Search past chats"
-            description="It may look up its own earlier chats."
-            checked={!!dot.historySearch}
-            onChange={(historySearch) => void onSave({ historySearch })}
-          />
-        </Group>
-        <Group title="Can do">
-          <DotSwitchRow
-            title="Read public web pages"
-            description="With the read-only browser."
-            checked={dot.researchAllowed}
-            onChange={(researchAllowed) => void onSave({ researchAllowed })}
-          />
-          <Row
-            icon={Cable}
-            label="Connectors"
+            label="What it may use"
+            value={usesText(dot, full)}
             onClick={() => void edit('connectors')}
           />
           <Row
-            icon={Users}
-            label="Hands work to"
+            label="Memory"
+            value={memorySummary({
+              fullAccess: full,
+              memory: dot.memoryAllowed,
+              pastChats: !!dot.historySearch,
+              noteTyped: false,
+            })}
+            onClick={() => void edit('memory')}
+          />
+          <Row
+            label="Other Dots"
+            // Who it hands work to would need a request.
+            {...(full || dot.manages?.length
+              ? { value: 'May change FullDots' }
+              : {})}
             onClick={() => void edit('team')}
           />
           <Row
-            icon={Repeat2}
+            label="Advanced"
+            value={advancedSummary({
+              effort: dot.reasoningEffort ?? null,
+              fallback: !!dot.fallbackModel,
+              replies:
+                (dot.richReplies ?? null) !== null || dot.showGuesses === false,
+              // It has a row of its own here.
+              agent: false,
+            })}
+            onClick={() => void edit('fallback')}
+          />
+        </div>
+        <div className="dot-list">
+          <Row
             label="Scheduled work"
             value={scheduledText(tasks)}
             onClick={onFlows}
           />
           <Row
-            icon={ChartNoAxesColumn}
             label="Used this month"
             {...(spend
               ? {
@@ -394,32 +402,7 @@ export function DotPanel({
               : {})}
             onClick={onUsage}
           />
-        </Group>
-        <Group title="Asks you first">
-          <label className="dot-panel-select">
-            <ShieldCheck size={16} aria-hidden />
-            <span>When</span>
-            <select
-              value={dot.approvalMode ?? 'sensitive'}
-              onChange={(event) =>
-                void onSave({
-                  approvalMode: event.target.value as ApprovalMode,
-                })
-              }
-            >
-              {APPROVALS.map(({ value, label }) => (
-                <option key={value} value={value}>
-                  {label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <Row
-            icon={ListChecks}
-            label="Rules"
-            onClick={() => void edit('rules')}
-          />
-        </Group>
+        </div>
       </div>
     </aside>
   );

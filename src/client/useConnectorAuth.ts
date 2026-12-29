@@ -109,8 +109,24 @@ export interface AuthDeps {
   authorize(id: string): Promise<AuthorizeResponse>;
 }
 
+/** The window is empty until the sign-in page is known, which can take a few seconds. */
+function openWithNote(url: string, name: string, features: string) {
+  const popup = window.open(url, name, features);
+  try {
+    if (popup) {
+      popup.document.title = 'Sign in';
+      popup.document.body.style.cssText =
+        'margin:0;display:grid;place-items:center;min-height:100vh;color-scheme:light dark;font:15px system-ui,sans-serif';
+      popup.document.body.textContent = 'Opening the sign-in page…';
+    }
+  } catch {
+    // It still shows the page of an earlier sign-in, which this one takes the place of.
+  }
+  return popup;
+}
+
 const defaultDeps: AuthDeps = {
-  open: (url, name, features) => window.open(url, name, features),
+  open: openWithNote,
   authorize: authorizeRequest,
 };
 
@@ -129,15 +145,21 @@ export interface Navigated {
   blocked: boolean;
 }
 
+/** The connector to sign in to. With `authorized` it turned out that there is nothing to sign in to. */
+export type SignInTo = string | { id: string; authorized: true };
+type Resolve = () => SignInTo | Promise<SignInTo>;
+
 /** Step 2: resolve the connector id, ask the server for the URL, load it in the popup. */
 export async function navigateAuthPopup(
   popup: PopupLike | null,
-  resolveId: () => string | Promise<string>,
+  resolveId: Resolve,
   deps: AuthDeps = defaultDeps,
 ): Promise<Navigated> {
   try {
-    const id = await resolveId();
-    const response = await deps.authorize(id);
+    const found = await resolveId();
+    const id = typeof found === 'string' ? found : found.id;
+    const response: AuthorizeResponse =
+      typeof found === 'string' ? await deps.authorize(id) : found;
     if (response.authorized) {
       popup?.close();
       return { id, authorized: true, blocked: false };
@@ -166,7 +188,7 @@ export async function navigateAuthPopup(
 
 /** Both steps; the popup is opened before the first await. */
 export function beginAuthorization(
-  resolveId: () => string | Promise<string>,
+  resolveId: Resolve,
   deps: AuthDeps = defaultDeps,
 ): Promise<Navigated> {
   const popup = openAuthPopup(deps);
@@ -192,7 +214,7 @@ export interface AuthState {
 export interface ConnectorAuthController {
   state: AuthState;
   /** Call from a click handler. `resolveId` may create the connector first. */
-  start(resolveId: () => string | Promise<string>): void;
+  start(resolveId: Resolve): void;
   /** Stop waiting and close the sign-in window. */
   cancel(): void;
   reset(): void;
@@ -258,11 +280,10 @@ export function useConnectorAuth(options: {
       current.stop();
       update({ phase: 'finishing', connectorId: id });
       try {
-        const view = await api<ConnectorView>(
-          `/connectors/${encodeURIComponent(id)}/reload`,
-          'POST',
-          {},
-        );
+        const path = `/connectors/${encodeURIComponent(id)}`;
+        // Not a reload: the server connects it after a sign-in, and a Dot may be in a call to it by now.
+        await api(`${path}/test`, 'POST', {});
+        const view = await api<ConnectorView>(path);
         if (mounted.current) latest.current.onConnected(view);
         if (view.status.state === 'connected') {
           update({ phase: 'connected', connectorId: id });
@@ -353,7 +374,7 @@ export function useConnectorAuth(options: {
   );
 
   const start = useCallback(
-    (resolveId: () => string | Promise<string>) => {
+    (resolveId: Resolve) => {
       if (session.current) return;
       const deps = latest.current.deps ?? defaultDeps;
       // Synchronous, before any await: this is what keeps the popup unblocked.
@@ -369,11 +390,12 @@ export function useConnectorAuth(options: {
       session.current = current;
       update({ phase: 'starting' });
       const known = async () => {
-        const id = await resolveId();
+        const found = await resolveId();
         // From here on the page of this connector shows how it goes, also when it fails.
+        const id = typeof found === 'string' ? found : found.id;
         current.id = id;
         if (!current.stopped) update({ phase: 'starting', connectorId: id });
-        return id;
+        return found;
       };
       void navigateAuthPopup(popup, known, deps).then(
         (result) => {

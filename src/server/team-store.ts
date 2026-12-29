@@ -26,6 +26,8 @@ const toDelegation = (row: Record<string, unknown>): Delegation => ({
   deliveredAt: row.deliveredAt == null ? null : Number(row.deliveredAt),
   retryOf: row.retryOf == null ? null : String(row.retryOf),
   origin: (row.origin == null ? 'dot' : String(row.origin)) as DelegationOrigin,
+  allowedAs: row.allowedAs == null ? null : String(row.allowedAs),
+  work: row.work == null ? null : String(row.work),
 });
 
 // Columns added after the first release; ALTER TABLE keeps existing rows (they read as null).
@@ -36,6 +38,9 @@ const DELEGATION_COLUMNS: [string, string][] = [
   ['retryOf', 'TEXT'],
   // Rows from before named teams were all a Dot's own hand-offs.
   ['origin', "TEXT NOT NULL DEFAULT 'dot'"],
+  // Messages between Dots.
+  ['allowedAs', 'TEXT'],
+  ['work', 'TEXT'],
 ];
 
 /** Teams of Dots: who may hand work to whom, and every hand-off with its result. */
@@ -60,7 +65,24 @@ export class TeamStore {
       if (!present.has(name))
         db.exec(`ALTER TABLE delegations ADD COLUMN ${name} ${type}`);
     db.exec(
-      'CREATE INDEX IF NOT EXISTS delegations_batch ON delegations(batchKey)',
+      `CREATE INDEX IF NOT EXISTS delegations_batch ON delegations(batchKey);
+       CREATE INDEX IF NOT EXISTS delegations_work ON delegations(work);`,
+    );
+    this.oneRunsInEachChat();
+  }
+
+  /** A Dot answers one message at a time in a chat, and the database sees to it. */
+  private oneRunsInEachChat() {
+    // An old database could hold two. The newest one is the one that is worked on.
+    this.db
+      .prepare(
+        `UPDATE delegations SET status='failed', finishedAt=?, result='A newer one took its place.'
+         WHERE status='running' AND rowid < (SELECT MAX(rowid) FROM delegations AS newer
+         WHERE newer.childThreadId=delegations.childThreadId AND newer.status='running')`,
+      )
+      .run(Date.now());
+    this.db.exec(
+      "CREATE UNIQUE INDEX IF NOT EXISTS delegations_running ON delegations(childThreadId) WHERE status='running'",
     );
   }
 
@@ -105,10 +127,14 @@ export class TeamStore {
       | 'deliveredAt'
       | 'retryOf'
       | 'origin'
+      | 'allowedAs'
+      | 'work'
     > & {
       batchKey?: string | null;
       retryOf?: string | null;
       origin?: DelegationOrigin;
+      allowedAs?: string | null;
+      work?: string | null;
     },
     now = Date.now(),
   ): Delegation {
@@ -116,7 +142,8 @@ export class TeamStore {
     this.db
       .prepare(
         `INSERT INTO delegations(id, parentThreadId, parentDotId, childThreadId, childDotId, taskId, depth, status,
-          brief, deliverable, result, createdAt, finishedAt, batchKey, retryOf, origin) VALUES (?, ?, ?, ?, ?, ?, ?, 'running', ?, ?, NULL, ?, NULL, ?, ?, ?)`,
+          brief, deliverable, result, createdAt, finishedAt, batchKey, retryOf, origin, allowedAs, work)
+          VALUES (?, ?, ?, ?, ?, ?, ?, 'running', ?, ?, NULL, ?, NULL, ?, ?, ?, ?, ?)`,
       )
       .run(
         id,
@@ -132,6 +159,8 @@ export class TeamStore {
         input.batchKey ?? null,
         input.retryOf ?? null,
         input.origin ?? 'dot',
+        input.allowedAs ?? null,
+        input.work ?? null,
       );
     return this.get(id)!;
   }
@@ -148,19 +177,80 @@ export class TeamStore {
     return row ? toDelegation(row) : undefined;
   }
 
-  /** The hand-off that created this conversation, if it was created by one. */
+  /**
+   * The hand-off that created this conversation, if it was created by one. Later messages can share it: who
+   * asked and how deep it is are the same for all of them, but for the state ask `runningIn`.
+   */
   byChildThread(threadId: string): Delegation | undefined {
     const row = this.db
-      .prepare('SELECT * FROM delegations WHERE childThreadId=?')
+      .prepare(
+        'SELECT * FROM delegations WHERE childThreadId=? ORDER BY rowid LIMIT 1',
+      )
       .get(threadId);
     return row ? toDelegation(row) : undefined;
+  }
+
+  /** The Dots above this conversation in its chain of hand-offs, the nearest first. */
+  ancestors(threadId: string): string[] {
+    const dots: string[] = [];
+    let current = this.byChildThread(threadId);
+    for (let guard = 0; current && guard < 20; guard++) {
+      dots.push(current.parentDotId);
+      current = this.byChildThread(current.parentThreadId);
+    }
+    return dots;
+  }
+
+  /** What is worked on in this conversation now: one at most. */
+  runningIn(childThreadId: string): Delegation | undefined {
+    const row = this.db
+      .prepare(
+        "SELECT * FROM delegations WHERE childThreadId=? AND status='running'",
+      )
+      .get(childThreadId);
+    return row ? toDelegation(row) : undefined;
+  }
+
+  /** The last work or message that went into this conversation. */
+  newestIn(childThreadId: string): Delegation | undefined {
+    const row = this.db
+      .prepare(
+        'SELECT * FROM delegations WHERE childThreadId=? ORDER BY rowid DESC LIMIT 1',
+      )
+      .get(childThreadId);
+    return row ? toDelegation(row) : undefined;
+  }
+
+  /** What one Dot last gave another one in a conversation, or only as part of this `work`. */
+  lastBetween(
+    parentThreadId: string,
+    parentDotId: string,
+    childDotId: string,
+    work?: string,
+  ): Delegation | undefined {
+    const row = this.db
+      .prepare(
+        `SELECT * FROM delegations WHERE parentThreadId=? AND parentDotId=? AND childDotId=?
+         AND origin IN ('dot', 'message') AND (? IS NULL OR work=?) ORDER BY rowid DESC LIMIT 1`,
+      )
+      .get(parentThreadId, parentDotId, childDotId, work ?? null, work ?? null);
+    return row ? toDelegation(row) : undefined;
+  }
+
+  /** How many hand-offs and messages belong to this work. */
+  countOf(work: string): number {
+    return Number(
+      this.db
+        .prepare('SELECT COUNT(*) AS n FROM delegations WHERE work=?')
+        .get(work)?.n,
+    );
   }
 
   /** Every hand-off that has not ended, oldest first. */
   running(): Delegation[] {
     return this.db
       .prepare(
-        "SELECT * FROM delegations WHERE status='running' ORDER BY createdAt",
+        "SELECT * FROM delegations WHERE status='running' ORDER BY createdAt, rowid",
       )
       .all()
       .map(toDelegation);
@@ -169,7 +259,7 @@ export class TeamStore {
   forParent(threadId: string): Delegation[] {
     return this.db
       .prepare(
-        'SELECT * FROM delegations WHERE parentThreadId=? ORDER BY createdAt',
+        'SELECT * FROM delegations WHERE parentThreadId=? ORDER BY createdAt, rowid',
       )
       .all(threadId)
       .map(toDelegation);

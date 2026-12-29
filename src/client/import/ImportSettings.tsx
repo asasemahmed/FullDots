@@ -10,6 +10,7 @@ import {
 } from '../../shared/chat-import';
 import type { Dot } from '../../shared/types';
 import { api } from '../api';
+import { actsWithFullAccess } from '../dot-access';
 import { BrandLogo, logo } from '../brands/BrandLogo';
 import { chatWhen } from '../sidebar/chat-groups';
 import { readExport } from './read-export';
@@ -265,11 +266,11 @@ export function ImportSettings({ dots }: { dots: readonly Dot[] }) {
               </button>
             )}
           </div>
-          {dot && !dot.historySearch && (
+          {dot && !dot.historySearch && !actsWithFullAccess(dot) && (
             <p className="import-hint">
               {dot.name} reads an imported chat when you write in it. To let{' '}
               {dot.name} look things up in all of them, turn on{' '}
-              <strong>Search past chats</strong> in its settings.
+              <strong>Search past chats</strong> in its settings, under Memory.
             </p>
           )}
         </>

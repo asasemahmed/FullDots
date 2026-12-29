@@ -53,6 +53,7 @@ describe('what a check may use', () => {
     'desktop_click',
     'desktop_screenshot',
     'delegate_to_dot',
+    'message_dot',
     'delegate_to_coding_agent',
     'hand_to_dot',
     'start_team_run',

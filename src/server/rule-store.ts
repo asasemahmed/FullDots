@@ -34,7 +34,7 @@ export class RuleStore {
     for (const [category, rule] of Object.entries(rules))
       if (isRuleCategory(category) && isLocked(category) && rule === 'allow')
         throw new Error(
-          `${RULE_LABELS[category]} can only be Inherit, Ask me first or Never.`,
+          `${RULE_LABELS[category]} can only be Default, Ask me first or Never.`,
         );
     this.db.exec('BEGIN');
     try {

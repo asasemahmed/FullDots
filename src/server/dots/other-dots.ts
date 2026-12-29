@@ -52,7 +52,12 @@ import {
   strongerNote,
   type SetUpDeps,
 } from './set-up.js';
-import { powersText, withoutAsking } from './without-asking.js';
+import {
+  CHANGES_FULLDOTS,
+  EVERYTHING,
+  powersText,
+  withoutAsking,
+} from './without-asking.js';
 
 const LISTED_ROLE_MAX = 300;
 /** Stands before the id of a team where the change log names what was changed. */
@@ -60,19 +65,27 @@ const TEAM = 'team:';
 /** Names the only role in a change of one Dot. */
 const ONE_ROLE = 'dot';
 
-const id = z.string().min(1).max(100);
+const id = z.string();
 const changeDotInput = z
   .object({
     action: z.enum(['create', 'change', 'pause', 'resume', 'delete']),
-    id: id.optional().describe(`From ${LIST_DOTS}. Not for create.`),
+    id: id.optional().describe('Not for create.'),
     name: dotName.optional(),
-    ...newDotFields,
+    role: newDotFields.role.describe(
+      'Written to it ("You ..."): what it does, how, and what it leaves alone. The whole text, also for a change.',
+    ),
+    sample: newDotFields.sample.describe(
+      'With a role: one small job the owner can try it on before they agree.',
+    ),
+    temporary: newDotFields.temporary.describe(
+      'For a new Dot with one job only. `tokens` are for all of its work; a web search with its answer takes 20000.',
+    ),
   })
   .strict();
 const changeTeamInput = z
   .object({
     action: z.enum(['create', 'change', 'archive']),
-    id: id.optional().describe(`From ${LIST_DOTS}. Not for create.`),
+    id: id.optional().describe('Not for create.'),
     name: z.string().trim().min(1).max(TEAM_NAME_MAX).optional(),
     about: z.string().trim().max(TEAM_DESCRIPTION_MAX).optional(),
     lead: id
@@ -92,7 +105,7 @@ const changeTeamInput = z
       .min(1)
       .max(MAX_TEAM_MEMBERS)
       .optional()
-      .describe('All members besides the lead. It replaces the list before.'),
+      .describe('All besides the lead. It replaces the list before.'),
   })
   .strict();
 type DotInput = z.infer<typeof changeDotInput>;
@@ -130,9 +143,13 @@ export interface OtherDotsDeps {
   changed: () => void;
 }
 
+/** In Slack and Telegram there is no card for the owner to say yes to. */
+export const fromChannelPrompt =
+  'The owner writes to you from outside FullDots. FullDots itself, such as its Dots and routines, can only be changed in a chat in FullDots: when they ask for that, tell them so.';
+
 /** While the owner has not turned this part on, a Dot that is asked for a team can at least say where. */
 export const otherDotsOffPrompt =
-  'You cannot make or change other Dots or teams yet. If the owner asks for that, tell them how to turn it on: open the menu next to your name in the sidebar, choose Edit Dot, and turn on Other Dots and teams under Managing FullDots. Then they can ask you again.';
+  'You cannot make or change other Dots or teams yet. If the owner asks for that, tell them how to turn it on: open the menu next to your name in the sidebar, choose Edit Dot, open Other Dots, and turn on Other Dots and teams. Then they can ask you again.';
 
 const stamp = (value: unknown) =>
   createHash('sha256').update(JSON.stringify(value)).digest('hex');
@@ -144,19 +161,18 @@ export class OtherDots implements Area {
     {
       name: CHANGE_DOT,
       description:
-        'Create, change, pause, resume or delete a Dot: an AI coworker with a name and a role. The owner sees the change and decides. For a change give only what becomes different.',
+        'Create, change, pause, resume or delete a Dot: an AI coworker with a name and a role. For a change give only what becomes different.',
       parameters: changeDotInput,
     },
     {
       name: CHANGE_TEAM,
       description:
-        'Put Dots together as a team with a lead, change a team, or archive it. The owner sees the change and decides. Create the Dots first.',
+        'Make a team of Dots that are there, change it, or archive it.',
       parameters: changeTeamInput,
     },
     {
       name: SET_UP,
-      description:
-        'Make several new Dots in one step, with their team and their routines, when the owner wants a whole setup such as "a team for my newsletter". They see one card, leave out what they do not want, and the rest is made. For one Dot, or a team of Dots that are there, use the other tools.',
+      description: `Make several new Dots at once, with their team and routines, when the owner wants a whole setup such as "a team for my newsletter". For one Dot, or a team of Dots that are there, use the other tools. \`role\`, \`sample\` and \`temporary\` are as in ${CHANGE_DOT}.`,
       parameters: setUpInput,
     },
   ];
@@ -182,7 +198,7 @@ export class OtherDots implements Area {
       defineTool({
         name: LIST_DOTS,
         description:
-          'The Dots and teams of the owner, with their ids. Give the id of a Dot to get its whole role, and how its work of the last 30 days went: failed runs, what the owner refused, what it cost. Look at that before you propose a better role.',
+          'The Dots and teams of the owner, with their ids. Give the id of a Dot for its whole role and how its work of the last 30 days went. Look at that before you propose a better role.',
         parameters: z.object({ id: id.optional() }).strict(),
         execute: async ({ id: one }) => {
           check();
@@ -275,7 +291,7 @@ export class OtherDots implements Area {
       };
     return input.action === 'delete'
       ? this.remove(dot, input)
-      : this.pause(dot, input, input.action === 'pause');
+      : this.pause(dot, input, input.action === 'pause', by);
   }
 
   /** The call without the pieces that the owner unticked. */
@@ -354,6 +370,7 @@ export class OtherDots implements Area {
           targetId: dot.id,
           text: `Created the Dot ${quoted(name)}`,
           before: null,
+          more: { id: dot.id, name },
         };
       },
     };
@@ -392,6 +409,9 @@ export class OtherDots implements Area {
               note: `${dot.name} may do more than ${this.nameOf(by.dotId)}, who asks for this: ${powersText(more)}. Read the new role with that in mind.`,
             }
           : {}),
+        ...(more.length || this.hasEverything(dot, by)
+          ? { stronger: true }
+          : {}),
         undo: true,
       },
       input,
@@ -419,11 +439,13 @@ export class OtherDots implements Area {
     dot: Dot,
     input: DotInput,
     paused: boolean,
+    by: Author,
   ): Plan | { error: string } {
     if (!!dot.paused === paused)
       return { error: paused ? 'It is paused already.' : 'It is on already.' };
     return {
       change: {
+        ...(this.hasEverything(dot, by) ? { stronger: true } : {}),
         what: `${paused ? 'pause' : 'resume'} the Dot ${quoted(dot.name)}`,
         rows: this.dotRows(dot),
         note: paused
@@ -476,6 +498,7 @@ export class OtherDots implements Area {
             : []),
         ].map(({ label, before }) => ({ label, before: before ?? '' })),
         note: `${had.working ? 'It is working now, and that stops. ' : ''}You can bring it back until ${dayText(goesAt(Date.now()))}, in Settings under Deleted Dots. Then it goes for good. ${staysText(had.computer)}`,
+        deletes: true,
         undo: true,
       },
       input,
@@ -492,29 +515,41 @@ export class OtherDots implements Area {
     };
   }
 
-  /** What a Dot may do and see, the strongest first. For `all` see `NewDots.powers`. */
-  private powers(dot: Dot, all = false): string[] {
+  /**
+   * What a Dot may do and see, the strongest first. For `all` see `NewDots.powers`. With Full access one
+   * phrase stands for everything, and the rest is only there for `all`, to compare another Dot with it.
+   */
+  powers(own: Dot, all = false): string[] {
     const { workspace, connectors } = this.deps;
+    const full = workspace.hasFullAccess(own.id);
+    if (full && !all) return [EVERYTHING];
+    const dot = workspace.actingDot(own.id) ?? own;
     const apps = connectors(dot.id);
     const { byRule, byMode } = withoutAsking(
       dot.approvalMode ?? 'sensitive',
       workspace.rules.get(dot.id),
     );
+    const computer = workspace.computers.permissions(dot.id);
     return [
+      ...(full ? [EVERYTHING] : []),
       ...(dot.approvalMode === 'off' ? ['act without asking you'] : []),
       ...byRule,
       ...(all ? byMode : []),
-      ...(workspace.computers.permissions(dot.id).enabled
-        ? ['use its own computer']
+      ...(computer.enabled ? ['use its own computer'] : []),
+      ...(computer.enabled && computer.shell ? ['run commands there'] : []),
+      // A command can change files too, so whoever may run some has this as well.
+      ...(computer.enabled && (computer.shell || computer.files)
+        ? ['change files there']
         : []),
       ...apps
         .filter(({ writes }) => writes)
         .map(({ name }) => `change things in ${name}`),
       ...(dot.composioAllowed ? ['use your connected apps'] : []),
-      ...(dot.manages?.length ? ['change FullDots after you agree'] : []),
+      ...(dot.manages?.length ? [CHANGES_FULLDOTS] : []),
       ...(dot.agentEndpoint ? ['run on your own agent'] : []),
+      // Who may change things there may read there as well.
       ...apps
-        .filter(({ writes }) => !writes)
+        .filter(({ writes }) => all || !writes)
         .map(({ name }) => `read in ${name}`),
       ...(dot.researchAllowed ? ['search the web'] : []),
       ...(dot.memoryAllowed ? ['use your saved memories'] : []),
@@ -526,7 +561,12 @@ export class OtherDots implements Area {
     ];
   }
 
-  private morePowers(dot: Dot, by: Author): string[] {
+  /** Another Dot with Full access: its owner decides about it, also when the one that asks has the same. */
+  private hasEverything = (dot: Dot, by: Pick<Author, 'dotId'>) =>
+    dot.id !== by.dotId && this.deps.workspace.hasFullAccess(dot.id);
+
+  /** What a Dot may do and the one that asks may not. */
+  morePowers(dot: Dot, by: Pick<Author, 'dotId'>): string[] {
     const own = this.powers(this.deps.workspace.dot(by.dotId)!, true);
     return this.powers(dot).filter((power) => !own.includes(power));
   }
@@ -574,6 +614,7 @@ export class OtherDots implements Area {
           what: `archive the team ${quoted(team.name)}`,
           rows: this.teamRows(team, undefined),
           note: 'Its Dots and chats stay.',
+          deletes: true,
           undo: true,
         },
         input,
@@ -629,7 +670,7 @@ export class OtherDots implements Area {
       change: {
         what: `${team ? 'change' : 'create'} the team ${quoted(team?.name ?? name)}`,
         rows: this.teamRows(team && teamAsItIs(team), next),
-        ...(note ? { note } : {}),
+        ...(note ? { note, stronger: true } : {}),
         undo: true,
       },
       input,
@@ -668,7 +709,7 @@ export class OtherDots implements Area {
     const { workspace } = this.deps;
     const spaceId = team?.spaceId;
     const without = spaceId
-      ? dotIds.filter((dotId) => !workspace.canAccessSpace(dotId, spaceId))
+      ? dotIds.filter((dotId) => !workspace.hasSpace(dotId, spaceId))
       : [];
     return without.length
       ? `This team has a Space of its own that ${without.map(this.nameOf).join(' and ')} cannot use yet. The owner can add them on the page of the team.`

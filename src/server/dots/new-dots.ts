@@ -15,7 +15,11 @@ import {
 import type { Dot } from '../../shared/types.js';
 import { readBefore, type Author } from '../managing/area.js';
 import type { WorkspaceStore } from '../workspace.js';
-import { powersText, withoutAsking } from './without-asking.js';
+import {
+  CHANGES_FULLDOTS,
+  powersText,
+  withoutAsking,
+} from './without-asking.js';
 
 /** Dots that Dots can make in a day, all together. */
 export const NEW_DOTS_MAX = 5;
@@ -23,25 +27,10 @@ const DAY_MS = 86_400_000;
 export const TRY_MAX = 1000;
 
 export const dotName = z.string().trim().min(1).max(DOT_NAME_MAX);
-/** What a new Dot can be given, the same in every tool that makes one. */
+/** What a new Dot can be given, the same in every tool that makes one. The tool for one Dot explains it. */
 export const newDotFields = {
-  role: z
-    .string()
-    .trim()
-    .min(3)
-    .max(DOT_INSTRUCTIONS_MAX)
-    .optional()
-    .describe(
-      'Its role instructions, written to it ("You ..."): what it does, how, and what it leaves alone. The whole text; it replaces the one before.',
-    ),
-  sample: z
-    .string()
-    .trim()
-    .max(TRY_MAX)
-    .optional()
-    .describe(
-      'With a role: one small job for it, which the owner can try the role on before they agree.',
-    ),
+  role: z.string().trim().min(3).max(DOT_INSTRUCTIONS_MAX).optional(),
+  sample: z.string().trim().max(TRY_MAX).optional(),
   temporary: z
     .object({
       days: z.number().int().min(1).max(TEMPORARY_DAYS_MAX),
@@ -49,12 +38,10 @@ export const newDotFields = {
         .number()
         .int()
         .min(TEMPORARY_TOKENS_MIN)
-        .max(TEMPORARY_TOKENS_MAX)
-        .describe('In all. One web search with an answer takes about 20000.'),
+        .max(TEMPORARY_TOKENS_MAX),
     })
     .strict()
-    .optional()
-    .describe('For a new Dot that is needed for one job only.'),
+    .optional(),
 };
 export interface NewDot {
   name: string;
@@ -98,6 +85,7 @@ export class NewDots {
     ...(all
       ? withoutAsking(this.mode(asker), this.limits(asker).rules).byMode
       : []),
+    ...(asker.manages?.length ? [CHANGES_FULLDOTS] : []),
     ...(asker.researchAllowed ? ['search the web'] : []),
     ...(asker.memoryAllowed ? ['use your saved memories'] : []),
     `use the Space ${this.workspace.space(asker.spaceId)?.name ?? ''}`,
@@ -129,6 +117,7 @@ export class NewDots {
             ? 'Before it changes anything'
             : 'Before it does anything sensitive',
       },
+      ...this.model(asker),
       ...(same.length
         ? [
             {
@@ -138,6 +127,30 @@ export class NewDots {
           ]
         : []),
     ];
+  }
+
+  /** The models of the Dot that asks. A local one must not make a Dot that sends its data to a cloud. */
+  private model({
+    model,
+    modelProviderId,
+    fallbackModel,
+    fallbackProviderId,
+  }: Dot): ChangeRow[] {
+    const { modelProviders } = this.workspace;
+    const name = (id?: string | null) =>
+      (id && modelProviders.get(id)?.name) || '';
+    const text = (one?: string | null, provider?: string | null) =>
+      [one, name(provider)].filter(Boolean).join(' from ');
+    const first = text(model, modelProviderId) || 'The usual one';
+    const second = text(fallbackModel, fallbackProviderId);
+    return model || modelProviderId || second
+      ? [
+          {
+            label: 'Model',
+            after: second ? `${first}, or ${second} when that is down` : first,
+          },
+        ]
+      : [];
   }
 
   make({ name, role, temporary }: NewDot, by: Author): Dot {
@@ -150,10 +163,18 @@ export class NewDots {
       asker.researchAllowed,
       asker.memoryAllowed,
       [asker.spaceId],
-      null,
+      asker.model,
       this.mode(asker),
+      asker.modelProviderId,
+      {},
+      asker.manages,
     );
     try {
+      if (asker.fallbackModel && asker.fallbackProviderId)
+        workspace.setFallbackModel(dot.id, {
+          model: asker.fallbackModel,
+          providerId: asker.fallbackProviderId,
+        });
       const { rules, budget } = this.limits(asker);
       workspace.rules.set(dot.id, rules);
       workspace.usage.setBudget(dot.id, budget);

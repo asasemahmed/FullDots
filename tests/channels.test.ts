@@ -563,7 +563,8 @@ it('adds a FullDots link when a Dot saves a file during the channel turn', async
 it('uses the shared stop control only for an authorized owner', async () => {
   const f = fixture();
   await f.enable();
-  const stop = vi.spyOn(f.platform.turns, 'stop');
+  // The Stop of the owner, after which the same turn does not start again by itself.
+  const stop = vi.spyOn(f.platform, 'stopTurn');
   const frame = channelTurn();
   await f.transport.sinks
     .get('slack')!

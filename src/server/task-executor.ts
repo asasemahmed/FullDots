@@ -14,7 +14,7 @@ import type { FinishedWork } from './inbox-service.js';
 import type { Platform } from './platform.js';
 import type { Config } from './research.js';
 import { Runner } from './runner.js';
-import { isDotBusy } from './turn-registry.js';
+import { couldNotStart } from './turn-registry.js';
 
 /**
  * How much longer the runner waits than a delegation turn's own limit: the Dot stops itself first,
@@ -90,8 +90,8 @@ export function createBackgroundRunner(platform: Platform, research: Config) {
               },
         );
       } catch (error) {
-        // A busy Dot only postpones the hand-off; anything else is reported to the Dot that asked.
-        if (delegation && !isDotBusy(error))
+        // A busy Dot or chat only postpones the hand-off; anything else is reported to the Dot that asked.
+        if (delegation && !couldNotStart(error))
           platform.team.failed(
             claim.id,
             error instanceof Error ? error.message : 'The run failed.',
@@ -101,9 +101,13 @@ export function createBackgroundRunner(platform: Platform, research: Config) {
       if (delegation) {
         // A teammate that stopped to wait for the owner (an approval, a takeover, a question) is
         // resumed in its own chat by the owner's answer, and that turn's reply is the result
-        // (TeamService.resumed). Its lane shows what it waits for meanwhile.
-        if (!platform.waitsForOwner(threadId))
-          platform.team.completed(claim.id, text);
+        // (TeamService.resumed), and so is one that waits for a Dot it wrote to. Its lane shows what it
+        // waits for meanwhile.
+        platform.team.answered(
+          claim.id,
+          text,
+          platform.waitsForOwner(threadId),
+        );
       }
       // A check that found nothing says so in the history of its task, and nowhere else.
       else if (platform.checks.wasQuiet(claim.id)) progress(text);

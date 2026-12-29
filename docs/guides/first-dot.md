@@ -32,18 +32,18 @@ Good first jobs:
 
 ## Give it more to work with
 
-| It should                             | Turn on                                                                                                                                                            |
-| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Work in Notion, GitHub or another app | A [connector](../CONNECTORS.md) in **Store → Connectors**, then tick it in the Dot's form. Or [let the Dot ask for it](../CONNECTORS.md#let-a-dot-add-a-connector) |
-| Use a browser, files and a terminal   | [A computer of its own](../COMPUTERS.md)                                                                                                                           |
-| Know how you like things done         | A [skill](../SKILLS.md), or its [note about you](../SETUP.md#dot-notes)                                                                                            |
-| Keep pages and files                  | [Spaces](../SPACES.md)                                                                                                                                             |
+| It should                             | Turn on                                                                                                                                                                                          |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Work in Notion, GitHub or another app | A [connector](../CONNECTORS.md) in **Store → Connectors**, then turn it on in the Dot's form, under **What it may use**. Or [let the Dot ask for it](../CONNECTORS.md#let-a-dot-add-a-connector) |
+| Use a browser, files and a terminal   | [A computer of its own](../COMPUTERS.md)                                                                                                                                                         |
+| Know how you like things done         | A [skill](../SKILLS.md), or its [note about you](../SETUP.md#dot-notes)                                                                                                                          |
+| Keep pages and files                  | [Spaces](../SPACES.md)                                                                                                                                                                           |
 
 ## Delete a Dot
 
 Choose **Delete Dot…** in its **…** menu. FullDots says what goes along with it. You can bring it back for 30 days in **Settings → Deleted Dots**. See [Delete a Dot](../UI.md#delete-a-dot).
 
-You can also ask one Dot to look after the others: "Make me a Dot that reads the press for our studio." Turn on **Other Dots and teams** under **Managing FullDots** in its form first. You approve each change, and **Try it first** on the card shows you how the new Dot would work. See [Let a Dot manage your Dots](../TEAMS.md#let-a-dot-manage-your-dots).
+You can also ask one Dot to look after the others: "Make me a Dot that reads the press for our studio." You approve each change, and **Try it first** on the card shows you how the new Dot would work. See [Let a Dot manage your Dots](../TEAMS.md#let-a-dot-manage-your-dots).
 
 ![Scout asks to create a Dot named Press reader, with its whole role and what it may do](../screenshots/guide-dot-card.png)
 

@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import type { ProposedChange } from '../shared/managing.js';
 import type { OutsideSource } from '../shared/outside-text.js';
 import type { Approval, UnseenFact } from '../shared/types.js';
+import { MESSAGE_DOT } from '../shared/writing.js';
 import type { ApprovalStore, NarrowedApproval } from './approval-store.js';
 import type { ComputerStore } from './computer-store.js';
 import type { Notify } from './notify.js';
@@ -24,6 +25,8 @@ export interface ApprovalServiceDeps {
     approval: Approval,
     leftOut: readonly string[],
   ) => NarrowedApproval | { error: string };
+  /** Called after the sweep: work can wait for an answer that will not come any more. */
+  expired?: () => void;
   log?: (line: string) => void;
 }
 
@@ -69,13 +72,14 @@ export class ApprovalService {
       input.threadId,
       input.toolCallId,
     );
-    const waiting = input.change
-      ? this.sameChange(input)
-      : existing?.status === 'pending' &&
-          existing.tool === input.tool &&
-          existing.argsHash === input.argsHash
-        ? existing
-        : undefined;
+    const waiting =
+      input.change || input.tool === MESSAGE_DOT
+        ? this.sameCard(input)
+        : existing?.status === 'pending' &&
+            existing.tool === input.tool &&
+            existing.argsHash === input.argsHash
+          ? existing
+          : undefined;
     if (waiting) return waiting;
     const approval = this.deps.approvals.create({
       ...input,
@@ -93,11 +97,12 @@ export class ApprovalService {
   }
 
   /**
-   * The card that waits for the same change of FullDots, for example because the owner agreed in words and
-   * the Dot asked again. One answer settles both; two would make a new thing twice. What the Dot has read
-   * from outside since then is added to the card. It stays the same card, with what the owner unticked.
+   * The card that waits for the same change of FullDots or the same message to a Dot, for example because the
+   * owner agreed in words and the Dot asked again. One answer settles both; two would do it twice. What the
+   * Dot has read from outside since then is added to the card. It stays the same card, with what the owner
+   * unticked.
    */
-  private sameChange(input: ApprovalRequestInput): Approval | undefined {
+  private sameCard(input: ApprovalRequestInput): Approval | undefined {
     // By the clock of the store: what is still pending after this can be approved.
     this.deps.approvals.expire();
     const waiting = this.deps.approvals
@@ -173,8 +178,10 @@ export class ApprovalService {
         ? approval.argsHash === null
           ? `Approval ${approval.id} granted for: ${approval.summary}. This grant is advisory: actions that need confirmation will still ask.${noted}`
           : approval.change
-            ? `Approval ${approval.id} granted for: ${approval.summary}. FullDots makes this change itself now; the result follows. If there is none, it was not made.${without.length ? ` The owner left out: ${without.join('; ')}. That is their decision: do not make it in another way.` : ''}${forLater}`
-            : `Approval ${approval.id} granted for: ${approval.summary}. Perform exactly that action now.${forLater}`
+            ? `Approval ${approval.id} granted for: ${approval.summary}. FullDots makes this change itself now; the result follows. If there is none, it was not made.${without.length ? ` The owner left out: ${without.join('; ')}. That is their decision: do not make it in another way.` : ''} Then go on with the rest of what the owner asked for.${forLater}`
+            : approval.tool === MESSAGE_DOT
+              ? `Approval ${approval.id} granted for: ${approval.summary}. FullDots sends this message itself now; the result follows. If there is none, it was not sent. Then go on with the rest of what the owner asked for.${forLater}`
+              : `Approval ${approval.id} granted for: ${approval.summary}. Perform exactly that action now.${forLater}`
         : `Approval ${approval.id} was denied.${noted} Do not perform that action. Acknowledge the decision and continue with anything else you can do, or stop.`,
     });
     return approval;
@@ -233,7 +240,10 @@ export class ApprovalService {
   startSweep(intervalMs: number = DEFAULT_SWEEP_MS): void {
     if (this.timer) return;
     this.timer = setInterval(() => {
-      this.guarded('expiry sweep', () => this.deps.approvals.expire());
+      this.guarded('expiry sweep', () => {
+        this.deps.approvals.expire();
+        this.deps.expired?.();
+      });
     }, intervalMs);
     this.timer.unref();
   }

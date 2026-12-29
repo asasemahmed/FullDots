@@ -88,6 +88,13 @@ When FullDots runs in Docker, or the Whisper server on another machine at home, 
 
 Slack has no voice messages for bots here; write there instead.
 
+## What a Dot can do from here
+
+A Dot works here with the same settings as in FullDots. Two things to know:
+
+- **FullDots is not changed from here.** A Dot cannot make or change routines, other Dots or connectors when you ask it in Slack or Telegram. It tells you to ask in a chat in FullDots. This also holds for a Dot with [Full access](APPROVALS.md#full-access), which otherwise acts here without asking, as it does in FullDots.
+- **Other Dots can help.** A Dot can [write to another Dot](TEAMS.md#dots-that-write-to-each-other) or hand it work, and what comes of it arrives here by itself.
+
 ## Approvals, pause and restart
 
 An action that needs approval sends its summary, tool and redacted arguments,

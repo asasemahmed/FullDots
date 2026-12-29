@@ -58,28 +58,37 @@
   margin-top: 12px;
 }
 .connect-card {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
+  display: grid;
   gap: 12px;
   margin: 4px 0 18px;
   padding: 12px 14px;
   border: 1px solid var(--line);
   border-radius: 14px;
   background: var(--surface);
+  font-size: var(--text-md);
 }
-.connect-card > div {
+.connect-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+.connect-head > div {
   display: grid;
   flex: 1 1 200px;
+  justify-items: start;
   gap: 2px;
+  text-align: start;
   min-width: 0;
   overflow-wrap: anywhere;
 }
-.connect-card > div > span {
+.connect-head > div > span {
   color: var(--muted);
-  font-size: var(--text-md);
 }
-.connect-card > :is(a, button) {
+.connect-head .connect-host {
+  font-size: var(--text-sm);
+}
+.connect-card .connect-button {
   padding: 8px 16px;
   border: 0;
   border-radius: 10px;
@@ -89,8 +98,216 @@
   font-weight: 600;
   text-decoration: none;
 }
-.connect-card > :is(a, button):hover {
+.connect-card .connect-button:hover:not(:disabled) {
   background: var(--solid-2);
+}
+.connect-card .connect-button:disabled {
+  opacity: 0.45;
+}
+:is(.connect-card, .connect-run) :is(.connect-link, a:not(.connect-button)) {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 24px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  text-decoration: none;
+}
+:is(.connect-card, .connect-run)
+  :is(.connect-link, a:not(.connect-button)):hover:not(:disabled) {
+  color: var(--text);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.connect-card:focus {
+  outline: none;
+}
+.connect-card:focus-visible,
+.connect-card :is(button, a, input):focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: 2px;
+}
+.connect-offer {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0 12px;
+}
+.connect-offer > div {
+  display: grid;
+  gap: 2px;
+}
+.connect-offer > div > span {
+  color: var(--muted);
+  font-size: var(--text-md);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.connect-offer > details {
+  grid-column: 2;
+}
+.connect-form {
+  display: grid;
+  gap: 12px;
+}
+.connect-key {
+  display: grid;
+  gap: 6px;
+}
+.connect-key > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+.connect-key label {
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+.connect-key a {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+.connect-key input {
+  width: 100%;
+  min-height: 38px;
+  padding: 8px 12px;
+  border: 1px solid var(--line-2);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-md);
+}
+.connect-key small {
+  color: var(--muted);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.approval-decision .connect-key {
+  margin-top: 14px;
+}
+.connect-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px 16px;
+}
+.connect-more {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+.connect-run,
+.connect-error,
+.connect-none {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-md);
+  line-height: 1.5;
+}
+.connect-run {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+}
+.connect-run > span {
+  flex: 1 1 auto;
+}
+.connect-error {
+  color: var(--red-ink);
+}
+.connect-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+.connect-card .connect-search {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 8px;
+  width: 180px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  color: var(--muted);
+}
+.connect-search:focus-within {
+  border-color: var(--text);
+}
+.connect-card .connect-search input {
+  width: 100%;
+  min-width: 0;
+  min-height: 32px;
+  padding: 0;
+  border: 0;
+  outline: 0 !important;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-md);
+}
+.connect-services {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 8px;
+  max-height: 264px;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+}
+.connect-services button {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: none;
+  color: var(--text);
+  font-size: var(--text-md);
+  font-weight: 500;
+  text-align: start;
+}
+.connect-services button:is(:hover:not(:disabled), [aria-pressed='true']) {
+  border-color: var(--line-2);
+  background: var(--surface-2);
+}
+.connect-services button:disabled {
+  opacity: 0.5;
+}
+.connect-services button > span:last-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@media (max-width: 520px) {
+  .connect-services {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .connect-card .connect-search {
+    width: 100%;
+  }
 }
 /* A link that looks like the button beside it, also where links are underlined. */
 .take-back-actions > a.document-secondary {

@@ -45,6 +45,9 @@
   color: var(--muted);
   font-size: var(--text-sm);
 }
+.dot-color-picker button.dcp-auto:hover:not(:disabled) {
+  background: var(--surface-1);
+}
 .dot-color-picker .dcp-option[aria-checked='true'] {
   border-color: var(--surface);
   box-shadow:
@@ -57,7 +60,7 @@
   box-shadow: none;
 }
 .dot-color-picker .dcp-option:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--text);
   outline-offset: 3px;
 }
 @media (prefers-reduced-motion: reduce) {

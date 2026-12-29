@@ -2,9 +2,11 @@
 import { useEffect, useState } from 'react';
 import type { ConnectorView, Dot } from '../shared/types';
 import { api } from './api';
+import { actsWithFullAccess } from './dot-access';
 import type { GrantInput } from './DotConnectorGrants';
 
 const path = (dot: Dot) => `/dots/${dot.id}/connectors`;
+/** What was chosen for it, which Full access leaves as it is. */
 const load = async (dot: Dot) =>
   (await api<{ grants: GrantInput[] }>(path(dot))).grants;
 
@@ -68,8 +70,8 @@ export function ConnectorDots({
       <h4 className="cs-sec-title">Dots that may use it</h4>
       <p className="cs-muted">
         {connector.status.tools.some((tool) => tool.readOnly)
-          ? 'A Dot you turn on can read with it. Choose tools that change things in the settings of the Dot.'
-          : 'This server does not say which of its tools only read. Turn a Dot on, then choose its tools in the settings of the Dot.'}
+          ? 'A Dot you turn on can read with it. Choose tools that change things in the settings of the Dot, under What it may use.'
+          : 'This server does not say which of its tools only read. Turn a Dot on, then choose its tools in the settings of the Dot, under What it may use.'}
       </p>
       {allowed && (
         <div className="cs-dots">
@@ -77,11 +79,14 @@ export function ConnectorDots({
             <label key={dot.id}>
               <input
                 type="checkbox"
-                checked={allowed.has(dot.id)}
-                disabled={busy}
+                checked={allowed.has(dot.id) || actsWithFullAccess(dot)}
+                disabled={busy || actsWithFullAccess(dot)}
                 onChange={(event) => void change(dot, event.target.checked)}
               />
               {dot.name}
+              {actsWithFullAccess(dot) && (
+                <span className="cs-muted">Full access</span>
+              )}
             </label>
           ))}
         </div>

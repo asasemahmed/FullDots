@@ -813,7 +813,9 @@ it('tells a Dot which of its connectors work, without a word of a server that do
   const granted = connectorsForDot(registry, store, 'dot1');
   expect(Object.fromEntries(granted.map((c) => [c.name, c.why]))).toEqual({
     works: undefined,
-    nothing: expect.stringContaining('none of its tools is turned on for you'),
+    nothing: expect.stringMatching(
+      /none of its tools is turned on for you.*under What it may use/,
+    ),
     signedout: expect.stringContaining('is not signed in'),
     nokey: expect.stringContaining('needs a key'),
     broken: expect.stringContaining('could not connect'),

@@ -7,6 +7,10 @@ import {
 } from '../../shared/rules.js';
 import type { ApprovalMode } from '../../shared/types.js';
 
+/** Every place names these two in the same words, because what Dots may do is compared by them. */
+export const EVERYTHING = 'do everything (Full access)';
+export const CHANGES_FULLDOTS = 'change FullDots after you agree';
+
 const WITHOUT_ASKING = ' without asking you';
 const list = new Intl.ListFormat('en-GB', { type: 'conjunction' });
 

@@ -5,7 +5,7 @@ import {
   type SearchResult,
   type SearchResultType,
 } from '../shared/search.js';
-import { TURN_SOURCES } from '../shared/types.js';
+import { startedWith } from '../shared/types.js';
 import { isVoiceReceiptPrompt } from '../shared/voice-receipt.js';
 import { readableAttachments } from '../shared/attachments.js';
 import { replyAsMarkdown } from '../shared/reply-parts/as-text.js';
@@ -63,7 +63,7 @@ export function visibleMessageText(message: unknown): string | undefined {
     if (isVoiceReceiptPrompt({ id, role, metadata })) return undefined;
     if (metadata && typeof metadata === 'object') {
       const { source } = metadata as Record<string, unknown>;
-      if (TURN_SOURCES.some((known) => known === source)) return undefined;
+      if (startedWith(source)) return undefined;
     }
   }
   const text =

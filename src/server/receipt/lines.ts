@@ -1,6 +1,7 @@
 // What a tool call did, in words for the owner. The words come from the call and its result, never from
 // what the model says about it.
 import { SEARCH_IMAGES } from '../../shared/pictures.js';
+import { MESSAGE_DOT } from '../../shared/writing.js';
 import { ASK_SPACE_FILE } from '../../shared/file-reader.js';
 import { ASK_FOR_TRY } from '../../shared/first-try.js';
 import { PROPOSE_SCHEDULE } from '../../shared/schedule-proposal.js';
@@ -146,6 +147,12 @@ function ownAction(
       return ['Cancelled', 'cancel', `the reminder ${named(result.text, '')}`];
     case 'delegate_to_dot':
       return ['Handed', 'hand', `work to ${named(args.dot, 'a teammate')}`];
+    case MESSAGE_DOT:
+      return [
+        'Wrote',
+        'write',
+        `to ${named(result.to ?? args.dot, 'another Dot')}`,
+      ];
     case 'hand_to_dot':
       return [
         'Passed',

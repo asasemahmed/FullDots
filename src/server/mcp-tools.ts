@@ -1,11 +1,7 @@
 import { createHash } from 'node:crypto';
-import type {
-  ActionAuditEntry,
-  ConnectorToolInfo,
-  DotConnectorGrant,
-} from '../shared/types.js';
+import type { ActionAuditEntry, ConnectorToolInfo } from '../shared/types.js';
 import type { McpToolMeta } from './approvals.js';
-import type { ConnectorStore } from './connector-store.js';
+import type { ConnectorStore, UsableGrant } from './connector-store.js';
 // Type-only: connectors.ts imports `mcpToolName` from this file at runtime.
 import type { ConnectorRegistry } from './connectors.js';
 import type { JsonSchemaTool } from './tanstack-tools.js';
@@ -41,12 +37,10 @@ export interface McpToolContext {
   audit: (entry: Omit<ActionAuditEntry, 'id' | 'createdAt'>) => void;
 }
 
-/** Whether a grant offers a tool: a denied tool never; `'*'` read-only tools only; a list exactly its names. */
-export function included(
-  grant: DotConnectorGrant,
-  tool: ConnectorToolInfo,
-): boolean {
+/** Whether a grant offers a tool: a denied tool never; `'all'` every other one; `'*'` read-only tools only; a list exactly its names. */
+export function included(grant: UsableGrant, tool: ConnectorToolInfo): boolean {
   if (grant.overrides[tool.name] === 'deny') return false;
+  if (grant.tools === 'all') return true;
   if (grant.tools === '*') return tool.readOnly;
   return Array.isArray(grant.tools) && grant.tools.includes(tool.name);
 }
@@ -62,7 +56,7 @@ export function mcpToolsForDot(
 ): JsonSchemaTool[] {
   const tools: JsonSchemaTool[] = [];
   const names = new Set<string>();
-  for (const grant of store.grants(ctx.dotId)) {
+  for (const grant of store.usable(ctx.dotId)) {
     const connector = store.get(grant.connectorId);
     if (!connector?.enabled) continue;
     for (const info of registry.toolsCached(connector.id)) {
@@ -75,7 +69,7 @@ export function mcpToolsForDot(
         inputSchema: info.inputSchema as JsonSchemaTool['inputSchema'],
         execute: async (args) => {
           ctx.check();
-          const current = store.grant(ctx.dotId, connector.id);
+          const current = store.usableGrant(ctx.dotId, connector.id);
           const row = store.get(connector.id);
           // The cache can be briefly empty while a connector reconnects; the call then connects lazily.
           const live =
@@ -112,7 +106,7 @@ export function mcpToolInfo(
   dotId: string,
   toolName: string,
 ): McpToolMeta | undefined {
-  for (const grant of store.grants(dotId)) {
+  for (const grant of store.usable(dotId)) {
     const found = registry
       .toolsCached(grant.connectorId)
       .find((tool) => tool.toolName === toolName);
@@ -141,7 +135,7 @@ export function connectorsForDot(
   store: ConnectorStore,
   dotId: string,
 ): GrantedConnector[] {
-  return store.grants(dotId).flatMap((grant): GrantedConnector[] => {
+  return store.usable(dotId).flatMap((grant): GrantedConnector[] => {
     const connector = store.get(grant.connectorId);
     if (!connector?.enabled) return [];
     const { id, name } = connector;
@@ -152,7 +146,7 @@ export function connectorsForDot(
         name,
         why:
           registry.whyNoTools(id) ??
-          `The ${name} connector is connected, but none of its tools is turned on for you. The owner chooses them in your settings.`,
+          `The ${name} connector is connected, but none of its tools is turned on for you. The owner chooses them in your settings, under What it may use.`,
       },
     ];
   });

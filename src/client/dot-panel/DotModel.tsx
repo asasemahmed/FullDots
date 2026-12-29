@@ -14,11 +14,13 @@ export function DotModel({
   defaultLabel,
   onSave,
   short,
+  row,
 }: {
   dot: Dot;
   defaultLabel: string | null;
   onSave: SaveDot;
   short?: boolean;
+  row?: boolean;
 }) {
   const id = useId();
   const providerId = dot.modelProviderId ?? null;
@@ -28,6 +30,7 @@ export function DotModel({
       onChange={(choice) => void onSave(modelFields(choice))}
       defaultLabel={defaultLabel}
       short={short}
+      row={row}
       chosenOnly
       name={`Model of ${dot.name}`}
       footer={

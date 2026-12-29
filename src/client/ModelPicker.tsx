@@ -154,6 +154,13 @@ export function pickerOptions(
   ];
 }
 
+/** Without the maker of a model: "OpenRouter · openai/gpt-5" becomes "OpenRouter · gpt-5". */
+const withoutMaker = (text: string) => text.replace(/^(.* · )?.*\//, '$1');
+
+/** The value of a closed row: for the default it is enough to name the model, not its provider too. */
+export const rowLabel = (text: string) =>
+  withoutMaker(text.replace(/^Default · .* · /, 'Default · '));
+
 /** The text on the trigger, and whether the chosen provider has gone missing. */
 export function choiceLabel(
   value: ModelChoice,
@@ -197,6 +204,8 @@ export interface ModelPickerProps {
   name?: string;
   /** Shows the provider and the model's own name; the whole choice is in the tooltip. */
   short?: boolean;
+  /** It stands in a row as its value: short, without a logo; the whole choice is in the tooltip. */
+  row?: boolean;
   /** Lists the provider chosen in Settings (and the one in use); the others wait behind a button. */
   chosenOnly?: boolean;
   /** Stands under the list, for a setting that belongs to the model. */
@@ -223,6 +232,7 @@ export function ModelPicker({
   describedBy,
   name,
   short = false,
+  row = false,
   chosenOnly = false,
   footer,
   initialData,
@@ -453,13 +463,13 @@ export function ModelPicker({
         aria-controls={open ? listId : undefined}
         aria-describedby={describedBy}
         aria-label={name && `${name}: ${label.text}`}
-        title={name && `${name}: ${label.text}`}
+        title={name ? `${name}: ${label.text}` : row ? label.text : undefined}
         data-stale={label.stale || undefined}
         onClick={() => (open ? close(false) : setOpen(true))}
       >
         {variant === 'field' ? (
           <>
-            {logo ? (
+            {row ? null : logo ? (
               <ModelLogo presetId={logo.presetId} size={24} />
             ) : (
               <span className="mp-trigger-icon" aria-hidden="true">
@@ -467,11 +477,11 @@ export function ModelPicker({
               </span>
             )}
             <span className="mp-trigger-text">
-              {short
-                ? label.text
-                    .replace(/^Default · /, '')
-                    .replace(/^(.* · )?.*\//, '$1')
-                : label.text}
+              {row
+                ? rowLabel(label.text)
+                : short
+                  ? withoutMaker(label.text.replace(/^Default · /, ''))
+                  : label.text}
             </span>
             <ChevronDown size={16} className="mp-chevron" aria-hidden="true" />
           </>
@@ -548,12 +558,12 @@ export function ModelPicker({
                       <strong>
                         {none?.title ??
                           (shownDefault
-                            ? `Use default (${shownDefault})`
+                            ? `Use default (${shownDefault.replace(/^Default .*? · /, '')})`
                             : 'Use default')}
                       </strong>
                       <small>
                         {none?.detail ??
-                          'Follows the default model in Settings → Models.'}
+                          'Follows the default model in Settings → Models'}
                       </small>
                     </span>
                     {value.providerId === null && value.model === '' && (
@@ -735,7 +745,7 @@ export function ModelPicker({
                   </span>
                   <span className="mp-opt-main">
                     <strong>Use a custom model id…</strong>
-                    <small>For a model that is not in the list.</small>
+                    <small>For a model that is not in the list</small>
                   </span>
                 </div>
               </div>

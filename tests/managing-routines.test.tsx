@@ -13,9 +13,16 @@ import {
 } from '../src/shared/managing.js';
 import { PROPOSE_SCHEDULE } from '../src/shared/schedule-proposal.js';
 import type { ApprovalMode, Task } from '../src/shared/types.js';
+// The panel is drawn into the page, which is not here.
+vi.mock('../src/client/side-sheet/SideSheet', () => ({
+  SideSheet: ({ children }: { children: React.ReactNode }) => children,
+}));
 import { flowHash } from '../src/client/app-hash';
 import { ApprovalCard } from '../src/client/ApprovalCard';
-import { ManagedChanges } from '../src/client/managing/ManagedChanges';
+import {
+  ManagedChanges,
+  ManagedChangesSheet,
+} from '../src/client/managing/ManagedChanges';
 import {
   ROUTINE_TEXT as TASK,
   changeRow as row,
@@ -1021,6 +1028,17 @@ describe('what the owner sees', () => {
     expect(tree.root.findAllByType('a').map(({ props }) => props.href)).toEqual(
       [flowHash(id), flowHash(id)],
     );
+  });
+
+  it('is not said to be approved: with Full access nobody was asked', async () => {
+    vi.stubGlobal('fetch', async () => Response.json({ changes: [] }));
+    const tree = await render(
+      <ManagedChangesSheet turnId="turn" onClose={() => {}} />,
+    );
+    expect(text(tree)).toContain(
+      'What this turn changed. Undo puts it back as it was.',
+    );
+    expect(text(tree)).not.toContain('after you approved it');
   });
 
   it('is a list with Undo, which asks when something changed since', async () => {

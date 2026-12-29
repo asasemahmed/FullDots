@@ -5,7 +5,7 @@
 // (`toolStepLabel`), and the stored result bodies are the part of a conversation that can carry
 // a secret. What is left here is the same stored message list the transcript renders.
 import type { Message } from '@ag-ui/core';
-import { TURN_SOURCES, type TurnSource } from '../shared/types.js';
+import { startedWith, type TurnSource } from '../shared/types.js';
 import { TURN_SOURCE_LABELS, toolStepLabel } from '../shared/step-label.js';
 import { readableAttachments } from '../shared/attachments.js';
 import { replyAsMarkdown } from '../shared/reply-parts/as-text.js';
@@ -88,7 +88,7 @@ function turnSourceOf(message: Message): TurnSource | undefined {
   if (!metadata || typeof metadata !== 'object' || !('source' in metadata))
     return undefined;
   const source: unknown = metadata.source;
-  return TURN_SOURCES.find((known) => known === source);
+  return startedWith(source);
 }
 
 /** `2025-10-17 09:14 UTC`: readable, unambiguous and the same wherever it is opened. */

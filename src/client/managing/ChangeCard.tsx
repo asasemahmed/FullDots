@@ -8,6 +8,7 @@ import {
   type TryableRole,
 } from '../../shared/managing';
 import type { Approval } from '../../shared/types';
+import { ConnectorLogo } from '../connector-logos';
 import { escapePreviewText } from '../visible-text';
 import { ChangeRows } from './ChangeRows';
 import { TryRole } from './TryRole';
@@ -74,6 +75,33 @@ function Piece({
   );
 }
 
+/** A service of the Store needs no check of its address, so its card is short. */
+function ServiceOffer({
+  summary,
+  connect,
+  rows,
+}: {
+  summary: string;
+  connect: NonNullable<ProposedChange['connect']>;
+  rows: ProposedChange['rows'];
+}) {
+  const who = rows.find(({ label }) => label === 'Who gets it')?.after;
+  return (
+    <div className="connect-offer">
+      <ConnectorLogo presetId={connect.presetId} size={36} />
+      <div>
+        <p className="approval-summary">{summary}</p>
+        <span>{connect.host}</span>
+        {who && <span>For {escapePreviewText(who)}</span>}
+      </div>
+      <details className="managed-details">
+        <summary>Details</summary>
+        <ChangeRows rows={rows} />
+      </details>
+    </div>
+  );
+}
+
 export function ChangeCard({
   summary,
   change,
@@ -87,6 +115,9 @@ export function ChangeCard({
   leaveOut?: LeaveOut;
 }) {
   const { parts, common, rows, note, later, undo, tryable = [] } = change;
+  const { connect } = change;
+  // After text from outside, the owner has every line in front of them.
+  const short = !!connect?.presetId && !approval?.outside?.length;
   const kept =
     parts && keptParts(parts, leaveOut ? leaveOut.ids : (change.leftOut ?? []));
   const tryIt = (role: TryableRole | undefined) =>
@@ -95,8 +126,10 @@ export function ChangeCard({
     ) : null;
   return (
     <>
-      <p className="approval-summary">{summary}</p>
-      {parts && kept ? (
+      {!short && <p className="approval-summary">{summary}</p>}
+      {short ? (
+        <ServiceOffer summary={summary} connect={connect!} rows={rows} />
+      ) : parts && kept ? (
         <>
           <ul className="change-parts">
             {parts.map((part) => (

@@ -6,8 +6,10 @@ import type { SetUpStart } from '../shared/managing';
 import type { Approval, CallReceipt, Dot } from '../shared/types';
 import { isVoiceReceiptPrompt } from '../shared/voice-receipt';
 import { TURN_SOURCE_LABELS } from '../shared/step-label';
+import { messageIn } from '../shared/writing';
 import { ComputerActivity } from './ComputerActivity';
 import { ApprovalCard, type DecideApproval } from './ApprovalCard';
+import { ChooseCard } from './managing/ChooseCard';
 import { ConnectCard } from './managing/ConnectCard';
 import { SetUpCard } from './managing/SetUpCard';
 import { FileCard, PageCard } from './FileCard';
@@ -277,12 +279,16 @@ export function ChatTranscript({
         );
       }
       case 'event': {
+        const written =
+          item.source === 'delegation' ? messageIn(item.content) : undefined;
         const line = (
           <div key={item.key} className="chat-event" data-source={item.source}>
             <span className="chat-event-label">
-              {TURN_SOURCE_LABELS[item.source]}
+              {written
+                ? `${written.from} wrote`
+                : TURN_SOURCE_LABELS[item.source]}
             </span>
-            <OwnerMessage content={item.content} />
+            <OwnerMessage content={written?.message ?? item.content} />
           </div>
         );
         // Teammates' results show as their cards, when the lanes know them.
@@ -329,6 +335,16 @@ export function ChatTranscript({
         return <ScheduleProposalCard key={item.key} proposal={item.proposal} />;
       case 'connect':
         return <ConnectCard key={item.key} {...item.connector} />;
+      case 'choose':
+        return (
+          <ChooseCard
+            key={item.key}
+            card={item.card}
+            service={item.service}
+            old={item.old}
+            onShow={onGrow}
+          />
+        );
       case 'set-up': {
         const open = openerOf?.(item.start);
         return open ? (

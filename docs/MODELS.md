@@ -60,7 +60,7 @@ FullDots picks the default in this order:
 
 ## Choose a model for a Dot
 
-Open a Dot's settings and use the model field. It offers these choices:
+Open a Dot's settings and use the field **Model**. It offers these choices:
 
 - **Default**, which uses the default provider and model. The field shows the current default.
 - **A model from a provider.** Models are grouped by provider. Only enabled providers appear.
@@ -70,7 +70,7 @@ A Dot that names a provider must also have a model. If the Dot names a provider 
 
 ### Thinking effort
 
-Many models think before they answer. **Thinking effort** in a Dot's settings says how much: **Low** answers sooner and costs less, **High** takes longer and suits hard problems. **Model default**, which every Dot starts with, sends nothing.
+Many models think before they answer. **Thinking effort** in a Dot's settings, under **Advanced**, says how much: **Low** answers sooner and costs less, **High** takes longer and suits hard problems. **Model default**, which every Dot starts with, sends nothing.
 
 - **Where it works.** OpenAI, Google Gemini, OpenRouter, OpenCode, Groq, Mistral, xAI, Together AI, Fireworks AI, Cerebras, Ollama and custom providers get the level in the form they expect. For Anthropic, DeepSeek and LM Studio the field is off: the first ignores the setting in its compatibility layer, FullDots turns the thinking of the second off, and the third does not describe such a setting.
 - **When a model does not take it.** Not every model of a provider thinks, and some know fewer levels. The Dot then shows an error that names the model and what the provider said. Choose another level or **Model default**.
@@ -79,11 +79,11 @@ Many models think before they answer. **Thinking effort** in a Dot's settings sa
 
 ### Tables, charts and forms in replies
 
-A Dot can draw [tables and charts in its replies](UI.md#tables-and-charts-in-replies) and ask you with [buttons or a form](UI.md#answer-with-a-click). **Automatic** in its form turns that on for a model from a provider, and off for one on your own computer. Ollama's cloud models count as models from a provider.
+A Dot can draw [tables and charts in its replies](UI.md#tables-and-charts-in-replies) and ask you with [buttons or a form](UI.md#answer-with-a-click). **Automatic**, under **Advanced** in its form, turns that on for a model from a provider, and off for one on your own computer. Ollama's cloud models count as models from a provider.
 
 ### A second model for outages
 
-Under **When it does not answer, use**, choose another model for the Dot, best from another provider. It is off until you do, and FullDots never picks one by itself, because the second provider then gets the conversation, including the instructions of the Dot and what its tools returned.
+In a Dot's settings, under **Advanced → Backup model**, choose another model for the Dot, best from another provider. It is off until you do, and FullDots never picks one by itself, because the second provider then gets the conversation, including the instructions of the Dot and what its tools returned.
 
 The second model takes over when the first one:
 

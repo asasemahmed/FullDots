@@ -6,6 +6,9 @@
 // Rules:
 // - A busy or paused Dot, or a busy thread, defers the marker without counting as a failure
 //   (attempts unchanged).
+// - The answer of another Dot waits while the owner is in a call in its thread. What the owner decides or
+//   answers there goes on.
+// - A turn that the owner stopped counts as delivered: what they stop does not start again by itself.
 // - Any other error bumps `attempts` and schedules `nextAt` with backoff.
 // - A marker that failed MAX_ATTEMPTS times, or is older than `maxAgeMs`, is given up: it is
 //   removed, logged once (never its prompt) and reported to `onGiveUp`. A resume that keeps
@@ -20,6 +23,7 @@
 //   A result that arrives after that gets a turn of its own.
 // - Attempts never overlap for one marker, and only one attempt per Dot runs at a time.
 import type { TurnMetadata } from '../shared/types.js';
+import { TurnStoppedError } from './headless.js';
 import { NO_TIME_LIMIT_MS } from './limits.js';
 import { isDotBusy, type TurnRegistry } from './turn-registry.js';
 import type {
@@ -46,6 +50,8 @@ export interface ResumeBatches {
   settled: (batchKey: string) => boolean;
   /** The prompt of the one turn that delivers these markers (oldest first, two or more). */
   prompt: (markers: ResumeMarker[]) => string;
+  /** The prompt of a marker that goes alone, as things are when it goes. */
+  single?: (marker: ResumeMarker) => string;
   /** Runs inside the transaction that removes delivered markers (every delivery, batched or not). */
   delivered?: (markers: ResumeMarker[], now: number) => void;
 }
@@ -68,6 +74,8 @@ export interface ResumeQueueDeps {
   onTurnFinished?: (
     listener: (turn: { threadId: string; dotId: string }) => void,
   ) => () => void;
+  /** True while a call goes on in a thread, or was not written down there yet. */
+  inCall?: (threadId: string) => boolean;
   /** Delivers markers with a batch key together; without it every marker goes alone. */
   batches?: ResumeBatches;
   sweepMs?: number;
@@ -88,7 +96,10 @@ export interface ResumeQueueDeps {
   isOverBudget?: (dotId: string) => boolean;
   /** Called once when a marker is removed without delivery (too many failures, or too old). */
   onGiveUp?: (marker: ResumeMarker, lastError: string) => void;
-  /** Called after a marker's turn ran, with the text the turn returned (once per batch). */
+  /**
+   * Called after a marker's turn ran, with the text the turn returned (once per batch): an empty one when the
+   * owner stopped the turn before the Dot had said anything.
+   */
   onDelivered?: (marker: ResumeMarker, text: string) => void;
   log?: (line: string) => void;
 }
@@ -159,9 +170,11 @@ export class ResumeQueue {
     this.kickWhere(() => true);
   }
 
-  enqueue(input: NewResumeMarker): ResumeMarker {
+  /** `later` is for a caller that writes more in the same transaction: the turn starts when that is done. */
+  enqueue(input: NewResumeMarker, later = false): ResumeMarker {
     const marker = this.deps.store.add(input);
-    this.kick(marker.id);
+    if (later) queueMicrotask(() => this.kick(marker.id));
+    else this.kick(marker.id);
     return marker;
   }
 
@@ -188,6 +201,7 @@ export class ResumeQueue {
       );
     if (marker.kind === 'relay' && this.deps.isOverBudget?.(marker.dotId))
       return 'deferred';
+    if (this.waitsForCall(marker)) return 'deferred';
     const stored = store.all();
     const batchKey = batches ? marker.batchKey : null;
     const oldest = this.firstOf(marker.threadId, stored);
@@ -222,7 +236,9 @@ export class ResumeQueue {
     try {
       text = await this.deps.turn(
         lead.threadId,
-        group.length > 1 && batches ? batches.prompt(group) : lead.prompt,
+        group.length > 1 && batches
+          ? batches.prompt(group)
+          : (batches?.single?.(lead) ?? lead.prompt),
         AbortSignal.timeout(NO_TIME_LIMIT_MS), // the turn has its own limits
         { source: lead.source, ref: lead.refId },
         lead.dotId,
@@ -231,6 +247,7 @@ export class ResumeQueue {
       const message = error instanceof Error ? error.message : String(error);
       // Another turn took the Dot first; the end of that turn kicks this marker again.
       if (isDotBusy(error)) outcome = 'deferred';
+      else if (error instanceof TurnStoppedError) text = '';
       else if (/Thread already running/.test(message)) {
         // The Dot's lock is released a moment before the runner marks the thread free, so a
         // release-triggered attempt can land in that gap. The turn.finished of that run kicks the
@@ -314,8 +331,16 @@ export class ResumeQueue {
   /** The marker that goes out first in a thread. */
   private firstOf(threadId: string, stored: readonly ResumeMarker[]) {
     return stored.find(
-      (m) => m.threadId === threadId && !this.deps.isDeleted?.(m.dotId),
+      (m) =>
+        m.threadId === threadId &&
+        !this.deps.isDeleted?.(m.dotId) &&
+        !this.waitsForCall(m),
     );
+  }
+
+  /** In a call its turn would take the Dot away from the owner. */
+  private waitsForCall({ kind, threadId }: ResumeMarker): boolean {
+    return kind === 'delegation' && !!this.deps.inCall?.(threadId);
   }
 
   /** The next marker of a thread was waiting for the one before it. */

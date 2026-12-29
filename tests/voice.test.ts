@@ -65,7 +65,13 @@ it('binds voice history and compute to the existing thread, deduplicates tools a
   expect(f.history).toHaveBeenCalledWith('thread');
   const body = f.transport.mock.calls[0][1]?.body;
   expect(body).toBeInstanceOf(FormData);
-  expect(String((body as FormData).get('session'))).toContain('Earlier topic');
+  const session = String((body as FormData).get('session'));
+  expect(session).toContain('Earlier topic');
+  // It says no to people, not to the owner's other Dots.
+  expect(session).toContain('You cannot send messages to people');
+  expect(session).toContain(
+    "ask_compute can write to the owner's other Dots; their answers come in the chat after the call",
+  );
   f.voice.activate(call.id);
   await Promise.all([
     f.voice.compute(call.id, 'tool-1', 'Research'),

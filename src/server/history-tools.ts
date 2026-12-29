@@ -5,6 +5,8 @@
 import { defineTool } from '@copilotkit/runtime/v2';
 import { z } from 'zod';
 import { IMPORT_SOURCE_NAMES, importedFrom } from '../shared/chat-import.js';
+import { pageWasRead } from './outside-text/pages.js';
+import type { Page } from './pages.js';
 import { makeSnippet, visibleMessageText } from './search.js';
 import type { WorkspaceStore } from './workspace.js';
 
@@ -71,12 +73,24 @@ function fit(text: string, words: string[]) {
 export function searchHistory(
   workspace: WorkspaceStore,
   history: ChatHistory,
-  scope: { dotId: string; threadId: string; query: string },
+  scope: {
+    dotId: string;
+    threadId: string;
+    query: string;
+    /** Called for every chat with an excerpt in the results. */
+    shown?: (chatId: string) => void;
+    /** Called for every page with an excerpt in the results. */
+    pageShown?: (page: Page) => void;
+  },
 ): HistoryResult[] {
   const words = historyWords(scope.query);
   if (!words.length) return [];
-  const hits: (HistoryResult & { score: number; at: number; chat?: string })[] =
-    [];
+  const hits: (HistoryResult & {
+    score: number;
+    at: number;
+    chat?: string;
+    from?: Page;
+  })[] = [];
   const day = (at: number) => new Date(at).toISOString().slice(0, 10);
 
   const chats = new Map(
@@ -134,6 +148,7 @@ export function searchHistory(
         excerpt: makeSnippet(page.content, match.word, EXCERPT_CHARS),
         url: `/#/spaces/${space.id}/pages/${page.id}`,
         page: { id: page.id, spaceId: space.id },
+        from: page,
         score: match.score,
         at: page.updatedAt,
       });
@@ -145,7 +160,7 @@ export function searchHistory(
   const seen = new Set<string>();
   const results: HistoryResult[] = [];
   for (const hit of hits.sort((a, b) => b.score - a.score || b.at - a.at)) {
-    const { score, at, chat, ...result } = hit;
+    const { score, at, chat, from, ...result } = hit;
     void score;
     void at;
     if (chat) {
@@ -153,7 +168,9 @@ export function searchHistory(
       if (count >= PER_CHAT || seen.has(result.excerpt)) continue;
       perChat.set(chat, count + 1);
       seen.add(result.excerpt);
+      scope.shown?.(chat);
     }
+    if (from) scope.pageShown?.(from);
     results.push(result);
     if (results.length === RESULTS_MAX) break;
   }
@@ -188,12 +205,16 @@ export function historyTools(deps: {
       execute: async ({ query }) => {
         deps.check();
         // The owner may switch this off while a turn runs.
-        if (!deps.workspace.dot(deps.dotId)?.historySearch)
+        if (!deps.workspace.actingDot(deps.dotId)?.historySearch)
           return { error: 'The owner has turned past-chat search off.' };
         const results = searchHistory(deps.workspace, deps.history, {
           dotId: deps.dotId,
           threadId: deps.threadId,
           query,
+          // An excerpt can hold what that chat has read outside.
+          shown: (chat) =>
+            deps.workspace.outsideText.carry(chat, deps.threadId),
+          pageShown: (page) => void pageWasRead(deps.workspace, page, deps),
         });
         return results.length
           ? { note: HISTORY_NOTE, results }
