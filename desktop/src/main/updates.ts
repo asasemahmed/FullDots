@@ -11,6 +11,7 @@ import type { Log } from './log';
 import { downloadUpdate, NoWindowsFiles } from './update-download';
 import {
   latestReleaseUrl,
+  needsSignature,
   newerRelease,
   RELEASE_REPOSITORY,
   versionInName,
@@ -146,12 +147,18 @@ export function createUpdates(options: {
       autoUpdater.on('update-downloaded', (_event, _notes, name) =>
         set({ status: 'ready', version: versionInName(name) }),
       );
+      let stopped = false;
       autoUpdater.on('error', (error) => {
         log.error('The system updater failed', error);
         native = false;
         void lookUp();
+        if (stopped || !needsSignature(error)) return;
+        stopped = true;
+        // Later, because this error can come before updateElectronApp has returned.
+        setImmediate(() => updater.stopUpdates());
+        setInterval(() => void lookUp(), MANUAL_INTERVAL_MS).unref();
       });
-      updateElectronApp({
+      const updater = updateElectronApp({
         updateSource: {
           type: UpdateSourceType.ElectronPublicUpdateService,
           repo: RELEASE_REPOSITORY,

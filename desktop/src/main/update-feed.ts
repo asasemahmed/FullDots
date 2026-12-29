@@ -71,6 +71,14 @@ export function newerRelease(
   return { version, url };
 }
 
+/**
+ * macOS: the updater downloaded a version but may not put it in place, because this copy is not
+ * signed. It would fail the same way each time, after the whole download.
+ */
+export function needsSignature(error: unknown): boolean {
+  return /code signature|code requirement/i.test(String(error));
+}
+
 /** The version inside an updater's release name ("FullDots 2.1.0", "v2.1.0"); empty when none. */
 export function versionInName(name: unknown): string {
   if (typeof name !== 'string') return '';

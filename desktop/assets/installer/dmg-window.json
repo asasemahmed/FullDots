@@ -1,0 +1,13 @@
+{
+  "width": 660,
+  "height": 430,
+  "iconSize": 128,
+  "app": {
+    "x": 176,
+    "y": 182
+  },
+  "applications": {
+    "x": 484,
+    "y": 182
+  }
+}

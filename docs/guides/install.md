@@ -17,7 +17,7 @@ The quickest way is the desktop app. It needs no terminal and no Docker, and it 
 
 2. Open the file and follow it.
 3. **Windows** says "Windows protected your PC". Choose **More info**, then **Run anyway**.
-4. **macOS** does not open it the first time. Close the notice, open **System Settings → Privacy & Security**, and choose **Open Anyway**.
+4. **macOS** does not open it the first time. Drag FullDots into **Applications** and open it there. In the notice choose **Done**, then open **System Settings → Privacy & Security** and choose **Open Anyway**.
 
 Both notices come because FullDots is not signed yet. [Problems and fixes](../PROBLEMS.md#install-and-update) says more.
 

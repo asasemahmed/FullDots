@@ -122,6 +122,11 @@ it (`resources/msi.wxs`), so both install the same app, which updates in the sam
 What the installers show (`assets/installer`) is drawn from the boot screen and committed. After
 changing the loader, run `npm --prefix desktop run installer-art`.
 
+The window of the `.dmg` has its picture there too, once with the help for the first start
+(`dmg.png`) and once without it for a signed app (`dmg-signed.png`). Finder draws the icons and
+their names over it, at the places in `dmg-window.json`. After changing that file or the penguins,
+run `npm --prefix desktop run dmg-art`.
+
 ## One version, one release
 
 There is one version number: `version` in the **root** `package.json`. The `version` in
@@ -154,18 +159,50 @@ Installed desktop apps then find the new release themselves:
 Signing is optional and switched on by environment variables, so a contributor's build needs no
 certificates. Set these as repository secrets for the release workflow:
 
-| Secret                         | For                                                  |
-| ------------------------------ | ---------------------------------------------------- |
-| `WINDOWS_CERTIFICATE`          | A code signing certificate (`.pfx`), base64-encoded. |
-| `WINDOWS_CERTIFICATE_PASSWORD` | Its password.                                        |
-| `APPLE_ID`                     | The Apple ID of a Developer Program member.          |
-| `APPLE_APP_SPECIFIC_PASSWORD`  | An app-specific password for that Apple ID.          |
-| `APPLE_TEAM_ID`                | The team to sign and notarise as.                    |
+| Secret                         | For                                                                                   |
+| ------------------------------ | ------------------------------------------------------------------------------------- |
+| `WINDOWS_CERTIFICATE`          | A code signing certificate (`.pfx`), base64-encoded.                                  |
+| `WINDOWS_CERTIFICATE_PASSWORD` | Its password.                                                                         |
+| `APPLE_CERTIFICATE`            | A Developer ID Application certificate with its private key (`.p12`), base64-encoded. |
+| `APPLE_CERTIFICATE_PASSWORD`   | Its password.                                                                         |
+| `APPLE_ID`                     | The Apple ID of a Developer Program member.                                           |
+| `APPLE_APP_SPECIFIC_PASSWORD`  | An app-specific password for that Apple ID.                                           |
+| `APPLE_TEAM_ID`                | The team to sign and notarise as.                                                     |
 
 Without them, Windows shows a SmartScreen warning on first install, and macOS asks the person to
 allow the app in System Settings. The macOS app is then signed with no identity (`codesign -s -`):
 packaging breaks the signature Electron came with, and macOS refuses a downloaded app with a broken
 one as damaged. The workflows check the signature after each build.
+
+The five Apple secrets belong together: with some of them missing, the release stops and names them.
+
+### The Apple certificate
+
+You need a Mac and a membership in the [Apple Developer Program](https://developer.apple.com/programs/enroll/).
+With an individual membership, your legal name is part of the signature, and anyone can read it there.
+
+1. Open **Keychain Access** and choose **Keychain Access → Certificate Assistant → Request a
+   Certificate From a Certificate Authority**. Enter your email address, choose **Saved to disk**,
+   and save the file.
+2. On [Certificates](https://developer.apple.com/account/resources/certificates/list), choose **+**,
+   then **Developer ID Application** and the **G2 Sub-CA**. Upload the file from step 1, download
+   the certificate and open it.
+3. In Keychain Access, under **My Certificates**, right-click **Developer ID Application**, export
+   it as `.p12`, and give it a password. The entry must hold a private key.
+4. Copy it as text: `base64 -i certificate.p12 | pbcopy`. This is `APPLE_CERTIFICATE`, and the
+   password from step 3 is `APPLE_CERTIFICATE_PASSWORD`.
+5. On [account.apple.com](https://account.apple.com), under **Sign-In and Security → App-Specific
+   Passwords**, make `APPLE_APP_SPECIFIC_PASSWORD`. `APPLE_TEAM_ID` is in the
+   [membership details](https://developer.apple.com/account#MembershipDetailsCard).
+6. Save the five values in the repository under **Settings → Secrets and variables → Actions**.
+   Then delete the `.p12`, or keep it where you keep your passwords.
+
+To try them without a release, run **Release desktop** by hand with the newest tag and **attach**
+switched off. The files are then kept with that run. Apple can take much longer for the first app of
+a new team, so do this some days before a release.
+
+An installed copy that is not signed cannot update itself to a signed one. Its people download the
+first signed release once.
 
 ## Icons
 
