@@ -197,6 +197,11 @@ With an individual membership, your legal name is part of the signature, and any
 6. Save the five values in the repository under **Settings → Secrets and variables → Actions**.
    Then delete the `.p12`, or keep it where you keep your passwords.
 
+The certificate is valid for one year. Before it ends, repeat steps 1 to 4 and replace the first two
+values, or the next release has no Mac files. Do not revoke the old one: macOS then no longer opens
+the copies that were signed with it. A new password for your Apple Account also ends the
+app-specific password, so make a new one then.
+
 To try them without a release, run **Release desktop** by hand with the newest tag and **attach**
 switched off. The files are then kept with that run. Apple can take much longer for the first app of
 a new team, so do this some days before a release.

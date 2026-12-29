@@ -48,9 +48,10 @@ export function createUpdates(options: {
   const { log, version } = options;
   let current: DesktopUpdate = { status: 'idle' };
   const windows = process.platform === 'win32';
-  // Electron's updater handles macOS alone; a failure there (an unsigned build) moves this run
-  // over to the release lookup.
-  let native = app.isPackaged && process.platform === 'darwin';
+  // Electron's updater handles macOS alone, but only for a signed app: an unsigned one would
+  // download each version and then refuse it. A failure moves this run over to the release lookup.
+  let native =
+    app.isPackaged && process.platform === 'darwin' && __MAC_SIGNED__;
   const waiting = new Set<(update: DesktopUpdate) => void>();
 
   const set = (next: DesktopUpdate) => {

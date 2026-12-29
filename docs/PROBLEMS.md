@@ -20,7 +20,7 @@ Nothing here fits? Look in [the logs](#find-the-logs), then [report it](#report-
 
 **What to do.**
 
-1. Drag FullDots into **Applications** and open it there once. In the notice, choose **Done**, not **Move to Bin**.
+1. Drag FullDots into **Applications** and open it there once. In the notice, choose **Done**, not **Move to Bin** (or **Move to Trash**).
 2. Open **System Settings → Privacy & Security**.
 3. Scroll down to the line about FullDots and choose **Open Anyway**. The line is there for about an hour after step 1.
 4. Choose **Open Anyway** again and enter the password of your Mac.

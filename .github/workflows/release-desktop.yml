@@ -166,6 +166,8 @@ jobs:
         shell: bash
         working-directory: desktop
         run: |
+          # Releases up to v2.15.0 have no picture of their own.
+          [[ -f assets/installer/dmg-window.json ]] || exit 0
           for dmg in out/make/dmg/*/*.dmg; do
             volume="$(mktemp -d)"
             hdiutil attach "$dmg" -readonly -nobrowse -mountpoint "$volume" > /dev/null
@@ -176,7 +178,8 @@ jobs:
               echo "::error::$dmg looks for its picture on another volume."
               exit 1
             fi
-            hdiutil detach "$volume" > /dev/null
+            # The system may still be busy with the volume. That says nothing about the file.
+            hdiutil detach "$volume" -force > /dev/null || true
           done
       - name: macOS opens the signed app
         if: runner.os == 'macOS' && env.APPLE_SIGNING_IDENTITY != ''
@@ -187,6 +190,8 @@ jobs:
             xcrun stapler validate "$app"
             spctl --assess --type execute --verbose=2 "$app"
           done
+          # Up to v2.15.0 only the app was signed.
+          [[ -f assets/installer/dmg-window.json ]] || exit 0
           for dmg in out/make/dmg/*/*.dmg; do
             xcrun stapler validate "$dmg"
             spctl --assess --type open --context context:primary-signature --verbose=2 "$dmg"

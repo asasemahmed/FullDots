@@ -4,7 +4,13 @@
 
 All notable changes to FullDots are listed here. The project follows [Semantic Versioning](https://semver.org), and releases before 1.0 may have changed without notice.
 
-## Unreleased
+## 2.15.1 (2026-12-29)
+
+A new install window on the Mac, and updates that an unsigned Mac app cannot install are no longer downloaded.
+
+### Upgrading from 2.15.0
+
+Nothing to set. On a Mac, download the new version and drag it into Applications again. On a server, pull `v2.15.1`, then run `npm ci` (from source), or rebuild or pull the images. The Dot computer images have not changed.
 
 ### Changed
 
@@ -13,7 +19,7 @@ All notable changes to FullDots are listed here. The project follows [Semantic V
 ### Fixed
 
 - On Macs with an Intel processor, the picture in that window could be missing.
-- A Mac app that is not signed downloaded each new version again and again, and could not install it. It now stops after the first try and shows the link to the download.
+- A Mac app that is not signed downloaded each new version again and again, and could not install it. It now shows the link to the download instead.
 
 ## 2.15.0 (2026-12-28)
 

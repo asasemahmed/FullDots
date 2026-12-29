@@ -8,5 +8,8 @@ const { version } = JSON.parse(
 
 // https://vitejs.dev/config
 export default defineConfig({
-  define: { __FULLDOTS_VERSION__: JSON.stringify(version) },
+  define: {
+    __FULLDOTS_VERSION__: JSON.stringify(version),
+    __MAC_SIGNED__: JSON.stringify(!!process.env.APPLE_SIGNING_IDENTITY),
+  },
 });
