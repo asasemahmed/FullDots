@@ -42,7 +42,7 @@ info**, then **Run anyway**). On macOS, open FullDots once and close the notice,
 - **Its own settings.** **Settings → App and updates** has the update check, opening at login, keeping
   FullDots in the tray, and keeping the computer awake so that flows run on time. The tray menu has
   the first three as well.
-- **It updates itself.** FullDots looks for a new version when it opens and every hour. A notice in
+- **It updates itself.** FullDots looks for a new version when it opens and every hour (every six hours where the notice links to the download). A notice in
   the corner shows the download, then a Restart button; FullDots closes, installs it and opens again. On Linux, and on macOS until the app is signed, the notice links to the
   download instead. **Help → Check for Updates…** looks right away.
 - **Links open in your browser.** A link to another site, and a connector's sign-in, open in your

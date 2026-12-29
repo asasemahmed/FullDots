@@ -8,6 +8,7 @@ import { MakerDMG } from '@electron-forge/maker-dmg';
 import { MakerDeb } from '@electron-forge/maker-deb';
 import { MakerRpm } from '@electron-forge/maker-rpm';
 import { VitePlugin } from '@electron-forge/plugin-vite';
+import { notarize } from '@electron/notarize';
 import { sign } from '@electron/windows-sign';
 import { FusesPlugin } from '@electron-forge/plugin-fuses';
 import { FuseV1Options, FuseVersion } from '@electron/fuses';
@@ -42,7 +43,38 @@ const windowsSigning = windowsCertificate
       certificatePassword: process.env.WINDOWS_CERTIFICATE_PASSWORD,
     }
   : {};
-const appleId = process.env.APPLE_ID;
+
+// macOS: the workflow loads the certificate and names it here, so a build signs with it or not at
+// all. Signed but not checked by Apple is no better than unsigned, so the rest has to be there too.
+const appleIdentity = process.env.APPLE_SIGNING_IDENTITY;
+const apple = (name: string) => {
+  const value = process.env[name];
+  if (!value)
+    throw new Error(`APPLE_SIGNING_IDENTITY is set, but ${name} is not.`);
+  return value;
+};
+const notarization = appleIdentity
+  ? {
+      appleId: apple('APPLE_ID'),
+      appleIdPassword: apple('APPLE_APP_SPECIFIC_PASSWORD'),
+      teamId: apple('APPLE_TEAM_ID'),
+    }
+  : undefined;
+
+// The window of the .dmg. The picture behind the icons is drawn from the same numbers
+// (scripts/make-dmg-art.mts).
+const dmgWindow = JSON.parse(
+  readFileSync(
+    new URL('assets/installer/dmg-window.json', import.meta.url),
+    'utf8',
+  ),
+) as {
+  width: number;
+  height: number;
+  iconSize: number;
+  app: { x: number; y: number };
+  applications: { x: number; y: number };
+};
 
 // The .msi is built with the WiX Toolset 3, whose installer sets WIX to its folder. Without it,
 // only Setup.exe is made.
@@ -105,14 +137,11 @@ const config: ForgeConfig = {
       FileDescription: 'FullDots',
       ProductName: 'FullDots',
     },
-    ...(appleId
+    ...(notarization
       ? {
-          osxSign: {},
-          osxNotarize: {
-            appleId,
-            appleIdPassword: process.env.APPLE_APP_SPECIFIC_PASSWORD ?? '',
-            teamId: process.env.APPLE_TEAM_ID ?? '',
-          },
+          // Without continueOnError: false, a failure to sign is only a warning.
+          osxSign: { identity: appleIdentity, continueOnError: false },
+          osxNotarize: notarization,
         }
       : {
           // No certificate: sign with no identity ("-"). Packaging renames Electron's app and
@@ -150,6 +179,17 @@ const config: ForgeConfig = {
       );
     },
     postMake: async (_config, results) => {
+      // Signed, checked by Apple and stapled, or none of it: macOS refuses a .dmg that is only signed.
+      for (const file of results.flatMap(({ artifacts }) => artifacts)) {
+        if (!appleIdentity || !notarization || !file.endsWith('.dmg')) continue;
+        const id = 'com.fulldots.desktop.dmg';
+        execFileSync(
+          'codesign',
+          ['--sign', appleIdentity, '--timestamp', '--identifier', id, file],
+          { stdio: 'inherit' },
+        );
+        await notarize({ appPath: file, ...notarization });
+      }
       for (const { artifacts } of wix ? results : []) {
         const setup = artifacts.find((file) => file.endsWith('-Setup.exe'));
         if (setup) artifacts.push(await makeMsi(setup));
@@ -174,7 +214,29 @@ const config: ForgeConfig = {
     }),
     // macOS: the .zip is what the updater downloads; the .dmg is what a person does.
     new MakerZIP({}, ['darwin']),
-    new MakerDMG({ icon: 'assets/icons/icon.icns', format: 'ULFO' }),
+    new MakerDMG((arch) => ({
+      icon: 'assets/icons/icon.icns',
+      format: 'ULFO',
+      // Also the title of the window. Both Mac builds are made at the same time, and the second
+      // open volume of one name gets another path, which its picture is then looked up under.
+      title: arch === 'x64' ? 'FullDots Intel' : 'FullDots',
+      // While the app is not signed, the picture says how to open it the first time.
+      background: `assets/installer/dmg${notarization ? '-signed' : ''}.png`,
+      iconSize: dmgWindow.iconSize,
+      contents: ({ appPath }) => [
+        { ...dmgWindow.app, type: 'file', path: appPath },
+        { ...dmgWindow.applications, type: 'link', path: '/Applications' },
+        // Below the window, for people whose Finder shows hidden files.
+        { x: 180, y: 640, type: 'position', path: '.background' },
+        { x: 480, y: 640, type: 'position', path: '.VolumeIcon.icns' },
+      ],
+      additionalDMGOptions: {
+        window: {
+          position: { x: 320, y: 220 },
+          size: { width: dmgWindow.width, height: dmgWindow.height },
+        },
+      },
+    })),
     new MakerRpm({ options: { ...linux, license: root.license } }),
     new MakerDeb({
       options: { ...linux, maintainer: 'FullDots', section: 'utils' },
