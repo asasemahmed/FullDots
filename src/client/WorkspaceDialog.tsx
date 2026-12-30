@@ -468,9 +468,12 @@ const loadState = (set: {
 function DotSetStatus({
   name,
   set,
+  onRetry,
 }: {
   name: string;
   set: { loaded: boolean; error: string | null; retry: () => void };
+  /** Records that the Retry button for this section was activated, so focus can be restored if it later loads. */
+  onRetry: () => void;
 }) {
   if (set.error)
     return (
@@ -483,7 +486,10 @@ function DotSetStatus({
           type="button"
           className="dlg-btn"
           aria-label={`Retry loading ${name}`}
-          onClick={set.retry}
+          onClick={() => {
+            onRetry();
+            set.retry();
+          }}
         >
           Retry
         </button>
@@ -675,6 +681,13 @@ export function WorkspaceDialog({
     emptyRules,
   );
   const savedDotId = useRef<string | undefined>(undefined);
+  // When Retry is activated from the keyboard, remember which section and which button held
+  // focus, so a successful reload can hand focus to the loaded controls. If the user has moved
+  // on in the meantime, focus is left where it is.
+  const retrySource = useRef<{ part: string; el: HTMLElement | null } | null>(null);
+  const registerRetry = (part: string) => () => {
+    retrySource.current = { part, el: document.activeElement as HTMLElement | null };
+  };
   const [codingAgents, setCodingAgents] = useState(false);
   const [codingProvider, setCodingProvider] =
     useState<CodingProviderChoice>('claude');
@@ -890,6 +903,27 @@ export function WorkspaceDialog({
     // Once more when the connectors are there: they come in above the Spaces.
     if (connectorsState !== 'loading') linkedSection.current = undefined;
   }, [connectorsState]);
+  // After a successful Retry, hand focus to the loaded section's first control — but only if
+  // focus was still on the Retry button (or dropped to the body once it unmounted).
+  useEffect(() => {
+    const src = retrySource.current;
+    if (!src) return;
+    const loaded =
+      src.part === 'rules'
+        ? rules.loaded
+        : src.part === 'connectors'
+          ? connectorSet.loaded
+          : team.loaded;
+    if (!loaded) return;
+    retrySource.current = null;
+    const active = document.activeElement as HTMLElement | null;
+    if (active && active !== document.body && active !== src.el) return;
+    const section = document.getElementById?.(`dot-sec-${src.part}`);
+    const target = section?.querySelector(
+      'input, select, textarea, button, a[href]',
+    ) as HTMLElement | null | undefined;
+    target?.focus();
+  }, [rules.loaded, connectorSet.loaded, team.loaded]);
   // Every Dot needs a Space. The browser says so when the form is saved without one.
   const firstSpace = useRef<HTMLInputElement>(null);
   useEffect(() => {
@@ -1411,7 +1445,11 @@ export function WorkspaceDialog({
                 </DotPage>
                 <DotPage id="rules" at={pages.page}>
                   <DotSection id="rules" title={DOT_PAGES.rules.title} unseen>
-                    <DotSetStatus name="rules" set={rules} />
+                    <DotSetStatus
+                      name="rules"
+                      set={rules}
+                      onRetry={registerRetry('rules')}
+                    />
                     <DotRulesEditor
                       value={rules.value}
                       mode={hasFull ? 'off' : approvalMode}
@@ -1430,7 +1468,11 @@ export function WorkspaceDialog({
                 <DotPage id="use" at={pages.page}>
                   {hasFull && <OwnSettingsNote name={dotName} />}
                   <DotSection id="connectors" title="Connectors">
-                    <DotSetStatus name="connectors" set={connectorSet} />
+                    <DotSetStatus
+                      name="connectors"
+                      set={connectorSet}
+                      onRetry={registerRetry('connectors')}
+                    />
                     {connectorSet.loaded && (
                       <DotConnectorGrants
                         connectors={connectors}
@@ -1581,7 +1623,11 @@ export function WorkspaceDialog({
                     title="Can hand work to"
                     description="It may write to these Dots without asking you"
                   >
-                    <DotSetStatus name="teammates" set={team} />
+                    <DotSetStatus
+                      name="teammates"
+                      set={team}
+                      onRetry={registerRetry('team')}
+                    />
                     {/* A new key after Retry: the field loads its locked rows itself. */}
                     <DotDelegatesField
                       key={team.attempt}
