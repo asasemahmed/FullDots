@@ -2,6 +2,7 @@
 import {
   useCallback,
   useEffect,
+  useRef,
   useState,
   type ClipboardEvent,
   type ReactNode,
@@ -13,10 +14,13 @@ import {
   SKILL_TEXT_MAX,
   readSkillFile,
   type Skill,
+  type SkillDraft,
   type SkillInput,
 } from '../../shared/skills';
-import type { Dot } from '../../shared/types';
+import { sourcesText } from '../../shared/outside-text';
+import type { Conversation, Dot } from '../../shared/types';
 import { api } from '../api';
+import { WorkingLine } from '../thinking/Thinking';
 import { ReadyMadeSkills } from './ReadyMadeSkills';
 import { guide } from '../../shared/links';
 import '../palette/palette.css';
@@ -31,16 +35,23 @@ const BLANK: SkillInput = {
   dotIds: [],
 };
 
+/** The conversation to write a skill from. */
+export type SkillChat = Pick<Conversation, 'id' | 'title'>;
+/** Where the text in the form came from, when that was a conversation. */
+type Origin = Pick<SkillDraft, 'outside' | 'shortened'> & { title: string };
+
 const reason = (error: unknown, otherwise: string) =>
   error instanceof Error ? error.message : otherwise;
 
 function SkillForm({
   skill,
+  from,
   dots,
   onSave,
   onClose,
 }: {
   skill: SkillInput;
+  from?: Origin;
   /** The Dots that can read skills. */
   dots: Dot[];
   onSave: (skill: SkillInput) => Promise<void>;
@@ -78,6 +89,13 @@ function SkillForm({
   // Not a <form>: this sits inside the form of the Settings dialog.
   return (
     <div className="pr-form" role="group" aria-label="Skill">
+      {from && (
+        <p className="pr-hint">
+          Written from the chat “{from.title}”
+          {from.shortened && ', which is long, so parts of it were left out'}.
+          Read it and change what you like. It is stored when you save it.
+        </p>
+      )}
       <label>
         Name
         <input
@@ -125,6 +143,12 @@ function SkillForm({
         />
         <span>
           Somebody else wrote this
+          {!!from?.outside.length && (
+            <small className="skill-outside">
+              The chat holds text from outside: {sourcesText(from.outside)}.
+              Some of it can be in here.
+            </small>
+          )}
           <small>
             Read all of it first: it can hold words that steer a Dot. A Dot with
             this skill asks you before it sends anything out, until you trust
@@ -173,9 +197,26 @@ function SkillForm({
   );
 }
 
-export function SkillsSettings({ dots }: { dots: Dot[] }) {
+export function SkillsSettings({
+  dots,
+  chat,
+}: {
+  dots: Dot[];
+  /** A new object for each time the owner asks for a skill from a conversation. */
+  chat?: SkillChat;
+}) {
   const [skills, setSkills] = useState<Skill[]>();
-  const [editing, setEditing] = useState<{ id?: string; skill: SkillInput }>();
+  const [editing, setEditing] = useState<{
+    id?: string;
+    skill: SkillInput;
+    from?: Origin;
+  }>();
+  /** The conversation that a Dot reads now, or could not make a skill from. */
+  const [source, setSource] = useState<{
+    chat: SkillChat;
+    /** Missing once it failed. */
+    stop?: AbortController;
+  }>();
   const [error, setError] = useState('');
   const [link, setLink] = useState('');
   const [fetching, setFetching] = useState(false);
@@ -190,10 +231,53 @@ export function SkillsSettings({ dots }: { dots: Dot[] }) {
   }, []);
   useEffect(() => void load(), [load]);
 
+  const stopWriting = () => {
+    source?.stop?.abort();
+    setSource(undefined);
+  };
   const open = (skill: SkillInput, id?: string) => {
     setError('');
+    // A late answer must not take the place of what the owner opened meanwhile.
+    stopWriting();
     setEditing({ id, skill });
   };
+  const writeFrom = async (chat: SkillChat) => {
+    const stop = new AbortController();
+    setError('');
+    setEditing(undefined);
+    setSource({ chat, stop });
+    try {
+      const { skill, ...found } = await api<SkillDraft>(
+        `/conversations/${encodeURIComponent(chat.id)}/skill`,
+        'POST',
+        undefined,
+        stop.signal,
+      );
+      if (stop.signal.aborted) return;
+      setSource(undefined);
+      setEditing({ skill, from: { ...found, title: chat.title } });
+    } catch (e) {
+      if (stop.signal.aborted) return;
+      setSource({ chat });
+      setError(reason(e, 'Could not write a skill from this chat.'));
+    }
+  };
+  // The page stays loaded, and effects run again each time it is shown. Each wish counts once, and its Dot goes on
+  // reading while the owner looks at something else.
+  const taken = useRef<SkillChat>(undefined);
+  useEffect(() => {
+    if (!chat || taken.current === chat) return;
+    taken.current = chat;
+    if (
+      editing &&
+      !window.confirm(
+        'Close the skill that is open? What you changed in it is not saved.',
+      )
+    )
+      return;
+    source?.stop?.abort();
+    void writeFrom(chat);
+  }, [chat]);
   const openFile = async (file: File | undefined) => {
     if (!file) return;
     // Four bytes for a character at most, and some room for what stands at the top.
@@ -267,10 +351,23 @@ export function SkillsSettings({ dots }: { dots: Dot[] }) {
         <SkillForm
           key={editing.id ?? 'new'}
           skill={editing.skill}
+          {...(editing.from ? { from: editing.from } : {})}
           dots={readers}
           onSave={save}
           onClose={() => setEditing(undefined)}
         />
+      ) : source?.stop ? (
+        <div className="skill-reading">
+          <WorkingLine label={`Writing a skill from “${source.chat.title}”`} />
+          <button
+            type="button"
+            className="skill-open"
+            autoFocus
+            onClick={stopWriting}
+          >
+            Cancel
+          </button>
+        </div>
       ) : (
         <div className="skill-start">
           <button type="button" className="pr-add" onClick={() => open(BLANK)}>
@@ -318,6 +415,15 @@ export function SkillsSettings({ dots }: { dots: Dot[] }) {
       {error && (
         <p className="pr-error" role="alert">
           {error}
+          {source && !source.stop && (
+            <button
+              type="button"
+              className="skill-again"
+              onClick={() => void writeFrom(source.chat)}
+            >
+              Try again
+            </button>
+          )}
         </p>
       )}
       {!editing && !!skills?.length && (
@@ -363,7 +469,7 @@ export function SkillsSettings({ dots }: { dots: Dot[] }) {
           ))}
         </ul>
       )}
-      {!editing && skills && !skills.length && (
+      {!editing && !source?.stop && skills && !skills.length && (
         <div className="pr-empty">
           <strong>No skills yet.</strong>
           How you write an offer, answer a complaint or check an invoice:

@@ -19,6 +19,17 @@ You can change, turn off or delete a skill at any time. It counts from the next 
 
 A skill does not replace the role of a Dot. The role says who the Dot is and goes along with every message. A skill is for one kind of job, and several Dots can share it.
 
+### From a chat
+
+You corrected a Dot three times, and now the offer is right. Open the **…** menu of that chat in the sidebar and choose **Save as a skill**. The Dot of the chat writes down how the job was done in the end, with your corrections built into the steps, and FullDots opens the form of a new skill with that text. The skill is turned on for this Dot. Read it, change what you like, and press **Save skill**. Nothing is stored before that, and **Cancel** throws it away.
+
+- **What the model gets.** Your messages in the chat, the replies of the Dots and the names of the tools they used, in one call to the model of this Dot. Results of tools and the content of attached files are not sent again. The call has no tools, so it can only write text, and it counts toward the token budget of the Dot.
+- **Long chats.** The first message and the newest ones are read, up to about 24,000 tokens, or half of what the model can read when that is less. The form says when parts were left out.
+- **Names and prices** of this one job should not be in a skill, and the Dot is told to leave them out. Check that before you save it.
+- **Text from outside.** When the chat has read some, such as an email, a web page or an attached file, or comes from ChatGPT or Claude, words of others can be in the steps. The form then names where it came from, and **Somebody else wrote this** is on. See [Skills written by others](#skills-written-by-others).
+
+The entry is missing for an empty chat, and for a Dot that works through [your own agent](AGENTS.md). When the Dot is paused or over its token budget, FullDots says so and asks no model.
+
 ### Ready-made
 
 **Store → Skills** lists a few skills that come with FullDots. **Open** one, change what you do differently, choose the Dots and save it. From then on it is yours, and an update of FullDots does not change it.
@@ -59,7 +70,7 @@ FullDots reads `name`, `description` and the text below them. It is only this te
 
 ## What a skill cannot do
 
-A skill is text that a model reads. It gives a Dot no tools, no connectors and no access to a Space, and it changes no approval mode and no rule. FullDots checks each action the same way with and without it, whatever the skill says. No Dot can add, change or turn on a skill.
+A skill is text that a model reads. It gives a Dot no tools, no connectors and no access to a Space, and it changes no approval mode and no rule. FullDots checks each action the same way with and without it, whatever the skill says. No Dot can add, change or turn on a skill. When you [save a chat as a skill](#from-a-chat), a Dot writes the text, and you add it.
 
 ## Skills written by others
 
@@ -78,4 +89,4 @@ A skill from the internet is a text by a stranger that your Dot is told to follo
 - A [Dot pack](TEAMS.md#share-a-dot) does not hold skills.
 - A Dot can overlook a skill or follow it only in part, as with any instruction. Rules and approvals are what holds.
 
-API: `GET /api/skills`, `POST /api/skills` and `PUT /api/skills/:id` (`{ name, description, text, fromOthers, dotIds }`), `DELETE /api/skills/:id`, and `POST /api/skills/from-link` (`{ link }`), which reads a skill from GitHub and stores nothing.
+API: `GET /api/skills`, `POST /api/skills` and `PUT /api/skills/:id` (`{ name, description, text, fromOthers, dotIds }`), `DELETE /api/skills/:id`, `POST /api/skills/from-link` (`{ link }`), which reads a skill from GitHub and stores nothing, and `POST /api/conversations/:id/skill`, which has a Dot write one from a chat (`{ skill, outside, shortened }`) and stores nothing.

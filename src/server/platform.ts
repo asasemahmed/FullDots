@@ -5,6 +5,7 @@ import { defaultLimits } from './limits.js';
 import { PageService } from './page-service.js';
 import { PracticeService } from './practice-service.js';
 import { LessonService } from './lessons/service.js';
+import { SkillFromChat } from './skills/from-chat.js';
 import { BookmarkService } from './bookmark-service.js';
 import { BriefService } from './brief/service.js';
 import { inboxSnapshot } from './inbox-routes.js';
@@ -116,6 +117,7 @@ export class Platform {
   /** One model call that can only write text. */
   readonly write: Writer;
   readonly lessons: LessonService;
+  readonly skillFromChat: SkillFromChat;
   readonly bookmarks: BookmarkService;
   /** The steps of repeating tasks that no longer need the model. */
   readonly byHeart: ByHeart;
@@ -368,6 +370,14 @@ export class Platform {
     this.lessons = new LessonService({
       ...documents,
       settings: () => store.settings(),
+    });
+    this.skillFromChat = new SkillFromChat({
+      ...documents,
+      messages: (threadId) => this.runner.getThreadMessages(threadId),
+      authors: (threadId) => this.runner.authors(threadId),
+      contextTokens: (dot) =>
+        this.models.contextLength(this.models.forDot(dot).resolved),
+      allPaused: () => store.settings().paused,
     });
     this.bookmarks = new BookmarkService({
       workspace,

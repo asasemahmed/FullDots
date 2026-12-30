@@ -156,15 +156,15 @@ export function fileSource(
   return [aFile(name ?? file ?? asked.name ?? asked.path)];
 }
 
+type StoredMessages = readonly {
+  role: string;
+  content?: unknown;
+  toolCalls?: { id: string; function: { name: string; arguments: string } }[];
+  toolCallId?: string;
+}[];
+
 /** The files a conversation holds already: attached by the owner, or read before FullDots noted that. */
-export function filesInChat(
-  messages: readonly {
-    role: string;
-    content?: unknown;
-    toolCalls?: { id: string; function: { name: string; arguments: string } }[];
-    toolCallId?: string;
-  }[],
-): OutsideSource[] {
+export function filesInChat(messages: StoredMessages): OutsideSource[] {
   const calls = new Map(
     messages.flatMap(({ toolCalls }) =>
       (toolCalls ?? []).map((call) => [call.id, call.function] as const),
@@ -275,3 +275,17 @@ export function opensUnread(
     );
   });
 }
+
+/** The same for everything that its tools brought in. */
+export const readInChat = (messages: StoredMessages): OutsideSource[] => [
+  ...filesInChat(messages),
+  ...messages.flatMap(({ toolCalls }) =>
+    (toolCalls ?? []).flatMap(({ function: { name, arguments: given } }) => {
+      const args = parsed(given);
+      return sourcesOf(
+        { tool: name, args },
+        typeof args.url === 'string' ? args.url : undefined,
+      );
+    }),
+  ),
+];
