@@ -10,6 +10,10 @@ All notable changes to FullDots are listed here. The project follows [Semantic V
 
 - **Health Vietnam in the Store.** A connector with health guides, calculators and a directory of clinics in Vietnam. It needs no sign-in and can only read. See [Presets](CONNECTORS.md#presets).
 
+### Fixed
+
+- **Reading further up in a chat.** When a Dot finished its reply, the chat jumped to the end and you lost your place. Now it stays where you read, and goes to the end when you are there already or send a message ([#311](https://github.com/asasemahmed/FullDots/issues/311)).
+
 ## 2.16.0 (2026-12-29)
 
 Your Dots can write to each other and answer, you can give a Dot you trust Full access, and you connect a service with one click in the chat.

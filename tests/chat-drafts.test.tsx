@@ -781,6 +781,44 @@ describe('behind another page', () => {
   });
 });
 
+describe('the end of a reply', () => {
+  /** What the owner sees while the Dot writes: `scrollTop` from the top of 2000 px, 500 of them on screen. */
+  const readAt = (scrollTop: number) =>
+    act(async () =>
+      view.root.findByProps({ className: 'chat-transcript' }).props.onScroll({
+        currentTarget: { scrollHeight: 2000, scrollTop, clientHeight: 500 },
+      }),
+    );
+  /** How often the chat goes to its end when a reply is finished. */
+  const scrollsAtTheEnd = async (scrollTop: number) => {
+    server.slow = true;
+    await type('Take your time');
+    await send();
+    await readAt(scrollTop);
+    const before = scrolls;
+    await act(async () => server.finish());
+    await settle();
+    expect(transcript()).toBe('Take your time | Ok');
+    return scrolls - before;
+  };
+
+  it('leaves an owner who reads further up where they are', async () => {
+    expect(await scrollsAtTheEnd(100)).toBe(0);
+  });
+
+  it('is shown to an owner who is at the end', async () => {
+    expect(await scrollsAtTheEnd(1500)).toBeGreaterThan(0);
+  });
+
+  it('is where the next message of the owner goes, also from further up', async () => {
+    await readAt(100);
+    const before = scrolls;
+    await type('One more thing');
+    await send();
+    expect(scrolls).toBeGreaterThan(before);
+  });
+});
+
 describe('the list of what a turn did', () => {
   // It comes after the reply, when the chat has already gone to its end.
   const scrollsForList = async (scrollTop: number) => {

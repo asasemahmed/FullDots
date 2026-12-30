@@ -394,6 +394,8 @@ export function Chat({
       if (from === 'queued') giveBackText();
       return;
     }
+    // The owner's own message is at the end, also when they read further up.
+    followOutput.current = true;
     if (from === 'typed') setDraft('');
     let message = text;
     if (files.length) {
@@ -458,10 +460,6 @@ export function Chat({
       void send(initialPrompt, 'first');
     }
   }, [idle, initialPrompt]);
-  useEffect(() => {
-    followOutput.current = true;
-    bottom.current?.scrollIntoView({ behavior: 'instant', block: 'end' });
-  }, [agent.messages.length, running]);
   // The runtime streams a whole turn into one assistant message, so text and
   // tool calls grow without the message count changing. Keep the newest reply
   // in view while the reader is at the bottom, but never fight a scroll-up.
@@ -483,7 +481,8 @@ export function Chat({
     if (shown && followOutput.current)
       bottom.current?.scrollIntoView({ behavior: 'instant', block: 'end' });
   };
-  useEffect(follow, [growth, shown, receipts]);
+  // Also when a turn begins or ends: the line that says so comes and goes.
+  useEffect(follow, [growth, shown, receipts, running]);
   useEffect(() => {
     if (paused && voice.status !== 'idle') void voice.end();
   }, [paused]);
@@ -719,6 +718,7 @@ export function Chat({
   // Retry sends the owner's message again as a new turn; the earlier answer stays (folded).
   const retry = (message: Message) => {
     if (working || !loaded || !contextReady || paused) return;
+    followOutput.current = true;
     // In a group chat it was for one Dot, which may not be the host of the chat.
     const to = addressedTo(message);
     if (to && typeof message.content === 'string')
