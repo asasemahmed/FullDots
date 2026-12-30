@@ -1,0 +1,327 @@
+/* Connecting a first model (ConnectStart.tsx). */
+.template-app .new-conversation:has(.connect) {
+  /* Taller than a small window: it scrolls then, instead of going under the bar at the top. */
+  justify-content: safe center;
+  padding-block: 24px;
+}
+.connect {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  width: 100%;
+  max-width: 620px;
+  margin: 0 auto;
+  color: var(--text);
+}
+.connect-dot {
+  align-self: center;
+  width: 92px;
+  height: 92px;
+}
+.connect-dot .mascot,
+.connect-dot svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.connect-head,
+.connect-wait {
+  text-align: center;
+}
+.connect-head p {
+  margin: 0 0 6px;
+  color: var(--text-muted);
+  font-size: 14px;
+}
+.connect h1 {
+  margin: 0;
+  font-size: clamp(23px, 3vw, 30px);
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  line-height: 1.2;
+  text-wrap: balance;
+  outline: none;
+}
+.connect-head .connect-ok {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--accent);
+}
+.connect-code {
+  margin: 14px 0 0;
+  color: var(--text-muted);
+  font-size: 14px;
+}
+.connect-code strong {
+  display: block;
+  margin-top: 4px;
+  color: var(--text);
+  font: 600 24px/1.3 var(--font-mono, ui-monospace, monospace);
+  letter-spacing: 0.08em;
+}
+.connect-note {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin: 10px 0 18px;
+  color: var(--text-muted);
+  font-size: 14px;
+}
+.connect-problem {
+  margin: 0;
+  padding: 10px 14px;
+  border: 1px solid color-mix(in srgb, var(--danger) 40%, transparent);
+  border-radius: 12px;
+  color: var(--danger);
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.connect-ways {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr));
+  gap: 10px;
+}
+.connect-way {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 72px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color var(--dur-fast),
+    background var(--dur-fast);
+}
+.connect-way:hover:not(:disabled) {
+  border-color: var(--accent);
+  background: var(--accent-soft-bg);
+}
+.connect-way:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.connect-way > span:nth-child(2) {
+  flex: 1;
+  min-width: 0;
+}
+.connect-way strong,
+.connect-way small {
+  display: block;
+}
+.connect-way strong {
+  font-size: 14px;
+  font-weight: 600;
+}
+.connect-way small {
+  margin-top: 2px;
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 1.4;
+}
+.connect-way > svg {
+  flex: none;
+  color: var(--text-muted);
+}
+.connect-key fieldset {
+  min-width: 0;
+  margin: 0 0 12px;
+  padding: 0;
+  border: 0;
+}
+.connect-key legend {
+  margin-bottom: 10px;
+  padding: 0;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+.connect-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.connect-chip {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 34px;
+  padding: 0 12px 0 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--text);
+  font-size: 13px;
+  cursor: pointer;
+}
+button.connect-chip {
+  padding: 0 12px;
+  color: var(--text-muted);
+}
+.connect-chip:hover {
+  border-color: var(--text-muted);
+}
+.connect-chip input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.connect-chip:has(:checked) {
+  border-color: var(--accent);
+  background: var(--accent-soft-bg);
+}
+.connect-chip:has(:focus-visible) {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+.connect-field {
+  display: flex;
+  gap: 8px;
+}
+.connect-field input,
+.connect-search {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+  height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+}
+.connect-go {
+  height: 44px;
+  padding: 0 20px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--accent-solid);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.connect-go:hover:not(:disabled) {
+  background: var(--accent-solid-hover);
+}
+.connect-go:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.connect-hint {
+  margin: 8px 0 0;
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 1.6;
+}
+.connect-hint a {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--accent);
+}
+.connect-foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px 18px;
+  margin: 0;
+}
+.connect-foot button,
+.connect-quiet {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-muted);
+  font-size: 13px;
+  text-decoration: none;
+  cursor: pointer;
+}
+.connect-foot button:hover,
+.connect-quiet:hover {
+  color: var(--text);
+  text-decoration: underline;
+}
+.connect-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 18px;
+}
+.connect-wait .connect-row {
+  justify-content: center;
+}
+.connect-models {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.connect-search {
+  flex: none;
+}
+.connect-list {
+  max-height: min(320px, 38vh);
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+.connect-list:empty {
+  display: none;
+}
+.connect-model {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  padding: 7px 14px;
+  cursor: pointer;
+}
+.connect-model + .connect-model {
+  border-top: 1px solid var(--line);
+}
+.connect-model:has(:checked) {
+  background: var(--accent-soft-bg);
+}
+.connect .connect-model input {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--accent-solid);
+}
+.connect-model span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.connect-model strong,
+.connect-model small {
+  display: block;
+}
+.connect-model strong {
+  font-size: 13.5px;
+  font-weight: 500;
+}
+.connect-model small,
+.connect-model em {
+  color: var(--text-muted);
+  font-size: 12px;
+  font-style: normal;
+}

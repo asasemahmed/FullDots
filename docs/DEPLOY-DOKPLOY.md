@@ -1,5 +1,7 @@
 # Deploy FullDots on Dokploy
 
+[Read this on the website](https://fulldots.asemahmed.com/docs/deploy-dokploy/)
+
 [Dokploy](https://dokploy.com) is a self-hosted platform that builds and runs Docker apps on your own server. It gives HTTPS, domains, environment variables and redeploys on every push to GitHub. This guide deploys FullDots from your GitHub repository with `compose.dokploy.yml`.
 
 ## What you get
@@ -135,11 +137,4 @@ Releases also publish the app and page reader images for `linux/amd64` and `linu
 
 ## Troubleshooting
 
-- **The deploy stops at once with "Set OWNER_TOKEN…" (or `APP_ORIGIN`, `BROWSER_SECRET`).** The variable is missing from the Environment tab.
-- **The page loads but says "Enter your owner access token".** That is the lock screen. Enter `OWNER_TOKEN`.
-- **"Cross-origin requests are not allowed" or "Unrecognized host".** `APP_ORIGIN` does not match the address in your browser exactly.
-- **No HTTPS certificate.** The DNS record does not point to the server yet, or ports 80 and 443 are closed in the server's firewall.
-- **"The AI provider is overloaded right now".** The model provider is busy. FullDots already retried. Try again shortly or choose another model.
-- **"DuckDuckGo is blocking searches from this server's IP address".** Turn on private search (section 7). Waiting does not help.
-- **"Could not reach SearXNG at http://searxng:8080".** `COMPOSE_PROFILES` does not include `search`, or the `searxng` container is not running. Check its logs in Dokploy.
-- **A Dot's computer shows as unavailable.** Check that `COMPOSE_PROFILES=computers` is set, that both computer tokens are set, and that `computer-supervisor` is healthy in Dokploy.
+See [Problems and fixes](PROBLEMS.md#on-a-server): the deploy stops, the lock screen, the address, the certificate, [Dot computers](PROBLEMS.md#dot-computers) and [web search](PROBLEMS.md#web-search).

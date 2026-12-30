@@ -76,7 +76,7 @@ function fixture(ownerToken?: string, workspacePath = ':memory:') {
     platform,
     ownerToken,
   });
-  return { ws, platform, app, dot: ws.dots()[0] };
+  return { store, ws, platform, app, dot: ws.dots()[0] };
 }
 const json = (method: string, body?: unknown) => ({
   method,
@@ -253,6 +253,32 @@ it('deletes a conversation with its history and links, and nothing else', async 
   ).toBe(404);
 });
 
+it('deletes the routines of a conversation with it, and no other work', async () => {
+  const { store, ws, app, dot } = fixture();
+  ws.bindThread('doomed', dot.id, 'Doomed');
+  ws.bindThread('bystander', dot.id, 'Bystander');
+  const add = (threadId: string, kind: 'repeat' | 'goal' | 'event') => {
+    const { id } = store.createTask('Look at the page.', {
+      kind,
+      ...(kind === 'event' ? {} : { intervalSeconds: 3600 }),
+    });
+    ws.bindTask(id, threadId);
+    return id;
+  };
+  const daily = add('doomed', 'repeat');
+  const goal = add('doomed', 'goal');
+  store.action(goal, 'pause');
+  const event = add('doomed', 'event');
+  const other = add('bystander', 'repeat');
+  expect(
+    (await app.request('/api/conversations/doomed', json('DELETE'))).status,
+  ).toBe(200);
+  expect(store.task(daily)).toBeUndefined();
+  expect(store.task(goal)).toBeUndefined();
+  expect(store.task(event)).toBeDefined();
+  expect(store.task(other)).toMatchObject({ status: 'queued' });
+});
+
 it('refuses to delete a running conversation and removes nothing', async () => {
   const { ws, platform, app, dot } = fixture();
   ws.bindThread('busy', dot.id, 'Busy');
@@ -388,4 +414,30 @@ it('refuses to export a conversation it does not have', async () => {
   expect(await response.json()).toMatchObject({
     error: 'Conversation not found.',
   });
+});
+
+it('exports a conversation as a JSON file', async () => {
+  const { ws, platform, app, dot } = fixture();
+  ws.bindThread('t1', dot.id, 'Plan the launch');
+  await say(platform, 't1', new ReplyAgent(), 'Who are our competitors?');
+  const response = await app.request('/api/conversations/t1/export.json');
+  expect(response.status).toBe(200);
+  expect(response.headers.get('Content-Type')).toBe(
+    'application/json; charset=utf-8',
+  );
+  expect(response.headers.get('Content-Disposition')).toContain(
+    'attachment; filename="Plan the launch.json"',
+  );
+  expect(await response.json()).toMatchObject({
+    format: 'fulldots-conversation',
+    version: 1,
+    title: 'Plan the launch',
+    dots: [{ id: dot.id, name: 'Dot' }],
+    messages: [
+      { role: 'owner', text: 'Who are our competitors?' },
+      { role: 'dot', dotId: dot.id, text: 'Done' },
+    ],
+  });
+  const missing = await app.request('/api/conversations/missing/export.json');
+  expect(missing.status).toBe(404);
 });

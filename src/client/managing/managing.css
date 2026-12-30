@@ -1,0 +1,450 @@
+.change-rows {
+  display: grid;
+  gap: 10px;
+  margin: 12px 0 0;
+}
+.change-rows > div {
+  display: grid;
+  grid-template-columns: 92px minmax(0, 1fr);
+  gap: 2px 12px;
+}
+.change-rows dt {
+  color: var(--muted);
+  font-size: var(--text-sm);
+  line-height: 1.55;
+}
+.change-rows dd {
+  min-width: 0;
+  max-height: 320px;
+  margin: 0;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  color: var(--text);
+  font-size: var(--text-md);
+  line-height: 1.5;
+  white-space: pre-wrap;
+}
+/* A finger that scrolls the page must not be caught in every piece. */
+.change-parts .change-rows dd {
+  max-height: none;
+  overflow: visible;
+}
+.change-rows dd > .approval-link {
+  display: flex;
+  margin-top: 4px;
+}
+.change-rows .text-comparison {
+  white-space: normal;
+}
+.change-before,
+.change-after {
+  display: block;
+}
+.change-before {
+  color: var(--muted);
+}
+.change-after {
+  font-weight: 600;
+}
+.change-before small,
+.change-after small {
+  display: inline-block;
+  min-width: 46px;
+  color: var(--muted);
+  font-size: var(--text-sm);
+  font-weight: 400;
+}
+.change-rows + .approval-final {
+  margin-top: 12px;
+}
+.connect-card {
+  display: grid;
+  gap: 12px;
+  margin: 4px 0 18px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+  font-size: var(--text-md);
+}
+.connect-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+.connect-head > div {
+  display: grid;
+  flex: 1 1 200px;
+  justify-items: start;
+  gap: 2px;
+  text-align: start;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.connect-head > div > span {
+  color: var(--muted);
+}
+.connect-head .connect-host {
+  font-size: var(--text-sm);
+}
+.connect-card .connect-button {
+  padding: 8px 16px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--solid-1);
+  color: var(--on-solid);
+  font-size: var(--text-md);
+  font-weight: 600;
+  text-decoration: none;
+}
+.connect-card .connect-button:hover:not(:disabled) {
+  background: var(--solid-2);
+}
+.connect-card .connect-button:disabled {
+  opacity: 0.45;
+}
+:is(.connect-card, .connect-run) :is(.connect-link, a:not(.connect-button)) {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 24px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  text-decoration: none;
+}
+:is(.connect-card, .connect-run)
+  :is(.connect-link, a:not(.connect-button)):hover:not(:disabled) {
+  color: var(--text);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.connect-card:focus {
+  outline: none;
+}
+.connect-card:focus-visible,
+.connect-card :is(button, a, input):focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: 2px;
+}
+.connect-offer {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0 12px;
+}
+.connect-offer > div {
+  display: grid;
+  gap: 2px;
+}
+.connect-offer > div > span {
+  color: var(--muted);
+  font-size: var(--text-md);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.connect-offer > details {
+  grid-column: 2;
+}
+.connect-form {
+  display: grid;
+  gap: 12px;
+}
+.connect-key {
+  display: grid;
+  gap: 6px;
+}
+.connect-key > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+.connect-key label {
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+.connect-key a {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+.connect-key input {
+  width: 100%;
+  min-height: 38px;
+  padding: 8px 12px;
+  border: 1px solid var(--line-2);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-md);
+}
+.connect-key small {
+  color: var(--muted);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.approval-decision .connect-key {
+  margin-top: 14px;
+}
+.connect-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px 16px;
+}
+.connect-more {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+.connect-run,
+.connect-error,
+.connect-none {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-md);
+  line-height: 1.5;
+}
+.connect-run {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+}
+.connect-run > span {
+  flex: 1 1 auto;
+}
+.connect-error {
+  color: var(--red-ink);
+}
+.connect-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+.connect-card .connect-search {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 8px;
+  width: 180px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  color: var(--muted);
+}
+.connect-search:focus-within {
+  border-color: var(--text);
+}
+.connect-card .connect-search input {
+  width: 100%;
+  min-width: 0;
+  min-height: 32px;
+  padding: 0;
+  border: 0;
+  outline: 0 !important;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-md);
+}
+.connect-services {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 8px;
+  max-height: 264px;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+}
+.connect-services button {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: none;
+  color: var(--text);
+  font-size: var(--text-md);
+  font-weight: 500;
+  text-align: start;
+}
+.connect-services button:is(:hover:not(:disabled), [aria-pressed='true']) {
+  border-color: var(--line-2);
+  background: var(--surface-2);
+}
+.connect-services button:disabled {
+  opacity: 0.5;
+}
+.connect-services button > span:last-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@media (max-width: 520px) {
+  .connect-services {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .connect-card .connect-search {
+    width: 100%;
+  }
+}
+/* A link that looks like the button beside it, also where links are underlined. */
+.take-back-actions > a.document-secondary {
+  text-decoration: none;
+}
+.managed-details {
+  margin-top: var(--space-2);
+}
+.managed-details summary {
+  width: fit-content;
+  color: var(--muted);
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+.read-once {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--amber-50);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+}
+.read-once strong {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.read-once p {
+  margin: 4px 0 8px;
+}
+.change-parts {
+  display: grid;
+  gap: 8px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.change-parts > li {
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.change-parts > li[data-out] {
+  border-style: dashed;
+}
+.change-parts > li > :is(label, p) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  margin: 0;
+  color: var(--text);
+  font-size: var(--text-md);
+  font-weight: 400;
+}
+.change-parts > li > label {
+  cursor: pointer;
+}
+.change-parts input[type='checkbox'] {
+  width: 17px;
+  height: 17px;
+  margin: 0;
+  accent-color: var(--solid-1);
+}
+.change-parts strong {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.change-parts li > :is(label, p) > span {
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+.change-parts > li[data-out] strong {
+  color: var(--muted);
+  font-weight: 500;
+}
+.change-parts .change-rows {
+  margin-top: 8px;
+}
+.change-parts + .change-rows {
+  margin-top: 14px;
+}
+.change-later {
+  margin-top: 14px;
+  font-size: var(--text-md);
+  line-height: 1.5;
+}
+.change-later ul {
+  margin: 4px 0 0;
+  padding-left: 18px;
+}
+.approval-card .try-role-open {
+  min-height: 32px;
+  margin-top: 10px;
+  padding: 5px 12px;
+  font-size: var(--text-sm);
+}
+.try-role {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+}
+.try-role > label {
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+.try-role textarea {
+  width: 100%;
+  padding: 9px 11px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-md);
+  resize: vertical;
+}
+.try-role-start {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+}
+.try-role-start > span {
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+.try-role-answer {
+  max-height: 360px;
+  padding: 2px 0 2px 14px;
+  border-left: 2px solid var(--line-2);
+  overflow: auto;
+  font-size: var(--text-md);
+  line-height: 1.55;
+}
+@media (max-width: 520px) {
+  .change-rows > div {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

@@ -1,0 +1,190 @@
+/* Pictures a Dot found on the web (PictureGallery.tsx). */
+.chat-pictures {
+  display: grid;
+  flex: 0 0 auto;
+  grid-template-columns: 7fr 5fr;
+  grid-template-rows: 1fr 1fr;
+  gap: 6px;
+  width: 100%;
+  max-width: 640px;
+  aspect-ratio: 16 / 10;
+  overflow: hidden;
+  border-radius: 18px;
+}
+.chat-pictures[data-count='1'] {
+  grid-template: 1fr / 1fr;
+}
+.chat-pictures[data-count='2'] {
+  grid-template: 1fr / 1fr 1fr;
+}
+.chat-pictures[data-count='3'] > :first-child {
+  grid-row: span 2;
+}
+.chat-pictures .chat-picture {
+  position: relative;
+  display: block;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 0;
+  background-color: var(--surface-4);
+  cursor: zoom-in;
+}
+.chat-picture:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+.chat-picture img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  animation: picture-in 0.5s var(--ease-out);
+  transition: transform 0.5s var(--ease-out);
+}
+.chat-picture:hover img {
+  transform: scale(1.03);
+}
+.chat-pictures .chat-picture-loading,
+.picture-viewer .chat-picture-loading {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(
+      90deg,
+      var(--surface-4) 35%,
+      var(--surface-6) 50%,
+      var(--surface-4) 65%
+    )
+    100% 0 / 240% 100%;
+  animation: picture-sweep 1.6s linear infinite;
+}
+.chat-picture-missing {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 100%;
+  padding: 8px;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+.chat-picture-more {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  padding: 3px 9px;
+  border-radius: var(--radius-pill);
+  background: rgb(0 0 0 / 0.65);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+/* The viewer is dark in both themes, like a light table. */
+.picture-viewer {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  background: rgb(10 10 10 / 0.88);
+  color: #f2f2f2;
+  animation: picture-in 0.2s var(--ease-out);
+}
+.picture-viewer:focus {
+  outline: none;
+}
+.picture-viewer-bar {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: min(960px, 100%);
+  margin: 0 auto;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.picture-viewer-bar a {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: inherit;
+}
+.picture-viewer-bar a span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.picture-viewer-bar a svg {
+  flex-shrink: 0;
+}
+.picture-viewer button {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgb(255 255 255 / 0.12);
+  color: inherit;
+  cursor: pointer;
+}
+.picture-viewer button:hover {
+  background: rgb(255 255 255 / 0.22);
+}
+.picture-viewer :is(a, button):focus-visible {
+  outline: 2px solid #ffffff;
+  outline-offset: 2px;
+}
+.picture-viewer-stage {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  min-height: 0;
+  pointer-events: none;
+}
+.picture-viewer-stage > * {
+  pointer-events: auto;
+}
+.picture-viewer-frame {
+  width: min(760px, 100%);
+  height: min(70dvh, 620px);
+  min-width: 0;
+}
+.picture-viewer-frame img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  animation: picture-in 0.25s var(--ease-out);
+}
+@keyframes picture-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes picture-sweep {
+  to {
+    background-position: 0 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .chat-picture img,
+  .picture-viewer,
+  .picture-viewer-frame img,
+  .chat-pictures .chat-picture-loading,
+  .picture-viewer .chat-picture-loading {
+    animation: none;
+    transition: none;
+  }
+}

@@ -34,7 +34,7 @@ it('reads the team depth, 2 by default and at most 5', () => {
 });
 
 it('reads the delegation timeout and the result batch window', () => {
-  expect(readLimits({}).delegationTimeoutMs).toBe(300_000);
+  expect(readLimits({}).delegationTimeoutMs).toBe(NO_TIME_LIMIT_MS);
   expect(readLimits({ DELEGATION_TIMEOUT: '600' }).delegationTimeoutMs).toBe(
     600_000,
   );
@@ -44,6 +44,11 @@ it('reads the delegation timeout and the result batch window', () => {
   expect(() => readLimits({ DELEGATION_TIMEOUT: '7201' })).toThrow(
     'DELEGATION_TIMEOUT',
   );
+  expect(readIntegrationSettings({}).teamMessagesMax).toBe(20);
+  expect(
+    readIntegrationSettings({ TEAM_MESSAGES_MAX: '5' }).teamMessagesMax,
+  ).toBe(5);
+  expect(() => readIntegrationSettings({ TEAM_MESSAGES_MAX: '0' })).toThrow();
   expect(readIntegrationSettings({}).teamResultBatchMs).toBe(1500);
   expect(
     readIntegrationSettings({ TEAM_RESULT_BATCH_MS: '0' }).teamResultBatchMs,

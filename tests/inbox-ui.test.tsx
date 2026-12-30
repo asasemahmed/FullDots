@@ -102,14 +102,21 @@ const item = (patch: Partial<InboxItem>): InboxItem => ({
 });
 const inbox: InboxResponse = {
   counts: {
+    reminders: 0,
+    voice: 0,
     approvals: 1,
+    toSign: 0,
     handoffs: 1,
     questions: 1,
     results: 1,
     unread: 1,
     needsYou: 3,
   },
+  brief: { clock: null, latest: null },
+  reminders: { due: [], coming: [] },
+  voiceNotes: [],
   approvals: [approval],
+  folders: [],
   handoffs: [handoff],
   questions: [item({})],
   memory: [],
@@ -221,9 +228,14 @@ const renderInbox = (data?: InboxResponse) =>
       onTakeOver={noop}
       onDismissHandoff={noop}
       onAnswer={noop}
+      onChoose={noop}
       onArchive={noop}
       onSaveNote={noop}
       onRead={noop}
+      onSigned={noop}
+      onBrief={noop}
+      reminders={{ add: noop, change: noop, remove: noop }}
+      voiceNotes={{ correct: noop, remove: noop, keep: noop, discard: noop }}
       notifications={<span>switch</span>}
     />,
   );
@@ -263,17 +275,39 @@ describe('Inbox view', () => {
     expect(html).toContain('Scout');
   });
 
+  it('closes requests that only repeat each other, each with its own decision inside', () => {
+    const repeated = ['a1', 'a2', 'a3'].map((id) => ({ ...approval, id }));
+    const html = renderInbox({ ...inbox, approvals: repeated });
+    expect(html).toContain('3 requests from Scout: computer exec');
+    expect(html).toContain('<details class="inbox-alike"><summary><svg');
+    expect(html.match(/>Approve</g)).toHaveLength(3);
+    const whatsNew = [{ kind: 'website' as const, text: 'a.com' }];
+    expect(
+      renderInbox({
+        ...inbox,
+        approvals: [{ ...repeated[0]!, whatsNew }, ...repeated.slice(1)],
+      }),
+    ).not.toContain('inbox-alike');
+  });
+
   it('shows an all-clear state when nothing is there, and a loading line before the first load', () => {
     const empty: InboxResponse = {
       counts: {
+        reminders: 0,
+        voice: 0,
         approvals: 0,
+        toSign: 0,
         handoffs: 0,
         questions: 0,
         results: 0,
         unread: 0,
         needsYou: 0,
       },
+      brief: { clock: null, latest: null },
+      reminders: { due: [], coming: [] },
+      voiceNotes: [],
       approvals: [],
+      folders: [],
       handoffs: [],
       questions: [],
       memory: [],
@@ -290,6 +324,7 @@ describe('Inbox view', () => {
     const html = renderInbox({
       ...inbox,
       approvals: [],
+      folders: [],
       handoffs: [],
       questions: [],
       results: [item({ id: 'r2', kind: 'result', text: 'Done.', readAt: 5 })],
@@ -316,6 +351,7 @@ const missionDot = (patch: Partial<MissionDot>): MissionDot => ({
 
 describe('Mission control view', () => {
   const mission: MissionResponse = {
+    parked: [],
     dots: [
       missionDot({
         state: 'working',
@@ -356,6 +392,7 @@ describe('Mission control view', () => {
       onTogglePause={() => {}}
       onStop={() => {}}
       onOpenInbox={() => {}}
+      onOpenThread={() => {}}
     />,
   );
 

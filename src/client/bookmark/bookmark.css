@@ -1,0 +1,98 @@
+.bookmark {
+  width: min(800px, calc(100% - 32px));
+  margin: 0 auto var(--space-3);
+  padding: 12px 16px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface-raised);
+  font-size: 13.5px;
+}
+.bookmark header {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.bookmark header strong {
+  color: var(--text);
+}
+.bookmark-note {
+  margin: 6px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+.bookmark-note:empty {
+  display: none;
+}
+.bookmark dl {
+  display: grid;
+  gap: 4px;
+  margin: 8px 0 0;
+}
+.bookmark dl > div,
+.bookmark-field {
+  display: grid;
+  grid-template-columns: 130px minmax(0, 1fr);
+  gap: 10px;
+  align-items: baseline;
+}
+.bookmark dt,
+.bookmark-field label {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.bookmark dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.bookmark-field {
+  margin-top: 6px;
+}
+.bookmark-field input {
+  min-width: 0;
+  min-height: 34px;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+}
+.bookmark-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+.bookmark-actions button {
+  min-height: 32px;
+  padding: 5px 12px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: transparent;
+  color: var(--text);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.bookmark-actions button:hover:not(:disabled) {
+  background: var(--surface);
+}
+.bookmark-actions button.is-primary {
+  border-color: var(--text);
+  background: var(--text);
+  color: var(--surface);
+}
+.bookmark-error {
+  margin: 8px 0 0;
+  color: var(--danger);
+  font-size: 12.5px;
+}
+@media (max-width: 700px) {
+  .bookmark dl > div,
+  .bookmark-field {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+  }
+}

@@ -64,6 +64,8 @@ describe('research adapters', () => {
     expect(String(fetch.mock.calls[0][0])).toContain('duckduckgo.com');
     expect(result.sources[0].url).toBe('https://example.com/a');
     expect(result.text).toBe('Brief.');
+    // Newer models refuse any temperature but their own.
+    expect(String(fetch.mock.calls[2]![1]?.body)).not.toContain('temperature');
   });
   it('grounds model input in browser evidence and returns provider output', async () => {
     const fetch = vi

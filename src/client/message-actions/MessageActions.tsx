@@ -6,6 +6,8 @@ import {
   Pencil,
   Pin,
   RotateCcw,
+  Volume2,
+  VolumeX,
   type LucideIcon,
 } from 'lucide-react';
 import './message-actions.css';
@@ -14,7 +16,7 @@ export interface MessageActionsProps {
   /** `user` is the owner's message; anything else is a Dot's reply. */
   role: string;
   pinned: boolean;
-  /** Offers Retry: only on the owner's last message. */
+  /** Offers Retry: only on the owner's last message and the reply to it. */
   canRetry?: boolean;
   /** Why Retry cannot run right now (a reply is streaming, the Dot is paused, ...). */
   retryBlocked?: string;
@@ -23,6 +25,9 @@ export interface MessageActionsProps {
   onBranch(): void;
   onPin(): void;
   onCopy(): Promise<void> | void;
+  /** Reads the message aloud, or stops that. */
+  onRead?(): void;
+  reading?: boolean;
 }
 
 interface Action {
@@ -49,6 +54,8 @@ export function MessageActions({
   onBranch,
   onPin,
   onCopy,
+  onRead,
+  reading = false,
 }: MessageActionsProps) {
   const [current, setCurrent] = useState(0);
   const [copied, setCopied] = useState(false);
@@ -68,12 +75,15 @@ export function MessageActions({
       icon: Pencil,
       run: onEdit,
     });
-  if (owner && canRetry && onRetry)
+  if (canRetry && onRetry)
     actions.push({
       id: 'retry',
       label: 'Retry',
       hint:
-        retryBlocked ?? 'Send this message again; the answer so far is kept',
+        retryBlocked ??
+        (owner
+          ? 'Send this message again; the answer so far is kept'
+          : 'Ask for another answer; this one is kept'),
       icon: RotateCcw,
       blocked: retryBlocked,
       run: onRetry,
@@ -108,6 +118,15 @@ export function MessageActions({
         ),
     },
   );
+  if (!owner && onRead)
+    actions.push({
+      id: 'read',
+      label: 'Read aloud',
+      hint: reading ? 'Stop reading' : 'Read this aloud',
+      icon: reading ? VolumeX : Volume2,
+      pressed: reading,
+      run: onRead,
+    });
   const focusAt = (index: number) => {
     const next = (index + actions.length) % actions.length;
     setCurrent(next);

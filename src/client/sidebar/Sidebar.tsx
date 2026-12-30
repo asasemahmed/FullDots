@@ -2,62 +2,127 @@ import {
   useEffect,
   useRef,
   useState,
+  type CSSProperties,
   type KeyboardEvent,
-  type ReactNode,
 } from 'react';
 import {
+  Blocks,
+  Bug,
   BookOpen,
+  CalendarDays,
+  ChartNoAxesColumn,
+  CheckCheck,
+  CircleHelp,
+  ChevronDown,
   ChevronRight,
-  Clock3,
-  FolderOpen,
+  Ellipsis,
+  Eye,
+  EyeOff,
+  FastForward,
+  Gift,
   Inbox,
+  Info,
   LayoutGrid,
+  LibraryBig,
+  MailOpen,
+  MessageCircle,
+  MessagesSquare,
   PanelLeftClose,
   PanelLeftOpen,
   Pause,
   Pencil,
+  Pin,
+  PinOff,
   Play,
-  Plug,
   Plus,
   Search,
   Settings2,
   SquarePen,
+  Trash2,
+  UserPlus,
   Users,
+  Workflow,
   X,
+  type LucideIcon,
 } from 'lucide-react';
-import type { Dot, WorkspaceState } from '../../shared/types';
+import type {
+  ConversationSummary,
+  Dot,
+  WorkspaceState,
+} from '../../shared/types';
 import { Mascot, dotLook } from '../Mascot';
-import { SpaceNav } from '../SpaceNav';
 import { ThreadList } from '../ThreadList';
-import type { Dialog } from '../WorkspaceDialog';
-import { MOBILE_QUERY, useMediaQuery, useStoredFlag } from './hooks';
+import type { ExportAction } from '../conversation-export';
+import type { DeleteDialog, Dialog } from '../WorkspaceDialog';
+import {
+  chatRecency,
+  chatWhen,
+  filterChats,
+  latestChat,
+  listableChats,
+  newestFirst,
+} from './chat-groups';
+import {
+  MOBILE_QUERY,
+  useMediaQuery,
+  useStoredFlag,
+  useStoredIds,
+  useWindowHeight,
+} from './hooks';
 import { RowMenu } from './RowMenu';
 import type { DotLive } from './useDotLive';
 import '../sidebar.css';
 import { BrandMark } from '../DotCharacter';
-import { ConnectorLogo } from '../connector-logos';
+import type { NavView, PageName } from '../app-hash';
+import { ColumnSlot, columnOf, type ColumnView } from '../pages/Page';
 import { COMPUTER_STEP_LABELS } from '../../shared/step-label';
 import { shortcutLabel } from '../palette/palette-model';
+import { guide, PROBLEMS, RELEASE_NOTES } from '../../shared/links';
 import { roleLine } from '../room/mentions';
 import { TeamRows, type SidebarTeams } from '../teams/TeamsSection';
 
-export type NavView =
-  'chat' | 'tasks' | 'memories' | 'space' | 'inbox' | 'mission' | 'team';
+const COLUMNS: ColumnView[] = [
+  'tasks',
+  'library',
+  'usage',
+  'store',
+  'settings',
+];
+
+const NONE: ReadonlySet<string> = new Set();
+/** Chats a search in the column lists. */
+const FOUND_MAX = 20;
+/** One place on the rail, and everything on it that is not one of the owner's places, in pixels. */
+const PLACE_PX = 42;
+const RAIL_PX = 336;
+const openLink = (url: string) => window.open(url, '_blank', 'noopener');
+
+/** One icon on the rail. */
+interface Place {
+  view: 'chat' | PageName;
+  label: string;
+  /** What a screen reader says, when it is more than the label. */
+  name?: string;
+  icon: LucideIcon;
+  badge?: number;
+  badgeLabel?: string;
+  /** Amber waits for the owner, blue is new; without one it only counts. */
+  badgeTone?: 'needs' | 'new';
+}
 
 export interface SidebarProps {
   workspace: WorkspaceState;
   dot: Dot;
   view: NavView;
   selectedThread?: string;
-  spaceId: string;
-  pageId?: string;
-  fileId?: string;
   taskCount: number;
+  /** How many routines a chat has that go away with it. */
+  routines?: ReadonlyMap<string, number>;
   memoryCount: number;
   /** What needs the owner: pending approvals, waiting handoffs and open questions. */
   approvalCount?: number;
   configured: boolean;
-  /** Desktop slim icon-only mode. Ignored on phones, which use the drawer. */
+  /** Only the rail of places, no Dots. Ignored on phones, which use the drawer. */
   collapsed: boolean;
   onToggleCollapsed: () => void;
   /** Phone drawer. */
@@ -71,29 +136,34 @@ export interface SidebarProps {
   onSelectThread: (id: string) => void;
   onRenameThread: (id: string, title: string) => Promise<boolean>;
   onDeleteThreads: (ids: string[]) => Promise<boolean>;
-  /** Writes one conversation to a Markdown file the owner keeps. */
-  onExportThread: (id: string) => Promise<void>;
-  onOpenPage: (spaceId: string, pageId?: string) => void;
-  onOpenFile: (spaceId: string, fileId: string) => void;
-  onView: (view: 'tasks' | 'memories' | 'inbox' | 'mission') => void;
-  onDialog: (dialog: Dialog) => void;
+  /** Writes one conversation to a file the owner keeps, or copies it. Resolves to whether it worked. */
+  onExportThread: (id: string, action: ExportAction) => Promise<boolean>;
+  onView: (view: 'chat' | PageName) => void;
+  /** Where the pages put their own column; nothing keeps the chats there. */
+  onSlot?: (view: ColumnView, element: HTMLElement | null) => void;
+  onDialog: (dialog: Dialog | DeleteDialog) => void;
   /** Opens the Ctrl+K palette. */
   onOpenPalette?: (query?: string) => void;
+  /** Opens everything about the open Dot, beside its chat. */
+  onDotInfo?: () => void;
+  /** Chats with a reply the owner has not seen. */
+  unread?: ReadonlySet<string>;
+  /** Marks chats as read, or as unread. */
+  onMark?: (ids: Iterable<string>, read: boolean) => void;
+  /** Opens the new replies one after another. */
+  onCatchUp?: () => void;
   /** What each Dot is doing right now (useDotLive) and what of it waits for the owner. */
   dotLive?: ReadonlyMap<string, DotLive>;
-  /** Named teams, behind the Teams button in the footer. */
+  /** Named teams, below the Dots. */
   teams?: SidebarTeams;
 }
 
-type Flyout = 'spaces' | 'teams';
-
-/** Brands shown on the Apps button: apps owners connect most. Marks the app already bundles. */
-const APP_MARKS = [
-  ['gmail', 'Gmail'],
-  ['google-calendar', 'Google Calendar'],
-  ['github', 'GitHub'],
-  ['notion', 'Notion'],
-] as const;
+/** Dots whose name has every word. */
+const filterNames = (dots: Dot[], query: string) =>
+  filterChats(
+    dots.map((dot) => ({ dot, title: dot.name })),
+    query,
+  ).map(({ dot }) => dot);
 
 /** Mission control's "navigate · Pricing" in a few plain words: "Opening website". */
 function stepText(step: string): string {
@@ -105,7 +175,11 @@ export function dotStatus(
   dot: Dot,
   live?: DotLive,
 ): { text: string; tone: 'paused' | 'needs' | 'busy' | 'idle' } {
-  if (dot.paused) return { text: 'Paused', tone: 'paused' };
+  if (dot.paused)
+    return {
+      text: dot.temporary?.endedAt ? 'Its job is over' : 'Paused',
+      tone: 'paused',
+    };
   if (live?.state === 'needs-input')
     return { text: 'Needs you', tone: 'needs' };
   if (live?.state === 'working')
@@ -113,101 +187,24 @@ export function dotStatus(
   return { text: roleLine(dot.instructions, 60), tone: 'idle' };
 }
 
-/**
- * A panel that opens above the footer for Spaces or Teams. Escape, the close button or a click
- * outside closes it; the first two hand focus back to the footer button that opened it.
- */
-function FlyoutPanel({
-  id,
-  title,
-  actionLabel,
-  onAction,
-  onClose,
-  children,
-}: {
-  id: string;
-  title: string;
-  actionLabel: string;
-  onAction: () => void;
-  onClose: (restoreFocus: boolean) => void;
-  children: ReactNode;
-}) {
-  const panel = useRef<HTMLDivElement>(null);
-  // The sidebar re-renders on every live update: keep the latest callback without re-running
-  // the effect below, which would move focus each time.
-  const close = useRef(onClose);
-  useEffect(() => {
-    close.current = onClose;
-  });
-  useEffect(() => {
-    panel.current
-      ?.querySelector<HTMLElement>('.sb-flyout-body button')
-      ?.focus();
-    const outside = (event: PointerEvent) => {
-      const target = event.target as Element;
-      // Its own row menus are portalled to <body>: a click in one is not a click outside. A footer
-      // button that opens a panel handles its own click (toggle, or switch panels).
-      if (
-        panel.current?.contains(target) ||
-        target.closest?.('[data-flyout], .sb-menu')
-      )
-        return;
-      close.current(false);
-    };
-    document.addEventListener('pointerdown', outside);
-    return () => document.removeEventListener('pointerdown', outside);
-  }, []);
-  return (
-    <div
-      ref={panel}
-      id={id}
-      className="sb-flyout"
-      role="dialog"
-      aria-label={title}
-      onKeyDown={(event) => {
-        if (event.key !== 'Escape' || event.defaultPrevented) return;
-        // Claimed here so the phone drawer's own Escape handler stays out of it.
-        event.preventDefault();
-        event.stopPropagation();
-        onClose(true);
-      }}
-    >
-      <div className="sb-flyout-head">
-        <h2 className="sb-flyout-title">{title}</h2>
-        <button
-          type="button"
-          className="sb-icon"
-          aria-label={actionLabel}
-          title={actionLabel}
-          onClick={onAction}
-        >
-          <Plus size={15} aria-hidden />
-        </button>
-        <button
-          type="button"
-          className="sb-icon"
-          aria-label={`Close ${title}`}
-          onClick={() => onClose(true)}
-        >
-          <X size={15} aria-hidden />
-        </button>
-      </div>
-      <div className="sb-flyout-body">{children}</div>
-    </div>
-  );
-}
-
 function DotRow({
   dot,
   active,
   live,
-  collapsed,
   configured,
   workspace,
   selectedThread,
+  routines,
+  unread,
+  onlyUnread,
+  hidden,
+  onHide,
+  onMark,
   onChoose,
+  onInfo,
   onNewChat,
   onEdit,
+  onDelete,
   onTogglePause,
   onSelectThread,
   onRenameThread,
@@ -217,54 +214,60 @@ function DotRow({
   dot: Dot;
   active: boolean;
   live?: DotLive;
-  collapsed: boolean;
   configured: boolean;
   workspace: WorkspaceState;
   selectedThread?: string;
+  routines?: ReadonlyMap<string, number>;
+  unread: ReadonlySet<string>;
+  /** Shows the Dot's unread chats and nothing else. */
+  onlyUnread: boolean;
+  /** The owner put it out of sight. */
+  hidden: boolean;
+  onHide: () => void;
+  onMark?: SidebarProps['onMark'];
   onChoose: () => void;
+  onInfo?: () => void;
   onNewChat: () => void;
   onEdit: () => void;
+  /** Missing for the last Dot. */
+  onDelete?: () => void;
   onTogglePause?: () => void;
   onSelectThread: (id: string) => void;
   onRenameThread: (id: string, title: string) => Promise<boolean>;
   onDeleteThreads: (ids: string[]) => Promise<boolean>;
-  onExportThread: (id: string) => Promise<void>;
+  onExportThread: (id: string, action: ExportAction) => Promise<boolean>;
 }) {
   // Every Dot's chats start hidden; the arrow shows them and the choice is remembered.
-  const [open, setOpen] = useStoredFlag(
+  const [opened, setOpen] = useStoredFlag(
     `fulldots.sidebar.dot.${dot.id}`,
     false,
+  );
+  const open = opened || onlyUnread;
+  const latest = latestChat(workspace.conversations, dot.id);
+  const news = workspace.conversations.filter(
+    (chat) => chat.dotId === dot.id && unread.has(chat.id),
   );
   const status = dotStatus(dot, live);
   const waiting = live?.waiting ?? 0;
   const historyId = `sb-history-${dot.id}`;
-  const label = [dot.name, status.text, waiting && `${waiting} waiting for you`]
-    .filter(Boolean)
-    .join(', ');
+  // An idle Dot shows what was said last; its role is one click away.
+  const line =
+    status.tone !== 'idle'
+      ? status.text
+      : news.length > 1
+        ? `New replies in ${news.length} chats`
+        : news[0] && news[0].id !== latest?.id
+          ? `New reply in “${news[0].title}”`
+          : latest?.preview || status.text;
   return (
-    <li className={`sb-dot-item ${open && !collapsed ? 'open' : ''}`}>
+    <li
+      className={`sb-dot-item ${open ? 'open' : ''} ${news.length ? 'has-news' : ''}`}
+    >
       <div className={`sb-row-wrap sb-dot-row ${active ? 'selected' : ''}`}>
-        <button
-          type="button"
-          className="sb-icon sb-twisty"
-          aria-expanded={open}
-          // Only while the list exists: a reference to a missing id is an error for screen readers.
-          aria-controls={open && !collapsed ? historyId : undefined}
-          aria-label={`${open ? 'Hide' : 'Show'} ${dot.name}’s chats`}
-          title={open ? 'Hide chats' : 'Show chats'}
-          onClick={() => setOpen(!open)}
-        >
-          <ChevronRight
-            size={13}
-            aria-hidden
-            className={open ? 'turned' : ''}
-          />
-        </button>
         <button
           type="button"
           className={`sb-row sb-dot ${active ? 'active' : ''}`}
           aria-current={active ? 'page' : undefined}
-          {...(collapsed ? { 'aria-label': label, title: label } : {})}
           onClick={onChoose}
         >
           <span className="sb-avatar">
@@ -280,12 +283,30 @@ function DotRow({
                   ? { state: live.state }
                   : {})}
             />
+            {news.length > 0 && (
+              <span
+                className="sb-unread"
+                role="img"
+                aria-label={
+                  news.length > 1 ? `${news.length} new replies` : 'new reply'
+                }
+              >
+                {news.length > 1 && (news.length > 9 ? '9+' : news.length)}
+              </span>
+            )}
           </span>
           <span className="sb-dot-text sb-text">
-            <span className="sb-text sb-dot-name">{dot.name}</span>
-            {status.text && (
+            <span className="sb-dot-line">
+              <span className="sb-text sb-dot-name">{dot.name}</span>
+              {latest && (
+                <span className="sb-dot-when">
+                  {chatWhen(chatRecency(latest))}
+                </span>
+              )}
+            </span>
+            {line && (
               <span className={`sb-text sb-dot-status ${status.tone}`}>
-                {status.text}
+                {line}
               </span>
             )}
           </span>
@@ -294,9 +315,25 @@ function DotRow({
               {waiting > 99 ? '99+' : waiting}
             </span>
           )}
-          {waiting > 0 && !collapsed && (
+          {waiting > 0 && (
             <span className="sb-sr">{`, ${waiting} waiting for you`}</span>
           )}
+        </button>
+        <button
+          type="button"
+          className="sb-icon sb-twisty"
+          aria-expanded={open}
+          // Only while the list exists: a reference to a missing id is an error for screen readers.
+          aria-controls={open ? historyId : undefined}
+          aria-label={`${open ? 'Hide' : 'Show'} ${dot.name}’s chats`}
+          title={open ? 'Hide chats' : 'Show chats'}
+          onClick={() => setOpen(!open)}
+        >
+          <ChevronRight
+            size={14}
+            aria-hidden
+            className={open ? 'turned' : ''}
+          />
         </button>
         <RowMenu
           label={`${dot.name} options`}
@@ -308,6 +345,30 @@ function DotRow({
               icon: <SquarePen size={14} aria-hidden />,
               onSelect: onNewChat,
             },
+            ...(onMark && news.length
+              ? [
+                  {
+                    id: 'read',
+                    label: 'Mark as read',
+                    icon: <MailOpen size={14} aria-hidden />,
+                    onSelect: () =>
+                      onMark(
+                        news.map((chat) => chat.id),
+                        true,
+                      ),
+                  },
+                ]
+              : []),
+            ...(onInfo
+              ? [
+                  {
+                    id: 'info',
+                    label: `About ${dot.name}`,
+                    icon: <Info size={14} aria-hidden />,
+                    onSelect: onInfo,
+                  },
+                ]
+              : []),
             {
               id: 'edit',
               label: 'Edit Dot',
@@ -324,22 +385,45 @@ function DotRow({
               ),
               onSelect: () => onTogglePause?.(),
             },
+            {
+              id: 'hide',
+              label: hidden ? 'Show in the list' : 'Hide from the list',
+              icon: hidden ? (
+                <Eye size={14} aria-hidden />
+              ) : (
+                <EyeOff size={14} aria-hidden />
+              ),
+              onSelect: onHide,
+            },
+            ...(onDelete
+              ? [
+                  {
+                    id: 'delete',
+                    label: 'Delete Dot…',
+                    icon: <Trash2 size={14} aria-hidden />,
+                    onSelect: onDelete,
+                  },
+                ]
+              : []),
           ]}
         />
       </div>
-      {open && !collapsed && (
+      {open && (
         <ThreadList
           id={historyId}
           dotId={dot.id}
-          chats={workspace.conversations}
+          chats={onlyUnread ? news : workspace.conversations}
+          unread={unread}
           dots={workspace.dots}
           selectedId={selectedThread}
+          routines={routines}
           newChatLabel={`New chat with ${dot.name}`}
-          {...(configured ? { onNewChat } : {})}
+          {...(configured && !onlyUnread ? { onNewChat } : {})}
           onSelect={onSelectThread}
           onRename={onRenameThread}
           onDelete={onDeleteThreads}
           onExport={onExportThread}
+          {...(onMark ? { onMark } : {})}
         />
       )}
     </li>
@@ -351,10 +435,8 @@ export function Sidebar({
   dot,
   view,
   selectedThread,
-  spaceId,
-  pageId,
-  fileId,
   taskCount,
+  routines,
   memoryCount,
   approvalCount = 0,
   configured,
@@ -370,23 +452,40 @@ export function Sidebar({
   onRenameThread,
   onDeleteThreads,
   onExportThread,
-  onOpenPage,
-  onOpenFile,
+  onSlot,
   onView,
   onDialog,
   onOpenPalette,
+  onDotInfo,
+  unread = NONE,
+  onMark,
+  onCatchUp,
   dotLive,
   teams,
 }: SidebarProps) {
   const phone = useMediaQuery(MOBILE_QUERY);
   const collapsed = collapsedPreference && !phone;
   const aside = useRef<HTMLElement>(null);
-  const [flyout, setFlyout] = useState<Flyout>();
-  const several = workspace.dots.length > 1;
+  const [unreadOnly, setUnreadOnly] = useState(false);
+  // The last one read ends the filter, also for what comes later: an empty list would say nothing.
+  if (unreadOnly && !unread.size) setUnreadOnly(false);
+  const filtered = unreadOnly && unread.size > 0;
+  const [query, setQuery] = useState('');
+  const [hiddenDots, hideDot] = useStoredIds('fulldots.sidebar.hidden-dots');
+  const [hiddenOpen, setHiddenOpen] = useState(false);
+  const withNews = new Set(
+    workspace.conversations.flatMap((chat) =>
+      unread.has(chat.id) ? [chat.dotId] : [],
+    ),
+  );
+  // A Dot with something new is at the top, also one that is hidden.
+  const news = workspace.dots.filter((item) => withNews.has(item.id));
+  const others = workspace.dots.filter((item) => !withNews.has(item.id));
+  const listed = others.filter((item) => !hiddenDots.has(item.id));
+  const away = others.filter((item) => hiddenDots.has(item.id));
+  const [offRail, setOffRail] = useStoredIds('fulldots.rail.unpinned');
+  const height = useWindowHeight();
   const live = dotLive ?? new Map<string, DotLive>();
-  // Label helper: when text is hidden (slim mode) the button needs a name and a tooltip.
-  const tip = (label: string) =>
-    collapsed ? { 'aria-label': label, title: label } : {};
 
   // Phone drawer: take focus when it opens, close on Escape.
   useEffect(() => {
@@ -398,25 +497,6 @@ export function Sidebar({
     document.addEventListener('keydown', key);
     return () => document.removeEventListener('keydown', key);
   }, [mobileOpen, onDismissMobile]);
-
-  const closeFlyout = (restoreFocus: boolean) => {
-    const which = flyout;
-    setFlyout(undefined);
-    if (restoreFocus && which)
-      aside.current
-        ?.querySelector<HTMLElement>(`[data-flyout="${which}"]`)
-        ?.focus();
-  };
-  const toggleFlyout = (which: Flyout) => {
-    if (flyout === which) return closeFlyout(false);
-    // The slim rail has no room for the panel: widen the sidebar first.
-    if (collapsed) onToggleCollapsed();
-    setFlyout(which);
-  };
-  // Going back to the slim rail closes the panel: it has no room there.
-  useEffect(() => {
-    if (collapsed) setFlyout(undefined);
-  }, [collapsed]);
 
   // Up and Down move between the Dot rows.
   const dotKeys = (event: KeyboardEvent<HTMLUListElement>) => {
@@ -432,50 +512,415 @@ export function Sidebar({
     rows[index + (event.key === 'ArrowDown' ? 1 : -1)]?.focus();
   };
 
-  const footButton = (
-    label: string,
-    icon: ReactNode,
-    options: {
-      title?: string;
-      active?: boolean;
-      badge?: number;
-      badgeLabel?: string;
-      /** Amber, like everything else that waits for the owner. */
-      badgeNeeds?: boolean;
-      flyout?: Flyout;
-      keys?: string;
-      onClick: () => void;
+  const places: Place[] = [
+    {
+      view: 'chat',
+      label: 'Chats',
+      icon: MessageCircle,
+      badge: unread.size,
+      badgeLabel: `${unread.size} unread`,
+      badgeTone: 'new',
     },
-  ) => (
-    <button
-      type="button"
-      className={`sb-icon sb-foot-button ${options.active ? 'active' : ''}`}
-      aria-label={label}
-      title={options.title ?? label}
-      aria-current={options.active ? 'page' : undefined}
-      {...(options.flyout
-        ? {
-            'data-flyout': options.flyout,
-            'aria-haspopup': 'dialog' as const,
-            'aria-expanded': flyout === options.flyout,
-            ...(flyout === options.flyout
-              ? { 'aria-controls': `sb-flyout-${options.flyout}` }
-              : {}),
-          }
+    { view: 'threads', label: 'Threads', icon: MessagesSquare },
+    {
+      view: 'inbox',
+      label: 'Inbox',
+      icon: Inbox,
+      badge: approvalCount,
+      badgeLabel: `${approvalCount} waiting for you`,
+      badgeTone: 'needs',
+    },
+    { view: 'mission', label: 'Mission control', icon: LayoutGrid },
+    {
+      view: 'tasks',
+      label: 'Flows',
+      icon: Workflow,
+      badge: taskCount,
+      badgeLabel: `${taskCount} tasks`,
+    },
+    { view: 'schedule', label: 'Schedule', icon: CalendarDays },
+    { view: 'library', label: 'Library', icon: LibraryBig },
+    { view: 'usage', label: 'Usage', icon: ChartNoAxesColumn },
+    {
+      view: 'memories',
+      label: 'Memories',
+      name: `Memories (${memoryCount})`,
+      icon: BookOpen,
+    },
+  ];
+  const ends: Place[] = [
+    { view: 'store', label: 'Store', icon: Blocks },
+    {
+      view: 'settings',
+      label: 'Settings',
+      name: 'Settings and setup',
+      icon: Settings2,
+    },
+  ];
+  // A Space is a part of the Library, and a team is found next to the Dots.
+  const at = view === 'space' ? 'library' : view === 'team' ? 'chat' : view;
+  // Places the owner took off the rail, and those a low window has no room for, are in More.
+  const room = Math.max(1, Math.floor((height - RAIL_PX) / PLACE_PX));
+  const pinned = phone
+    ? places
+    : places
+        .filter(({ view: id }) => id === 'chat' || !offRail.has(id))
+        .slice(0, room);
+  const inMore = !pinned.some((place) => place.view === at);
+  const railNav = (label: string, list: Place[]) => {
+    const index = list.findIndex((place) => place.view === at);
+    return (
+      <nav
+        className="sb-places"
+        aria-label={label}
+        data-here={index >= 0}
+        style={{ '--at': Math.max(0, index) } as CSSProperties}
+      >
+        {list.map((place) => (
+          <button
+            key={place.view}
+            type="button"
+            className="sb-place"
+            aria-label={
+              place.badgeTone && place.badge
+                ? `${place.label} (${place.badge})`
+                : (place.name ?? place.label)
+            }
+            aria-current={at === place.view ? 'page' : undefined}
+            onClick={() => onView(place.view)}
+          >
+            <place.icon size={19} strokeWidth={1.8} aria-hidden />
+            <span className="sb-place-name" aria-hidden>
+              {place.label}
+            </span>
+            {!!place.badge && (
+              <span
+                className={['sb-badge', place.badgeTone]
+                  .filter(Boolean)
+                  .join(' ')}
+                aria-label={place.badgeLabel}
+              >
+                {place.badge > 99 ? '99+' : place.badge}
+              </span>
+            )}
+          </button>
+        ))}
+      </nav>
+    );
+  };
+  // Phones show the column's choices on the page itself, so their drawer always has the chats.
+  const column = phone ? undefined : columnOf(view);
+
+  const createDot = () =>
+    onDialog({ type: 'dot', spaceId: workspace.spaces[0].id });
+  const dotRow = (item: Dot) => (
+    <DotRow
+      key={item.id}
+      dot={item}
+      active={dot.id === item.id && view === 'chat'}
+      live={item.paused ? undefined : live.get(item.id)}
+      configured={configured}
+      workspace={workspace}
+      selectedThread={view === 'chat' ? selectedThread : undefined}
+      routines={routines}
+      unread={unread}
+      onlyUnread={filtered}
+      hidden={hiddenDots.has(item.id)}
+      onHide={() => hideDot(item.id, !hiddenDots.has(item.id))}
+      {...(onMark ? { onMark } : {})}
+      // The open Dot is already here: a click on it opens everything about it.
+      onChoose={() =>
+        onDotInfo && view === 'chat' && dot.id === item.id && selectedThread
+          ? onDotInfo()
+          : onChooseDot(item)
+      }
+      onInfo={
+        onDotInfo &&
+        (() => {
+          if (dot.id !== item.id || view !== 'chat') onChooseDot(item);
+          onDotInfo();
+        })
+      }
+      onNewChat={() => onNewChat(item)}
+      onEdit={() => onDialog({ type: 'dot', dot: item, spaceId: item.spaceId })}
+      {...(workspace.dots.length > 1
+        ? { onDelete: () => onDialog({ type: 'delete-dot', dot: item }) }
         : {})}
-      {...(options.keys ? { 'aria-keyshortcuts': options.keys } : {})}
-      onClick={options.onClick}
-    >
-      {icon}
-      {!!options.badge && (
-        <span
-          className={`sb-badge${options.badgeNeeds ? ' needs' : ''}`}
-          aria-label={options.badgeLabel}
-        >
-          {options.badge > 99 ? '99+' : options.badge}
-        </span>
+      onTogglePause={() => onTogglePause?.(item)}
+      onSelectThread={onSelectThread}
+      onRenameThread={onRenameThread}
+      onDeleteThreads={onDeleteThreads}
+      onExportThread={onExportThread}
+    />
+  );
+  const searching = !!query.trim();
+  const foundDots = searching ? filterNames(workspace.dots, query) : [];
+  const foundChats: ConversationSummary[] = searching
+    ? newestFirst(
+        filterChats(listableChats(workspace.conversations), query),
+      ).slice(0, FOUND_MAX)
+    : [];
+  const found = (
+    <div className="sb-body">
+      {foundDots.length > 0 && (
+        <ul className="sb-dots" onKeyDown={dotKeys}>
+          {foundDots.map(dotRow)}
+        </ul>
       )}
-    </button>
+      {foundChats.length > 0 && (
+        <>
+          <h2 className="sb-label">Chats</h2>
+          <ul className="sb-dots">
+            {foundChats.map((chat) => {
+              const owner = workspace.dots.find(
+                (item) => item.id === chat.dotId,
+              );
+              return (
+                <li key={chat.id}>
+                  <button
+                    type="button"
+                    className="sb-row sb-found"
+                    title={chat.title}
+                    onClick={() => onSelectThread(chat.id)}
+                  >
+                    <span className="sb-avatar">
+                      {owner && (
+                        <Mascot
+                          identity={owner.id}
+                          {...dotLook(owner)}
+                          name={owner.name}
+                          small
+                          decorative
+                        />
+                      )}
+                    </span>
+                    <span className="sb-text sb-dot-name">{chat.title}</span>
+                    <span className="sb-dot-when">
+                      {chatWhen(chatRecency(chat))}
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </>
+      )}
+      {!foundDots.length && !foundChats.length && (
+        <p className="sb-note" role="status">
+          No Dot or chat title has these words.
+        </p>
+      )}
+      {onOpenPalette && (
+        <button
+          type="button"
+          className="sb-row sb-found"
+          onClick={() => onOpenPalette(query.trim())}
+        >
+          <Search size={14} aria-hidden />
+          <span className="sb-text">Look inside messages and pages</span>
+        </button>
+      )}
+    </div>
+  );
+  const chats = (
+    <>
+      <div className="sb-actions">
+        <button
+          type="button"
+          className="sb-new"
+          disabled={!configured}
+          title={`New chat with ${dot.name}`}
+          onClick={() => onNewChat()}
+        >
+          <SquarePen size={16} aria-hidden />
+          <span className="sb-text">New chat</span>
+        </button>
+        <RowMenu
+          label="More ways to start"
+          className="sb-new-more"
+          icon={<ChevronDown size={16} aria-hidden />}
+          items={[
+            ...(configured
+              ? workspace.dots.map((item) => ({
+                  id: item.id,
+                  label: `Chat with ${item.name}`,
+                  icon: (
+                    <span className="sb-menu-face">
+                      <Mascot
+                        identity={item.id}
+                        {...dotLook(item)}
+                        name={item.name}
+                        small
+                        decorative
+                      />
+                    </span>
+                  ),
+                  onSelect: () => onNewChat(item),
+                }))
+              : []),
+            {
+              id: 'dot',
+              label: 'New Dot',
+              icon: <UserPlus size={14} aria-hidden />,
+              divider: true,
+              onSelect: createDot,
+            },
+            ...(teams
+              ? [
+                  {
+                    id: 'team',
+                    label: 'New team',
+                    icon: <Users size={14} aria-hidden />,
+                    onSelect: teams.onCreate,
+                  },
+                ]
+              : []),
+          ]}
+        />
+      </div>
+
+      <label className="sb-find">
+        <Search size={14} aria-hidden />
+        <input
+          type="search"
+          aria-label="Find a Dot or a chat"
+          placeholder="Find a Dot or a chat"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key !== 'Escape' || !query) return;
+            event.preventDefault();
+            setQuery('');
+          }}
+        />
+      </label>
+      {!searching && (
+        <div className="sb-tabs">
+          <button
+            type="button"
+            aria-pressed={!filtered}
+            onClick={() => setUnreadOnly(false)}
+          >
+            All
+          </button>
+          <button
+            type="button"
+            aria-pressed={filtered}
+            disabled={!unread.size}
+            onClick={() => setUnreadOnly(true)}
+          >
+            Unread
+            {unread.size > 0 && <span>{unread.size}</span>}
+          </button>
+          {unread.size > 0 && onMark && (
+            <button
+              type="button"
+              className="sb-icon"
+              aria-label="Mark all as read"
+              title="Mark all as read"
+              onClick={() => onMark(unread, true)}
+            >
+              <CheckCheck size={15} aria-hidden />
+            </button>
+          )}
+          {unread.size > 0 && onCatchUp && (
+            <button
+              type="button"
+              className="sb-icon"
+              aria-label="Catch up: read the new replies one after another"
+              title="Catch up (Alt+U)"
+              onClick={onCatchUp}
+            >
+              <FastForward size={15} aria-hidden />
+            </button>
+          )}
+        </div>
+      )}
+
+      {searching ? (
+        found
+      ) : (
+        <div className="sb-body">
+          {news.length > 0 && (
+            <>
+              {!filtered && <h2 className="sb-label">New</h2>}
+              <nav aria-label="Dots with new replies">
+                <ul className="sb-dots" onKeyDown={dotKeys}>
+                  {news.map(dotRow)}
+                </ul>
+              </nav>
+            </>
+          )}
+          {!filtered && (
+            <>
+              <div className="sb-label-row">
+                <h2 className="sb-label" id="sb-dots-label">
+                  Dots
+                </h2>
+                <button
+                  type="button"
+                  className="sb-icon"
+                  aria-label="Create Dot"
+                  title="Create Dot"
+                  onClick={createDot}
+                >
+                  <Plus size={14} aria-hidden />
+                </button>
+              </div>
+              <nav aria-labelledby="sb-dots-label">
+                <ul className="sb-dots" onKeyDown={dotKeys}>
+                  {listed.map(dotRow)}
+                </ul>
+              </nav>
+              {away.length > 0 && (
+                <>
+                  <button
+                    type="button"
+                    className="sb-away"
+                    aria-expanded={hiddenOpen}
+                    onClick={() => setHiddenOpen(!hiddenOpen)}
+                  >
+                    <ChevronRight
+                      size={13}
+                      aria-hidden
+                      className={hiddenOpen ? 'turned' : ''}
+                    />
+                    Hidden <span>{away.length}</span>
+                  </button>
+                  {hiddenOpen && (
+                    <ul className="sb-dots is-away" onKeyDown={dotKeys}>
+                      {away.map(dotRow)}
+                    </ul>
+                  )}
+                </>
+              )}
+              {teams && (
+                <>
+                  <div className="sb-label-row">
+                    <h2 className="sb-label">Teams</h2>
+                    <button
+                      type="button"
+                      className="sb-icon"
+                      aria-label="Create team"
+                      title="Create team"
+                      onClick={teams.onCreate}
+                    >
+                      <Plus size={14} aria-hidden />
+                    </button>
+                  </div>
+                  <TeamRows {...teams} dots={workspace.dots} />
+                </>
+              )}
+            </>
+          )}
+          {!configured && (
+            <p className="sb-note sb-setup-note">
+              Set up text chat to begin a persistent conversation.
+            </p>
+          )}
+        </div>
+      )}
+    </>
   );
 
   return (
@@ -485,33 +930,158 @@ export function Sidebar({
       className={`sb ${collapsed ? 'collapsed' : ''} ${mobileOpen ? 'open' : ''}`}
       aria-label="Workspace sidebar"
     >
-      <div className="sb-head">
+      <div className="sb-rail">
         <button
           type="button"
           className="sb-brand"
           aria-label="FullDots home"
-          title={collapsed ? 'FullDots home' : undefined}
+          title="FullDots home"
           onClick={onHome}
         >
-          <BrandMark size={24} />
-          <span className="sb-text brand-word">
-            Full<span className="brand-word-dots">Dots</span>
-          </span>
+          <BrandMark size={26} />
         </button>
+        {onOpenPalette && (
+          <button
+            type="button"
+            className="sb-place sb-search"
+            aria-label="Search everywhere"
+            aria-keyshortcuts="Control+K Meta+K"
+            onClick={() => onOpenPalette()}
+          >
+            <Search size={19} strokeWidth={1.8} aria-hidden />
+            <span className="sb-place-name" aria-hidden>
+              Search <kbd>{shortcutLabel()}</kbd>
+            </span>
+          </button>
+        )}
+        {railNav('Workspace', pinned)}
+        {!phone && (
+          <RowMenu
+            label="More places"
+            beside
+            className={`sb-place sb-rail-menu ${inMore && places.some((place) => place.view === at) ? 'here' : ''}`}
+            icon={
+              <>
+                <Ellipsis size={19} strokeWidth={1.8} aria-hidden />
+                <span className="sb-place-name" aria-hidden>
+                  More
+                </span>
+              </>
+            }
+            items={places.map((place) => ({
+              id: place.view,
+              label: place.label,
+              icon: <place.icon size={15} aria-hidden />,
+              current: at === place.view,
+              ...(place.badge && place.badgeTone
+                ? { hint: String(place.badge) }
+                : {}),
+              ...(place.view === 'chat'
+                ? {}
+                : {
+                    toggle: {
+                      on: !offRail.has(place.view),
+                      label: offRail.has(place.view)
+                        ? `Keep ${place.label} on the rail`
+                        : `Take ${place.label} off the rail`,
+                      icon: offRail.has(place.view) ? (
+                        <PinOff size={14} aria-hidden />
+                      ) : (
+                        <Pin size={14} aria-hidden />
+                      ),
+                      onToggle: () =>
+                        setOffRail(place.view, !offRail.has(place.view)),
+                    },
+                  }),
+              onSelect: () => onView(place.view),
+            }))}
+          />
+        )}
+        <div className="sb-rail-space" />
+        <RowMenu
+          label="Help"
+          beside
+          className="sb-place sb-rail-menu"
+          icon={
+            <>
+              <CircleHelp size={19} strokeWidth={1.8} aria-hidden />
+              <span className="sb-place-name" aria-hidden>
+                Help
+              </span>
+            </>
+          }
+          items={[
+            ...(onOpenPalette
+              ? [
+                  {
+                    id: 'search',
+                    label: 'Search everywhere',
+                    hint: shortcutLabel(),
+                    icon: <Search size={14} aria-hidden />,
+                    onSelect: () => onOpenPalette(),
+                  },
+                ]
+              : []),
+            ...(configured
+              ? [
+                  {
+                    id: 'new',
+                    label: 'New chat',
+                    hint: 'Alt+N',
+                    icon: <SquarePen size={14} aria-hidden />,
+                    onSelect: () => onNewChat(),
+                  },
+                ]
+              : []),
+            ...(onCatchUp && unread.size
+              ? [
+                  {
+                    id: 'next',
+                    label: 'Next new reply',
+                    hint: 'Alt+U',
+                    icon: <FastForward size={14} aria-hidden />,
+                    onSelect: onCatchUp,
+                  },
+                ]
+              : []),
+            {
+              id: 'changes',
+              label: 'What’s new',
+              icon: <Gift size={14} aria-hidden />,
+              divider: true,
+              onSelect: () => openLink(RELEASE_NOTES),
+            },
+            {
+              id: 'guides',
+              label: 'Guides',
+              icon: <BookOpen size={14} aria-hidden />,
+              onSelect: () => openLink(guide()),
+            },
+            {
+              id: 'problem',
+              label: 'Problems and fixes',
+              icon: <Bug size={14} aria-hidden />,
+              onSelect: () => openLink(PROBLEMS),
+            },
+          ]}
+        />
+        {railNav('Setup', ends)}
         <button
           type="button"
-          className="sb-icon sb-collapse"
+          className="sb-place sb-collapse"
           aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-          title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
           aria-expanded={!collapsed}
           aria-controls="workspace-sidebar"
           onClick={onToggleCollapsed}
         >
           {collapsed ? (
-            <PanelLeftOpen size={17} aria-hidden />
+            <PanelLeftOpen size={19} strokeWidth={1.8} aria-hidden />
           ) : (
-            <PanelLeftClose size={17} aria-hidden />
+            <PanelLeftClose size={19} strokeWidth={1.8} aria-hidden />
           )}
+          <span className="sb-place-name" aria-hidden>
+            {collapsed ? 'Open the column' : 'Close the column'}
+          </span>
         </button>
         <button
           type="button"
@@ -522,235 +1092,23 @@ export function Sidebar({
           <X size={18} aria-hidden />
         </button>
       </div>
-
-      <div className="sb-actions">
-        <button
-          type="button"
-          className="sb-new"
-          disabled={!configured}
-          // The tooltip says which Dot; the slim rail also needs it as the name.
-          title={`New chat with ${dot.name}`}
-          {...tip(`New chat with ${dot.name}`)}
-          onClick={() => onNewChat()}
-        >
-          {several ? (
-            <span className="sb-new-avatar">
-              <Mascot
-                identity={dot.id}
-                {...dotLook(dot)}
-                name={dot.name}
-                small
-                decorative
-              />
-            </span>
-          ) : (
-            <SquarePen size={16} aria-hidden />
-          )}
-          <span className="sb-text">New chat</span>
-        </button>
-      </div>
-
-      <div className="sb-body">
-        <div className="sb-label-row">
-          <h2 className="sb-label" id="sb-dots-label">
-            Dots
-          </h2>
-          <button
-            type="button"
-            className="sb-icon"
-            aria-label="Create Dot"
-            title="Create Dot"
-            onClick={() =>
-              onDialog({ type: 'dot', spaceId: workspace.spaces[0].id })
-            }
-          >
-            <Plus size={14} aria-hidden />
-          </button>
-        </div>
-        <nav aria-labelledby="sb-dots-label">
-          <ul className="sb-dots" onKeyDown={dotKeys}>
-            {workspace.dots.map((item) => (
-              <DotRow
-                key={item.id}
-                dot={item}
-                active={dot.id === item.id && view === 'chat'}
-                live={item.paused ? undefined : live.get(item.id)}
-                collapsed={collapsed}
-                configured={configured}
-                workspace={workspace}
-                selectedThread={view === 'chat' ? selectedThread : undefined}
-                onChoose={() => onChooseDot(item)}
-                onNewChat={() => onNewChat(item)}
-                onEdit={() =>
-                  onDialog({ type: 'dot', dot: item, spaceId: item.spaceId })
-                }
-                onTogglePause={() => onTogglePause?.(item)}
-                onSelectThread={onSelectThread}
-                onRenameThread={onRenameThread}
-                onDeleteThreads={onDeleteThreads}
-                onExportThread={onExportThread}
+      {!collapsed && (
+        <div className="sb-column">
+          <div className="sb-chats" hidden={!!column}>
+            {chats}
+          </div>
+          {onSlot &&
+            !phone &&
+            COLUMNS.map((id) => (
+              <ColumnSlot
+                key={id}
+                view={id}
+                shown={column === id}
+                onSlot={onSlot}
               />
             ))}
-          </ul>
-        </nav>
-        {!configured && (
-          <p className="sb-note sb-setup-note">
-            Set up text chat to begin a persistent conversation.
-          </p>
-        )}
-      </div>
-
-      <div className="sb-foot">
-        {flyout === 'spaces' && (
-          <FlyoutPanel
-            id="sb-flyout-spaces"
-            title="Spaces"
-            actionLabel="Create Space"
-            onAction={() => {
-              setFlyout(undefined);
-              onDialog({ type: 'space' });
-            }}
-            onClose={closeFlyout}
-          >
-            <nav aria-label="Spaces" className="sb-list sb-spaces">
-              {workspace.spaces.map((space) => (
-                <SpaceNav
-                  key={space.id}
-                  space={space}
-                  active={view === 'space' && spaceId === space.id}
-                  pageId={pageId}
-                  fileId={fileId}
-                  onOpen={(id) => {
-                    setFlyout(undefined);
-                    onOpenPage(space.id, id);
-                  }}
-                  onOpenFile={(id) => {
-                    setFlyout(undefined);
-                    onOpenFile(space.id, id);
-                  }}
-                />
-              ))}
-            </nav>
-          </FlyoutPanel>
-        )}
-        {flyout === 'teams' && teams && (
-          <FlyoutPanel
-            id="sb-flyout-teams"
-            title="Teams"
-            actionLabel="Create team"
-            onAction={() => {
-              setFlyout(undefined);
-              teams.onCreate();
-            }}
-            onClose={closeFlyout}
-          >
-            <TeamRows
-              {...teams}
-              dots={workspace.dots}
-              collapsed={false}
-              onOpen={(team) => {
-                setFlyout(undefined);
-                teams.onOpen(team);
-              }}
-              onStartChat={(team) => {
-                setFlyout(undefined);
-                teams.onStartChat(team);
-              }}
-              onEdit={(team) => {
-                setFlyout(undefined);
-                teams.onEdit(team);
-              }}
-              onCreate={() => {
-                setFlyout(undefined);
-                teams.onCreate();
-              }}
-            />
-          </FlyoutPanel>
-        )}
-        <nav className="sb-foot-icons" aria-label="Workspace">
-          {onOpenPalette &&
-            footButton('Search everywhere', <Search size={17} aria-hidden />, {
-              title: `Search everywhere (${shortcutLabel()})`,
-              keys: 'Control+K Meta+K',
-              onClick: () => onOpenPalette(),
-            })}
-          {footButton(
-            approvalCount > 0 ? `Inbox (${approvalCount})` : 'Inbox',
-            <Inbox size={17} aria-hidden />,
-            {
-              title: 'Inbox',
-              active: view === 'inbox',
-              badge: approvalCount,
-              badgeLabel: `${approvalCount} waiting for you`,
-              badgeNeeds: true,
-              onClick: () => onView('inbox'),
-            },
-          )}
-          {footButton('Mission control', <LayoutGrid size={17} aria-hidden />, {
-            active: view === 'mission',
-            onClick: () => onView('mission'),
-          })}
-          {footButton('Spaces', <FolderOpen size={17} aria-hidden />, {
-            active: view === 'space',
-            flyout: 'spaces',
-            onClick: () => toggleFlyout('spaces'),
-          })}
-          {teams &&
-            footButton('Teams', <Users size={17} aria-hidden />, {
-              active: view === 'team',
-              flyout: 'teams',
-              onClick: () => toggleFlyout('teams'),
-            })}
-          {footButton(
-            'Scheduled and activity',
-            <Clock3 size={17} aria-hidden />,
-            {
-              title: 'Scheduled & activity',
-              active: view === 'tasks',
-              badge: taskCount,
-              badgeLabel: `${taskCount} tasks`,
-              onClick: () => onView('tasks'),
-            },
-          )}
-          {footButton(
-            `Memories (${memoryCount})`,
-            <BookOpen size={17} aria-hidden />,
-            {
-              active: view === 'memories',
-              onClick: () => onView('memories'),
-            },
-          )}
-        </nav>
-        <div className="sb-foot-buttons">
-          <button
-            type="button"
-            className="sb-foot-wide"
-            {...tip('Settings and setup')}
-            onClick={() => onDialog({ type: 'settings' })}
-          >
-            <Settings2 size={16} aria-hidden />
-            <span className="sb-text">Settings</span>
-          </button>
-          <button
-            type="button"
-            className="sb-foot-wide sb-apps"
-            title={`Connect apps: ${APP_MARKS.map(([, name]) => name).join(', ')} and more`}
-            {...tip('Connected apps')}
-            onClick={() => onDialog({ type: 'settings', tab: 'connectors' })}
-          >
-            {/* The slim rail has room for one icon; the logos need the full width. */}
-            <Plug size={16} aria-hidden className="sb-apps-plug" />
-            <span className="sb-app-logos" aria-hidden>
-              {APP_MARKS.map(([id]) => (
-                <span className="sb-app-logo" key={id}>
-                  <ConnectorLogo presetId={id} size={18} />
-                </span>
-              ))}
-            </span>
-            <span className="sb-text">Apps</span>
-          </button>
         </div>
-      </div>
+      )}
     </aside>
   );
 }

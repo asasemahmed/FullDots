@@ -36,9 +36,19 @@ describe('packSummary', () => {
       instructions: 'Track prices and summarise them.',
       rulesSet: 2,
       approval: 'writes',
-      prompts: 1,
+      prompts: [{ title: 'Digest', body: 'Summarise.' }],
       approvalNote: undefined,
     });
+  });
+
+  it('names what the pack would do without asking', () => {
+    const summary = packSummary(
+      dotPackSchema.parse({
+        ...base,
+        rules: { publish: 'allow', run_shell: 'never' },
+      }),
+    );
+    expect(summary).toMatchObject({ rulesSet: 1, notAllowed: ['Publish'] });
   });
 
   it('says a pack asking for "off" starts on "sensitive"', () => {
@@ -116,7 +126,7 @@ describe('the export and import controls', () => {
 
   it('renders the import panel with a file input and no preview before a file is chosen', () => {
     const markup = renderToStaticMarkup(
-      <ImportDotPanel mutate={async () => true} onImported={() => {}} />,
+      <ImportDotPanel onImported={() => {}} />,
     );
     expect(markup).toContain('type="file"');
     expect(markup).toContain('Have a Dot pack');

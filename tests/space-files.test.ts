@@ -55,7 +55,7 @@ describe('file types', () => {
     expect(typeOfName('page.html').kind).toBe('html');
     expect(typeOfName('page.html').mediaType).toBe('text/html');
     expect(typeOfName('page.php').kind).toBe('download');
-    expect(typeOfName('run.js').mediaType).toBe('application/octet-stream');
+    expect(typeOfName('run.js').mediaType).toBe('text/plain');
     expect(typeOfName('noextension').kind).toBe('download');
   });
 

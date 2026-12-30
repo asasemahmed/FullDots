@@ -31,6 +31,8 @@ it('drops the saved page when a refreshed receipt reports it deleted', async () 
     createdAt: 0,
     updatedAt: 0,
     sourceThreadId: null,
+    author: null,
+    editingSince: 0,
     reviewDraft: draft,
   };
   api.mockResolvedValueOnce(saved).mockResolvedValueOnce({

@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-const root = join(__dirname, '..');
+const root = join(__dirname, '..', 'src', 'client');
 const manifestPath = join(root, 'public', 'manifest.webmanifest');
 const htmlPath = join(root, 'index.html');
 

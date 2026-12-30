@@ -4,9 +4,6 @@
  */
 .fd-composer {
   position: relative;
-  transition:
-    border-color var(--dur-med) var(--ease-out),
-    box-shadow var(--dur-med) var(--ease-out);
 }
 /* Focus shows as a brighter rim (style.css), as on the website: no coloured glow. */
 .template-app .fd-composer:focus-within {
@@ -59,9 +56,6 @@
   color: var(--muted);
   font-size: var(--text-xs);
 }
-.fd-composer--chat .fd-composer-meta {
-  margin: 0;
-}
 .fd-composer-hint kbd {
   display: inline-block;
   min-width: 18px;
@@ -82,13 +76,6 @@
 .fd-composer-count[data-level='full'] {
   color: var(--danger);
   font-weight: 600;
-}
-.fd-composer--chat .chat-compose-note {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  align-items: center;
-  gap: var(--space-1) var(--space-3);
 }
 
 /* Starter chips (new chat) */
@@ -155,7 +142,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .fd-composer,
   .fd-composer .send-button,
   .template-app .fd-composer-chips button {
     transition: none;

@@ -56,6 +56,8 @@ export class FakeElement {
   hasAttribute(name: string): boolean {
     return this.attrs.has(name);
   }
+  setCustomValidity(): void {}
+  scrollIntoView(): void {}
   get id(): string {
     return this.attrs.get('id') ?? '';
   }
@@ -85,6 +87,11 @@ export class FakeElement {
   /** Every element below this one, in document order (the selector is not parsed). */
   querySelectorAll(_selector?: string): FakeElement[] {
     return this.children.flatMap((kid) => [kid, ...kid.querySelectorAll()]);
+  }
+  /** Knows only what the client asks for: the checked one of some inputs. */
+  querySelector(selector: string): FakeElement | null {
+    if (selector !== 'input:checked') return null;
+    return this.querySelectorAll().find((el) => el.checked) ?? null;
   }
   contains(other: unknown): boolean {
     for (let node = other as FakeElement | null; node; node = node.parent)
@@ -151,6 +158,7 @@ export class FakeDocument {
     if (type === 'keydown') this.listeners.delete(listener);
   }
   getElementById(id: string): FakeElement | null {
+    this.refresh();
     return this.body.querySelectorAll().find((el) => el.id === id) ?? null;
   }
   querySelector(): null {

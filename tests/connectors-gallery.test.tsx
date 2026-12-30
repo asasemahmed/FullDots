@@ -7,13 +7,11 @@ vi.mock('../src/client/api', () => ({
 import {
   ConnectorGallery,
   STDIO_OFF_NOTE,
-  authCaption,
-  connectorTitle,
   filterConnectors,
   filterPresets,
   galleryTabKey,
   groupPresets,
-  prettyName,
+  presetTag,
   type GalleryTab,
 } from '../src/client/ConnectorGallery';
 import {
@@ -31,7 +29,11 @@ import {
   type SheetTarget,
 } from '../src/client/ConnectorSheet';
 import { ConnectorsSettings } from '../src/client/ConnectorsSettings';
-import { connectorMark } from '../src/client/connector-logos';
+import {
+  CUSTOM_MARK,
+  PROGRAM_MARK,
+  connectorMark,
+} from '../src/client/connector-logos';
 import {
   AUTH_MESSAGE_TYPE,
   AuthorizeError,
@@ -46,8 +48,11 @@ import {
   type PopupLike,
 } from '../src/client/useConnectorAuth';
 import { WorkspaceDialog, readStoredTab } from '../src/client/WorkspaceDialog';
-import { connectorPresets } from '../src/shared/connector-presets';
-import { Plug, Terminal } from 'lucide-react';
+import {
+  connectorPresets,
+  connectorTitle,
+  prettyName,
+} from '../src/shared/connector-presets';
 import type {
   ConnectorToolInfo,
   ConnectorView,
@@ -174,8 +179,7 @@ describe('ConnectorGallery', () => {
 
   it('renders a card with a logo for every connector, preset and the custom card', () => {
     const html = renderGallery(mine);
-    // The 4-space gap in the logo count: connectors + presets + custom.
-    expect(html.match(/class="connector-logo[ "]/g)?.length ?? 0).toBe(
+    expect(html.match(/connector-logo"/g)).toHaveLength(
       mine.length + connectorPresets.length + 1,
     );
     for (const item of mine)
@@ -184,15 +188,14 @@ describe('ConnectorGallery', () => {
       expect(html).toContain(`data-preset="${item.id}"`);
     expect(html).toContain('data-preset="custom"');
     expect(html).toContain('Custom connector');
-    // Logos are 56px tiles.
-    expect(html).toContain('width:56px;height:56px');
+    expect(html).toContain('width:40px;height:40px');
   });
 
   it('shows the header copy, search and the three filters', () => {
     const html = renderGallery(mine);
     expect(html).toContain('>Connectors<');
     expect(html).toContain(
-      'Give your Dots access to the tools you use. Sign in with your browser — secrets stay on this computer.',
+      'Give your Dots access to the tools you use. You sign in with your browser, and secrets stay on this computer.',
     );
     expect(html).toContain('type="search"');
     expect(html).toContain('>All<');
@@ -202,15 +205,14 @@ describe('ConnectorGallery', () => {
     expect(html).toContain('Add a connector');
   });
 
-  it('captions presets by how they sign in', () => {
+  it('says what is unusual about adding a preset', () => {
     const html = renderGallery([]);
-    expect(presetCard(html, 'linear')).toContain('Browser sign-in');
-    expect(presetCard(html, 'github')).toContain('Token');
+    // Most ask for a browser sign-in. The line above the list says so, once.
+    expect(presetTag(preset('linear'))).toBeUndefined();
+    expect(presetCard(html, 'linear')).not.toContain('cg-tag');
+    expect(presetCard(html, 'github')).toContain('Needs a token');
     expect(presetCard(html, 'cloudflare-docs')).toContain('No sign-in');
     expect(presetCard(html, 'filesystem')).toContain('Local program');
-    expect(authCaption(preset('linear')).label).toBe('Browser sign-in');
-    expect(authCaption(preset('github')).label).toBe('Token');
-    expect(authCaption(preset('fetch')).label).toBe('Local program');
   });
 
   it('puts Connect on a needs_auth card, a Connected check on a connected one', () => {
@@ -226,11 +228,13 @@ describe('ConnectorGallery', () => {
       .split('data-connector=')[0]!;
     expect(github).not.toContain('>Connect<');
     expect(github).toContain('data-state="connected"');
-    expect(github).toContain('cn-pill-ok');
+    expect(github).toContain('lucide-check');
     expect(github).toContain('2 tools');
+    // Nothing to count before it is connected.
+    expect(linear).not.toContain('0 tools');
     // The error reason is shown on its card.
     expect(html).toContain('Server said no (401)');
-    expect(html).toContain('cn-pill-bad');
+    expect(html).toContain('data-tone="bad"');
   });
 
   it('marks presets that are already added', () => {
@@ -255,7 +259,7 @@ describe('ConnectorGallery', () => {
   it('groups presets under category headings', () => {
     const html = renderGallery([]);
     for (const heading of ['Work', 'Developer tools', 'Data', 'Files', 'Web'])
-      expect(html).toContain(`>${heading}</h5>`);
+      expect(html).toContain(`>${heading}</h4>`);
     const groups = groupPresets(connectorPresets);
     expect(groups.map((g) => g.category)).toEqual([
       'work',
@@ -284,9 +288,14 @@ describe('ConnectorGallery', () => {
       filterPresets(connectorPresets, 'postgres').map((p) => p.id),
     ).toEqual(expect.arrayContaining(['supabase', 'neon']));
     expect(filterPresets(connectorPresets, 'zzzz')).toEqual([]);
+    expect(
+      filterPresets(connectorPresets, 'files google').map((p) => p.id),
+    ).toEqual(['google-drive']);
     const html = renderGallery(mine, true, { initialQuery: 'supabase' });
     expect(html).toContain('data-preset="supabase"');
     expect(html).not.toContain('data-preset="notion"');
+    // None of yours matches: straight to what you can add.
+    expect(html).not.toContain('Your connectors');
   });
 
   it('uses friendly names', () => {
@@ -307,7 +316,7 @@ describe('ConnectorGallery', () => {
         }}
       />,
     );
-    expect(html).toContain('class="connector-logo"');
+    expect(html).toContain('connector-logo');
     expect(html).toContain('data-connector="linear"');
     expect(html).not.toContain('cs-page');
   });
@@ -405,10 +414,12 @@ describe('Connectors and Discover are real tabs', () => {
   });
 
   it('keeps the All, Connected and Needs attention filter on aria-pressed', () => {
-    const html = gallery();
-    const filters = html.match(/<button[^>]*cg-filter-btn[^>]*>/g) ?? [];
-    const pressed = filters.filter((tag) => tag.includes('aria-pressed'));
-    expect(pressed.length).toBeGreaterThanOrEqual(3);
+    const html = renderGallery([
+      connector('mine', { state: 'connected', tools: [] }),
+    ]);
+    expect(html.match(/<button[^>]*aria-pressed="[^>]*>/g)).toHaveLength(3);
+    // It sorts your connectors, so there is none before you have one.
+    expect(gallery()).not.toContain('aria-label="Show"');
     expect(gallery('discover')).not.toContain('aria-label="Show"');
   });
 
@@ -452,8 +463,8 @@ describe('ConnectorSheet', () => {
     expect(html).not.toContain('role="dialog"');
     expect(html).toContain('Connect with browser');
     expect(html).toContain('Use a token instead');
-    expect(html).toContain('class="connector-logo"');
-    expect(html).toContain('width:56px;height:56px');
+    expect(html).toContain('data-brand="linear"');
+    expect(html).toContain('width:48px;height:48px');
     expect(html).toContain('Docs');
     expect(html).not.toContain('cn-value-row');
     expect(html).not.toContain('>Headers<');
@@ -469,14 +480,40 @@ describe('ConnectorSheet', () => {
     expect(html).toContain('only allows localhost or 127.0.0.1');
   });
 
-  it('a token preset shows the .env line and a Copy button', () => {
+  it('a token preset asks to paste the token, and says who gets it', () => {
     const html = renderSheet({ kind: 'preset', preset: preset('github') });
-    expect(html).toContain('GITHUB_TOKEN=');
-    expect(html).toContain('Copy');
+    expect(html).toContain('type="password"');
+    expect(html).toContain('Paste it here');
+    expect(html).toContain('<strong>api.githubcopilot.com</strong>');
+    expect(html).toContain('Use a variable from .env instead');
+    expect(html).not.toContain('GITHUB_TOKEN=');
     expect(html).toContain('<ol');
     expect(html).toContain('Create a token');
     expect(html).toContain('Save and test');
     expect(html).not.toContain('Connect with browser');
+  });
+
+  it('leads to the place where the token is made, and says what to choose there', () => {
+    const github = renderSheet({ kind: 'preset', preset: preset('github') });
+    expect(github).toContain(
+      'href="https://github.com/settings/personal-access-tokens/new"',
+    );
+    expect(github).toContain('Get it from GitHub');
+    expect(github).toContain('Choose the repositories');
+    for (const { tokenEnv } of connectorPresets) {
+      if (tokenEnv?.keysUrl)
+        expect(new URL(tokenEnv.keysUrl).protocol).toBe('https:');
+      if (tokenEnv?.hint) expect(tokenEnv.hint).toMatch(/^[A-Z].*\.$/);
+    }
+    // Without such a place the link leads to the docs.
+    const { tokenEnv, ...rest } = preset('github');
+    const plain = { name: tokenEnv!.name, label: tokenEnv!.label };
+    const without = renderSheet({
+      kind: 'preset',
+      preset: { ...rest, tokenEnv: plain },
+    });
+    expect(without).toContain('Open the GitHub docs');
+    expect(without).not.toContain('Get it from');
   });
 
   it('token set status comes from an existing connector reference', () => {
@@ -490,15 +527,37 @@ describe('ConnectorSheet', () => {
       },
     );
     const html = renderSheet({ kind: 'connector', id: gh.id }, [gh]);
+    expect(html).toContain('GITHUB_TOKEN=');
+    expect(html).toContain('Copy');
     expect(html).toContain('cn-set');
-    expect(html).toContain(' Set</span>');
+    expect(html).toContain('Paste the token here instead');
     const unset = {
       ...gh,
       headers: { Authorization: { env: 'GITHUB_TOKEN', set: false } },
     };
     expect(renderSheet({ kind: 'connector', id: gh.id }, [unset])).toContain(
-      'Not set',
+      'Paste it here',
     );
+    const pasted = (value: { last4?: string; lost?: true }) =>
+      renderSheet({ kind: 'connector', id: gh.id }, [
+        {
+          ...gh,
+          status: {
+            state: value.lost ? 'missing_env' : 'connected',
+            tools: [],
+          },
+          headers: {
+            Authorization: {
+              env: 'GITHUB_TOKEN',
+              set: !value.lost,
+              pasted: value,
+            },
+          },
+        },
+      ]);
+    expect(pasted({ last4: '1a2b' })).toContain('Saved, ends in 1a2b');
+    expect(pasted({ last4: '1a2b' })).toContain('with the token you pasted');
+    expect(pasted({ lost: true })).toContain('can no longer read it');
   });
 
   it('a connected connector groups its tools and offers the management actions', () => {
@@ -1037,7 +1096,7 @@ describe('starting the browser sign-in', () => {
   });
 });
 
-describe('Settings dialog tabs', () => {
+describe('Settings and Store tabs', () => {
   const workspace = {
     spaces: [],
     dots: [],
@@ -1046,7 +1105,7 @@ describe('Settings dialog tabs', () => {
   const state = {
     settings: { researchAllowed: true, memoryAllowed: true },
   } as unknown as State;
-  const render = (tab?: 'general' | 'models' | 'connectors' | 'about') =>
+  const render = (tab?: 'general' | 'models' | 'connectors' | 'skills') =>
     renderToStaticMarkup(
       <WorkspaceDialog
         dialog={{ type: 'settings', ...(tab ? { tab } : {}) }}
@@ -1057,24 +1116,31 @@ describe('Settings dialog tabs', () => {
       />,
     );
 
-  it('renders the seven tabs, General selected, with Save on General only', () => {
+  it('renders every tab, General selected, with Save on General only', () => {
     const html = render();
     expect(html).toContain('modal modal-settings');
     expect(html).toContain('role="tablist"');
-    expect(countOf(html, 'role="tab"')).toBe(7);
-    for (const label of [
+    const labels = [
       'General',
+      'Appearance',
+      'Notifications',
+      'Keyboard',
+      'Voice',
       'Models',
-      'Connectors',
       'Computers',
       'Channels',
-      'Prompts',
+      'Private names',
+      'Data',
+      'Import',
       'About',
-    ])
-      expect(html).toContain(label);
+      'Changed by Dots',
+      'Deleted Dots',
+    ];
+    expect(countOf(html, 'role="tab"')).toBe(labels.length);
+    for (const label of labels) expect(html).toContain(label);
     expect(html).toMatch(/id="settings-tab-general"[^>]*aria-selected="true"/);
     expect(html).toMatch(
-      /id="settings-tab-connectors"[^>]*aria-selected="false"/,
+      /id="settings-tab-computers"[^>]*aria-selected="false"/,
     );
     // Roving tabindex: only the selected tab is in the tab order.
     expect(html).toMatch(/id="settings-tab-general"[^>]*tabindex="0"/);
@@ -1086,15 +1152,18 @@ describe('Settings dialog tabs', () => {
     expect(html).not.toContain('Loading models');
   });
 
-  it('opens straight on the Connectors tab without a Save button', () => {
+  it('opens the Store straight on Connectors, without a Save button', () => {
     const html = render('connectors');
     expect(html).toMatch(
       /id="settings-tab-connectors"[^>]*aria-selected="true"/,
     );
     expect(html).toContain('Loading connectors');
     expect(html).not.toContain('>Save<');
-    // The about copy stays in its own (hidden) panel.
-    expect(html).toMatch(/id="settings-panel-about"[^>]*hidden=""/);
+    // What a Dot can be given is in the Store only, and the settings are not.
+    for (const label of ['Skills', 'Prompts', 'Dots and teams'])
+      expect(html).toContain(label);
+    expect(html).not.toContain('settings-panel-about');
+    expect(html).toMatch(/id="settings-panel-skills"[^>]*hidden=""/);
   });
 
   it('remembers nothing, and does not throw, when storage is unavailable', () => {
@@ -1104,7 +1173,7 @@ describe('Settings dialog tabs', () => {
 
 describe('connector logos', () => {
   const fallback = (mark: ReturnType<typeof connectorMark>) =>
-    mark.kind === 'glyph' && (mark.icon === Plug || mark.icon === Terminal);
+    mark === CUSTOM_MARK || mark === PROGRAM_MARK;
 
   it.each(connectorPresets)('$id has its own logo', (item) => {
     // As the gallery card asks for it, and for a connector saved without its preset id.
@@ -1114,6 +1183,24 @@ describe('connector logos', () => {
     expect(
       fallback(connectorMark(null, item.name, item.url, item.transport)),
     ).toBe(false);
+  });
+
+  it('gives a server of your own the logo of MCP, a local program a terminal', () => {
+    expect(connectorMark(null, 'notes', 'https://notes.home/mcp')).toBe(
+      CUSTOM_MARK,
+    );
+    expect(connectorMark(null, 'notes', null, 'stdio')).toBe(PROGRAM_MARK);
+  });
+
+  it('takes a service only from a whole word of the name or address', () => {
+    expect(connectorMark(null, 'My GitHub')).toBe(connectorMark('github'));
+    expect(connectorMark(null, 'Google Drive')).toBe(
+      connectorMark('google-drive'),
+    );
+    // Dropbox is not Box.
+    expect(
+      fallback(connectorMark(null, 'dropbox', 'https://mcp.dropbox.com/mcp')),
+    ).toBe(true);
   });
 
   it('does not take the Exa mark for an address that only contains "exa"', () => {

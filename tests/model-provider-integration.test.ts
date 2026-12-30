@@ -592,6 +592,7 @@ describe('Dot routes and GET /api/models', () => {
     const body = await response.json();
     expect(body).toMatchObject({
       default: 'Default (from .env) · env-model',
+      defaultProviderId: 'env',
       models: ['env-model', 'env-other'],
     });
     expect(body.providers.map((p: { id: string }) => p.id)).toEqual([

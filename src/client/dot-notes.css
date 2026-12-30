@@ -1,340 +1,137 @@
-/* What a Dot remembers about you: the note, its history and the proposals switch, in the Dot dialog
-   and in the chat's Notes sheet. Colours, radii, spacing and motion come from tokens.css; the Dot's
-   own colour tints the note (--notes-base / --notes-light / --notes-dark are set inline). */
+/* What a Dot remembers about you: the note, its history and the switch for proposals, in the Dot form and in
+   the sheet of the chat. The rows are in dot-list.css. */
 
 .dot-notes {
   display: grid;
   gap: var(--space-3);
   min-width: 0;
-  color: var(--ink);
-  font-size: var(--text-lg);
+  color: var(--text);
 }
-
-/* ---- Header ------------------------------------------------------------- */
-
-.dot-notes-head {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-}
-.dot-notes-face .mascot {
-  display: block;
-  width: 44px;
-  height: 44px;
-}
-.dot-notes-title {
-  margin: 0;
-  font-size: var(--text-xl);
-  font-weight: 650;
-  line-height: 1.3;
-}
-.dot-notes-sub {
-  margin: 2px 0 0;
-  color: var(--muted);
-  font-size: var(--text-md);
-  line-height: 1.5;
-}
-.dot-notes-warn {
-  margin: 0;
-  padding: var(--space-2) var(--space-3);
-  border-radius: var(--radius-md);
-  background: var(--amber-50);
-  color: var(--warning);
-  font-size: var(--text-md);
-  line-height: 1.5;
-}
-
-/* ---- The note: a little sticky page in the Dot's colour ------------------- */
-
 .dot-notes-label {
-  font-size: var(--text-md);
-  font-weight: 600;
+  margin-bottom: calc(-1 * var(--space-2));
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 20px;
 }
-.dot-notes-field {
+.dot-notes textarea.dot-notes-field {
+  display: block;
   width: 100%;
-  min-height: 140px;
-  padding: var(--space-3) var(--space-4);
-  border: 1px solid var(--notes-light, var(--line));
-  border-radius: var(--radius-lg);
-  border-top-right-radius: var(--radius-xs);
-  background:
-    linear-gradient(
-        135deg,
-        transparent 0 calc(100% - 22px),
-        var(--notes-light) 0
-      )
-      top right / 22px 22px no-repeat,
-    color-mix(
-      in srgb,
-      var(--notes-light, var(--surface-0)) 22%,
-      var(--surface-0)
-    );
-  color: var(--ink);
-  font: inherit;
-  line-height: 1.6;
+  min-height: 100px;
+  padding: 10px 12px;
+  border: 1px solid var(--surface-6);
+  border-radius: 12px;
+  background: var(--surface-0);
+  color: var(--text);
+  font-size: 14px;
+  line-height: 1.5;
   resize: vertical;
-  transition:
-    border-color var(--dur-fast) var(--ease-out),
-    box-shadow var(--dur-fast) var(--ease-out);
 }
-.dot-notes-field::placeholder {
-  color: var(--muted);
+.dot-notes textarea.dot-notes-field::placeholder {
+  color: var(--text-faint);
 }
-.dot-notes-field:focus-visible {
-  border-color: var(--notes-dark, var(--accent));
+.dot-notes textarea.dot-notes-field:hover:not(:disabled) {
+  border-color: var(--line-3);
+}
+.dot-notes textarea.dot-notes-field:focus {
+  border-color: var(--solid-1);
   outline: none;
-  box-shadow: 0 0 0 3px
-    color-mix(in srgb, var(--notes-base, var(--accent)) 25%, transparent);
 }
-.dot-notes-field:disabled {
+.dot-notes textarea.dot-notes-field:disabled {
   opacity: 0.6;
 }
-.dot-notes-meta {
+
+/* Under the field: what it is for, what happened to it, and what you can do with it. */
+.dot-notes-foot {
   display: flex;
-  justify-content: space-between;
-  gap: var(--space-3);
-  margin-top: calc(-1 * var(--space-1));
-  color: var(--muted);
-  font-size: var(--text-sm);
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--space-3);
+  min-height: 32px;
+  margin-top: calc(-1 * var(--space-2));
 }
-.dot-notes-status {
-  min-height: 1.2em;
+/* It stays in the page, so that a screen reader hears what appears in it. */
+.dot-notes-foot > .dot-list-note:empty {
+  margin-left: calc(-1 * var(--space-3));
 }
-.dot-notes-status:not(:empty) {
-  animation: dot-notes-pop var(--dur-med) var(--ease-spring) both;
+.dot-notes-warn {
+  color: var(--amber-ink);
 }
 .dot-notes-count {
   font-variant-numeric: tabular-nums;
 }
+.dot-notes-tools {
+  display: flex;
+  margin: 0 -8px 0 auto;
+}
 .dot-notes-error {
   margin: 0;
   color: var(--danger);
-  font-size: var(--text-md);
-}
-
-/* ---- Buttons --------------------------------------------------------------- */
-
-.dot-notes-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-}
-.dot-notes-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 36px;
-  padding: 7px 16px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-pill);
-  background: var(--surface);
-  color: var(--ink);
-  font-size: var(--text-md);
-  font-weight: 600;
-  cursor: pointer;
-  transition:
-    transform var(--dur-fast) var(--ease-out),
-    box-shadow var(--dur-fast) var(--ease-out);
-}
-.dot-notes-btn:hover:not(:disabled) {
-  box-shadow: var(--shadow-md);
-  transform: translateY(-1px);
-}
-.dot-notes-btn:focus-visible,
-.dot-notes-restore:focus-visible,
-.dot-notes-close:focus-visible,
-.dot-notes-history summary:focus-visible {
-  outline: 2px solid var(--notes-dark, var(--accent));
-  outline-offset: 2px;
-}
-.dot-notes-btn:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-.dot-notes-btn.is-primary {
-  border-color: var(--notes-dark, var(--accent-solid));
-  background: var(--notes-dark, var(--accent-solid));
-  color: var(--on-accent);
-}
-.dot-notes-btn.is-danger {
-  border-color: var(--danger);
-  background: var(--danger);
-  color: var(--on-solid);
-}
-.dot-notes-spin {
-  animation: dot-notes-spin 0.9s linear infinite;
+  font-size: 13px;
+  line-height: 20px;
 }
 .dot-notes-confirm {
   display: grid;
-  gap: var(--space-2);
-  padding: var(--space-3);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-lg);
-  background: var(--surface-raised);
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border-radius: 12px;
+  background: var(--surface-2);
+}
+.dot-notes-confirm:focus {
+  outline: none;
 }
 .dot-notes-confirm p {
   margin: 0;
-  font-size: var(--text-md);
-  line-height: 1.5;
+  font-size: 14px;
+  line-height: 20px;
 }
 
-/* ---- History ----------------------------------------------------------------- */
+/* ---- Buttons ------------------------------------------------------------- */
 
-.dot-notes-history {
-  border: 1px solid var(--line);
-  border-radius: var(--radius-lg);
-  background: var(--surface);
-}
-.dot-notes-history summary {
+.dot-notes-actions {
   display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: var(--space-2) var(--space-3);
-  border-radius: var(--radius-lg);
-  font-size: var(--text-md);
-  font-weight: 600;
-  cursor: pointer;
-}
-.dot-notes-history-count {
-  display: inline-grid;
-  place-items: center;
-  min-width: 20px;
-  height: 20px;
-  padding: 0 6px;
-  border-radius: var(--radius-pill);
-  background: var(--notes-light, var(--surface-raised));
-  color: var(--notes-dark, var(--muted));
-  font-size: var(--text-xs);
-}
-.dot-notes-empty {
-  margin: 0;
-  padding: 0 var(--space-3) var(--space-3);
-  color: var(--muted);
-  font-size: var(--text-md);
-}
-.dot-notes-versions {
-  display: grid;
-  gap: 0;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.dot-notes-versions li {
-  display: grid;
-  gap: 2px;
-  padding: var(--space-2) var(--space-3);
-  border-top: 1px solid var(--line);
-}
-.dot-notes-version-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
   gap: var(--space-2);
-  color: var(--muted);
-  font-size: var(--text-sm);
 }
-.dot-notes-version-text {
-  margin: 0;
-  font-size: var(--text-md);
-  line-height: 1.5;
-  overflow-wrap: anywhere;
+.dot-notes button.dot-notes-btn {
+  height: 40px;
+  padding: 0 18px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 550;
+  line-height: 1;
 }
-.dot-notes-restore {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 3px 10px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-pill);
-  background: var(--surface);
-  color: var(--ink);
-  font-size: var(--text-sm);
-  font-weight: 600;
-  cursor: pointer;
+.dot-notes button.dot-notes-btn:hover:not(:disabled) {
+  background: var(--surface-4);
 }
-.dot-notes-restore:hover:not(:disabled) {
-  background: var(--surface-raised);
-}
-.dot-notes-restore:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-
-/* ---- The proposals switch -------------------------------------------------------- */
-
-.dot-notes-switch {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: var(--space-4);
-  padding: var(--space-3) var(--space-4);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-lg);
-  cursor: pointer;
-}
-.dot-notes-switch:hover {
-  background: var(--surface-raised);
-}
-.dot-notes-switch-text {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-.dot-notes-switch-text strong {
-  font-size: var(--text-lg);
-  font-weight: 600;
-}
-.dot-notes-switch-text small {
-  color: var(--muted);
-  font-size: var(--text-sm);
-  line-height: 1.5;
-}
-.dot-notes-sr {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  margin: -1px;
-  padding: 0;
-  border: 0;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  clip-path: inset(50%);
-}
-.dot-notes-track {
-  position: relative;
-  flex: none;
-  width: 36px;
-  height: 20px;
-  border-radius: var(--radius-pill);
-  background: var(--line-2);
-  transition: background var(--dur-fast) var(--ease-out);
-}
-.dot-notes-track::after {
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  background: var(--surface-0);
-  box-shadow: var(--shadow-sm);
-  transition: transform var(--dur-med) var(--ease-spring);
-  content: '';
-}
-.dot-notes-sr:checked + .dot-notes-track {
-  background: var(--notes-dark, var(--accent));
-}
-.dot-notes-sr:checked + .dot-notes-track::after {
-  transform: translateX(16px);
-}
-.dot-notes-sr:focus-visible + .dot-notes-track {
-  outline: 2px solid var(--notes-dark, var(--accent));
+.dot-notes button.dot-notes-btn:focus-visible {
+  outline: 2px solid var(--text);
   outline-offset: 2px;
 }
+.dot-notes button.dot-notes-btn.is-primary,
+.dot-notes button.dot-notes-btn.is-primary:hover:not(:disabled) {
+  background: var(--solid-1);
+  color: var(--on-solid);
+}
+.dot-notes button.dot-notes-btn.is-danger,
+.dot-notes button.dot-notes-btn.is-danger:hover:not(:disabled) {
+  background: var(--danger);
+  color: var(--surface-0);
+}
 
-/* ---- The chat's Notes sheet ------------------------------------------------------------ */
+/* ---- History ------------------------------------------------------------- */
+
+.dot-notes-versions[hidden] {
+  display: none;
+}
+.dot-notes-version {
+  font-size: 14px;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+
+/* ---- The sheet of the chat ----------------------------------------------- */
 
 .dot-notes-backdrop {
   position: fixed;
@@ -359,47 +156,50 @@
 .dot-notes-sheet-head {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  padding: var(--space-4) var(--space-5);
-  border-bottom: 1px solid var(--line);
+  gap: var(--space-3);
+  padding: var(--space-4) var(--space-5) 0;
+}
+.dot-notes-face .mascot {
+  display: block;
+  width: 40px;
+  height: 40px;
 }
 .dot-notes-sheet-head h3 {
+  flex: 1;
+  min-width: 0;
   margin: 0;
   font-size: var(--text-xl);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 24px;
 }
 .dot-notes-close {
   display: grid;
+  flex: none;
   place-items: center;
-  width: 36px;
-  height: 36px;
+  width: 40px;
+  height: 40px;
+  margin-right: -10px;
+  padding: 0;
   border: 0;
-  border-radius: var(--radius-pill);
+  border-radius: 10px;
   background: none;
-  color: var(--muted);
-  cursor: pointer;
+  color: var(--text-muted);
 }
 .dot-notes-close:hover {
   background: var(--surface-raised);
-  color: var(--ink);
+  color: var(--text);
+}
+.dot-notes-close:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: 2px;
 }
 .dot-notes-sheet-body {
   flex: 1;
-  padding: var(--space-5);
+  padding: var(--space-4) var(--space-5) var(--space-5);
   overflow-y: auto;
 }
 
-/* ---- Motion --------------------------------------------------------------------------------- */
-
-@keyframes dot-notes-pop {
-  from {
-    opacity: 0;
-    transform: translateY(3px) scale(0.96);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
 @keyframes dot-notes-slide {
   from {
     opacity: 0;
@@ -410,37 +210,14 @@
     transform: none;
   }
 }
-@keyframes dot-notes-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .dot-notes-status:not(:empty),
   .dot-notes-sheet {
     animation: none;
   }
-  .dot-notes-spin {
-    animation-duration: 2.4s;
-  }
-  .dot-notes-btn,
-  .dot-notes-field,
-  .dot-notes-track,
-  .dot-notes-track::after {
-    transition: none;
-  }
-  .dot-notes-btn:hover:not(:disabled) {
-    transform: none;
-  }
 }
-
 @media (max-width: 640px) {
+  .dot-notes-sheet-head,
   .dot-notes-sheet-body {
-    padding: var(--space-4);
-  }
-  .dot-notes-face .mascot {
-    width: 36px;
-    height: 36px;
+    padding-inline: var(--space-4);
   }
 }

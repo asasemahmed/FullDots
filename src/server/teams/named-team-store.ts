@@ -17,6 +17,10 @@ import type {
   TeamStepStatus,
   TeamStyle,
 } from '../../shared/teams.js';
+import { MAX_TEAM_MEMBERS, TEAM_NAME_MAX } from '../../shared/teams.js';
+import type { OutsideSource } from '../../shared/outside-text.js';
+import { freeName } from '../../shared/team-templates.js';
+import { NOT_DELETED } from '../dots/not-deleted.js';
 import { TeamSpaceGrants } from './team-space.js';
 
 export interface NewTeam {
@@ -90,6 +94,14 @@ const toStep = (row: Record<string, unknown>): StoredStep => ({
   brief: String(row.brief ?? ''),
 });
 
+/** What a Dot was in a team. */
+export interface TeamPlace {
+  teamId: string;
+  leads: boolean;
+  reviews: boolean;
+  member: TeamMember | null;
+}
+
 export class NamedTeamStore {
   /** Space access a team gave its Dots (only that is ever taken back by the team). */
   readonly spaces: TeamSpaceGrants;
@@ -112,6 +124,8 @@ export class NamedTeamStore {
     for (const [table, column, definition] of [
       // P5: the run log switch, the reviewer of review runs, the run log page and the owner's request.
       ['teams', 'runLog', 'INTEGER NOT NULL DEFAULT 1'],
+      // What a Dot had read before it wrote the texts of the team, as a JSON list.
+      ['teams', 'wroteAfter', "TEXT NOT NULL DEFAULT '[]'"],
       ['team_runs', 'reviewerDotId', 'TEXT'],
       ['team_runs', 'verdict', 'TEXT'],
       ['team_runs', 'sentBack', 'INTEGER NOT NULL DEFAULT 0'],
@@ -389,8 +403,79 @@ export class NamedTeamStore {
     return implied;
   }
 
+  /** Where a Dot stands in the teams, so that `takeBack` can put it there again. */
+  placesOf(dotId: string): TeamPlace[] {
+    return this.list({ archived: true }).flatMap((team) => {
+      const place = {
+        teamId: team.id,
+        leads: team.leadDotId === dotId && !team.archivedAt,
+        reviews: team.reviewerDotId === dotId,
+        member: team.members.find((member) => member.dotId === dotId) ?? null,
+      };
+      return place.leads || place.reviews || place.member ? [place] : [];
+    });
+  }
+
   /**
-   * A Dot leaves every team (for when Dots can be deleted): its member rows go, and a team it led
+   * Puts a Dot back where it was before `dotRemoved`: the teams it led are active again, under a free
+   * name. A place that somebody else has by now stays theirs.
+   */
+  takeBack(dotId: string, places: readonly TeamPlace[]) {
+    for (const { teamId, leads, reviews, member } of places) {
+      const team = this.get(teamId);
+      if (!team) continue;
+      if (leads && team.leadDotId === dotId) this.unarchive(teamId);
+      if (reviews && !team.reviewerDotId && team.leadDotId !== dotId)
+        this.update(teamId, { reviewerDotId: dotId });
+      if (
+        member &&
+        team.leadDotId !== dotId &&
+        team.members.length < MAX_TEAM_MEMBERS &&
+        !team.members.some((item) => item.dotId === dotId)
+      )
+        this.setMembers(teamId, [
+          ...team.members.slice(0, member.position),
+          member,
+          ...team.members.slice(member.position),
+        ]);
+    }
+  }
+
+  /** What a Dot had read from outside before it wrote the texts of this team; empty for the owner's own. */
+  wroteAfter(id: string): OutsideSource[] {
+    const row = this.db
+      .prepare('SELECT wroteAfter FROM teams WHERE id=?')
+      .get(id);
+    return JSON.parse(String(row?.wroteAfter ?? '[]')) as OutsideSource[];
+  }
+  setWroteAfter(id: string, sources: readonly OutsideSource[]) {
+    this.db
+      .prepare('UPDATE teams SET wroteAfter=? WHERE id=?')
+      .run(JSON.stringify(sources), id);
+  }
+
+  /** An archived team is active again, under a name that no active team has. */
+  unarchive(id: string, now = Date.now()): Team | undefined {
+    const team = this.get(id);
+    if (team?.archivedAt)
+      this.db
+        .prepare(
+          'UPDATE teams SET archivedAt=NULL, name=?, updatedAt=? WHERE id=?',
+        )
+        .run(
+          freeName(
+            team.name,
+            this.list().map(({ name }) => name),
+            TEAM_NAME_MAX,
+          ),
+          now,
+          id,
+        );
+    return this.get(id);
+  }
+
+  /**
+   * A Dot that is deleted leaves every team: its member rows go, and a team it led
    * is archived rather than deleted, so its chats and runs stay readable.
    */
   dotRemoved(dotId: string, now = Date.now()): { archived: string[] } {
@@ -459,7 +544,7 @@ export class NamedTeamStore {
   ): { id: string; title: string; createdAt: number }[] {
     return this.db
       .prepare(
-        'SELECT id, title, createdAt FROM thread_bindings WHERE teamId=? ORDER BY createdAt DESC LIMIT ?',
+        `SELECT id, title, createdAt FROM thread_bindings WHERE teamId=? AND dotId ${NOT_DELETED} ORDER BY createdAt DESC LIMIT ?`,
       )
       .all(teamId, limit)
       .map((row) => ({

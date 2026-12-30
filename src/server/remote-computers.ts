@@ -25,7 +25,7 @@ import type {
   RemoteCheckResult,
 } from '../shared/remote-computer-types.js';
 
-/** The images FullDots builds on the server, the same tags compose.computers.yml builds here. */
+/** The images FullDots builds on the server, the same tags deployment/computers/compose.yml builds here. */
 export const REMOTE_IMAGES = {
   supervisor: 'opendots-supervisor:b6932d3-desktop1',
   browser: 'opendots-computer:b6932d3-acp5',

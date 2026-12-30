@@ -508,7 +508,10 @@ describe('the inbox through the real wiring', () => {
     expect(result).toBeTruthy();
     let listed = await r.inbox();
     expect(listed.counts).toEqual({
+      reminders: 0,
+      voice: 0,
       approvals: 1,
+      toSign: 0,
       handoffs: 1,
       questions: 1,
       results: 1,

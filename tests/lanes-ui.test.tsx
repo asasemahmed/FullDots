@@ -1,11 +1,12 @@
 // P3 work lanes in the chat: the band of a turn's hand-offs, every lane state, result cards,
 // "Built from", sidebar nesting and the helpers behind the live region and the live connections.
+import { readFileSync } from 'node:fs';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import type { Message } from '@ag-ui/core';
 import { ChatTranscript } from '../src/client/ChatTranscript';
 import { buildTranscriptItems } from '../src/client/chat-turns';
-import { WorkBand } from '../src/client/lanes/WorkBand';
+import { Lane, WorkBand } from '../src/client/lanes/WorkBand';
 import { StopEverything } from '../src/client/lanes/StopEverything';
 import {
   LanesContext,
@@ -29,6 +30,7 @@ import { nestChats, workRunning } from '../src/client/sidebar/chat-tree';
 import { liveStates } from '../src/client/sidebar/useDotLive';
 import { ThreadList } from '../src/client/ThreadList';
 import type { LaneProgress } from '../src/shared/lanes';
+import { messagePrompt } from '../src/shared/writing';
 import type { Approval, ConversationSummary, Dot } from '../src/shared/types';
 
 // The API module reads the session token the moment it loads, and there is no browser here.
@@ -60,6 +62,7 @@ const lane = (
   extra: Partial<LaneProgress> = {},
 ): LaneProgress => ({
   id,
+  origin: 'dot',
   parentThreadId: 'lead-thread',
   parentDotId: 'lead',
   childThreadId: `child-${id}`,
@@ -479,6 +482,321 @@ describe('results coming back', () => {
   });
 });
 
+describe('Dots that write to each other', () => {
+  const wrote = [
+    call('m1', 'message_dot', { dot: 'marketer', message: 'Which day?' }),
+  ];
+  const sent = new Map([
+    ['m1', JSON.stringify({ started: true, id: 'w1', to: 'Marketer' })],
+  ]);
+  const message = (extra: Partial<LaneProgress> = {}) =>
+    lane('w1', 'marketer', {
+      origin: 'message',
+      brief: 'Which day?',
+      deliverable: '',
+      ...extra,
+    });
+  const answered = (result: string, extra: Partial<LaneProgress> = {}) =>
+    message({
+      status: 'done',
+      step: null,
+      finishedAt: 5000,
+      result,
+      resultLength: result.length,
+      preview: [result.split('\n').at(-1)!],
+      ...extra,
+    });
+  const draw = (
+    lanes: LaneProgress[],
+    calls = wrote,
+    answers: ReadonlyMap<string, string> = sent,
+  ) =>
+    renderToStaticMarkup(
+      <LanesContext.Provider value={lanesValue(lanes)}>
+        <WorkBand calls={calls} results={answers} />
+      </LanesContext.Provider>,
+    );
+  const back = (lanes: LaneProgress[]) =>
+    renderToStaticMarkup(
+      <LanesContext.Provider value={lanesValue(lanes)}>
+        <ChatTranscript
+          messages={
+            [
+              {
+                id: 'back',
+                role: 'user',
+                content: 'Marketer answered.',
+                metadata: { source: 'delegation', ref: 'w1' },
+              },
+              { id: 'reply', role: 'assistant', content: 'It is Tuesday.' },
+            ] as Message[]
+          }
+          calls={[]}
+        />
+      </LanesContext.Provider>,
+    );
+
+  it('says who wrote to whom, by name, while the other works', () => {
+    const html = draw([message()]);
+    expect(html).toContain('<strong>Lead</strong> wrote to Marketer');
+    expect(html).toContain('Which day?');
+    expect(html).toContain('Stop Marketer');
+    expect(html).not.toContain('handed work');
+  });
+
+  it('folds to what was written once the answer is there, which has its own card', () => {
+    const html = draw([answered('Tuesday.')]);
+    expect(html).toContain('Which day?');
+    expect(html).toContain('Show details');
+    expect(html).not.toMatch(/of 1|Done|Show the work|Answered|Tuesday/);
+  });
+
+  it('says so when no answer came', () => {
+    const html = draw([
+      message({ status: 'stopped', step: null, finishedAt: 5000 }),
+    ]);
+    expect(html).toContain('Which day?');
+    expect(html).toContain('Stopped');
+  });
+
+  it('names work and a message of one turn apart', () => {
+    const html = draw(
+      [message(), lane('d2', 'engineer')],
+      [...wrote, delegateCalls[1]!],
+      new Map([...sent, ['c2', results.get('c2')!]]),
+    );
+    expect(html).toContain('handed work to Engineer and wrote to Marketer');
+  });
+
+  it('tells the owner why nothing was sent, without what is for the Dot', () => {
+    const html = draw(
+      [],
+      wrote,
+      new Map([
+        [
+          'm1',
+          JSON.stringify({
+            started: false,
+            error: 'Not sent. Marketer is paused. Tell the owner to resume it.',
+          }),
+        ],
+      ]),
+    );
+    expect(html).toContain('Not sent. Marketer is paused.');
+    expect(html).not.toMatch(/Tell the owner|Not handed over/);
+  });
+
+  const refused = (error: string) => JSON.stringify({ started: false, error });
+
+  it('takes a failed message as over once a later one followed in that chat', () => {
+    const failed = message({
+      status: 'failed',
+      step: null,
+      finishedAt: 5000,
+      result: 'The model did not answer.',
+    });
+    expect(draw([failed])).toContain('Try again');
+    const later = answered('Tuesday.', {
+      id: 'w2',
+      childThreadId: failed.childThreadId,
+    });
+    const html = draw([failed, later]);
+    expect(html).toContain('is-settled');
+    expect(html).toContain('Failed');
+    expect(html).not.toMatch(/Try again|Skip/);
+    // Work that failed counts too: a message about it goes on in the same chat.
+    const work = lane('d1', 'marketer', { status: 'failed', finishedAt: 5000 });
+    const both = draw(
+      [
+        work,
+        lane('d2', 'engineer', { status: 'done', finishedAt: 5000 }),
+        { ...later, childThreadId: work.childThreadId },
+      ],
+      delegateCalls,
+      results,
+    );
+    expect(both).toContain('is-settled');
+    expect(both).toContain('Failed');
+    expect(both).not.toMatch(/Try again|Skip/);
+  });
+
+  it('offers no Try again on a stopped message that a later one followed', () => {
+    const stopped = message({ status: 'stopped', finishedAt: 5000 });
+    const open = (lanes: LaneProgress[]) =>
+      renderToStaticMarkup(
+        <Lane lane={stopped} lanes={lanesValue(lanes)} now={0} />,
+      );
+    expect(open([stopped])).toContain('Try again');
+    expect(
+      open([
+        stopped,
+        message({ id: 'w2', childThreadId: stopped.childThreadId }),
+      ]),
+    ).not.toContain('Try again');
+  });
+
+  it('draws nothing for what was held back while the owner is asked', () => {
+    const items = (tool: string) =>
+      buildTranscriptItems(
+        [
+          { id: 'u', role: 'user', content: 'Ask both.' },
+          {
+            id: 'a',
+            role: 'assistant',
+            content: '',
+            toolCalls: [
+              ...wrote,
+              call('x2', tool, { dot: 'Engineer', message: 'Is it good?' }),
+            ],
+          },
+        ] as Message[],
+        [],
+        new Map([
+          [
+            'm1',
+            JSON.stringify({
+              status: 'pending_approval',
+              approvalId: 'ap',
+              summary: 'Lead wants to write to Marketer',
+              exact: 'Which day?',
+            }),
+          ],
+          ['x2', JSON.stringify({ paused: 'approval pending', ref: 'ap' })],
+        ]),
+      ).map(({ kind }) => kind);
+    expect(items('message_dot')).toEqual(['bubble', 'approval']);
+    expect(items('delegate_to_dot')).toEqual(['bubble', 'approval']);
+  });
+
+  it('draws only the card while work waits for a yes', () => {
+    // It said "could not hand work to Marketer" above the card, and still did so after the yes.
+    const items = buildTranscriptItems(
+      [
+        { id: 'u', role: 'user', content: 'Give it to Marketer.' },
+        {
+          id: 'a',
+          role: 'assistant',
+          content: '',
+          toolCalls: [delegateCalls[0]!],
+        },
+      ] as Message[],
+      [],
+      new Map([
+        [
+          'c1',
+          JSON.stringify({
+            status: 'pending_approval',
+            approvalId: 'ap',
+            summary: 'Lead wants to hand work to Marketer',
+            exact: 'hand to Marketer: Write the launch post.',
+          }),
+        ],
+      ]),
+    );
+    expect(items.map(({ kind }) => kind)).toEqual(['bubble', 'approval']);
+  });
+
+  it('names the Dot also where the call has only its id', () => {
+    const waiting = draw([], wrote, new Map());
+    expect(waiting).toContain('wrote to Marketer');
+    expect(waiting).toContain('aria-label="Marketer: sending"');
+    const html = draw([], wrote, new Map([['m1', refused('Not sent.')]]));
+    expect(html).toContain('could not write to Marketer');
+    expect(html).toContain('aria-label="Marketer: not sent"');
+    expect(waiting + html).not.toContain('>marketer<');
+  });
+
+  it('counts in its title only what went out, and names each Dot once', () => {
+    const twice = [
+      ...wrote,
+      call('m2', 'message_dot', { dot: 'Marketer', message: 'And where?' }),
+    ];
+    const title = (answers: [string, string][], calls = twice) =>
+      /fd-band-title">(.*?)<\/p>/.exec(
+        draw([message()], calls, new Map(answers)),
+      )?.[1];
+    const no = refused('Not sent. Marketer still works on your last message.');
+    const lead = '<strong>Lead</strong>';
+    expect(title([...sent, ['m2', no]])).toBe(`${lead} wrote to Marketer`);
+    expect(
+      title(
+        [...sent, ['x', no]],
+        [...wrote, call('x', 'message_dot', { dot: 'Engineer', message: 'A' })],
+      ),
+    ).toBe(`${lead} wrote to Marketer`);
+    expect(
+      title([
+        ['m1', no],
+        ['m2', no],
+      ]),
+    ).toBe(`${lead} could not write to Marketer`);
+    expect(title([['c1', no]], [delegateCalls[0]!])).toBe(
+      `${lead} could not hand work to Marketer`,
+    );
+  });
+
+  it('says what went wrong with a message when nothing else does', () => {
+    const [failed] = handOffCalls(wrote, new Map([['m1', '{}']]));
+    expect(failed!.error).toBe('Could not send.');
+    const [work] = handOffCalls(delegateCalls, new Map([['c1', '{}']]));
+    expect(work!.error).toBe('Could not hand over.');
+  });
+
+  it('keeps the links and the lists of a short answer', () => {
+    const html = back([
+      answered('It is in [the plan](https://example.com/plan).\n\n1. One'),
+    ]);
+    expect(html).toMatch(
+      /<a href="https:\/\/example\.com\/plan" target="_blank"[^>]*>the plan<\/a>/,
+    );
+    expect(html).toContain('<li>One</li>');
+    expect(html).not.toContain('Show the whole answer');
+  });
+
+  it('marks the links of an answer, which look like the text around them without that', () => {
+    const css = readFileSync('src/client/lanes/lanes.css', 'utf8');
+    const rule = /\.fd-result-body a \{([^}]*)\}/.exec(css)?.[1] ?? '';
+    expect(rule).toContain('color: var(--accent);');
+    expect(rule).toContain('text-decoration: underline;');
+  });
+
+  it('shows a short answer whole, and once', () => {
+    const html = back([answered('Tuesday, the 12th.')]);
+    expect(html).toContain('Tuesday, the 12th.');
+    expect(html).toContain('Marketer: Answered');
+    expect(html).not.toMatch(/reported back|Show the whole answer|Built from/);
+  });
+
+  it('shows the start of a long answer', () => {
+    const html = back([
+      answered(`The first thing. ${'More. '.repeat(80)}\nThe last line.`),
+    ]);
+    expect(html).toContain('The first thing.');
+    expect(html).toContain('Show the whole answer');
+  });
+
+  it('shows in the other chat what was written, without the note for the Dot', () => {
+    const html = renderToStaticMarkup(
+      <ChatTranscript
+        messages={
+          [
+            {
+              id: 'in',
+              role: 'user',
+              content: messagePrompt('Lead', 'Which day?'),
+              metadata: { source: 'delegation', ref: 'w1' },
+            },
+          ] as Message[]
+        }
+        calls={[]}
+      />,
+    );
+    expect(html).toContain('Lead wrote');
+    expect(html).toContain('Which day?');
+    expect(html).not.toMatch(/by itself|Delegated work/);
+  });
+});
+
 describe('Stop everything', () => {
   it('shows only while a teammate works', () => {
     const value = lanesValue([lane('d1', 'marketer')]);
@@ -498,6 +816,7 @@ describe('lane helpers', () => {
     ).toEqual([
       {
         callId: 'c1',
+        message: false,
         to: 'Marketer',
         brief: 'Write the launch post.',
         id: 'd1',
@@ -505,6 +824,7 @@ describe('lane helpers', () => {
       },
       {
         callId: 'c2',
+        message: false,
         to: 'Engineer',
         brief: 'Check the release build.',
         pending: true,
@@ -646,7 +966,7 @@ describe('the sidebar', () => {
           onSelect={() => {}}
           onRename={async () => true}
           onDelete={async () => true}
-          onExport={async () => {}}
+          onExport={async () => true}
         />,
       );
     const html = list('lead');

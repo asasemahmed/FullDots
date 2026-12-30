@@ -1,0 +1,65 @@
+/* The Spaces as folders above the shelf of everything (LibraryPage.tsx). */
+.lib-spaces {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 10px;
+  margin: 4px 0 26px;
+  padding: 0;
+  list-style: none;
+}
+.lib-spaces .lib-space {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 11px;
+  width: 100%;
+  height: 62px;
+  padding: 0 15px;
+  border: 1px solid var(--line-1);
+  border-radius: var(--radius-lg);
+  background: var(--surface-0);
+  color: var(--text);
+  text-align: left;
+}
+.lib-spaces .lib-space:hover:not(:disabled) {
+  border-color: var(--line-4);
+  background: var(--surface-0);
+}
+.lib-space > svg {
+  flex-shrink: 0;
+  color: var(--text-muted);
+}
+.lib-space > span:not(.lib-space-marks) {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+.lib-space strong {
+  overflow: hidden;
+  font-size: 13.5px;
+  font-weight: 570;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lib-space small {
+  color: var(--text-faint);
+  font-size: 12px;
+}
+.lib-space.is-new {
+  border-style: dashed;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+.lib-space-marks {
+  display: flex;
+}
+.lib-space-marks > .lib-item {
+  flex-shrink: 0;
+  width: 10px;
+  height: 10px;
+  margin-left: -3px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--lib-ink);
+  box-shadow: 0 0 0 2px var(--surface-0);
+}

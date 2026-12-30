@@ -67,9 +67,8 @@ const buttonTag = (html: string, label: string) =>
   html.match(new RegExp(`<button[^>]*>(?:(?!</button>).)*${label}`))?.[0];
 
 describe('DotNotes', () => {
-  it('shows the friendly header, the editable note, Save, Clear and the switch', () => {
+  it('shows the editable note, Save, Clear and the switch', () => {
     const html = view();
-    expect(html).toContain('What Scout remembers about you');
     expect(html).toContain('<textarea');
     expect(html).toContain('I like tea.');
     expect(html).toContain('maxLength="8000"');
@@ -77,11 +76,13 @@ describe('DotNotes', () => {
     expect(html).toContain('>Clear<');
     expect(html).toContain('Let Scout propose notes');
     expect(html).toContain('wait in your Inbox');
-    expect(html).toContain('nothing is saved until you click Save');
+    expect(html).toContain('until you save them');
     // The switch is a real checkbox with a role, off by default.
     expect(html).toMatch(/<input[^>]*type="checkbox"[^>]*role="switch"/);
     expect(html).not.toMatch(/role="switch"[^>]*checked/);
-    expect(html).toContain('<label class="dot-notes-label"');
+    // The field has a name, also where the sheet's own title stands above it.
+    const [, id] = html.match(/<label[^>]* for="([^"]+)">Notes about you</)!;
+    expect(html).toContain(`<textarea id="${id}"`);
   });
 
   it('reflects the switch, unsaved edits and a busy save', () => {
@@ -111,11 +112,14 @@ describe('DotNotes', () => {
         version({ id: 'v1', reason: 'proposal' }),
       ],
     });
-    expect(html).toContain('<details');
-    expect(html).toContain('<summary');
-    expect(html).toContain('History');
-    expect(html.indexOf('Before you cleared it')).toBeLessThan(
-      html.indexOf('Before a saved suggestion'),
+    const [, list] = html.match(
+      /<button[^>]*aria-expanded="false" aria-controls="([^"]+)"[^>]*>History</,
+    )!;
+    // Closed until somebody asks for it.
+    expect(html).toMatch(new RegExp(`<ul[^>]*id="${list}"[^>]*hidden=""`));
+    expect(html).toContain('</time>, before you cleared it');
+    expect(html.indexOf('before you cleared it')).toBeLessThan(
+      html.indexOf('before a saved suggestion'),
     );
     expect(html).toContain('Everything it knew.');
     expect(html).toContain('5 min ago');
@@ -123,7 +127,28 @@ describe('DotNotes', () => {
     expect(html).toContain(
       'aria-label="Restore this version: Everything it knew."',
     );
-    expect(view()).toContain('Earlier versions show up here');
+    expect(view()).not.toContain('History');
+  });
+
+  it('has no button of its own in the Dot form, which saves the note', () => {
+    const inForm = {
+      onSave: undefined,
+      dirty: true,
+    } as unknown as Partial<DotNotesViewProps>;
+    const html = view(inForm);
+    expect(html).not.toContain('Save note');
+    expect(html).toContain('Not saved yet');
+    expect(html).toContain('<label class="dot-notes-label"');
+    expect(html).toContain('Notes about you');
+    // Nothing to clear and nothing earlier: neither is offered.
+    const empty = view({ ...inForm, draft: '', dirty: false });
+    expect(empty).not.toContain('>Clear<');
+    expect(empty).not.toContain('History');
+  });
+
+  it('counts the letters only when the note is nearly full', () => {
+    expect(view({ draft: 'x'.repeat(6399) })).not.toContain('/ 8,000');
+    expect(view({ draft: 'x'.repeat(6400) })).toContain('6,400 / 8,000');
   });
 
   it('warns when saved memories are off for the Dot, and shows errors accessibly', () => {
@@ -183,14 +208,21 @@ const proposal: InboxItem = {
 };
 const inbox = (memory: InboxItem[]): InboxResponse => ({
   counts: {
+    reminders: 0,
+    voice: 0,
     approvals: 0,
+    toSign: 0,
     handoffs: 0,
     questions: 0,
     results: 0,
     unread: 0,
     needsYou: 0,
   },
+  brief: { clock: null, latest: null },
+  reminders: { due: [], coming: [] },
+  voiceNotes: [],
   approvals: [],
+  folders: [],
   handoffs: [],
   questions: [],
   memory,
@@ -209,9 +241,19 @@ const renderInbox = (data: InboxResponse) =>
       onTakeOver={asyncNoop}
       onDismissHandoff={asyncNoop}
       onAnswer={asyncNoop}
+      onChoose={asyncNoop}
       onArchive={asyncNoop}
       onSaveNote={asyncNoop}
       onRead={asyncNoop}
+      onSigned={asyncNoop}
+      onBrief={asyncNoop}
+      reminders={{ add: asyncNoop, change: asyncNoop, remove: asyncNoop }}
+      voiceNotes={{
+        correct: asyncNoop,
+        remove: asyncNoop,
+        keep: asyncNoop,
+        discard: asyncNoop,
+      }}
       notifications={<span>switch</span>}
     />,
   );

@@ -141,7 +141,7 @@ it('keeps provider requests free of newly automatic prompt-cache fields', async 
   expect(f.requests[0].prompt_cache_retention).toBeUndefined();
   expect(f.requests[0].messages.at(-1)).toMatchObject({
     role: 'user',
-    content: 'Do the task.',
+    content: expect.stringMatching(/^Do the task\.\n/),
   });
 });
 
@@ -406,6 +406,18 @@ it('records the time-limit notice as the final message of the turn, so a schedul
   expect(f.runner.getThreadMessages('thread').at(-1)?.role).toBe('assistant');
 });
 
+it('works on for as many steps as a task takes when no limit is set', async () => {
+  const pages = Array.from({ length: 40 }, (_, n) => () => createPage(`${n}`));
+  const f = setup({
+    replies: [...pages, () => text('Forty pages are ready.')],
+  });
+  const events = await f.run();
+  expect(f.requests).toHaveLength(41);
+  expect(f.requests[40].tools?.length).toBeGreaterThan(0);
+  expect(chunks(events).at(-1)?.delta).toBe('Forty pages are ready.');
+  expect(events.at(-1)?.type).toBe(EventType.RUN_FINISHED);
+});
+
 it('sets no timer at all when the turn has no time limit', async () => {
   const delays: unknown[] = [];
   const original = globalThis.setTimeout;
@@ -457,7 +469,7 @@ it('teaches the model to work through the page it gets back, and offers the sele
     'Use computer_select for dropdowns',
     'more than twice',
     'owner has taken control',
-    'last one is kept for your summary',
+    'there is no limit on steps',
     'what is left',
   ])
     expect(prompt).toContain(expected);
@@ -570,11 +582,53 @@ it('lets the model fill a form from the page each action returns, with no extra 
   ).toEqual(['nav', 'type']);
 });
 
-it('runs search_web in the Dot browser when Browser access is on, and reports honestly when it is off', async () => {
+it('searches the web without opening the computer, which only steps in when the search is refused', async () => {
+  const search = async (blocked: boolean) => {
+    const computer = new FakeComputer();
+    computer.pages['https://duckduckgo.com/?q=fulldots'] =
+      duckDuckGoBrowserPage;
+    const f = setup({
+      computer,
+      replies: [
+        () => toolCall('web', 'search_web', { query: 'fulldots' }),
+        () => text('Done.'),
+      ],
+    });
+    const other = vi.mocked(globalThis.fetch).getMockImplementation()!;
+    vi.mocked(globalThis.fetch).mockImplementation(async (input, init) =>
+      String(input).startsWith('https://html.duckduckgo.com/')
+        ? blocked
+          ? new Response(duckDuckGoAnomalyPage, { status: 202 })
+          : new Response(
+              '<div class="result web-result"><a class="result__a" href="https://example.com/">Example</a><a class="result__snippet">Text</a></div>',
+            )
+        : other(input, init),
+    );
+    const result = (await f.run()).find(
+      (event) => event.type === EventType.TOOL_CALL_RESULT,
+    ) as BaseEvent & { content: string };
+    return {
+      result: JSON.parse(result.content),
+      steps: f.workspace.frames.steps(f.dot.id, 'thread').length,
+      prompt: systemText(f.requests[0]),
+    };
+  };
+  const quiet = await search(false);
+  expect(quiet.steps).toBe(0);
+  expect(quiet.result.results[0]).toMatchObject({ title: 'Example' });
+  expect(quiet.result).not.toHaveProperty('browserUnavailable');
+  expect(quiet.prompt).toContain('most requests do not need them');
+  const refused = await search(true);
+  expect(refused.steps).toBe(1);
+  expect(refused.result).toMatchObject({ action: 'search' });
+});
+
+it('runs search_web in the Dot browser when browser search is chosen, and reports honestly when it is off', async () => {
   const computer = new FakeComputer();
   computer.pages['https://duckduckgo.com/?q=fulldots'] = duckDuckGoBrowserPage;
   const f = setup({
     computer,
+    config: { webSearchProvider: 'browser' },
     replies: [
       () => toolCall('web-1', 'search_web', { query: 'fulldots' }),
       () => text('Found FullDots on GitHub.'),
@@ -640,4 +694,74 @@ it('runs search_web in the Dot browser when Browser access is on, and reports ho
     'Browser permission is disabled for this Dot.',
   );
   expect(blockedResult.content).toContain('Do not invent results.');
+});
+
+it('ends every thought once when the model goes from thinking to a tool', async () => {
+  const thinking = (name: string) =>
+    completion(
+      {
+        role: 'assistant',
+        reasoning_content: 'I should save it.',
+        tool_calls: [
+          {
+            index: 0,
+            id: name,
+            type: 'function',
+            function: { name, arguments: '{}' },
+          },
+        ],
+      },
+      'tool_calls',
+    );
+  const { run } = setup({
+    replies: [() => thinking('list_authorized_spaces'), () => text('Done.')],
+  });
+  const events = await run();
+  const count = (type: EventType) =>
+    events.filter((event) => event.type === type).length;
+  expect(count(EventType.REASONING_MESSAGE_START)).toBe(1);
+  expect(count(EventType.REASONING_MESSAGE_END)).toBe(1);
+  expect(count(EventType.REASONING_END)).toBe(1);
+  expect(events.at(-1)?.type).toBe(EventType.RUN_FINISHED);
+});
+
+const cutOff = (delta: Record<string, unknown>, reason: string) => () =>
+  completion({ role: 'assistant', ...delta }, reason);
+const said = (events: BaseEvent[]) =>
+  chunks(events)
+    .map(({ delta }) => delta)
+    .join('\n');
+
+it('says that a reply was cut off, blocked or never written', async () => {
+  const cut = setup({ replies: [cutOff({ content: 'The first' }, 'length')] });
+  expect(said(await cut.run())).toBe(
+    'The first\nMy reply reached the length limit and stops here. Write “continue” and I will go on.',
+  );
+  const thought = setup({ replies: [cutOff({}, 'length')] });
+  expect(said(await thought.run())).toContain('before I could write an answer');
+  const blocked = setup({ replies: [cutOff({}, 'content_filter')] });
+  expect(said(await blocked.run())).toContain('content filter');
+  const silent = setup({ replies: [() => createPage(), cutOff({}, 'stop')] });
+  expect(said(await silent.run())).toContain('the model wrote no answer');
+  const whole = setup({ replies: [() => createPage(), () => text('Done.')] });
+  expect(said(await whole.run())).toBe('Done.');
+});
+
+it('does not show the model an answer the owner had written again', async () => {
+  const f = setup({ replies: [() => text('Another answer.')] });
+  await f.run({
+    messages: [
+      { id: 'q', role: 'user', content: 'Name a bird.' },
+      { id: 'a', role: 'assistant', content: 'A penguin.' },
+      {
+        id: 'r',
+        role: 'user',
+        content: 'Name a bird.',
+        metadata: { retryOf: 'q' },
+      } as never,
+    ],
+  });
+  const text_ = JSON.stringify(f.requests[0].messages);
+  expect(text_).not.toContain('A penguin.');
+  expect(text_.match(/Name a bird\./g)).toHaveLength(1);
 });

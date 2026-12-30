@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import {
   addThoughtSignatures,
   captureThoughtSignatures,
@@ -6,10 +7,12 @@ import {
 import { openaiCompatibleText } from '@tanstack/ai-openai/compatible';
 import {
   modelPreset,
+  modelPresets,
   type ModelInfo,
   type ModelPreset,
   type ModelPresetId,
   type ModelProviderView,
+  type PlanUsage,
 } from '../shared/model-presets.js';
 import {
   guardedFetch,
@@ -24,6 +27,28 @@ import {
   type ModelProviderStore,
 } from './model-provider-store.js';
 import type { PlatformConfig } from './platform-config.js';
+import { withFallback, type TurnModel } from './fallback-model.js';
+import { withPrivateNames } from './private-names/fetch.js';
+import type { HiddenFromModel } from './private-names/request.js';
+import type { PrivateNameStore } from './private-names/store.js';
+import { withTextContent } from './content-parts.js';
+import { httpErrorText, withPlainErrors } from './provider-error.js';
+import { withReasoningEffort } from './reasoning-effort.js';
+import {
+  ChatgptPlan,
+  readSession,
+  SIGN_IN_AGAIN,
+} from './model-sign-in/chatgpt.js';
+import {
+  isOpencode,
+  OPENCODE_SIGN_IN_AGAIN,
+  OpencodeAccess,
+  planUsageOf,
+  readOpencodeSession,
+} from './model-sign-in/opencode.js';
+import { withResponsesApi } from './responses-api/fetch.js';
+import { isCloudModel } from '../shared/file-reader.js';
+import type { DotModels } from '../shared/types.js';
 
 type Fetch = typeof fetch;
 
@@ -32,9 +57,9 @@ const MIN_SECRET_LENGTH = 8;
 export const MODEL_CACHE_TTL_MS = 10 * 60 * 1000;
 export const MODEL_FAILURE_TTL_MS = 60 * 1000;
 export const MODEL_LIST_TIMEOUT_MS = 15_000;
+const NEARBY_TIMEOUT_MS = 1500;
 export const MODEL_LIST_MAX_BYTES = 8 * 1024 * 1024;
 const MODEL_LIMIT = 5000;
-const BODY_EXCERPT_MAX = 2000;
 const ENV_PROVIDER_NAME = 'Default (from .env)';
 const ENV_KEY_NAME = 'OPENAI_API_KEY';
 const DEFAULT_BASE_URL = 'https://api.openai.com/v1';
@@ -77,9 +102,24 @@ export interface ModelProviderRegistryOptions {
   processEnv?: NodeJS.ProcessEnv;
   /** The underlying fetch every provider request goes through (tests inject an in-process app). */
   fetch?: Fetch;
+  /** What a model that does not run on the owner's own computers may not see. */
+  privateNames?: Pick<PrivateNameStore, 'list'>;
   /** Reserved: where the app is opened. */
   publicOrigin?: string;
   now?: () => number;
+}
+
+/** What a turn hears about its models while it runs. */
+export interface TurnListeners {
+  /** The fallback has taken over. */
+  onSwitch?: (text: string) => void;
+  /** A request went out with stand-ins for private names, or without a picture. */
+  onHidden?: (hidden: HiddenFromModel) => void;
+}
+interface BuildOptions extends Pick<TurnListeners, 'onHidden'> {
+  retryDelaysMs?: readonly number[];
+  /** The chat a request belongs to. Without it, each resolved model counts as a conversation. */
+  conversation?: string;
 }
 
 /* ------------------------------------------------------------------ */
@@ -96,6 +136,19 @@ function lanHostAllowed(host: string): boolean {
   if (host.includes(':') || /^[\d.]+$/.test(host)) return false; // public IP literals
   return !host.includes('.') || /\.(local|lan|internal|home\.arpa)$/.test(host);
 }
+
+/** A server on this computer or the owner's network, as far as its address tells. */
+export function onOwnNetwork(baseUrl: string): boolean {
+  try {
+    return lanHostAllowed(bareHost(new URL(baseUrl)));
+  } catch {
+    return false;
+  }
+}
+
+/** Whether what a model reads stays on the owner's own computers. */
+export const runsAtHome = (baseUrl: string, model: string) =>
+  onOwnNetwork(baseUrl) && !isCloudModel(model);
 
 /**
  * Why `rawUrl` may not be a provider's base URL, or undefined when it may. Save-time rule;
@@ -161,20 +214,55 @@ export interface ProviderFetchOptions {
 /** Statuses a provider sends when it is overloaded or briefly down; the same request may work soon. */
 const RETRY_STATUSES = new Set([429, 500, 502, 503, 504]);
 export const PROVIDER_RETRY_DELAYS_MS = [1500, 4000, 9000] as const;
+/** With a second model to turn to, the first one gets a single second chance. */
+const FALLBACK_RETRY_DELAYS_MS = [1500] as const;
 /** The longest Retry-After a chat waits for; a longer one is the provider's answer, not a blip. */
 const MAX_RETRY_AFTER_MS = 20_000;
 
-/** How long to wait before the next try: the provider's Retry-After when sane, else our own pause. */
-export function retryDelay(response: Response, fallbackMs: number): number {
+/** How long to wait before the next try; undefined when the provider asks for more than a chat waits. */
+export function retryDelay(
+  response: Response,
+  fallbackMs: number,
+): number | undefined {
   const header = response.headers.get('retry-after');
   if (!header) return fallbackMs;
   const seconds = Number(header);
   const ms = Number.isFinite(seconds)
     ? seconds * 1000
     : Date.parse(header) - Date.now();
-  return Number.isFinite(ms) && ms >= 0
-    ? Math.min(ms, MAX_RETRY_AFTER_MS)
-    : fallbackMs;
+  if (!Number.isFinite(ms) || ms < 0) return fallbackMs;
+  return ms > MAX_RETRY_AFTER_MS ? undefined : ms;
+}
+
+/** Used up, not busy: trying again does not help. */
+const isUsedUp = async (response: Response) =>
+  response.status === 429 &&
+  /insufficient_quota/.test(await response.clone().text());
+
+/** Mistral takes only ids of nine letters or digits, and a chat can hold those of another provider. */
+const mistralId = (id: unknown) =>
+  typeof id === 'string' && !/^[a-z\d]{9}$/i.test(id)
+    ? createHash('sha256').update(id).digest('hex').slice(0, 9)
+    : id;
+
+function withMistralIds(messages: unknown): unknown {
+  if (!Array.isArray(messages)) return messages;
+  return messages.map(
+    (message: { tool_calls?: unknown; tool_call_id?: unknown }) => ({
+      ...message,
+      ...(message.tool_call_id === undefined
+        ? {}
+        : { tool_call_id: mistralId(message.tool_call_id) }),
+      ...(Array.isArray(message.tool_calls)
+        ? {
+            tool_calls: message.tool_calls.map((call: { id?: unknown }) => ({
+              ...call,
+              id: mistralId(call.id),
+            })),
+          }
+        : {}),
+    }),
+  );
 }
 
 const pause = (ms: number, signal?: AbortSignal | null) =>
@@ -193,25 +281,51 @@ const pause = (ms: number, signal?: AbortSignal | null) =>
 
 const ABORT_NAMES = new Set(['AbortError', 'TimeoutError']);
 
-function dropBodyFields(body: unknown, fields: string[]): unknown {
-  if (typeof body !== 'string' || !fields.length) return body;
+/** The request with the fields its provider needs, and without those it rejects. */
+function fitBody(
+  body: unknown,
+  { id, dropFields = [], addFields }: ModelPreset,
+): unknown {
+  const mistral = id === 'mistral';
+  if (typeof body !== 'string' || !(dropFields.length || addFields || mistral))
+    return body;
   try {
     const parsed = JSON.parse(body) as unknown;
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed))
       return body;
-    const record = parsed as Record<string, unknown>;
-    if (!fields.some((field) => field in record)) return body;
-    for (const field of fields) delete record[field];
+    const record: Record<string, unknown> = { ...addFields, ...parsed };
+    for (const field of dropFields) delete record[field];
+    if (mistral) record.messages = withMistralIds(record.messages);
     return JSON.stringify(record);
   } catch {
     return body;
   }
 }
 
+/** The request to send after a refusal that says how to do it better; undefined for any other one. */
+async function betterRequest(
+  response: Response,
+  body: unknown,
+): Promise<string | undefined> {
+  if (response.status !== 400 || typeof body !== 'string') return undefined;
+  const why = await response.clone().text();
+  // Groq: the model wrote a tool call that cannot be read. It mostly gets it right the next time.
+  if (/"tool_use_failed"/.test(why)) return body;
+  // A gateway with a reasoning model of OpenAI behind it.
+  if (!/max_completion_tokens/.test(why)) return undefined;
+  const { max_tokens: limit, ...request } = JSON.parse(body) as Record<
+    string,
+    unknown
+  >;
+  return limit === undefined
+    ? undefined
+    : JSON.stringify({ ...request, max_completion_tokens: limit });
+}
+
 /**
  * The single wrapper for chat and model-list traffic of one provider. Built on `guardedFetch`
  * (https or loopback http, no private literals, no redirects) plus the preset's default headers,
- * `dropFields` body rewriting, and error text with known secrets removed.
+ * the request and the reply in the form both sides know, and error text with known secrets removed.
  */
 export function providerFetch(
   preset: ModelPreset,
@@ -226,7 +340,6 @@ export function providerFetch(
   };
   const redact = options.redact ?? ((text: string) => text);
   const extraHeaders = { ...preset.defaultHeaders, ...options.headers };
-  const dropFields = preset.dropFields ?? [];
   // Gemini 3 needs each tool call's thought signature back on the next request.
   const gemini = isGeminiEndpoint(preset.id, baseUrl);
 
@@ -289,7 +402,7 @@ export function providerFetch(
       for (const [name, value] of Object.entries(extraHeaders))
         if (!headers.has(name)) headers.set(name, value);
       next.headers = headers;
-      let body = dropBodyFields(next.body, dropFields);
+      let body = fitBody(next.body, preset);
       if (gemini) body = addThoughtSignatures(body);
       if (body !== next.body) next.body = body as BodyInit;
       // A busy provider often answers the same request a moment later. Only a body that can be
@@ -300,8 +413,13 @@ export function providerFetch(
           : (options.retryDelaysMs ?? PROVIDER_RETRY_DELAYS_MS);
       let response = await send(target, next);
       for (const fallback of delays) {
-        if (!RETRY_STATUSES.has(response.status)) break;
+        if (
+          !RETRY_STATUSES.has(response.status) ||
+          response.headers.get('x-should-retry') === 'false'
+        )
+          break;
         const wait = retryDelay(response, fallback);
+        if (wait === undefined || (await isUsedUp(response))) break;
         await response.body?.cancel().catch(() => undefined);
         console.warn(
           `${preset.name} answered ${response.status}; trying again in ${Math.round(wait / 100) / 10} s.`,
@@ -309,6 +427,12 @@ export function providerFetch(
         await pause(wait, next.signal);
         response = await send(target, next);
       }
+      const better = list
+        ? undefined
+        : await betterRequest(response, next.body);
+      if (better !== undefined)
+        response = await send(target, { ...next, body: better });
+      if (preset.contentParts && !list) return withTextContent(response);
       return gemini ? captureThoughtSignatures(response) : response;
     } catch (error) {
       if (!(error instanceof Error) || ABORT_NAMES.has(error.name)) throw error;
@@ -335,6 +459,26 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 const str = (value: unknown): string | undefined =>
   typeof value === 'string' && value.trim() ? value.trim() : undefined;
 const CHAT_TYPES = ['chat', 'language', 'code'];
+/** Models for something else than a chat. A list seldom says so; the id does. */
+const NOT_FOR_CHAT =
+  /embed|whisper|moderation|transcribe|dall-e|gpt-image|\b(tts|imagen|veo|sora)\b/i;
+
+/** What is inside `value` at `path`. */
+const at = (value: unknown, ...path: string[]): unknown =>
+  path.reduce<unknown>(
+    (inner, name) => (isRecord(inner) ? inner[name] : undefined),
+    value,
+  );
+
+/**
+ * OpenCode translates for the models that speak another API. Its free ones answer only its own
+ * program, and those that learn from what they are sent are left for the owner to type.
+ */
+const takenFromOpencode = (item: Record<string, unknown>) =>
+  item.type === 'chat' &&
+  !String(item.id).endsWith('-free') &&
+  at(item, 'cost', 'text', 'input', 'price') !== 0 &&
+  at(item, 'go', 'training') !== true;
 
 function toInfo(
   item: unknown,
@@ -345,10 +489,18 @@ function toInfo(
       ? { id: shape === 'gemini' ? item.replace(/^models\//, '') : item }
       : undefined;
   if (!isRecord(item)) return undefined;
+  if (shape === 'chatgpt')
+    return str(item.slug) && item.visibility === 'list'
+      ? {
+          id: str(item.slug)!,
+          ...(str(item.display_name) ? { name: str(item.display_name)! } : {}),
+        }
+      : undefined;
+  if (shape === 'opencode' && !takenFromOpencode(item)) return undefined;
   const rawId = str(item.id) ?? str(item.name);
   if (!rawId) return undefined;
   const id = shape === 'gemini' ? rawId.replace(/^models\//, '') : rawId;
-  if (!id) return undefined;
+  if (!id || NOT_FOR_CHAT.test(id)) return undefined;
   const capabilities = isRecord(item.capabilities) ? item.capabilities : {};
   if (item.active === false || capabilities.completion_chat === false)
     return undefined;
@@ -371,14 +523,17 @@ function toInfo(
     : undefined;
   const tools = parameters
     ? parameters.includes('tools')
-    : typeof capabilities.function_calling === 'boolean'
-      ? capabilities.function_calling
-      : undefined;
+    : [
+        capabilities.function_calling,
+        at(capabilities, 'tools', 'supported'),
+      ].find((value): value is boolean => typeof value === 'boolean');
   const context = [
     item.context_length,
     item.context_window,
     item.max_context_length,
     item.inputTokenLimit,
+    at(item, 'limit', 'input'),
+    at(item, 'limit', 'context'),
   ].find((value): value is number => typeof value === 'number' && value > 0);
   return {
     id,
@@ -411,6 +566,7 @@ export function parseModelList(
     models.push(info);
     if (models.length >= MODEL_LIMIT) break;
   }
+  if (shape === 'chatgpt') return models;
   return models.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 }
 
@@ -420,10 +576,21 @@ export function parseModelList(
 
 function inferPresetId(baseUrl: string): ModelPresetId {
   try {
-    const host = new URL(baseUrl).hostname.toLowerCase();
-    if (host === 'openrouter.ai' || host.endsWith('.openrouter.ai'))
-      return 'openrouter';
-    if (host === 'api.openai.com') return 'openai';
+    const { hostname, port, pathname } = new URL(baseUrl);
+    const known = modelPresets.filter(({ baseUrl: usual, local, signIn }) => {
+      if (!usual || signIn === 'only') return false;
+      const own = new URL(usual);
+      // Ollama in another container has another name, and still its own port.
+      return local
+        ? own.port === port
+        : hostname === own.hostname || hostname.endsWith(`.${own.hostname}`);
+    });
+    // OpenCode's Go and Zen live at one host: the path tells them apart. Its older addresses are Zen's.
+    const best =
+      known.find((preset) =>
+        pathname.startsWith(new URL(preset.baseUrl!).pathname),
+      ) ?? known.at(-1);
+    if (best) return best.id;
   } catch {
     // fall through
   }
@@ -462,11 +629,20 @@ export interface ModelTestResult {
 
 const quote = (name: string) => `“${name}”`;
 
+const NO_CONNECTION =
+  /ECONNREFUSED|ECONNRESET|ENOTFOUND|EAI_AGAIN|ETIMEDOUT|fetch failed/;
+const notRunning = (baseUrl: string, { name }: ModelPreset) =>
+  `Could not connect to ${new URL(baseUrl).host}. Is ${name} running?`;
+
 export class ModelProviderRegistry {
   private readonly processEnv: NodeJS.ProcessEnv;
   private readonly now: () => number;
   private readonly cache = new Map<string, CacheEntry>();
   private readonly inflight = new Map<string, Promise<ModelListResult>>();
+  /** Models that take tools only through the Responses API, found out as they are used. */
+  private readonly needResponses = new Set<string>();
+  private readonly chatgpt: ChatgptPlan;
+  private readonly opencode: OpencodeAccess;
   private envStatus: { lastTestedAt: number | null; lastError: string | null } =
     {
       lastTestedAt: null,
@@ -479,6 +655,9 @@ export class ModelProviderRegistry {
   ) {
     this.processEnv = options.processEnv ?? process.env;
     this.now = options.now ?? Date.now;
+    const base: Fetch = options.fetch ?? ((input, init) => fetch(input, init));
+    this.chatgpt = new ChatgptPlan(store, base, this.now);
+    this.opencode = new OpencodeAccess(store, base, this.now);
   }
 
   /* --- views ------------------------------------------------------ */
@@ -565,15 +744,65 @@ export class ModelProviderRegistry {
 
   /* --- resolving -------------------------------------------------- */
 
+  /**
+   * The model of a Dot for one turn, with its fallback behind it. A fallback that cannot be used is left
+   * out with a warning: the Dot still has its own model.
+   */
+  forDot(
+    dot: DotModels,
+    {
+      onSwitch,
+      ...build
+    }: TurnListeners & Pick<BuildOptions, 'conversation'> = {},
+  ): TurnModel {
+    const own = { providerId: dot.modelProviderId, model: dot.model };
+    const alone = (warning?: string): TurnModel => {
+      const resolved = withReasoningEffort(
+        this.resolve(own, build),
+        dot.reasoningEffort,
+      );
+      if (warning) resolved.warning ??= warning;
+      return { resolved, answering: () => resolved };
+    };
+    if (!dot.fallbackModel || !dot.fallbackProviderId) return alone();
+    if (!this.find(dot.fallbackProviderId))
+      return alone('The provider of its fallback model no longer exists.');
+    let second: ResolvedModel;
+    try {
+      second = this.resolve(
+        { providerId: dot.fallbackProviderId, model: dot.fallbackModel },
+        build,
+      );
+    } catch (error) {
+      return alone(
+        `Its fallback model cannot be used. ${error instanceof Error ? error.message : ''}`.trim(),
+      );
+    }
+    const first = this.resolve(own, {
+      ...build,
+      retryDelaysMs: FALLBACK_RETRY_DELAYS_MS,
+    });
+    if (first.providerId === second.providerId && first.model === second.model)
+      return alone();
+    return withFallback({
+      // The second model is not the one the effort was chosen for: it gets none.
+      first: withReasoningEffort(first, dot.reasoningEffort),
+      second,
+      images: this.hasModelImages(second.providerId, second.model),
+      onSwitch,
+    });
+  }
+
   resolve(
     ref: { providerId?: string | null; model?: string | null } = {},
+    options: BuildOptions = {},
   ): ResolvedModel {
     const model = ref.model?.trim() || undefined;
     const providerId = ref.providerId?.trim() || undefined;
     if (!providerId) {
       const target = this.defaultTarget();
       if (!target) throw this.noProvider();
-      return this.build(target.entry, model ?? target.model);
+      return this.build(target.entry, model ?? target.model, options);
     }
     const entry = this.find(providerId);
     if (!entry) {
@@ -590,7 +819,7 @@ export class ModelProviderRegistry {
         : entry.builtIn
           ? this.options.env.model?.trim() || undefined
           : undefined;
-    return this.build(entry, model ?? fallback);
+    return this.build(entry, model ?? fallback, options);
   }
 
   resolveDefault(): ResolvedModel {
@@ -609,18 +838,46 @@ export class ModelProviderRegistry {
   }
 
   /** The chat adapter for a resolved model: one adapter for every provider. */
-  adapterFor(resolved: ResolvedModel, maxRetries = 1) {
+  adapterFor(resolved: ResolvedModel) {
     return openaiCompatibleText(resolved.model, {
       apiKey: resolved.apiKey,
       baseURL: resolved.baseURL,
       api: 'chat-completions',
-      maxRetries,
+      // `providerFetch` tries again itself.
+      maxRetries: 0,
       defaultHeaders: resolved.defaultHeaders,
-      fetch: resolved.fetch,
+      fetch: withPlainErrors(resolved.fetch, (error) =>
+        this.connectionError(error, resolved),
+      ),
     });
   }
 
   /* --- model lists and tests -------------------------------------- */
+
+  /** Model programs that answer on this computer right now, with how many models they have. */
+  async nearby(): Promise<{ presetId: ModelPresetId; models: number }[]> {
+    const found = await Promise.all(
+      modelPresets
+        .filter((preset) => preset.local)
+        .map(async (preset) => {
+          try {
+            const response = await (this.options.fetch ?? fetch)(
+              `${preset.baseUrl}${preset.models.path}`,
+              { signal: AbortSignal.timeout(NEARBY_TIMEOUT_MS) },
+            );
+            if (!response.ok) return [];
+            const { length } = parseModelList(
+              preset.models.shape,
+              await response.json(),
+            );
+            return [{ presetId: preset.id, models: length }];
+          } catch {
+            return [];
+          }
+        }),
+    );
+    return found.flat();
+  }
 
   async models(
     id: string,
@@ -648,6 +905,18 @@ export class ModelProviderRegistry {
     });
     this.inflight.set(id, task);
     return task;
+  }
+
+  /**
+   * How much a model can read at once, from the lists loaded so far.
+   * shortcut: unknown until the provider's list was opened once since the start, so it never waits for one.
+   */
+  contextLength({
+    providerId,
+    model,
+  }: Pick<ResolvedModel, 'providerId' | 'model'>): number | undefined {
+    return this.cache.get(providerId)?.models.find(({ id }) => id === model)
+      ?.contextLength;
   }
 
   /** Lists the provider's models now (ignoring the cache) and records the outcome on the provider. */
@@ -787,10 +1056,24 @@ export class ModelProviderRegistry {
   private keyOf(entry: Entry): string | undefined {
     if (entry.builtIn) return this.options.env.apiKey || undefined;
     const { key, id } = entry.record;
-    if (key.kind === 'stored') return this.store.readKey(id);
+    if (entry.preset.signIn === 'only')
+      return readSession(this.store.readKey(id))?.accessToken || undefined;
+    if (key.kind === 'stored') {
+      const stored = this.store.readKey(id);
+      const session = readOpencodeSession(stored);
+      return session ? session.accessToken || undefined : stored;
+    }
     if (key.kind === 'env' && key.envName)
       return this.processEnv[key.envName]?.trim() || undefined;
     return undefined;
+  }
+
+  /** Why a provider that needs a key has none. */
+  private keyMissing({ record, preset }: Entry): string {
+    if (preset.signIn === 'only') return SIGN_IN_AGAIN;
+    return readOpencodeSession(this.store.readKey(record.id))
+      ? OPENCODE_SIGN_IN_AGAIN
+      : `The provider ${quote(record.name)} has no API key.`;
   }
 
   private headersOf(entry: Entry): Record<string, string> {
@@ -806,18 +1089,31 @@ export class ModelProviderRegistry {
     entry: Entry,
     mode: 'stream' | 'list',
     headers: Record<string, string>,
+    { retryDelaysMs, conversation }: BuildOptions = {},
   ): Fetch {
+    const { preset, record } = entry;
+    const own =
+      preset.id === 'chatgpt'
+        ? this.chatgpt.fetchFor(record.id)
+        : isOpencode(preset)
+          ? this.opencode.fetchFor(record.id, conversation)
+          : this.options.fetch;
     return providerFetch(entry.preset, entry.record.baseUrl, {
       mode,
       headers,
+      ...(retryDelaysMs ? { retryDelaysMs } : {}),
       trusted: entry.builtIn,
       allowLan: this.allowLan(),
       redact: (text) => this.redact(text),
-      ...(this.options.fetch ? { fetch: this.options.fetch } : {}),
+      ...(own ? { fetch: own } : {}),
     });
   }
 
-  private build(entry: Entry, model: string | undefined): ResolvedModel {
+  private build(
+    entry: Entry,
+    model: string | undefined,
+    options: BuildOptions = {},
+  ): ResolvedModel {
     const { record, preset } = entry;
     if (!record.enabled)
       throw new ModelProviderError(
@@ -827,10 +1123,7 @@ export class ModelProviderRegistry {
     const key = this.keyOf(entry);
     const keyless = record.key.kind === 'none' && preset.keyOptional;
     if (!key && !keyless)
-      throw new ModelProviderError(
-        `The provider ${quote(record.name)} has no API key.`,
-        'key-missing',
-      );
+      throw new ModelProviderError(this.keyMissing(entry), 'key-missing');
     if (!model)
       throw new ModelProviderError(
         entry.builtIn
@@ -839,24 +1132,45 @@ export class ModelProviderRegistry {
         'no-model',
       );
     const defaultHeaders = this.headersOf(entry);
+    const baseURL = record.baseUrl.replace(/\/+$/, '');
+    const place = `${baseURL} ${model}`;
+    if (
+      preset.responsesModels &&
+      new RegExp(preset.responsesModels).test(model)
+    )
+      this.needResponses.add(place);
+    const ask = withResponsesApi(
+      this.fetchFor(entry, 'stream', defaultHeaders, options),
+      this.needResponses,
+      place,
+    );
+    const { privateNames } = this.options;
     return {
       providerId: record.id,
       providerName: record.name,
       model,
-      baseURL: record.baseUrl.replace(/\/+$/, ''),
+      baseURL,
       apiKey: key ?? PLACEHOLDER_KEY,
       maxTokensKey: preset.maxTokensKey,
       preset,
-      fetch: this.fetchFor(entry, 'stream', defaultHeaders),
+      fetch:
+        privateNames && !runsAtHome(baseURL, model)
+          ? withPrivateNames(ask, {
+              model,
+              names: () => privateNames.list(),
+              onHidden: options.onHidden,
+            })
+          : ask,
       defaultHeaders,
     };
   }
 
-  private async fetchModels(entry: Entry): Promise<ModelInfo[]> {
+  /** Asks a provider for one of its lists, with the key in the header that it reads. */
+  private asking(entry: Entry) {
     const { record, preset } = entry;
     const key = this.keyOf(entry);
     if (!key && !(record.key.kind === 'none' && preset.keyOptional))
-      throw new Error('The provider has no API key.');
+      throw new Error(this.keyMissing(entry));
     const headers = new Headers({ accept: 'application/json' });
     for (const [name, value] of Object.entries(preset.models.headers ?? {}))
       headers.set(name, value);
@@ -866,48 +1180,39 @@ export class ModelProviderRegistry {
     }
     const base = record.baseUrl.replace(/\/+$/, '');
     const fetchList = this.fetchFor(entry, 'list', this.headersOf(entry));
-    // Where the model list is public, a working list says nothing about the key: check it first.
-    if (key && preset.keyCheckPath) {
-      const check = await fetchList(`${base}${preset.keyCheckPath}`, {
+    const ask = async (path: string): Promise<unknown> => {
+      const response = await fetchList(`${base}${path}`, {
         method: 'GET',
         headers,
       });
-      if (!check.ok) throw new Error(await this.httpError(check));
-    }
-    const response = await fetchList(`${base}${preset.models.path}`, {
-      method: 'GET',
-      headers,
-    });
-    if (!response.ok) throw new Error(await this.httpError(response));
-    let json: unknown;
-    try {
-      json = await response.json();
-    } catch {
-      throw new Error('The provider returned a response that is not JSON.');
-    }
-    return parseModelList(preset.models.shape, json);
+      if (!response.ok) throw new Error(await httpErrorText(response));
+      try {
+        return await response.json();
+      } catch {
+        throw new Error('The provider returned a response that is not JSON.');
+      }
+    };
+    return { key, ask };
   }
 
-  private async httpError(response: Response): Promise<string> {
-    let detail: string | undefined;
+  private async fetchModels(entry: Entry): Promise<ModelInfo[]> {
+    const { preset } = entry;
+    const { key, ask } = this.asking(entry);
+    // Where the model list is public, a working list says nothing about the key: check it first.
+    if (key && preset.keyCheckPath) await ask(preset.keyCheckPath);
+    return parseModelList(preset.models.shape, await ask(preset.models.path));
+  }
+
+  /** How much of the owner's subscription is used; an error text where that cannot be told. */
+  async planUsage(id: string): Promise<PlanUsage | { error: string }> {
+    const entry = this.find(id);
+    const path = entry?.preset.planUsage && entry.preset.keyCheckPath;
+    if (!path) return { error: 'This provider has no plan.' };
     try {
-      const text = (await response.text()).slice(0, BODY_EXCERPT_MAX);
-      try {
-        const body = JSON.parse(text) as unknown;
-        if (isRecord(body)) {
-          const error = body.error;
-          detail =
-            str(error) ??
-            (isRecord(error) ? str(error.message) : undefined) ??
-            str(body.message);
-        }
-      } catch {
-        detail = str(text);
-      }
-    } catch {
-      // no body
+      return planUsageOf(await this.asking(entry).ask(path));
+    } catch (error) {
+      return { error: this.errorText(error, entry) };
     }
-    return `HTTP ${response.status}${detail ? `: ${detail.replace(/\s+/g, ' ')}` : ''}`;
   }
 
   /** Error text for the owner: friendly for a stopped local server, redacted and capped always. */
@@ -916,9 +1221,25 @@ export class ModelProviderRegistry {
     let text = raw;
     if (error instanceof Error && ABORT_NAMES.has(error.name))
       text = `The provider did not answer within ${MODEL_LIST_TIMEOUT_MS / 1000} seconds.`;
-    else if (entry.preset.local && /ECONNREFUSED|fetch failed/.test(raw))
-      text = `Could not connect to ${new URL(entry.record.baseUrl).host}. Is ${entry.preset.name} running?`;
+    else if (entry.preset.local && NO_CONNECTION.test(raw))
+      text = notRunning(entry.record.baseUrl, entry.preset);
     return this.cap(this.redact(text));
+  }
+
+  /** Why no answer came to a chat request. */
+  private connectionError(
+    error: unknown,
+    { preset, baseURL, providerName }: ResolvedModel,
+  ): string {
+    const raw = error instanceof Error ? error.message : String(error);
+    if (!NO_CONNECTION.test(raw)) return this.cap(this.redact(raw));
+    return preset.local
+      ? notRunning(baseURL, preset)
+      : this.cap(
+          this.redact(
+            `${providerName} could not be reached at ${new URL(baseURL).host}. Check your internet connection. (${raw})`,
+          ),
+        );
   }
 
   private cap(text: string): string {
@@ -975,14 +1296,31 @@ export class ModelProviderRegistry {
 
   private view(entry: Entry): ModelProviderView {
     const { record } = entry;
+    // What is stored for a sign-in is not a key: it has no last characters to show.
+    const signedIn =
+      entry.preset.signIn === 'only' ||
+      (record.key.kind === 'stored' &&
+        !!readOpencodeSession(this.store.readKey(record.id)));
     const set =
-      record.key.kind === 'env' ? !!this.keyOf(entry) : record.key.set;
+      record.key.kind === 'env' || signedIn
+        ? !!this.keyOf(entry)
+        : record.key.set;
+    const account = signedIn
+      ? readSession(this.store.readKey(record.id))?.email
+      : undefined;
     return {
       id: record.id,
       presetId: record.presetId,
       name: record.name,
       baseUrl: record.baseUrl,
-      key: { ...record.key, set },
+      key: signedIn
+        ? {
+            kind: record.key.kind,
+            set,
+            signedIn,
+            ...(account ? { account } : {}),
+          }
+        : { ...record.key, set },
       enabled: record.enabled,
       createdAt: record.createdAt,
       updatedAt: record.updatedAt,

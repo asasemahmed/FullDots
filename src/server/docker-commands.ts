@@ -11,7 +11,9 @@ export interface Command {
   detached?: boolean;
 }
 
-export const COMPOSE_FILE = 'compose.computers.yml';
+export const COMPOSE_FILE = 'deployment/computers/compose.yml';
+/** Run from the repository root (or the desktop app's data folder): its paths, .env and project name count. */
+const COMPOSE = ['compose', '--project-directory', '.', '-f', COMPOSE_FILE];
 
 export const DOCKER_VERSION: Command = { file: 'docker', args: ['--version'] };
 export const DOCKER_INFO: Command = {
@@ -20,18 +22,11 @@ export const DOCKER_INFO: Command = {
 };
 export const COMPOSE_BUILD: Command = {
   file: 'docker',
-  args: [
-    'compose',
-    '-f',
-    COMPOSE_FILE,
-    'build',
-    'computer-image',
-    'computer-supervisor',
-  ],
+  args: [...COMPOSE, 'build', 'computer-image', 'computer-supervisor'],
 };
 export const COMPOSE_UP: Command = {
   file: 'docker',
-  args: ['compose', '-f', COMPOSE_FILE, 'up', '-d', 'computer-supervisor'],
+  args: [...COMPOSE, 'up', '-d', 'computer-supervisor'],
 };
 
 export function launchCommand(

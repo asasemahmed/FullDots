@@ -1,0 +1,65 @@
+/* Code blocks, diagrams and formulas in the text of a Dot. */
+.code-block {
+  margin: 12px 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface-2);
+}
+.code-block-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 6px 5px 14px;
+  border-bottom: 1px solid var(--line);
+  color: var(--text-faint);
+  font-size: 11.5px;
+}
+.code-block-head > span {
+  flex: 1;
+  font-family: var(--font-mono);
+}
+.code-block-head button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  color: var(--text-dim);
+  font: inherit;
+  cursor: pointer;
+}
+.code-block-head button:hover {
+  background: var(--hover-veil);
+  color: var(--text);
+}
+.template-app .chat-bubble .code-block pre,
+.code-block pre {
+  margin: 0;
+  padding: 12px 14px;
+  overflow-x: auto;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  line-height: 1.6;
+  white-space: pre;
+}
+.code-token {
+  color: var(--shiki-light);
+}
+[data-theme='dark'] .code-token {
+  color: var(--shiki-dark);
+}
+.code-block-diagram {
+  display: block;
+  max-width: 100%;
+  max-height: 560px;
+  margin: 0 auto;
+  padding: 14px;
+}
+.katex-display {
+  overflow: auto hidden;
+  padding: 4px 0;
+}

@@ -146,7 +146,7 @@ const render = (
       onSelect={() => {}}
       onRename={noop}
       onDelete={noop}
-      onExport={async () => {}}
+      onExport={async () => true}
     />,
   );
 
@@ -235,6 +235,12 @@ it('says what a Dot is doing, or its role while idle', () => {
     text: 'Paused',
     tone: 'paused',
   });
+  // It waits for the owner to keep or delete it, which "Paused" does not say.
+  const temporary = { endsAt: 1, tokens: 50_000, endedAt: 1 };
+  expect(dotStatus({ ...scout, paused: true, temporary })).toEqual({
+    text: 'Its job is over',
+    tone: 'paused',
+  });
 });
 
 it('reads each Dot’s state, what waits for the owner and its computer step from mission control', () => {
@@ -262,7 +268,15 @@ const workspace = (
   dots: Dot[],
   conversations: ConversationSummary[],
 ): WorkspaceState => ({
-  spaces: [{ id: 'space-1', name: 'Everyday', description: '', createdAt: 1 }],
+  spaces: [
+    {
+      id: 'space-1',
+      name: 'Everyday',
+      description: '',
+      createdAt: 1,
+      fileReader: null,
+    },
+  ],
   dots,
   conversations,
   setup: {
@@ -289,7 +303,6 @@ const sidebar = (
       workspace={workspace(dots, [chat('1', 'Hello there', Date.now())])}
       dot={dots[0]!}
       view="chat"
-      spaceId=""
       taskCount={options.tasks ?? 0}
       memoryCount={2}
       configured={options.configured ?? true}
@@ -303,9 +316,7 @@ const sidebar = (
       onSelectThread={() => {}}
       onRenameThread={noop}
       onDeleteThreads={noop}
-      onExportThread={async () => {}}
-      onOpenPage={() => {}}
-      onOpenFile={() => {}}
+      onExportThread={async () => true}
       onView={() => {}}
       onDialog={() => {}}
       {...(options.dotLive ? { dotLive: options.dotLive } : {})}
@@ -313,38 +324,30 @@ const sidebar = (
   );
 };
 
-it('lists only the Dots, each with its chats closed, and a footer with places, Settings and Apps', () => {
+it('has every place on the rail and the Dots, their chats closed, next to it', () => {
   const html = sidebar();
   expect(html.match(/<aside/g)).toHaveLength(1);
-  for (const text of ['New chat', '>Dots<', '>Settings<', '>Apps<'])
+  for (const text of ['New chat', '>Dots<', 'title="New chat with Dot"'])
     expect(html).toContain(text);
   expect(html).toContain('aria-label="Show Dot’s chats"');
   expect(html).toContain('aria-expanded="false"');
   expect(html).not.toContain('Hello there');
-  expect(html).not.toContain('Search chats');
   for (const label of [
-    'aria-label="Collapse sidebar"',
-    'aria-label="Create Dot"',
-    'aria-label="Inbox"',
-    'aria-label="Mission control"',
-    'aria-label="Spaces"',
-    'aria-label="Scheduled and activity"',
-    'aria-label="Memories (2)"',
+    'Chats',
+    'Inbox',
+    'Mission control',
+    'Flows',
+    'Library',
+    'Usage',
+    'Memories (2)',
+    'Store',
+    'Settings and setup',
+    'Collapse sidebar',
+    'Create Dot',
   ])
-    expect(html).toContain(label);
-  // Spaces opens a panel above the footer; it is not rendered until then, and nothing points
-  // at it (or at a closed Dot's chats) with aria-controls meanwhile.
-  expect(html).toContain('data-flyout="spaces"');
-  expect(html).toContain('aria-haspopup="dialog"');
-  expect(html).not.toContain('id="sb-flyout-spaces"');
-  expect(html).not.toContain('aria-controls="sb-');
+    expect(html).toContain(`aria-label="${label}"`);
+  expect(html).toMatch(/aria-label="Chats"[^>]*aria-current="page"/);
   expect(html).not.toContain('sb-badge');
-  // Apps shows a few app logos and says what it is for.
-  expect(html.match(/class="sb-app-logo"/g)).toHaveLength(4);
-  expect(html).toContain(
-    'title="Connect apps: Gmail, Google Calendar, GitHub, Notion and more"',
-  );
-  expect(html).toContain('title="New chat with Dot"');
 });
 
 it('shows a Dot’s chats once its arrow was used, with New chat first', () => {
@@ -386,14 +389,13 @@ it('badges the activity button only when there are tasks', () => {
   expect(sidebar({ tasks: 3 })).toMatch(/class="sb-badge"[^>]*>3</);
 });
 
-it('names every icon in the slim sidebar', () => {
+it('keeps only the rail of places when it is closed', () => {
   const html = sidebar({ collapsed: true });
   expect(html).toContain('class="sb collapsed ');
   expect(html).toContain('aria-label="Expand sidebar"');
-  expect(html).toContain('aria-label="New chat with Dot"');
-  expect(html).toContain('aria-label="Dot, Help" title="Dot, Help"');
+  expect(html).not.toContain('sb-dot');
+  expect(html).not.toContain('New chat');
   expect(html).toContain('aria-label="Settings and setup"');
-  expect(html).toContain('aria-label="Connected apps"');
 });
 
 it('asks for setup instead of listing chats before the service is configured', () => {

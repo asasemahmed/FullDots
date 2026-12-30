@@ -1,23 +1,19 @@
 import { useId, useState } from 'react';
-import {
-  Check,
-  CircleAlert,
-  Globe,
-  KeyRound,
-  LoaderCircle,
-  LogIn,
-  Plug,
-  Plus,
-  Search,
-  Terminal,
-  type LucideIcon,
-} from 'lucide-react';
+import { Check, LoaderCircle } from 'lucide-react';
 import { ConnectorLogo } from './connector-logos';
+import {
+  GalleryItem,
+  GalleryRow,
+  GallerySearch,
+  type Tone,
+} from './gallery-parts';
 import { RegistryDiscover } from './RegistryDiscover';
 import type { ConnectorDraft } from './ConnectorSheet';
-import type {
-  ConnectorPreset,
-  ConnectorPresetCategory,
+import {
+  connectorTitle,
+  prettyName,
+  type ConnectorPreset,
+  type ConnectorPresetCategory,
 } from '../shared/connector-presets';
 import type { ConnectorStatus, ConnectorView } from '../shared/types';
 
@@ -25,38 +21,6 @@ export const STDIO_OFF_NOTE =
   'Local program connectors are off. Set CONNECTORS_ALLOW_STDIO=true on the server to allow them.';
 
 // ---- Names and captions ----------------------------------------------------
-
-const PRETTY: Record<string, string> = {
-  github: 'GitHub',
-  paypal: 'PayPal',
-  huggingface: 'Hugging Face',
-  'google-drive': 'Google Drive',
-  'google-calendar': 'Google Calendar',
-  gmail: 'Gmail',
-  neon: 'Neon',
-  'cloudflare-docs': 'Cloudflare Docs',
-  filesystem: 'Files',
-  fetch: 'Web pages',
-};
-
-/** "github" -> "GitHub", "my-tool" -> "My Tool". */
-export function prettyName(id: string): string {
-  return (
-    PRETTY[id] ??
-    id
-      .split(/[-_\s]+/)
-      .filter(Boolean)
-      .map((word) => word[0]!.toUpperCase() + word.slice(1))
-      .join(' ')
-  );
-}
-
-/** Presets show their friendly name; a connector keeps its own name unless it is the preset's default. */
-export function connectorTitle(connector: ConnectorView): string {
-  return connector.presetId && connector.name === connector.presetId
-    ? prettyName(connector.presetId)
-    : connector.name;
-}
 
 /** One muted line: the URL without its scheme, or the command. */
 export function connectorSubtitle(connector: {
@@ -70,18 +34,11 @@ export function connectorSubtitle(connector: {
   return (connector.url ?? '').replace(/^https?:\/\//, '').replace(/\/$/, '');
 }
 
-export interface Caption {
-  label: string;
-  icon: LucideIcon;
-}
-
-/** The small chip on a preset card. */
-export function authCaption(preset: ConnectorPreset): Caption {
-  if (preset.transport === 'stdio')
-    return { label: 'Local program', icon: Terminal };
-  if (preset.auth === 'oauth') return { label: 'Browser sign-in', icon: Globe };
-  if (preset.auth === 'token') return { label: 'Token', icon: KeyRound };
-  return { label: 'No sign-in', icon: LogIn };
+/** What is unusual about adding a connector. Most ask for a browser sign-in, and say nothing. */
+export function presetTag(preset: ConnectorPreset): string | undefined {
+  if (preset.transport === 'stdio') return 'Local program';
+  if (preset.auth === 'oauth') return undefined;
+  return preset.auth === 'token' ? 'Needs a token' : 'No sign-in';
 }
 
 export const CATEGORY_LABEL: Record<ConnectorPresetCategory, string> = {
@@ -132,7 +89,7 @@ const STATE_LABEL: Record<ConnectorStatus['state'], string> = {
   disabled: 'Off',
   connecting: 'Connecting…',
 };
-const STATE_TONE: Record<ConnectorStatus['state'], string> = {
+const STATE_TONE: Record<ConnectorStatus['state'], Tone> = {
   connected: 'ok',
   error: 'bad',
   missing_env: 'warn',
@@ -146,10 +103,9 @@ export const needsAttention = (connector: ConnectorView) =>
   ['needs_auth', 'missing_env', 'error'].includes(connector.status.state);
 
 /**
- * The status pill. `detail` adds the reason next to it (an error text, the
- * missing variables); cards pass `detail={false}` and show it on its own line.
- * `live` makes it a status region, so a change (Connecting… to Connected) is read out;
- * only the one pill on an open page is live, never every card in the gallery.
+ * The state on an open connector page. `detail` adds the reason next to it (an error text, the
+ * missing variables). `live` makes it a status region, so a change (Connecting… to Connected) is
+ * read out; the rows of the gallery never are.
  */
 export function StatusPill({
   status,
@@ -187,17 +143,23 @@ export function StatusPill({
 export function StatusDetail({ status }: { status: ConnectorStatus }) {
   if (status.state === 'error' && status.error)
     return <span className="cn-detail cn-detail-bad">{status.error}</span>;
+  if (status.pasteAgain)
+    return (
+      <span className="cn-detail cn-detail-warn">
+        Needs its key again: open it and paste it
+      </span>
+    );
   if (status.state === 'missing_env')
     return (
       <span className="cn-detail cn-detail-warn">
-        Set{' '}
+        Needs a key: paste it, or set{' '}
         {(status.missing ?? []).map((name, index) => (
           <span key={name}>
             {index > 0 && ', '}
             <code>{name}</code>
           </span>
         ))}{' '}
-        on the server
+        in .env
       </span>
     );
   return null;
@@ -209,7 +171,8 @@ export function knownEnv(connectors: ConnectorView[]): Map<string, boolean> {
   for (const connector of connectors)
     for (const record of [connector.headers, connector.env])
       for (const value of Object.values(record ?? {}))
-        if ('env' in value) known.set(value.env, value.set);
+        // A pasted key is for one connector and says nothing about .env.
+        if ('env' in value && !value.pasted) known.set(value.env, value.set);
   return known;
 }
 
@@ -223,6 +186,11 @@ const FILTERS: { id: GalleryFilter; label: string }[] = [
 ];
 
 const norm = (text: string) => text.trim().toLowerCase();
+/** Every word somewhere: "mail google" finds what "google mail" finds. */
+const hasWords = (needle: string, texts: string[]) => {
+  const text = norm(texts.join(' '));
+  return needle.split(/\s+/).every((word) => text.includes(word));
+};
 
 export function filterConnectors(
   connectors: ConnectorView[],
@@ -235,11 +203,11 @@ export function filterConnectors(
       return false;
     if (filter === 'attention' && !needsAttention(connector)) return false;
     if (!needle) return true;
-    return [
+    return hasWords(needle, [
       connector.name,
       connectorTitle(connector),
       connectorSubtitle(connector),
-    ].some((text) => norm(text).includes(needle));
+    ]);
   });
 }
 
@@ -250,14 +218,14 @@ export function filterPresets(
   const needle = norm(query);
   if (!needle) return presets;
   return presets.filter((preset) =>
-    [
+    hasWords(needle, [
       preset.id,
       preset.name,
       prettyName(preset.id),
       preset.description,
       preset.url ?? '',
       categoryLabel(preset.category),
-    ].some((text) => norm(text).includes(needle)),
+    ]),
   );
 }
 
@@ -277,7 +245,7 @@ export interface GalleryProps {
   /** The connector whose browser sign-in is in progress. */
   connectingId?: string;
   onOpenConnector: (connector: ConnectorView) => void;
-  /** The card's inline "Connect": starts the browser sign-in. */
+  /** The row's "Connect": starts the browser sign-in. */
   onConnect: (connector: ConnectorView) => void;
   onOpenPreset: (preset: ConnectorPreset) => void;
   onCustom: () => void;
@@ -286,162 +254,79 @@ export interface GalleryProps {
   initialTab?: GalleryTab;
 }
 
-function ConnectorCard({
+function ConnectorRow({
   connector,
+  preset,
   connecting,
   onOpen,
   onConnect,
 }: {
   connector: ConnectorView;
+  preset: ConnectorPreset | undefined;
   connecting: boolean;
   onOpen: () => void;
   onConnect: () => void;
 }) {
   const { status } = connector;
   const tools = status.tools.length;
-  const title = connectorTitle(connector);
-  const subtitle = connectorSubtitle(connector);
+  const problem = status.state === 'error' || status.state === 'missing_env';
   const canConnect =
     connector.enabled &&
     status.state === 'needs_auth' &&
     connector.auth === 'oauth';
-  return (
-    <li
-      className="cg-card"
-      data-connector={connector.name}
-      data-state={status.state}
+  const action = canConnect ? (
+    <button
+      type="button"
+      className="cg-action"
+      disabled={connecting}
+      onClick={onConnect}
     >
-      <div className="cg-card-head">
+      {connecting ? (
+        <>
+          <LoaderCircle size={14} className="cx-spin" aria-hidden="true" />
+          Waiting…
+        </>
+      ) : (
+        'Connect'
+      )}
+    </button>
+  ) : (
+    connector.enabled &&
+    status.state === 'missing_env' && (
+      <button type="button" className="cg-action" onClick={onOpen}>
+        Set up
+      </button>
+    )
+  );
+  return (
+    <GalleryRow
+      logo={
         <ConnectorLogo
           presetId={connector.presetId}
           name={connector.name}
           url={connector.url}
           transport={connector.transport}
-          size={56}
         />
-        <div className="cg-card-id">
-          <button
-            type="button"
-            className="cg-card-open"
-            onClick={onOpen}
-            aria-label={`${title}, ${STATE_LABEL[status.state]}. Open details`}
-          >
-            {title}
-          </button>
-          <span className="cg-sub" title={subtitle}>
-            {subtitle}
-          </span>
-        </div>
-      </div>
-      {(status.state === 'error' || status.state === 'missing_env') && (
-        <p className="cg-card-note">
-          <CircleAlert size={13} aria-hidden="true" />
+      }
+      name={connectorTitle(connector)}
+      note={
+        problem ? (
           <StatusDetail status={status} />
-        </p>
-      )}
-      <div className="cg-card-foot">
-        <StatusPill status={status} detail={false} />
-        <span className="cg-count">
-          {tools} {tools === 1 ? 'tool' : 'tools'}
-        </span>
-        {canConnect && (
-          <button
-            type="button"
-            className="cg-action cg-action-primary"
-            disabled={connecting}
-            onClick={onConnect}
-          >
-            {connecting ? (
-              <>
-                <LoaderCircle
-                  size={14}
-                  className="cx-spin"
-                  aria-hidden="true"
-                />
-                Waiting…
-              </>
-            ) : (
-              'Connect'
-            )}
-          </button>
-        )}
-        {connector.enabled && status.state === 'missing_env' && (
-          <button
-            type="button"
-            className="cg-action cg-action-primary"
-            onClick={onOpen}
-          >
-            Set up
-          </button>
-        )}
-      </div>
-    </li>
-  );
-}
-
-function PresetCard({
-  preset,
-  added,
-  blocked,
-  onOpen,
-}: {
-  preset: ConnectorPreset;
-  added: boolean;
-  blocked: boolean;
-  onOpen: () => void;
-}) {
-  const caption = authCaption(preset);
-  const descId = useId();
-  return (
-    <li
-      className="cg-card cg-card-preset"
-      data-preset={preset.id}
-      data-added={added ? 'true' : undefined}
-      data-blocked={blocked ? 'true' : undefined}
-    >
-      <div className="cg-card-head">
-        <ConnectorLogo
-          presetId={preset.id}
-          name={preset.name}
-          url={preset.url}
-          transport={preset.transport}
-          size={56}
-        />
-        <div className="cg-card-id">
-          <button
-            type="button"
-            className="cg-card-open"
-            disabled={blocked}
-            aria-describedby={descId}
-            onClick={onOpen}
-          >
-            {prettyName(preset.id)}
-          </button>
-          <span className="cg-sub">{categoryLabel(preset.category)}</span>
-        </div>
-      </div>
-      <p className="cg-desc" id={descId}>
-        {preset.description}
-      </p>
-      <div className="cg-card-foot">
-        <span className="cg-chip">
-          <caption.icon size={12} aria-hidden="true" />
-          {caption.label}
-        </span>
-        {blocked ? (
-          <span className="cg-added cg-off">Off on this server</span>
-        ) : added ? (
-          <span className="cg-added">
-            <Check size={13} strokeWidth={2.4} aria-hidden="true" />
-            Added
-          </span>
         ) : (
-          <span className="cg-go" aria-hidden="true">
-            Set up
-          </span>
-        )}
-      </div>
-    </li>
+          (preset?.description ?? connectorSubtitle(connector))
+        )
+      }
+      problem={problem}
+      count={
+        tools > 0 ? `${tools} ${tools === 1 ? 'tool' : 'tools'}` : undefined
+      }
+      state={STATE_LABEL[status.state]}
+      tone={STATE_TONE[status.state]}
+      busy={status.state === 'connecting'}
+      action={action || undefined}
+      onOpen={onOpen}
+      data={{ 'data-connector': connector.name, 'data-state': status.state }}
+    />
   );
 }
 
@@ -488,26 +373,19 @@ export function ConnectorGallery({
   const [tab, setTab] = useState<GalleryTab>(initialTab);
   const searchId = useId();
   const mine = filterConnectors(connectors, query, filter);
-  const groups = groupPresets(filterPresets(presets, query));
-  const addedPresets = new Set(
-    connectors.flatMap((connector) =>
-      connector.presetId ? [connector.presetId] : [],
-    ),
-  );
+  const available = filterPresets(presets, query);
+  const groups = groupPresets(available);
   const anyBlocked =
-    !allowStdio && presets.some((preset) => isPresetBlocked(preset, false));
+    !allowStdio && available.some((preset) => isPresetBlocked(preset, false));
   const showCustom = !norm(query) || 'custom connector'.includes(norm(query));
   const attention = connectors.filter(needsAttention).length;
   return (
     <div className="cg-root">
       <header className="cg-header">
-        <div className="cg-titles">
-          <h3 className="cg-title">Connectors</h3>
-          <p className="cg-subtitle">
-            Give your Dots access to the tools you use. Sign in with your
-            browser — secrets stay on this computer.
-          </p>
-        </div>
+        <p className="cg-subtitle">
+          Give your Dots access to the tools you use. You sign in with your
+          browser, and secrets stay on this computer.
+        </p>
         <div className="cg-tools">
           <div
             className="cg-filter"
@@ -540,37 +418,12 @@ export function ConnectorGallery({
             ))}
           </div>
           {tab === 'connectors' && (
-            <>
-              <div className="cg-search">
-                <Search size={15} aria-hidden="true" />
-                <input
-                  id={searchId}
-                  type="search"
-                  value={query}
-                  placeholder="Search connectors"
-                  aria-label="Search connectors"
-                  autoComplete="off"
-                  spellCheck={false}
-                  onChange={(event) => setQuery(event.target.value)}
-                />
-              </div>
-              <div className="cg-filter" role="group" aria-label="Show">
-                {FILTERS.map((item) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    className="cg-filter-btn"
-                    aria-pressed={filter === item.id}
-                    onClick={() => setFilter(item.id)}
-                  >
-                    {item.label}
-                    {item.id === 'attention' && attention > 0 && (
-                      <span className="cg-badge">{attention}</span>
-                    )}
-                  </button>
-                ))}
-              </div>
-            </>
+            <GallerySearch
+              id={searchId}
+              label="Search connectors"
+              value={query}
+              onChange={setQuery}
+            />
           )}
         </div>
       </header>
@@ -585,6 +438,8 @@ export function ConnectorGallery({
             enabled={!!registrySearch}
             allowStdio={allowStdio}
             onAdd={onAddRegistry}
+            connectors={connectors}
+            initialText={query.trim()}
           />
         </div>
       ) : (
@@ -593,21 +448,43 @@ export function ConnectorGallery({
           id="cg-panel-connectors"
           aria-labelledby="cg-tab-connectors"
         >
-          {connectors.length > 0 && (
+          {/* A search that finds none of yours goes straight to what you can add. */}
+          {connectors.length > 0 && (mine.length > 0 || !norm(query)) && (
             <section
               className="cg-section"
               aria-labelledby={`${searchId}-mine`}
             >
-              <h4 className="cg-heading" id={`${searchId}-mine`}>
-                Your connectors{' '}
-                <span className="cg-heading-count">{mine.length}</span>
-              </h4>
+              <div className="cg-section-head">
+                <h3 className="cg-heading" id={`${searchId}-mine`}>
+                  Your connectors{' '}
+                  <span className="cg-heading-count">{mine.length}</span>
+                </h3>
+                <div className="cg-show" role="group" aria-label="Show">
+                  {FILTERS.map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      className="cg-show-btn"
+                      aria-pressed={filter === item.id}
+                      onClick={() => setFilter(item.id)}
+                    >
+                      {item.label}
+                      {item.id === 'attention' && attention > 0 && (
+                        <span className="cg-badge">{attention}</span>
+                      )}
+                    </button>
+                  ))}
+                </div>
+              </div>
               {mine.length > 0 ? (
-                <ul className="cg-grid">
+                <ul className="cg-list">
                   {mine.map((connector) => (
-                    <ConnectorCard
+                    <ConnectorRow
                       key={connector.id}
                       connector={connector}
+                      preset={presets.find(
+                        (preset) => preset.id === connector.presetId,
+                      )}
                       connecting={connectingId === connector.id}
                       onOpen={() => onOpenConnector(connector)}
                       onConnect={() => onConnect(connector)}
@@ -616,18 +493,18 @@ export function ConnectorGallery({
                 </ul>
               ) : (
                 <p className="cg-empty">
-                  {filter === 'attention' && !norm(query)
+                  {filter === 'attention'
                     ? 'Nothing needs attention.'
-                    : 'No connector matches.'}
+                    : 'None is connected yet.'}
                 </p>
               )}
             </section>
           )}
 
           <section className="cg-section" aria-labelledby={`${searchId}-add`}>
-            <h4 className="cg-heading" id={`${searchId}-add`}>
+            <h3 className="cg-heading" id={`${searchId}-add`}>
               Add a connector
-            </h4>
+            </h3>
             {connectors.length === 0 && !norm(query) && (
               <p className="cg-lead">
                 No connectors yet. Pick one below to let a Dot use another
@@ -636,71 +513,72 @@ export function ConnectorGallery({
             )}
             {groups.map((group) => (
               <div className="cg-group" key={group.category}>
-                <h5 className="cg-group-title">
+                <h4 className="cg-group-title">
                   {categoryLabel(group.category)}
-                </h5>
-                <ul className="cg-grid">
-                  {group.presets.map((preset) => (
-                    <PresetCard
-                      key={preset.id}
-                      preset={preset}
-                      added={addedPresets.has(preset.id)}
-                      blocked={isPresetBlocked(preset, allowStdio)}
-                      onOpen={() => {
-                        const existing = connectors.find(
-                          (connector) => connector.presetId === preset.id,
-                        );
-                        if (existing) onOpenConnector(existing);
-                        else onOpenPreset(preset);
-                      }}
-                    />
-                  ))}
+                </h4>
+                <ul className="cg-items">
+                  {group.presets.map((preset) => {
+                    const existing = connectors.find(
+                      (connector) => connector.presetId === preset.id,
+                    );
+                    const blocked = isPresetBlocked(preset, allowStdio);
+                    return (
+                      <GalleryItem
+                        key={preset.id}
+                        logo={
+                          <ConnectorLogo
+                            presetId={preset.id}
+                            name={preset.name}
+                            url={preset.url}
+                            transport={preset.transport}
+                          />
+                        }
+                        name={prettyName(preset.id)}
+                        text={preset.description}
+                        added={existing && !blocked ? 'Added' : undefined}
+                        tag={blocked ? 'Off on this server' : presetTag(preset)}
+                        blocked={blocked}
+                        onOpen={() =>
+                          existing
+                            ? onOpenConnector(existing)
+                            : onOpenPreset(preset)
+                        }
+                        data={{ 'data-preset': preset.id }}
+                      />
+                    );
+                  })}
                 </ul>
               </div>
             ))}
-            {(showCustom || groups.length === 0) && (
+            {showCustom && (
               <div className="cg-group">
                 {groups.length > 0 && (
-                  <h5 className="cg-group-title">Your own server</h5>
+                  <h4 className="cg-group-title">Your own server</h4>
                 )}
-                <ul className="cg-grid">
-                  {showCustom && (
-                    <li className="cg-card cg-card-preset" data-preset="custom">
-                      <div className="cg-card-head">
-                        <ConnectorLogo name="" transport="http" size={56} />
-                        <div className="cg-card-id">
-                          <button
-                            type="button"
-                            className="cg-card-open"
-                            onClick={onCustom}
-                            aria-describedby={`${searchId}-custom`}
-                          >
-                            Custom connector
-                          </button>
-                          <span className="cg-sub">Any MCP server</span>
-                        </div>
-                      </div>
-                      <p className="cg-desc" id={`${searchId}-custom`}>
-                        Connect a remote server by URL, or run a local program.
-                      </p>
-                      <div className="cg-card-foot">
-                        <span className="cg-chip">
-                          <Plug size={12} aria-hidden="true" />
-                          Your choice
-                        </span>
-                        <span className="cg-go" aria-hidden="true">
-                          <Plus size={13} /> Add
-                        </span>
-                      </div>
-                    </li>
-                  )}
+                <ul className="cg-items">
+                  <GalleryItem
+                    logo={<ConnectorLogo />}
+                    name="Custom connector"
+                    text="Any MCP server, by its URL or as a local program"
+                    onOpen={onCustom}
+                    data={{ 'data-preset': 'custom' }}
+                  />
                 </ul>
-                {groups.length === 0 && !showCustom && (
-                  <p className="cg-empty">No connector matches.</p>
-                )}
               </div>
             )}
-            {/* Local programs are greyed out below; say why once, after the cards. */}
+            {groups.length === 0 && (
+              <p className="cg-empty">
+                No connector here matches.{' '}
+                <button
+                  type="button"
+                  className="cs-btn cs-btn-sm"
+                  onClick={() => setTab('discover')}
+                >
+                  Look for “{query.trim()}” in Discover
+                </button>
+              </p>
+            )}
+            {/* Local programs are greyed out above; say why once, after them. */}
             {anyBlocked && (
               <p className="cg-note" role="note">
                 {STDIO_OFF_NOTE}

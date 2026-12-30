@@ -34,6 +34,10 @@
   --solid-1: #171717;
   --solid-2: #0a0a0a;
 
+  /* The tile behind a company logo (brands/BrandLogo.tsx) */
+  --logo-tile: #f7f7f7;
+  --logo-line: rgb(10 10 10 / 0.07);
+
   /* ---- Text ------------------------------------------------------------- */
   /* Every text token clears WCAG AA (4.5:1) on the surfaces above in both themes. */
   --text: #171717;
@@ -249,6 +253,9 @@
 
   --solid-1: #f2f2f2;
   --solid-2: #ffffff;
+
+  --logo-tile: #2a2a2a;
+  --logo-line: rgb(255 255 255 / 0.06);
 
   --text: #f2f2f2;
   --text-soft: #d4d4d4;

@@ -5,6 +5,7 @@ import type { ComputerStatus } from '../../shared/computer-types';
 import type {
   ComputerMoveResult,
   RemoteCheckResult,
+  RemoteConnectionTest,
   RemoteSetupJob,
   RemoteSetupPlan,
   RemoteSetupStep,
@@ -26,6 +27,68 @@ export function RemoteCheckNote({ check }: { check?: RemoteCheckResult }) {
         </pre>
       )}
     </div>
+  );
+}
+
+/** Tries one ssh login to the alias in the field, saved or not. Nothing is stored or set up. */
+export function TestConnection({
+  alias,
+  disabled = false,
+}: {
+  alias: string;
+  disabled?: boolean;
+}) {
+  const [testing, setTesting] = useState(false);
+  const [result, setResult] = useState<RemoteConnectionTest>();
+  // An answer belongs to the alias it was asked for, not to one typed since.
+  const shown = result?.alias === alias ? result : undefined;
+  const test = async () => {
+    setTesting(true);
+    setResult(undefined);
+    try {
+      setResult(
+        await api<RemoteConnectionTest>('/computers/remote/test', 'POST', {
+          alias,
+        }),
+      );
+    } catch (cause) {
+      setResult({
+        alias,
+        ok: false,
+        message: cause instanceof Error ? cause.message : 'Could not test.',
+      });
+    } finally {
+      setTesting(false);
+    }
+  };
+  return (
+    <>
+      <div className="cp-actions">
+        <button
+          type="button"
+          className="cp-btn"
+          disabled={disabled || testing || !ALIAS_PATTERN.test(alias)}
+          onClick={() => void test()}
+        >
+          {testing ? 'Testing…' : 'Test connection'}
+        </button>
+      </div>
+      {shown &&
+        (shown.ok ? (
+          <p className="cp-hint" role="status">
+            {shown.message}
+          </p>
+        ) : (
+          <div className="cp-remote-check" role="alert">
+            <p>{shown.message}</p>
+            {shown.command && (
+              <pre>
+                <code>{shown.command}</code>
+              </pre>
+            )}
+          </div>
+        ))}
+    </>
   );
 }
 
@@ -125,6 +188,7 @@ export function ServerField({
           dash.
         </p>
       )}
+      {trimmed && <TestConnection alias={trimmed} disabled={saving} />}
       {note && (
         <p className="cp-hint" role="status">
           {note}

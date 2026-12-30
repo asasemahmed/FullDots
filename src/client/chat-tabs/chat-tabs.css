@@ -1,0 +1,191 @@
+/* The open Dot and its chats, along the strip at the top of the window. */
+.chat-tabs {
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  container: tabs / inline-size;
+}
+.chat-tabs button {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 32px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 12.5px;
+  transition:
+    background 0.15s ease,
+    color 0.15s ease;
+}
+.chat-tabs button:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+  color: var(--text);
+}
+.chat-tabs button:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: -2px;
+}
+/* Only the tabs scroll: the buttons after them stay in reach. */
+.chat-tab-list {
+  display: flex;
+  flex: 0 1 auto;
+  gap: 2px;
+  min-width: 0;
+  overflow: auto hidden;
+  scrollbar-width: none;
+}
+.chat-tab-list .chat-tab {
+  display: flex;
+  flex: 0 1 190px;
+  align-items: center;
+  min-width: 104px;
+  height: 32px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+}
+.chat-tab-list .chat-tab:hover {
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+}
+.chat-tabs .chat-tab-name {
+  flex: 1 1 0;
+  justify-content: flex-start;
+  min-width: 0;
+  height: 30px;
+  padding: 0 4px 0 10px;
+}
+.chat-tabs .chat-tab-close {
+  flex-shrink: 0;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  margin-right: 5px;
+  padding: 0;
+  border-radius: 7px;
+}
+.chat-tabs .chat-tab .chat-tab-name:hover:not(:disabled) {
+  background: transparent;
+}
+.chat-tab svg {
+  flex-shrink: 0;
+}
+.chat-tab-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chat-tab-list .chat-tab[data-current],
+.chat-tab-list .chat-tab[data-current]:hover {
+  border-color: var(--shell-line);
+  background: var(--shell-pill);
+  color: var(--text);
+  font-weight: 550;
+}
+/* The name keeps its tab's colour. */
+.chat-tab-list .chat-tab[data-current] .chat-tab-name {
+  color: inherit;
+  font-weight: inherit;
+}
+/* The Dot itself: its face and name, then a gap before its chats. */
+.chat-tabs .chat-tab-dot {
+  flex: 0 0 auto;
+  max-width: 150px;
+  margin-right: 6px;
+  padding: 0 11px 0 5px;
+  border-color: var(--shell-line);
+  border-radius: var(--radius-pill);
+  background: var(--shell-pill);
+  color: var(--text);
+  font-weight: 600;
+}
+.chat-tab-dot .mascot {
+  flex-shrink: 0;
+  width: 24px;
+  height: 24px;
+}
+.chat-tabs .chat-tab-dot[aria-expanded='true'] {
+  border-color: var(--text);
+}
+.chat-tab-mark {
+  flex-shrink: 0;
+  width: 7px;
+  height: 7px;
+  margin-left: auto;
+  border-radius: 50%;
+  background: var(--accent-solid);
+}
+.chat-tab-mark.is-running {
+  animation: chat-tab-pulse 1.4s ease-in-out infinite;
+}
+@keyframes chat-tab-pulse {
+  50% {
+    opacity: 0.3;
+  }
+}
+.chat-tabs .chat-tab-button {
+  flex-shrink: 0;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border-radius: 50%;
+}
+/* Too little room for names: the open chat keeps its tab, the arrow lists the rest. */
+@container tabs (max-width: 440px) {
+  .chat-tab-list .chat-tab:not([data-current]) {
+    display: none;
+  }
+}
+@container tabs (max-width: 260px) {
+  .chat-tab-list {
+    display: none;
+  }
+}
+
+/* The model picker, in the same strip. */
+.top-model .mp-picker .mp-trigger {
+  gap: 7px;
+  width: auto;
+  max-width: 270px;
+  height: 30px;
+  padding: 0 9px 0 4px;
+  border-color: var(--shell-line);
+  border-radius: var(--radius-pill);
+  background: var(--shell-pill);
+  font-size: 12.5px;
+}
+.top-model .mp-pop {
+  right: 0;
+  left: auto;
+  width: 360px;
+}
+@media (max-width: 1000px) {
+  .top-model .mp-picker .mp-trigger {
+    padding: 0 3px;
+  }
+  .top-model :is(.mp-trigger-text, .mp-chevron) {
+    display: none;
+  }
+}
+@media (max-width: 700px) {
+  .top-model .mp-pop {
+    position: fixed;
+    top: 60px;
+    right: 8px;
+    left: 8px;
+    width: auto;
+    min-width: 0;
+  }
+  .top-expand {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .chat-tab-mark.is-running {
+    animation: none;
+  }
+}

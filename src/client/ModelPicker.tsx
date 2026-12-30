@@ -5,6 +5,7 @@ import {
   useRef,
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
+  type ReactNode,
 } from 'react';
 import {
   Check,
@@ -17,8 +18,10 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { api } from './api';
-import { ModelLogo } from './model-logos';
+import { MakerLogo, ModelLogo, servesManyMakers } from './model-logos';
+import { isCloudModel } from '../shared/file-reader';
 import type { ModelInfo } from '../shared/model-presets';
+import { isComposingKey } from './composing';
 import './model-providers.css';
 
 /** A provider with the models it offers, as `GET /api/models` returns it. */
@@ -26,12 +29,17 @@ export interface PickerProvider {
   id: string;
   name: string;
   presetId: string;
+  /** Its address is on this computer or the owner's network. */
+  local?: boolean;
   models: ModelInfo[];
+  /** Why it has no models. */
+  error?: string;
 }
 
 export interface ModelsData {
   /** Label of the default model, for example "Groq · llama-3.3-70b-versatile". */
   default?: string | null;
+  defaultProviderId?: string | null;
   providers: PickerProvider[];
 }
 
@@ -146,6 +154,13 @@ export function pickerOptions(
   ];
 }
 
+/** Without the maker of a model: "OpenRouter · openai/gpt-5" becomes "OpenRouter · gpt-5". */
+const withoutMaker = (text: string) => text.replace(/^(.* · )?.*\//, '$1');
+
+/** The value of a closed row: for the default it is enough to name the model, not its provider too. */
+export const rowLabel = (text: string) =>
+  withoutMaker(text.replace(/^Default · .* · /, 'Default · '));
+
 /** The text on the trigger, and whether the chosen provider has gone missing. */
 export function choiceLabel(
   value: ModelChoice,
@@ -177,10 +192,24 @@ export interface ModelPickerProps {
   defaultLabel?: string | null;
   /** Offer "Use default" (a Dot's model field); the default-model chooser turns it off. */
   allowDefault?: boolean;
+  /** For a model that may be left out: the first option then means "none", in these words. */
+  none?: { title: string; detail: string };
+  /** Offer only models that run on the owner's own computers. */
+  localOnly?: boolean;
   /** `field` is the wide trigger in a form; `button` is a small button that opens the same list. */
   variant?: 'field' | 'button';
   buttonLabel?: string;
   describedBy?: string;
+  /** What a screen reader calls the button, where no label stands beside it. */
+  name?: string;
+  /** Shows the provider and the model's own name; the whole choice is in the tooltip. */
+  short?: boolean;
+  /** It stands in a row as its value: short, without a logo; the whole choice is in the tooltip. */
+  row?: boolean;
+  /** Lists the provider chosen in Settings (and the one in use); the others wait behind a button. */
+  chosenOnly?: boolean;
+  /** Stands under the list, for a setting that belongs to the model. */
+  footer?: ReactNode;
   /** Provider data for the first render (tests, or a parent that already fetched it). */
   initialData?: ModelsData;
   initialOpen?: boolean;
@@ -196,9 +225,16 @@ export function ModelPicker({
   id,
   defaultLabel,
   allowDefault = true,
+  none,
+  localOnly = false,
   variant = 'field',
   buttonLabel = 'Change',
   describedBy,
+  name,
+  short = false,
+  row = false,
+  chosenOnly = false,
+  footer,
   initialData,
   initialOpen = false,
 }: ModelPickerProps) {
@@ -235,10 +271,12 @@ export function ModelPicker({
 
   // A Dot that already names a provider needs its name for the trigger, and to notice a
   // provider that is gone. Everything else waits until the list is opened.
-  const needsNameNow = variant === 'field' && value.providerId !== null;
+  const needsNameNow =
+    variant === 'field' && (value.providerId !== null || chosenOnly);
   useEffect(() => {
     if (needsNameNow && !initialData) void load();
-  }, [needsNameNow, initialData, load]);
+    // `defaultLabel`: another default provider was chosen.
+  }, [needsNameNow, initialData, load, defaultLabel]);
 
   const wasOpen = useRef(false);
   useEffect(() => {
@@ -256,13 +294,37 @@ export function ModelPicker({
     return () => document.removeEventListener('mousedown', onDown);
   }, [open]);
 
-  const providers = data?.providers;
-  const groups = pickerGroups(providers ?? [], query);
+  const providers = localOnly
+    ? data?.providers
+        .filter(({ local }) => local)
+        .map((provider) => ({
+          ...provider,
+          models: provider.models.filter(({ id }) => !isCloudModel(id)),
+        }))
+    : data?.providers;
+  const chosen = chosenOnly
+    ? providers?.filter(({ id }) =>
+        [value.providerId, data?.defaultProviderId].includes(id),
+      )
+    : undefined;
+  const [showAll, setShowAll] = useState(false);
+  // With no provider chosen there is nothing to narrow the list to.
+  const hidden =
+    !showAll && chosen?.length ? providers!.length - chosen.length : 0;
+  const groups = pickerGroups((hidden ? chosen : providers) ?? [], query);
   const options = pickerOptions(groups, allowDefault);
   const activeIndex = Math.min(active, options.length - 1);
   const optionId = (index: number) => `${uid}-opt-${index}`;
-  const shownDefault = data?.default ?? defaultLabel;
-  const label = choiceLabel(value, providers, shownDefault);
+  const shownDefault = defaultLabel ?? data?.default;
+  const label =
+    none && value.providerId === null && !value.model
+      ? { text: none.title, stale: false }
+      : choiceLabel(value, providers, shownDefault);
+  const logo =
+    label.provider ??
+    (value.providerId === null && !none
+      ? providers?.find(({ id }) => id === data?.defaultProviderId)
+      : undefined);
 
   useEffect(() => {
     if (!open || mode !== 'list') return;
@@ -273,6 +335,7 @@ export function ModelPicker({
 
   const close = (returnFocus = true) => {
     setOpen(false);
+    setShowAll(false);
     setMode('list');
     setQuery('');
     if (returnFocus) trigger.current?.focus();
@@ -347,6 +410,7 @@ export function ModelPicker({
   };
 
   const onSearchKey = (event: ReactKeyboardEvent<HTMLInputElement>) => {
+    if (isComposingKey(event)) return;
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault();
       const step = event.key === 'ArrowDown' ? 1 : -1;
@@ -398,19 +462,27 @@ export function ModelPicker({
         aria-expanded={open}
         aria-controls={open ? listId : undefined}
         aria-describedby={describedBy}
+        aria-label={name && `${name}: ${label.text}`}
+        title={name ? `${name}: ${label.text}` : row ? label.text : undefined}
         data-stale={label.stale || undefined}
         onClick={() => (open ? close(false) : setOpen(true))}
       >
         {variant === 'field' ? (
           <>
-            {label.provider ? (
-              <ModelLogo presetId={label.provider.presetId} size={24} />
+            {row ? null : logo ? (
+              <ModelLogo presetId={logo.presetId} size={24} />
             ) : (
               <span className="mp-trigger-icon" aria-hidden="true">
                 <Sparkles size={14} />
               </span>
             )}
-            <span className="mp-trigger-text">{label.text}</span>
+            <span className="mp-trigger-text">
+              {row
+                ? rowLabel(label.text)
+                : short
+                  ? withoutMaker(label.text.replace(/^Default · /, ''))
+                  : label.text}
+            </span>
             <ChevronDown size={16} className="mp-chevron" aria-hidden="true" />
           </>
         ) : (
@@ -452,7 +524,10 @@ export function ModelPicker({
                   value={query}
                   onChange={(event) => {
                     setQuery(event.target.value);
-                    setActive(0);
+                    // Enter takes the first match, not the option above all models.
+                    setActive(
+                      allowDefault && event.target.value.trim() ? 1 : 0,
+                    );
                   }}
                   onKeyDown={onSearchKey}
                 />
@@ -481,12 +556,14 @@ export function ModelPicker({
                     </span>
                     <span className="mp-opt-main">
                       <strong>
-                        {shownDefault
-                          ? `Use default (${shownDefault})`
-                          : 'Use default'}
+                        {none?.title ??
+                          (shownDefault
+                            ? `Use default (${shownDefault.replace(/^Default .*? · /, '')})`
+                            : 'Use default')}
                       </strong>
                       <small>
-                        Follows the default model in Settings → Models.
+                        {none?.detail ??
+                          'Follows the default model in Settings → Models'}
                       </small>
                     </span>
                     {value.providerId === null && value.model === '' && (
@@ -518,13 +595,15 @@ export function ModelPicker({
                 )}
                 {noProviders && (
                   <p className="mp-note">
-                    No providers are turned on. Add one in Settings → Models.
+                    {localOnly
+                      ? 'No model runs on your own computer yet. Add Ollama or LM Studio in Settings → Models.'
+                      : 'No providers are turned on. Add one in Settings → Models.'}
                   </p>
                 )}
                 {groups.map((group, groupIndex) => {
                   const { provider } = group;
                   const busy = refreshing.includes(provider.id);
-                  const note = refreshNote[provider.id];
+                  const note = refreshNote[provider.id] ?? provider.error;
                   return (
                     <div
                       className="mp-group"
@@ -533,7 +612,11 @@ export function ModelPicker({
                       key={provider.id}
                     >
                       <div className="mp-group-head">
-                        <ModelLogo presetId={provider.presetId} size={22} />
+                        <ModelLogo
+                          presetId={provider.presetId}
+                          size={16}
+                          plain
+                        />
                         <span className="mp-group-name">{provider.name}</span>
                         <span className="mp-group-count">
                           {group.total} {group.total === 1 ? 'model' : 'models'}
@@ -582,6 +665,9 @@ export function ModelPicker({
                               })
                             }
                           >
+                            {servesManyMakers(provider.presetId) && (
+                              <MakerLogo model={model.id} />
+                            )}
                             <span className="mp-opt-main">
                               <strong title={model.id}>
                                 {model.name && model.name !== model.id
@@ -624,6 +710,19 @@ export function ModelPicker({
                     </div>
                   );
                 })}
+                {hidden > 0 && (
+                  <p className="mp-note">
+                    <button
+                      type="button"
+                      className="mp-linkbtn"
+                      onMouseDown={(event) => event.preventDefault()}
+                      onClick={() => setShowAll(true)}
+                    >
+                      Show {hidden} other{' '}
+                      {hidden === 1 ? 'provider' : 'providers'}
+                    </button>
+                  </p>
+                )}
                 {!!query.trim() &&
                   groups.length === 0 &&
                   !!providers?.length && (
@@ -646,10 +745,11 @@ export function ModelPicker({
                   </span>
                   <span className="mp-opt-main">
                     <strong>Use a custom model id…</strong>
-                    <small>For a model that is not in the list.</small>
+                    <small>For a model that is not in the list</small>
                   </span>
                 </div>
               </div>
+              {footer && <div className="mp-foot">{footer}</div>}
             </>
           ) : (
             <div className="mp-custom">
@@ -691,7 +791,7 @@ export function ModelPicker({
                     aria-invalid={customTouched && !!customProblem}
                     onChange={(event) => setCustomId(event.target.value)}
                     onKeyDown={(event) => {
-                      if (event.key === 'Enter') {
+                      if (event.key === 'Enter' && !isComposingKey(event)) {
                         event.preventDefault();
                         applyCustom();
                       }

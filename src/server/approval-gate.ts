@@ -9,8 +9,11 @@
 // IMPORTANT: TanStack may run the hooks of the tool calls of one reply concurrently. Everything in
 // `onBeforeToolCall` up to the moment a decision is made is therefore synchronous, and `gate.pause`
 // runs before the first `await`, so a sibling call sees the pause.
-import { defineChatMiddleware, type ChatMiddleware } from '@tanstack/ai';
-import { z } from 'zod';
+import {
+  defineChatMiddleware,
+  type AfterToolCallInfo,
+  type ChatMiddleware,
+} from '@tanstack/ai';
 import {
   computerInputs,
   type ComputerInputs,
@@ -23,7 +26,9 @@ import type {
   PausedResult,
   PendingApprovalResult,
   TurnSource,
+  UnseenFact,
 } from '../shared/types.js';
+import type { OutsideSource } from '../shared/outside-text.js';
 import { RULE_LABELS, type DotRules } from '../shared/rules.js';
 import type { ApprovalService } from './approval-service.js';
 import { describeComposioAction } from './composio-approval.js';
@@ -38,6 +43,7 @@ import {
   pickIntentArgs,
   redactArgs,
   type Classification,
+  type ClassifyInput,
   type ElementIdentity,
   type McpToolMeta,
 } from './approvals.js';
@@ -48,8 +54,28 @@ import {
 } from './computer-agent.js';
 import { detectChallenge, detectTypeHandoff } from './handoff-detect.js';
 import type { TurnBudget } from './turn-budget.js';
+import type { FactLog } from './fact-check.js';
 import { askOwnerInput, type QuestionResult } from './inbox-tools.js';
 import type { InboxService } from './inbox-service.js';
+import {
+  fileSource,
+  opensUnread,
+  reasonsToAsk,
+  sendsOut,
+  sourcesOf,
+  typesMuch,
+} from './outside-text/tools.js';
+import { factsOf, type ActionFact } from './whats-new/action-facts.js';
+import {
+  ADD_CONNECTOR,
+  changeText,
+  changedArea,
+  type ProposedChange,
+} from '../shared/managing.js';
+import type { ManagingTurn, NoProposal, Proposal } from './managing/turn.js';
+import { MESSAGE_DOT } from '../shared/writing.js';
+import type { WritingTurn } from './dots/writing.js';
+import { zodText } from './zod-text.js';
 import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import type {
@@ -57,9 +83,61 @@ import type {
   RequestPermissionResponse,
 } from '@agentclientprotocol/sdk';
 import type { WorkspaceStore } from './workspace.js';
+import type { HoldTurn, SignedTurn } from './signing/turn.js';
 import { unsafePermissionOption } from './agents/acp-policy.js';
 
 export type { GateComputer };
+
+/**
+ * What a coding agent asks for, as an action of the Dot itself. Undefined when the request does not say
+ * enough, and for a file that could change what the coding agent asks about.
+ */
+export function codingActions({
+  kind,
+  rawInput,
+  locations,
+}: RequestPermissionRequest['toolCall']): ClassifyInput[] | undefined {
+  const { command } = isRecord(rawInput) ? rawInput : {};
+  if (kind === 'execute') {
+    const parts = Array.isArray(command) ? command : [command];
+    if (
+      !parts.length ||
+      !parts.every((part) => typeof part === 'string' && part.trim())
+    )
+      return undefined;
+    // `bash -lc "<script>"` comes as a list, where the script is one of its parts.
+    return [
+      ...new Set([parts.join(' '), ...parts.filter((part) => /\s/.test(part))]),
+    ].map((command) => ({ tool: 'computer_exec', args: { command } }));
+  }
+  if (kind !== 'edit' || command !== undefined || !locations?.length)
+    return undefined;
+  const inside = locations.every(({ path }) => {
+    const parts = path.replaceAll('\\', '/').split('/');
+    return (
+      (!path.startsWith('/') || path.startsWith('/workspace/')) &&
+      !parts.some((part) => ['..', '~', '.claude', '.codex'].includes(part))
+    );
+  });
+  return inside
+    ? locations.map(({ path }) => ({
+        tool: 'computer_files_write',
+        args: { path },
+      }))
+    : undefined;
+}
+
+/** What a coding agent wants to get from the web, as an action of the Dot; undefined for anything else. */
+function fetches({
+  kind,
+  rawInput,
+}: RequestPermissionRequest['toolCall']): ClassifyInput[] | undefined {
+  if (kind !== 'fetch') return undefined;
+  const { url } = isRecord(rawInput) ? rawInput : {};
+  return typeof url === 'string' && url
+    ? [{ tool: 'read_public_page', args: { url } }]
+    : [{ tool: 'search_web', args: {} }];
+}
 
 /** ACP requests remain inside their live turn; only this path consumes its own resume marker. */
 export async function codingPermission(
@@ -72,6 +150,10 @@ export async function codingPermission(
     redact: (text: string) => string;
     timeoutMs?: number;
     modes?: readonly string[];
+    /** Whether the Dot may do these actions itself without asking, because it has Full access. */
+    mayRun?: (actions: ClassifyInput[]) => boolean;
+    /** Hears what the owner has allowed on a card. */
+    allowed?: (toolCall: RequestPermissionRequest['toolCall']) => void;
   },
   request: RequestPermissionRequest,
 ): Promise<RequestPermissionResponse> {
@@ -93,6 +175,9 @@ export async function codingPermission(
       !unsafePermissionOption(item.optionId, deps.modes),
   );
   if (deps.signal.aborted) return deny();
+  const actions = allow && deps.mayRun && codingActions(request.toolCall);
+  if (allow && actions && deps.mayRun?.(actions))
+    return { outcome: { outcome: 'selected', optionId: allow.optionId } };
   const title = deps
     .redact(request.toolCall.title ?? 'Coding agent action')
     .slice(0, 240);
@@ -136,9 +221,9 @@ export async function codingPermission(
           hash,
           approval.id,
         );
-        return consumed && allow
-          ? { outcome: { outcome: 'selected', optionId: allow.optionId } }
-          : deny();
+        if (!consumed || !allow) return deny();
+        deps.allowed?.(request.toolCall);
+        return { outcome: { outcome: 'selected', optionId: allow.optionId } };
       }
       if (!current || current.status !== 'pending') return deny();
       await delay(100, undefined, { signal: deps.signal }).catch(
@@ -199,6 +284,32 @@ export interface GateDeps {
   dockerCommands?: (step: DockerStep) => string[];
   /** Stores `ask_owner` questions; given only on turns that offer the tool. */
   questions?: Pick<InboxService, 'ask'>;
+  /** What the Dot has read in this conversation before the turn; built when it is first needed. */
+  facts?: () => FactLog;
+  /** Text from outside in this conversation: noted when it is read, and doubted before anything goes out. */
+  outside?: {
+    wasRead(sources: OutsideSource[]): void;
+    doubtful(): OutsideSource[];
+    /** Everything that was read, also from sources the owner trusts. */
+    all(): OutsideSource[];
+  };
+  /** A run that keeps what goes out for the owner to sign, instead of stopping for it. */
+  hold?: Pick<HoldTurn, 'holds' | 'hold'>;
+  /** The actions the owner has signed, on the turn that does them. */
+  signed?: Pick<SignedTurn, 'take'>;
+  /** What this Dot may change in FullDots itself, on a turn where it may. */
+  managing?: Pick<ManagingTurn, 'propose' | 'allow'> & {
+    /** False when something else than the owner's own words started the turn. */
+    direct?: boolean;
+  };
+  /** What this Dot may write to other Dots, on a turn where it can reach one. */
+  writing?: Pick<WritingTurn, 'propose' | 'allow'>;
+  /** Whether the Dot has Full access now. */
+  fullAccess?: () => boolean;
+  /** Whether it works for a Dot that has it, which reads the answer and could have it do what it asks about itself. */
+  worksForFullAccess?: () => boolean;
+  /** A check: it never waits for the owner, whose answer would start a turn that can do more than look. */
+  looksOnly?: boolean;
 }
 
 export interface TurnGate {
@@ -267,12 +378,31 @@ const PAGE_TOOLS = new Set([...REF_TOOLS, 'computer_key']);
 
 const UNKNOWN_REF =
   'That ref is not from this turn. Take a fresh snapshot and call request_approval again.';
+const FOCUS_FIRST =
+  'No key was pressed: it is not known which field has focus. Take a fresh snapshot, click the field you were approved to press the key in, then press the key again.';
 const DENIED = 'The owner denied this tool for this Dot.';
+const NOT_HERE =
+  'You cannot change this from here. The owner has to ask for it in a chat with you.';
+const CALL_IT =
+  'This needs no approval of its own: call message_dot. FullDots asks the owner when that is needed.';
+const NOT_NEEDED = {
+  status: 'not_needed',
+  note: 'You need no approval for this. Make the call itself now.',
+};
+const NOT_IN_A_CHECK =
+  'This needs the owner, and a check does not wait for them. Go on without it and tell the owner what you could not look at.';
 /** A rule set to Never: the same refusal as a `deny` override, naming the rule. */
 const ruleDenied = (classification: Classification) =>
   `The owner does not allow this Dot to do this (rule: ${
     classification.category ? RULE_LABELS[classification.category] : 'unknown'
   }: Never). Do not try another way; tell the owner what you could not do.`;
+
+/** With Full access nobody chose the tools one by one, so one that FullDots cannot place now asks. */
+const UNKNOWN_TOOL: McpToolMeta = {
+  readOnly: false,
+  destructive: false,
+  override: 'ask',
+};
 
 const clip = (text: string, max: number) => {
   const flat = text.replace(/\s+/g, ' ').trim();
@@ -302,6 +432,9 @@ function describeAction(
       return 'run a shell command';
     case 'computer_files_write':
       return 'write a file';
+    case 'computer_navigate':
+    case 'read_public_page':
+      return `open ${clip(String(args.url ?? 'a page'), 120)}`;
     case 'save_space_file':
       return `save ${clip(String(args.name ?? 'a file'), 60)} in a Space`;
     case 'copy_computer_file_to_space':
@@ -314,6 +447,8 @@ function describeAction(
       return 'edit a page';
     case 'delegate_to_dot':
       return `hand work to ${clip(String(args.dot ?? 'a teammate'), 40)}`;
+    case MESSAGE_DOT:
+      return `write to ${clip(String(args.dot ?? 'another Dot'), 40)}`;
     case 'hand_to_dot':
       return `hand this chat to ${clip(String(args.dot ?? 'another Dot'), 40)}`;
     case 'start_team_run': {
@@ -361,24 +496,22 @@ function describeAction(
   }
 }
 
-const zodText = (error: unknown): string =>
-  error instanceof z.ZodError
-    ? error.issues
-        .map((issue) =>
-          issue.path.length
-            ? `${issue.path.join('.')}: ${issue.message}`
-            : issue.message,
-        )
-        .join('; ')
-    : error instanceof Error
-      ? error.message
-      : 'The arguments are not valid.';
-
 const skip = (result: unknown) => ({ type: 'skip' as const, result });
+
+/** The model wrote the action itself, so its result repeats only the start of a long one. */
+const RESULT_EXACT = 2000;
+const exactForModel = (text: string) =>
+  text.length > RESULT_EXACT
+    ? { exact: `${text.slice(0, RESULT_EXACT)}…`, partial: true as const }
+    : { exact: text };
 
 export function approvalGate(deps: GateDeps): {
   middleware: ChatMiddleware;
   gate: TurnGate;
+  /** For a coding agent that works for the Dot. Only Full access lets it go on without a card. */
+  mayRun(actions: ClassifyInput[]): boolean;
+  /** The owner let the coding agent do this. What it reads comes back in its answer, as with `mayRun`. */
+  allowed(toolCall: RequestPermissionRequest['toolCall']): void;
 } {
   const gate: TurnGate = {
     paused: undefined,
@@ -386,6 +519,48 @@ export function approvalGate(deps: GateDeps): {
       this.paused = { kind, ref };
     },
   };
+  let log: FactLog | undefined;
+  const facts = () => (log ??= deps.facts?.());
+  /** The addresses and links of an action the Dot never read. A problem here never blocks the request. */
+  const unseenIn = (tool: string, args: unknown) => {
+    try {
+      const unseen = facts()?.unseen(tool, args) ?? [];
+      return unseen.length ? { unseen } : {};
+    } catch (error) {
+      console.error(
+        `Facts could not be checked: ${error instanceof Error ? error.message : 'unknown error'}`,
+      );
+      return {};
+    }
+  };
+  /** Whether the Dot has read this address nowhere. When that cannot be told, it has not. */
+  const unread = (link: string) => {
+    try {
+      return !!facts()?.unseen('', link).length;
+    } catch {
+      return true;
+    }
+  };
+  /** Whether more of what it does counts as sending something out, and what its coding agent reads. */
+  const looksCloser = () =>
+    !!(deps.fullAccess?.() || deps.worksForFullAccess?.());
+  /** The outside text that could have talked the Dot into an action, when that can send something out. */
+  const outsideOf = (action: ClassifyInput) => {
+    const full = looksCloser();
+    const outside =
+      (sendsOut(action, full) ||
+        (full && (opensUnread(action, unread) || typesMuch(action)))) &&
+      deps.outside?.doubtful();
+    return outside ? reasonsToAsk(action, outside) : [];
+  };
+  /** What the owner should look at before deciding about an action. */
+  const marksOf = (action: ClassifyInput, outside: OutsideSource[]) => ({
+    ...unseenIn(action.tool, action.args),
+    ...(outside.length ? { outside } : {}),
+  });
+  /** The calls the gate answered itself: such an answer is nothing the Dot has read. */
+  const answered = new Set<string>();
+
   /** One handoff per turn is enough: the turn ends with the first one. */
   let handoffStarted = false;
 
@@ -406,13 +581,15 @@ export function approvalGate(deps: GateDeps): {
       hash: intentHash({
         tool,
         url,
-        element,
+        // A key press acts on the element with focus, so that is part of what the owner approves.
+        element: element ?? focus,
         args: pickIntentArgs(tool, parsed),
       }),
       redacted:
         tool === 'docker_setup' && deps.dockerCommands
           ? deps.dockerCommands(parsed.step as DockerStep).join('\n')
           : redactArgs(tool, parsed, element, focus),
+      facts: factsOf(tool, parsed, url),
     };
   }
 
@@ -427,6 +604,16 @@ export function approvalGate(deps: GateDeps): {
     );
   }
 
+  /** Puts an action into the signing folder and lets the run go on, on a run that holds what goes out. */
+  function keep(
+    action: ClassifyInput,
+    gated: boolean,
+    outside: OutsideSource[],
+  ) {
+    if (!deps.hold?.holds(action, gated)) return undefined;
+    return skip(deps.hold.hold(action, marksOf(action, outside)));
+  }
+
   function pendApproval(input: {
     toolCallId: string;
     tool: string;
@@ -434,6 +621,11 @@ export function approvalGate(deps: GateDeps): {
     summary: string;
     argsRedacted: string;
     argsPreview?: string;
+    unseen?: UnseenFact[];
+    outside?: OutsideSource[];
+    facts?: ActionFact[];
+    change?: ProposedChange;
+    args?: Record<string, unknown>;
   }) {
     const approval = deps.approvals.request({
       threadId: deps.threadId,
@@ -446,7 +638,7 @@ export function approvalGate(deps: GateDeps): {
       status: 'pending_approval',
       approvalId: approval.id,
       summary: approval.summary,
-      exact: approval.argsRedacted,
+      ...exactForModel(approval.argsRedacted),
       ...(approval.argsHash === null ? { advisory: true as const } : {}),
     };
     return skip(result);
@@ -502,7 +694,7 @@ export function approvalGate(deps: GateDeps): {
   /** A verification challenge in a computer result: the page needs the owner, whatever the model does next. */
   async function challengeHandoff(result: unknown) {
     const detection = detectChallenge(result);
-    if (!detection || handoffStarted) return;
+    if (!detection || handoffStarted || deps.looksOnly) return;
     // Synchronous up to here, then the same pause-before-await rule as for typing into a secret field.
     handoffStarted = true;
     const placeholder = 'pending';
@@ -530,6 +722,103 @@ export function approvalGate(deps: GateDeps): {
   }
   // end handoff hooks
 
+  /** Why the owner is asked although the Dot has Full access; undefined when the change can be made. */
+  function whyAskAnyway(
+    tool: string,
+    { deletes, stronger }: ProposedChange,
+    outside: readonly OutsideSource[],
+  ): string | undefined {
+    if ((deps.rules?.().change_fulldots ?? 'inherit') !== 'inherit')
+      return `because of your rule for “${RULE_LABELS.change_fulldots}”`;
+    if (deletes) return 'before it deletes something';
+    if (tool === ADD_CONNECTOR) return 'before it adds a connector';
+    if (stronger)
+      return 'because this is about a Dot with Full access, or one that may do more than it may itself';
+    if (outside.length)
+      return 'because it has read text from outside in this chat';
+    return deps.managing?.direct === false
+      ? 'because you did not start this turn yourself'
+      : undefined;
+  }
+
+  /**
+   * A change of FullDots itself: the owner sees what is there now and what would be there, whatever the
+   * approval mode and whatever sources they trust. Only Full access can do without that.
+   */
+  function changeFullDots(
+    toolCallId: string,
+    tool: string,
+    proposal: Proposal | NoProposal | undefined,
+  ) {
+    if (!proposal) return skip({ error: NOT_HERE });
+    if ('answer' in proposal) return skip(proposal.answer);
+    if ('error' in proposal) return skip({ error: proposal.error });
+    const { args, hash } = proposal;
+    let { change } = proposal;
+    if (
+      deps.source === 'approval' &&
+      deps.ref &&
+      deps.approvals.consume(deps.threadId, hash, deps.ref)
+    ) {
+      deps.managing?.allow(proposal);
+      return undefined;
+    }
+    const outside = deps.outside?.all() ?? [];
+    if (deps.fullAccess?.()) {
+      const why = whyAskAnyway(tool, change, outside);
+      if (!why) {
+        deps.managing?.allow(proposal, { notAsked: true });
+        return undefined;
+      }
+      const reason = `${deps.dotName} has Full access, and still asks ${why}.`;
+      change = {
+        ...change,
+        note: change.note ? `${reason} ${change.note}` : reason,
+      };
+    }
+    return pendApproval({
+      toolCallId,
+      tool,
+      argsHash: hash,
+      summary: `${deps.dotName} wants to ${change.what}`,
+      argsRedacted: changeText(change),
+      change,
+      args,
+      ...(change.connect?.yours ? {} : unseenIn(tool, args)),
+      ...(outside.length ? { outside } : {}),
+    });
+  }
+
+  /**
+   * A message to another Dot. The owner reads all of it before the first one goes to a Dot that this one
+   * may not write to by itself. Undefined lets the call run, which also says why a message cannot go out.
+   */
+  function writeToDot(toolCallId: string, args: Record<string, unknown>) {
+    const proposal = deps.writing?.propose(args);
+    if (!proposal) return undefined;
+    if (
+      deps.source === 'approval' &&
+      deps.ref &&
+      deps.approvals.consume(deps.threadId, proposal.hash, deps.ref)
+    ) {
+      deps.writing?.allow(proposal);
+      return undefined;
+    }
+    if (!proposal.asks) return undefined;
+    if (deps.looksOnly) return skip({ error: NOT_IN_A_CHECK });
+    const outside = deps.outside?.all() ?? [];
+    return pendApproval({
+      toolCallId,
+      tool: MESSAGE_DOT,
+      argsHash: proposal.hash,
+      summary: `${deps.dotName} wants to ${proposal.what}`,
+      argsRedacted: proposal.exact,
+      args: proposal.args,
+      ...unseenIn(MESSAGE_DOT, args),
+      ...(outside.length ? { outside } : {}),
+    });
+  }
+
   function requestApproval(toolCallId: string, args: unknown) {
     const input = requestApprovalInput.safeParse(args);
     if (!input.success) return skip({ error: zodText(input.error) });
@@ -541,6 +830,7 @@ export function approvalGate(deps: GateDeps): {
         argsHash: null,
         summary,
         argsRedacted: '(no specific action: advisory)',
+        ...unseenIn('request_approval', summary),
       });
     let parsed: Record<string, unknown>;
     try {
@@ -557,26 +847,43 @@ export function approvalGate(deps: GateDeps): {
       intent.tool === 'computer_key'
         ? deps.computer?.presumedFocus()
         : undefined;
-    const ruled = classify(
-      {
-        tool: intent.tool,
-        args: parsed,
-        element,
-        focus,
-        latestElements: deps.computer?.latestElements(),
-        mcp: deps.mcpInfo(intent.tool),
-      },
-      deps.mode,
-      deps.rules?.(),
-    );
+    const action = {
+      tool: intent.tool,
+      args: parsed,
+      element,
+      focus,
+      latestElements: deps.computer?.latestElements(),
+      mcp: deps.mcpInfo(intent.tool),
+    };
+    const ruled = classify(action, deps.mode, deps.rules?.());
     if (ruled.denied) return skip({ error: ruleDenied(ruled) });
-    const { hash, redacted } = fingerprint(intent.tool, parsed, element, focus);
+    if (changedArea(intent.tool))
+      return (
+        changeFullDots(
+          toolCallId,
+          intent.tool,
+          deps.managing?.propose(intent.tool, parsed),
+        ) ?? skip(NOT_NEEDED)
+      );
+    if (intent.tool === MESSAGE_DOT)
+      return writeToDot(toolCallId, parsed) ?? skip({ error: CALL_IT });
+    const outside = outsideOf(action);
+    const kept = keep(action, true, outside);
+    if (kept) return kept;
+    const { hash, redacted, facts } = fingerprint(
+      intent.tool,
+      parsed,
+      element,
+      focus,
+    );
     return pendApproval({
       toolCallId,
       tool: intent.tool,
       argsHash: hash,
       summary,
       argsRedacted: redacted,
+      facts,
+      ...marksOf(action, outside),
       ...(intent.tool === 'desktop_type'
         ? { argsPreview: String(parsed.text) }
         : {}),
@@ -592,7 +899,7 @@ export function approvalGate(deps: GateDeps): {
     const item = questions.ask({
       dotId: deps.dotId,
       threadId: deps.threadId,
-      question: input.data.question,
+      ...input.data,
     });
     gate.pause('question', item.id);
     deps.budget.wrapUp = 'question';
@@ -604,80 +911,143 @@ export function approvalGate(deps: GateDeps): {
     return skip(result);
   }
 
+  /** Undefined lets the call run; anything else is the answer it gets instead. */
+  function decide(toolName: string, toolCallId: string, args: unknown) {
+    // Once the turn is paused nothing else may act: siblings of the paused call get a stored answer.
+    if (gate.paused) return skip(pausedResult());
+    if (unknownComputerTool(toolName))
+      return skip({ error: 'Unknown computer tool.' });
+    if (toolName === 'request_approval')
+      return requestApproval(toolCallId, args);
+    if (toolName === 'request_handoff') return requestHandoff(args);
+    if (toolName === 'ask_owner' && deps.questions) return askOwner(args);
+
+    let parsed: Record<string, unknown>;
+    try {
+      parsed = deps.parse(toolName, args);
+    } catch {
+      // Invalid arguments: the tool's own validation reports them, and nothing runs.
+      return undefined;
+    }
+    const computer = deps.computer;
+    const element = elementOf(toolName, parsed);
+    // An element that is not from this turn: AgentComputer refuses to act blind and hands back a fresh page.
+    if (REF_TOOLS.has(toolName) && !element) return undefined;
+
+    if (toolName === 'computer_type') {
+      const detection = detectTypeHandoff(
+        element,
+        computer?.latestElements() ?? [],
+      );
+      if (detection) return beginHandoff(detection);
+    }
+
+    const mcp =
+      deps.mcpInfo(toolName) ??
+      (toolName.startsWith('mcp__') && deps.fullAccess?.()
+        ? UNKNOWN_TOOL
+        : undefined);
+    if (mcp?.override === 'deny') return skip({ error: DENIED });
+    const focus =
+      toolName === 'computer_key' ? computer?.presumedFocus() : undefined;
+    const action = {
+      tool: toolName,
+      args: parsed,
+      element,
+      focus,
+      latestElements: computer?.latestElements(),
+      mcp,
+    };
+    const classification = classify(action, deps.mode, deps.rules?.());
+    // Never: refused before anything runs, and no approval can unlock it.
+    if (classification.denied)
+      return skip({ error: ruleDenied(classification) });
+    if (deps.looksOnly && classification.gated)
+      return skip({ error: NOT_IN_A_CHECK });
+    if (changedArea(toolName))
+      return changeFullDots(
+        toolCallId,
+        toolName,
+        deps.managing?.propose(toolName, parsed),
+      );
+    if (toolName === MESSAGE_DOT) return writeToDot(toolCallId, parsed);
+    // The owner signed exactly this action, and FullDots itself asks for it now.
+    if (deps.signed?.take(toolCallId, toolName, parsed)) return undefined;
+    const outside = outsideOf(action);
+    if (deps.looksOnly && outside.length)
+      return skip({ error: NOT_IN_A_CHECK });
+    const gated = classification.gated || outside.length > 0;
+    const kept = keep(action, gated, outside);
+    if (kept) return kept;
+    // On the turn after an approval, an action that needs none any more still uses it up.
+    if (!gated && deps.source !== 'approval') return undefined;
+
+    const { hash, redacted, facts } = fingerprint(
+      toolName,
+      parsed,
+      element,
+      focus,
+    );
+    // The owner approved exactly this action: it runs now, once, and only on the turn the
+    // approval resumed. A later turn of the thread asks again.
+    if (
+      deps.source === 'approval' &&
+      deps.ref &&
+      deps.approvals.consume(deps.threadId, hash, deps.ref)
+    )
+      return undefined;
+    if (!gated) return undefined;
+    // The turn after an approval starts without a known focus. Asking the owner again would not
+    // help: the Dot has to choose the approved field first.
+    if (deps.source === 'approval' && toolName === 'computer_key' && !focus)
+      return skip({ error: FOCUS_FIRST });
+    return pendApproval({
+      toolCallId,
+      tool: toolName,
+      argsHash: hash,
+      summary: `${deps.dotName} wants to ${describeAction(toolName, parsed, element, focus)}`,
+      argsRedacted: redacted,
+      facts,
+      ...marksOf(action, outside),
+      ...(toolName === 'desktop_type'
+        ? { argsPreview: String(parsed.text) }
+        : {}),
+    });
+  }
+
+  /** Remembers what a call has shown the Dot: the facts in it, and whose words they were. */
+  function remember({
+    toolName: tool,
+    toolCall,
+    result,
+    ok,
+  }: AfterToolCallInfo) {
+    let args: Record<string, unknown>;
+    try {
+      args = JSON.parse(toolCall.function.arguments || '{}');
+    } catch {
+      // Arguments that are not JSON: the call did not run, so there is nothing to remember.
+      return;
+    }
+    facts()?.result(tool, args, result, ok);
+    deps.outside?.wasRead([
+      ...sourcesOf(
+        { tool, args, mcp: deps.mcpInfo(tool) },
+        deps.computer?.latestUrl(),
+      ),
+      ...fileSource(tool, args, result),
+    ]);
+  }
+
   const middleware = defineChatMiddleware({
     name: 'approval-gate',
     onBeforeToolCall(_ctx, { toolName, toolCallId, args }) {
-      // Once the turn is paused nothing else may act: siblings of the paused call get a stored answer.
-      if (gate.paused) return skip(pausedResult());
-      if (unknownComputerTool(toolName))
-        return skip({ error: 'Unknown computer tool.' });
-      if (toolName === 'request_approval')
-        return requestApproval(toolCallId, args);
-      if (toolName === 'request_handoff') return requestHandoff(args);
-      if (toolName === 'ask_owner' && deps.questions) return askOwner(args);
-
-      let parsed: Record<string, unknown>;
-      try {
-        parsed = deps.parse(toolName, args);
-      } catch {
-        // Invalid arguments: the tool's own validation reports them, and nothing runs.
-        return undefined;
-      }
-      const computer = deps.computer;
-      const element = elementOf(toolName, parsed);
-      // An element that is not from this turn: AgentComputer refuses to act blind and hands back a fresh page.
-      if (REF_TOOLS.has(toolName) && !element) return undefined;
-
-      if (toolName === 'computer_type') {
-        const detection = detectTypeHandoff(
-          element,
-          computer?.latestElements() ?? [],
-        );
-        if (detection) return beginHandoff(detection);
-      }
-
-      const mcp = deps.mcpInfo(toolName);
-      if (mcp?.override === 'deny') return skip({ error: DENIED });
-      const focus =
-        toolName === 'computer_key' ? computer?.presumedFocus() : undefined;
-      const classification = classify(
-        {
-          tool: toolName,
-          args: parsed,
-          element,
-          focus,
-          latestElements: computer?.latestElements(),
-          mcp,
-        },
-        deps.mode,
-        deps.rules?.(),
-      );
-      // Never: refused before anything runs, and no approval can unlock it.
-      if (classification.denied)
-        return skip({ error: ruleDenied(classification) });
-      if (!classification.gated) return undefined;
-
-      const { hash, redacted } = fingerprint(toolName, parsed, element, focus);
-      // The owner approved exactly this action: it runs now, once, and only on the turn the
-      // approval resumed. A later turn of the thread asks again.
-      if (
-        deps.source === 'approval' &&
-        deps.ref &&
-        deps.approvals.consume(deps.threadId, hash, deps.ref)
-      )
-        return undefined;
-      return pendApproval({
-        toolCallId,
-        tool: toolName,
-        argsHash: hash,
-        summary: `${deps.dotName} wants to ${describeAction(toolName, parsed, element, focus)}`,
-        argsRedacted: redacted,
-        ...(toolName === 'desktop_type'
-          ? { argsPreview: String(parsed.text) }
-          : {}),
-      });
+      const answer = decide(toolName, toolCallId, args);
+      if (answer) answered.add(toolCallId);
+      return answer;
     },
     async onAfterToolCall(_ctx, info) {
+      if (!answered.delete(info.toolCallId)) remember(info);
       if (
         !info.ok ||
         (!info.toolName.startsWith('computer_') &&
@@ -688,5 +1058,33 @@ export function approvalGate(deps: GateDeps): {
     },
   });
 
-  return { middleware, gate };
+  function mayRun(actions: ClassifyInput[]) {
+    if (!deps.fullAccess?.() || deps.looksOnly) return false;
+    const runs = actions.every((action) => {
+      const { gated, denied } = classify(action, deps.mode, deps.rules?.());
+      return !gated && !denied && !outsideOf(action).length;
+    });
+    if (runs) readThere(actions);
+    return runs;
+  }
+
+  /** What a coding agent reads comes back to the Dot in its answer. */
+  function readThere(actions: ClassifyInput[]) {
+    const read = actions.flatMap((one) => sourcesOf(one));
+    deps.outside?.wasRead(
+      looksCloser()
+        ? read
+        : // It does not count for this Dot, but for one with Full access that it writes to.
+          read.map(({ name }) => ({
+            kind: 'command',
+            name: name || 'a web search',
+          })),
+    );
+  }
+
+  function allowed(toolCall: RequestPermissionRequest['toolCall']) {
+    readThere(fetches(toolCall) ?? codingActions(toolCall) ?? []);
+  }
+
+  return { middleware, gate, mayRun, allowed };
 }

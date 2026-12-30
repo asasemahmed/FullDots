@@ -13,6 +13,7 @@ import type { TeamRunBand } from '../../shared/teams';
 import type { Dot } from '../../shared/types';
 import { api } from '../api';
 import type { Delegation } from '../../shared/types';
+import { answerBody } from '../ApprovalCard';
 import { requestControl } from '../computer-panel/take-over';
 import { debounce, pollInterval } from '../live-refresh';
 import { useLiveEvent, useLiveReset, useLiveStatus } from '../useLiveEvents';
@@ -39,7 +40,7 @@ export function useLanes({
   hostDot: Dot;
   dots: Dot[];
   onOpenThread?: (id: string) => void;
-  onComputer?: () => void;
+  onComputer?: (dotId: string, threadId: string) => void;
 }) {
   const [data, setData] = useState<{
     lanes: LaneProgress[];
@@ -232,19 +233,19 @@ export function useLanes({
       ),
     expanded,
     toggle: (id) => setExpanded((current) => toggleExpanded(current, id)),
-    decide: (id, decision, note) =>
+    decide: (id, decision, note, leaveOut) =>
       act(id, () =>
-        api(`/approvals/${encodeURIComponent(id)}`, 'POST', {
-          decision,
-          ...(note ? { note } : {}),
-        }),
+        api(
+          `/approvals/${encodeURIComponent(id)}`,
+          'POST',
+          answerBody(decision, note, leaveOut),
+        ),
       ),
     onOpenThread,
     takeOver: (lane) =>
       act(lane.id, async () => {
         await requestControl(lane.childDotId);
-        onComputer?.();
-        onOpenThread?.(lane.childThreadId);
+        onComputer?.(lane.childDotId, lane.childThreadId);
       }),
     fresh,
     played: (ids) =>

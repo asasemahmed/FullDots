@@ -237,11 +237,7 @@ const asked = {
 
 describe('icon-only buttons have names', () => {
   it('names the close buttons of the dialogs', async () => {
-    for (const dialog of [
-      { type: 'space' },
-      { type: 'settings', tab: 'general' },
-      { type: 'memory' },
-    ] as Dialog[]) {
+    for (const dialog of [{ type: 'space' }, { type: 'memory' }] as Dialog[]) {
       const root = await render(
         <WorkspaceDialog
           dialog={dialog}
@@ -279,7 +275,7 @@ describe('icon-only buttons have names', () => {
         mutate={async () => true}
       />,
     );
-    for (const tab of ['General', 'Models', 'Connectors', 'Channels'])
+    for (const tab of ['General', 'Models', 'Computers', 'Channels'])
       expect(getButton(settings, tab).props.role).toBe('tab');
     const opener = await render(<DotNotesButton dot={dot} />);
     expect(
@@ -374,7 +370,7 @@ describe('icon-only buttons have names', () => {
         onChangeDefault={noop}
       />,
     );
-    getButton(models, 'Groq, Ready · 3 models. Open details');
+    getButton(models, 'Groq, 3 models ready. Open details');
     expectEveryButtonNamed(models);
   });
 

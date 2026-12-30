@@ -10,7 +10,7 @@ export const DOT_PACK_KIND = 'fulldots-dot-pack';
 export const DOT_PACK_VERSION = 1;
 /** Largest pack file accepted, in characters. Well above any valid pack; it bounds the work done. */
 export const DOT_PACK_MAX_CHARS = 200_000;
-export const DOT_PACK_MAX_PROMPTS = 20;
+export const DOT_PACK_MAX_PROMPTS = 100;
 
 const approvalModes = ['sensitive', 'writes', 'off'] as const;
 

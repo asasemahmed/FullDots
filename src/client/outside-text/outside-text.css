@@ -1,0 +1,42 @@
+/* Text from outside: the note on a request, and the setting of a Dot. */
+.outside-note p {
+  margin: 4px 0 0;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.approval-card .outside-note button {
+  margin-top: 6px;
+  text-decoration-color: currentcolor;
+}
+
+.outside-field {
+  margin-top: 20px;
+}
+.outside-trusted {
+  padding: 8px 16px;
+}
+.outside-trusted ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.outside-trusted li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: 32px;
+  font-size: 14px;
+  line-height: 20px;
+}
+.outside-trusted li span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.outside-trusted button.dot-quiet {
+  margin-right: -8px;
+}
+.outside-field > [role='alert'] {
+  margin-top: var(--space-2);
+  color: var(--danger);
+}

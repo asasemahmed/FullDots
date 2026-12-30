@@ -5,8 +5,10 @@ import {
   type SearchResult,
   type SearchResultType,
 } from '../shared/search.js';
-import { TURN_SOURCES } from '../shared/types.js';
-import { voiceReceiptMessagePrefix } from '../shared/voice-receipt.js';
+import { startedWith } from '../shared/types.js';
+import { isVoiceReceiptPrompt } from '../shared/voice-receipt.js';
+import { readableAttachments } from '../shared/attachments.js';
+import { replyAsMarkdown } from '../shared/reply-parts/as-text.js';
 import type { SearchStore } from './search-store.js';
 
 const SNIPPET_WIDTH = 120;
@@ -58,11 +60,10 @@ export function visibleMessageText(message: unknown): string | undefined {
   if (typeof id !== 'string' || (role !== 'user' && role !== 'assistant'))
     return undefined;
   if (role === 'user') {
-    if (id.startsWith(voiceReceiptMessagePrefix)) return undefined;
+    if (isVoiceReceiptPrompt({ id, role, metadata })) return undefined;
     if (metadata && typeof metadata === 'object') {
-      const { source, opendotsSource } = metadata as Record<string, unknown>;
-      if (opendotsSource === 'voice_receipt') return undefined;
-      if (TURN_SOURCES.some((known) => known === source)) return undefined;
+      const { source } = metadata as Record<string, unknown>;
+      if (startedWith(source)) return undefined;
     }
   }
   const text =
@@ -80,7 +81,12 @@ export function visibleMessageText(message: unknown): string | undefined {
             )
             .join('\n')
         : '';
-  return text.trim() || undefined;
+  return (
+    (role === 'user'
+      ? readableAttachments(text)
+      : replyAsMarkdown(text)
+    ).trim() || undefined
+  );
 }
 
 /** A hit plus which ranking group it belongs to: title matches come before content matches. */

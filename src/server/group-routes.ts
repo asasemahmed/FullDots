@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { deriveTitle, hasDefaultTitle } from '../shared/conversation-title.js';
 import type { OwnerTurnMetadata } from '../shared/types.js';
 import type { Platform } from './platform.js';
+import { goesOnLater } from './turn-routes.js';
 import { DotBusyError } from './turn-registry.js';
 
 /** Room for the page context the chat puts in front of the owner's text. */
@@ -17,6 +18,10 @@ const turnInput = z
   .object({
     text: z.string().trim().min(1).max(MAX_TURN_TEXT),
     dotId: z.string().min(1).max(100),
+    /** Retry: the owner message of this chat that is sent again. */
+    retryOf: z.string().min(1).max(100).optional(),
+    /** The reply of this chat that is answered by a click. */
+    pressed: z.string().min(1).max(100).optional(),
   })
   .strict();
 
@@ -132,7 +137,7 @@ export function groupRoutes(platform: Platform) {
     const parsed = turnInput.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success)
       return c.json({ error: 'Send a message and the Dot it is for.' }, 400);
-    const { text, dotId } = parsed.data;
+    const { text, dotId, retryOf, pressed } = parsed.data;
     const dot = workspace.dot(dotId);
     if (!dot) return c.json({ error: 'Dot not found.' }, 404);
     // Mentions never add a Dot by themselves: the owner confirms first (POST participants).
@@ -195,6 +200,8 @@ export function groupRoutes(platform: Platform) {
     const metadata: OwnerTurnMetadata & Record<string, unknown> = {
       source: 'chat',
       to: dot.id,
+      ...(retryOf ? { retryOf } : {}),
+      ...(pressed ? { pressed } : {}),
     };
     const turn = platform.turnAs(
       thread.id,
@@ -234,7 +241,10 @@ export function groupRoutes(platform: Platform) {
   app.post('/conversations/:id/stop', async (c) => {
     const thread = owned(c.req.param('id'));
     if (!thread) return c.json({ error: 'Conversation not found.' }, 404);
-    return c.json({ stopped: !!(await runner.stop({ threadId: thread.id })) });
+    const turn = turns.running().find((item) => item.threadId === thread.id);
+    if (turn && (await goesOnLater(c)))
+      return c.json({ stopped: turns.stop(turn.dotId) });
+    return c.json({ stopped: await platform.stopChat(thread.id) });
   });
   return app;
 }

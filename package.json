@@ -1,6 +1,6 @@
 {
   "name": "fulldots",
-  "version": "2.1.0",
+  "version": "2.16.0",
   "description": "Self-hosted, local-first AI coworkers with their own computers. A fork of CopilotKit OpenDots.",
   "main": "index.js",
   "directories": {
@@ -9,13 +9,14 @@
   },
   "scripts": {
     "dev": "concurrently -k \"node --env-file-if-exists=.env --import tsx --watch src/server/dev.ts\" \"vite\"",
-    "build": "vite build && tsc -p tsconfig.server.json",
+    "build": "vite build && tsc -p src/tsconfig.server.json",
     "start": "node --env-file-if-exists=.env dist/server/server/index.js",
     "smoke": "node scripts/smoke.mjs",
     "audit:ci": "node scripts/audit.mjs",
     "bench:team": "node --import tsx scripts/team-bench.ts",
     "brand": "node --import tsx scripts/brand-art.ts",
     "backup": "node --env-file-if-exists=.env scripts/backup.mjs",
+    "restore": "node --env-file-if-exists=.env scripts/restore.mjs",
     "doctor": "node --env-file-if-exists=.env scripts/doctor.mjs",
     "browser": "node --env-file-if-exists=.env --import tsx src/browser/index.ts",
     "browser:start": "node --env-file-if-exists=.env dist/server/browser/index.js",
@@ -24,8 +25,8 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "lint": "eslint src tests scripts/team-bench.ts scripts/brand-art.ts vite.config.ts desktop/src desktop/forge.config.mts",
-    "format": "prettier --write src tests scripts desktop *.json *.ts *.js index.html public .github Dockerfile \"compose*.yml\" deployment README.md docs .env.example --ignore-unknown",
-    "check-format": "prettier --check src tests scripts desktop *.json *.ts *.js index.html public .github Dockerfile \"compose*.yml\" deployment README.md docs .env.example --ignore-unknown"
+    "format": "prettier --write src tests scripts desktop package.json tsconfig.json *.ts *.js .github \"compose*.yml\" deployment README.md docs .env.example \"!**/package-lock.json\" --ignore-unknown",
+    "check-format": "prettier --check src tests scripts desktop package.json tsconfig.json *.ts *.js .github \"compose*.yml\" deployment README.md docs .env.example \"!**/package-lock.json\" --ignore-unknown"
   },
   "keywords": [
     "ai-agents",
@@ -43,6 +44,13 @@
   "author": "asemabdallah",
   "license": "MIT",
   "type": "module",
+  "scarfSettings": {
+    "enabled": false
+  },
+  "prettier": {
+    "singleQuote": true,
+    "trailingComma": "all"
+  },
   "dependencies": {
     "@ag-ui/client": "1.0.3",
     "@ag-ui/core": "1.0.3",
@@ -70,16 +78,20 @@
     "@tiptap/starter-kit": "3.31.4",
     "@tiptap/suggestion": "3.31.4",
     "hono": "^4.13.13",
+    "katex": "0.18.2",
     "lucide-react": "^1.53.0",
+    "mermaid": "^11.17.2",
     "playwright": "^1.64.0",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
     "react-markdown": "^10.1.0",
+    "rehype-katex": "^7.0.1",
     "remark-gfm": "^4.0.1",
+    "remark-math": "^6.0.0",
     "rxjs": "^7.8.1",
-    "simple-icons": "^16.34.0",
+    "shiki": "^3.23.0",
     "undici": "6.29.1",
-    "ws": "^8.22.0",
+    "ws": "^8.23.4",
     "zod": "^4.6.5"
   },
   "devDependencies": {
@@ -98,7 +110,7 @@
     "tsx": "^4.23.15",
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.71.1",
-    "vite": "^8.3.4",
+    "vite": "^8.3.7",
     "vitest": "^4.1.11"
   },
   "private": true,
@@ -120,7 +132,9 @@
     "@ag-ui/encoder": "1.0.3",
     "@ag-ui/proto": "1.0.3",
     "follow-redirects": "1.16.2",
-    "graphql-scalars": "1.24.0"
+    "graphql-scalars": "1.24.0",
+    "@hono/node-server": "$@hono/node-server",
+    "katex": "$katex"
   },
   "contributors": [
     "Atai Barkai (original OpenDots)"

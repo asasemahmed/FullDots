@@ -1,4 +1,4 @@
-/* The computer panel: header, live screen, one control, address bar, folded-away tools, settings.
+/* The computer: header, the live screen in its frame, the tools beside it, settings.
    Colors come from the app's tokens (--ink, --muted, --line) so a theme change reaches the panel;
    the few that have no token are defined once below. Everything is scoped under .cp-panel because
    the app's base styles for buttons, inputs and paragraphs are heavier than a bare class. */
@@ -231,23 +231,99 @@
   gap: 2px;
 }
 
-/* Body */
+/* Body: the screen, and the tools beside it where there is room. */
 .cp-body {
-  display: flex;
+  display: grid;
   flex: 1;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 18px;
+  width: 100%;
+  max-width: 1680px;
+  margin: 0 auto;
+  padding: 16px;
+}
+.cp-main {
+  display: flex;
   flex-direction: column;
   gap: 12px;
-  padding-bottom: 20px;
+  min-width: 0;
 }
-.cp-body > :is(.cp-control, .cp-address, .cp-notice, .cp-alert, .cp-more) {
-  margin-inline: 16px;
+@container cp (min-width: 860px) {
+  .cp-body:has(> .cp-tools) {
+    grid-template-columns: minmax(0, 1fr) clamp(330px, 27cqw, 400px);
+  }
+  /* The whole screen and its controls fit in the window without scrolling. */
+  .cp-body:has(> .cp-tools) > .cp-main {
+    width: 100%;
+    max-width: max(520px, calc((100dvh - 300px) * 1.6));
+    margin: 0 auto;
+  }
+  .cp-tools {
+    position: sticky;
+    top: 16px;
+    height: calc(100dvh - 150px);
+    min-height: 420px;
+  }
+}
+/* The screen in its frame: the address on top, who is driving below. */
+.cp-frame {
+  overflow: hidden;
+  border: 1px solid var(--cp-line);
+  border-radius: 16px;
+  background: var(--cp-surface);
+  box-shadow: var(--shadow-md);
+}
+.cp-frame:has(> .is-human) {
+  border-color: var(--cp-focus);
+}
+.cp-frame > :is(.cp-control, .cp-notice) {
+  margin: 10px 12px;
+}
+.cp-frame-off {
+  background: radial-gradient(
+    120% 90% at 50% 0,
+    var(--cp-soft-strong),
+    var(--cp-surface) 70%
+  );
+}
+.cp-abilities {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px 14px;
+  padding: 0 20px 28px;
+  color: var(--cp-muted);
+  font-size: 12px;
+}
+.cp-panel .cp-abilities ul {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  padding: 0;
+  list-style: none;
+}
+.cp-abilities li {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border: 1px solid var(--cp-line);
+  border-radius: 999px;
+}
+.cp-abilities li[data-on='true'] {
+  color: var(--cp-ink);
+}
+.cp-abilities li[data-on='true'] svg {
+  color: var(--cp-ok);
 }
 .cp-panel .cp-alert {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
   gap: 8px;
-  margin-top: 12px;
   padding: 9px 10px 9px 12px;
   border-radius: 9px;
   background: var(--cp-bad-bg);
@@ -291,6 +367,7 @@
   justify-items: center;
   gap: 10px;
   aspect-ratio: 16 / 10;
+  width: 100%;
   padding: 24px;
   color: var(--cp-muted);
   text-align: center;
@@ -324,53 +401,27 @@
   height: auto;
 }
 
-/* Labels laid over the screen. They never take clicks, so the screen stays fully usable. */
-.cp-overlay {
-  position: absolute;
-  inset: 0;
-  z-index: 1;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 8px;
-  pointer-events: none;
-}
-.cp-overlay-top,
-.cp-overlay-bottom {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-}
-.cp-badge,
-.cp-page,
-.cp-activity {
+/* Whether the picture is live, under the screen. */
+.cp-badge {
   display: inline-flex;
+  flex: none;
   align-items: center;
   gap: 6px;
   height: 22px;
   padding: 0 9px;
   border-radius: 11px;
-  background: rgba(18, 18, 20, 0.74);
-  color: #fff;
+  background: var(--cp-soft);
+  color: var(--cp-ink);
   font-size: 11px;
-  line-height: 1;
+  font-weight: 650;
+  letter-spacing: 0.04em;
   white-space: nowrap;
-  backdrop-filter: blur(6px);
 }
-.cp-badge {
-  flex: none;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-}
-.cp-badge i,
-.cp-activity i {
-  flex: none;
+.cp-badge i {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: #aaa;
+  background: var(--cp-muted);
 }
 .cp-badge-live i {
   background: #ff5a52;
@@ -380,45 +431,6 @@
   background: var(--amber-300);
   animation: cp-pulse 1s ease-in-out infinite;
 }
-.cp-activity i {
-  background: #6fd391;
-  animation: cp-pulse 1.2s ease-in-out infinite;
-}
-.cp-page {
-  min-width: 0;
-  max-width: 100%;
-  font-weight: 500;
-}
-.cp-page svg {
-  flex: none;
-  opacity: 0.8;
-}
-.cp-page-title {
-  min-width: 0;
-  overflow: hidden;
-  line-height: 1.5;
-  text-overflow: ellipsis;
-}
-.cp-page-url {
-  flex: 0 1 auto;
-  min-width: 0;
-  max-width: 45%;
-  overflow: hidden;
-  line-height: 1.5;
-  opacity: 0.65;
-  text-overflow: ellipsis;
-}
-.cp-activity {
-  max-width: 100%;
-  overflow: hidden;
-  line-height: 1.5;
-  text-overflow: ellipsis;
-}
-@container cp (max-width: 460px) {
-  .cp-page-url {
-    display: none;
-  }
-}
 
 /* Who is driving */
 .cp-control {
@@ -427,7 +439,11 @@
   justify-content: space-between;
   gap: 10px;
 }
+.cp-control:empty {
+  display: none;
+}
 .cp-control-who {
+  flex: 1;
   min-width: 0;
   color: var(--cp-muted);
 }
@@ -480,17 +496,35 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
-  min-height: 36px;
-  padding: 0 4px 0 11px;
-  border: 1px solid var(--cp-line);
-  border-radius: 10px;
+  gap: 8px;
+  min-height: 34px;
+  margin: 8px;
+  padding: 0 3px 0 12px;
+  border: 1px solid transparent;
+  border-radius: 999px;
   background: var(--cp-soft);
   color: var(--cp-muted);
 }
 .cp-address:focus-within {
   border-color: var(--cp-edge);
   background: var(--cp-surface);
+}
+.cp-address input[data-at='page']::placeholder {
+  color: var(--cp-ink);
+  opacity: 1;
+}
+.cp-address-title {
+  flex: 0 1 auto;
+  max-width: 45%;
+  overflow: hidden;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@container cp (max-width: 460px) {
+  .cp-address-title {
+    display: none;
+  }
 }
 .cp-panel .cp-address input {
   flex: 1;
@@ -523,7 +557,7 @@
   flex-direction: column;
   align-items: center;
   gap: 8px;
-  padding: 44px 24px 28px;
+  padding: 56px 24px 24px;
   color: var(--cp-muted);
   text-align: center;
 }
@@ -539,12 +573,16 @@
 .cp-empty-icon {
   display: grid;
   place-items: center;
-  width: 52px;
-  height: 52px;
+  min-width: 64px;
+  height: 64px;
   margin-bottom: 4px;
   border-radius: 50%;
   background: var(--cp-soft);
   color: var(--cp-ink);
+}
+.cp-panel .cp-empty-icon .mascot {
+  width: 64px;
+  height: 64px;
 }
 .cp-empty-actions {
   display: flex;
@@ -630,53 +668,63 @@
   color: var(--cp-bad);
 }
 
-/* More tools */
-.cp-more {
-  border-top: 1px solid var(--cp-line);
-  margin-top: 4px;
-}
-.cp-panel .cp-more-toggle {
+/* Tools */
+.cp-tools {
   display: flex;
-  align-items: baseline;
-  justify-content: flex-start;
-  gap: 8px;
-  width: 100%;
-  padding: 12px 0;
-  border: 0;
-  border-radius: 0;
-  background: none;
-  color: var(--cp-ink);
-  font-weight: 600;
-  text-align: left;
-  transform: none;
-}
-.cp-panel .cp-more-toggle:hover:not(:disabled) {
-  background: none;
-}
-.cp-more-toggle small {
-  flex: 1;
+  flex-direction: column;
   min-width: 0;
   overflow: hidden;
-  color: var(--cp-muted);
-  font-size: 12px;
-  font-weight: 400;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  border: 1px solid var(--cp-line);
+  border-radius: 16px;
+  background: var(--cp-surface);
 }
-.cp-more-toggle svg {
-  align-self: center;
+.cp-tool-tabs {
+  display: flex;
   flex: none;
-  color: var(--cp-muted);
-  transition: transform 0.15s;
+  gap: 2px;
+  padding: 8px 8px 0;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--cp-line);
+  scrollbar-width: none;
 }
-.cp-more[data-open='true'] .cp-more-toggle svg {
-  transform: rotate(180deg);
+.cp-panel .cp-tool-tabs button {
+  display: flex;
+  flex: 1 0 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 36px;
+  padding: 0 5px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 8px 8px 0 0;
+  background: transparent;
+  color: var(--cp-muted);
+  font-size: 12.5px;
+  font-weight: 500;
+  transform: none;
+}
+.cp-panel .cp-tool-tabs button:hover {
+  background: var(--cp-soft);
+  color: var(--cp-ink);
+}
+.cp-panel .cp-tool-tabs button:focus-visible {
+  outline-offset: -2px;
+}
+.cp-panel .cp-tool-tabs button[aria-selected='true'] {
+  border-bottom-color: var(--cp-ink);
+  color: var(--cp-ink);
+}
+.cp-tool-panel {
+  flex: 1;
+  min-height: 0;
+  padding: 12px;
+  overflow: auto;
 }
 .cp-segments {
   display: flex;
   gap: 2px;
   padding: 3px;
-  margin-bottom: 12px;
   border-radius: 10px;
   background: var(--cp-soft);
 }
@@ -707,6 +755,7 @@
   flex-direction: column;
   align-items: stretch;
   gap: 10px;
+  min-height: 100%;
 }
 .cp-tool > .cp-btn {
   align-self: flex-start;
@@ -742,13 +791,17 @@
 .cp-panel .cp-tool textarea {
   resize: vertical;
 }
-.cp-panel .cp-tool :disabled {
+.cp-panel .cp-tool :disabled:not(button) {
   background: var(--cp-soft);
 }
 .cp-panel .cp-row {
   display: flex;
   align-items: center;
   gap: 8px;
+}
+.cp-panel .cp-row > .cp-btn {
+  flex: none;
+  white-space: nowrap;
 }
 .cp-panel .cp-blocked {
   padding: 8px 12px;
@@ -757,42 +810,241 @@
   color: var(--cp-muted);
   font-size: 12px;
 }
-.cp-output pre {
-  max-height: 260px;
-  margin: 0 0 6px;
-  padding: 10px;
-  overflow: auto;
+
+/* Files */
+.cp-file-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.cp-file-head strong {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  direction: rtl;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cp-crumbs {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  min-width: 0;
+}
+.cp-crumbs span {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  color: var(--cp-muted);
+}
+.cp-panel .cp-crumbs button {
+  min-height: 28px;
+  padding: 0 6px;
+  overflow-wrap: anywhere;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  color: var(--cp-ink);
+  font-size: 12.5px;
+  font-weight: 550;
+  transform: none;
+}
+.cp-panel .cp-files {
+  padding: 0;
+  list-style: none;
+}
+.cp-panel .cp-files button {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 9px;
+  width: 100%;
+  min-height: 36px;
+  padding: 0 8px;
+  border: 0;
   border-radius: 9px;
+  background: none;
+  color: var(--cp-ink);
+  font-size: 13px;
+  font-weight: 400;
+  text-align: left;
+  transform: none;
+}
+.cp-panel :is(.cp-files, .cp-crumbs) button:hover {
   background: var(--cp-soft);
-  font-size: 11px;
-  line-height: 1.5;
+}
+.cp-files svg {
+  flex: none;
+  color: var(--cp-muted);
+}
+.cp-files span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cp-files small {
+  color: var(--cp-muted);
+  font-size: 11.5px;
+}
+.cp-panel .cp-file textarea {
+  flex: 1;
+  min-height: 260px;
+  font-family: var(--font-mono, ui-monospace, Consolas, monospace);
+  font-size: 12px;
+  resize: none;
+}
+
+/* Terminal: dark in both themes, like the thing it is. */
+.cp-term {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 280px;
+  overflow: hidden;
+  border-radius: 11px;
+  background: #17181c;
+  color: #e7e7ea;
+  font-family: var(--font-mono, ui-monospace, Consolas, monospace);
+  font-size: 12px;
+}
+.cp-term b {
+  color: #6fd391;
+  font-weight: 600;
+}
+.cp-term-lines {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+  padding: 12px;
+  overflow: auto;
+}
+.cp-term-lines p {
+  color: #9b9ca5;
+}
+.cp-term-lines :is(code, pre) {
+  display: block;
+  margin: 0;
+  padding: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+.cp-term-lines pre {
+  margin-top: 4px;
+  color: #c6c7ce;
+}
+.cp-term-lines [data-failed] b {
+  color: #ff8a80;
+}
+.cp-panel .cp-term-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 4px 4px 4px 12px;
+  border-top: 1px solid #ffffff1a;
+}
+.cp-panel .cp-tool .cp-term-line textarea {
+  flex: 1;
+  min-width: 0;
+  padding: 7px 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  resize: none;
+}
+.cp-panel .cp-tool .cp-term-line textarea:focus-visible {
+  outline: none;
+}
+.cp-term:focus-within {
+  outline: 2px solid var(--cp-focus);
+  outline-offset: 1px;
+}
+.cp-panel .cp-term-line .cp-icon-btn {
+  color: #9b9ca5;
+}
+.cp-panel .cp-term-line .cp-icon-btn:hover:not(:disabled) {
+  background: #ffffff1a;
+  color: #fff;
+}
+
+/* Activity: one line in time, newest first. */
 .cp-audit {
   margin: 0;
   padding: 0;
   list-style: none;
 }
 .cp-audit li {
-  display: flex;
-  flex-direction: column;
-  padding: 8px 0;
-  border-bottom: 1px solid var(--cp-line);
+  position: relative;
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) auto;
+  gap: 0 10px;
+  padding-bottom: 14px;
 }
-.cp-audit li:last-child {
-  border-bottom: 0;
+.cp-audit li:not(:last-child)::before {
+  content: '';
+  position: absolute;
+  top: 28px;
+  bottom: 0;
+  left: 13.5px;
+  width: 1px;
+  background: var(--cp-line);
+}
+.cp-audit i {
+  display: grid;
+  grid-row: span 2;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--cp-soft);
+  color: var(--cp-ink);
+}
+.cp-audit li[data-actor='owner'] i {
+  background: color-mix(in srgb, var(--cp-focus) 18%, transparent);
+}
+.cp-audit strong {
+  font-weight: 500;
+}
+.cp-audit em {
+  margin-left: 6px;
+  color: var(--cp-muted);
+  font-size: 11.5px;
+  font-style: normal;
+}
+.cp-audit :is(span, time) {
+  color: var(--cp-muted);
+  font-size: 11.5px;
 }
 .cp-audit span {
-  color: var(--cp-muted);
-  font-size: 11px;
+  grid-column: 2;
 }
-.cp-audit li[data-outcome='failed'] span {
+.cp-audit time {
+  grid-column: 3;
+  grid-row: 1;
+}
+.cp-audit li[data-outcome='failed'] :is(span, i) {
   color: var(--cp-bad);
+}
+.cp-audit li[data-outcome='pending'] i {
+  animation: cp-pulse 1.2s ease-in-out infinite;
 }
 
 /* Settings */
 .cp-sheet {
+  width: 100%;
+  max-width: 720px;
+  margin: 0 auto;
   display: flex;
   flex: 1;
   flex-direction: column;

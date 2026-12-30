@@ -12,10 +12,3 @@
   flex-shrink: 0;
   overflow: visible;
 }
-.brand-word {
-  font-weight: 700;
-  letter-spacing: -0.02em;
-}
-.brand-word .brand-word-dots {
-  color: #5867e0;
-}

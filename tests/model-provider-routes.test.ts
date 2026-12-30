@@ -53,12 +53,14 @@ function setup(options: Options = {}) {
     now: () => clock,
   });
   const inUse = new Map<string, string[]>();
+  const deletedUse = new Map<string, string[]>();
   const app = new Hono().route(
     '/api',
     modelProviderRoutes({
       registry: options.wrapRegistry?.(registry) ?? registry,
       store,
       usage: (id) => inUse.get(id) ?? [],
+      deletedUsage: (id) => deletedUse.get(id) ?? [],
       now: () => clock,
     }),
   );
@@ -106,6 +108,7 @@ function setup(options: Options = {}) {
     registry,
     fake,
     inUse,
+    deletedUse,
     tick: (ms: number) => {
       clock += ms;
     },
@@ -520,6 +523,23 @@ describe('DELETE /api/model-providers/:id', () => {
     expect((await call('DELETE', `/model-providers/${id}`)).status).toBe(204);
   });
 
+  it('says what to do about a deleted Dot that still names it', async () => {
+    const { call, create, inUse, deletedUse } = setup();
+    const { id } = await create({ name: 'Groq' });
+    inUse.set(id, ['Writer']);
+    deletedUse.set(id, ['Scout']);
+    const both = await call('DELETE', `/model-providers/${id}`);
+    expect(both.status).toBe(409);
+    expect(both.body.error).toContain('in use by Writer. Switch them');
+    expect(both.body.error).toContain('needed by Scout in Settings');
+    // The page asks to switch these, and a deleted Dot has no settings.
+    expect(both.body.dots).toEqual(['Writer']);
+    inUse.delete(id);
+    const one = await call('DELETE', `/model-providers/${id}`);
+    expect(one.status).toBe(409);
+    expect(one.body.error).not.toContain('Switch them');
+  });
+
   it('400s for the .env provider, even when it is in use', async () => {
     const { call, inUse } = setup();
     inUse.set('env', ['Scout']);
@@ -709,6 +729,8 @@ describe('error handling', () => {
         test: () => Promise.reject(new Error(`boom ${ENV_KEY}`)),
         setModelImages: (pid, m, img) => registry.setModelImages(pid, m, img),
         allModelImages: () => registry.allModelImages(),
+        nearby: () => registry.nearby(),
+        planUsage: (id) => registry.planUsage(id),
       }),
     });
     const { id } = await create();
@@ -734,6 +756,8 @@ describe('error handling', () => {
         },
         setModelImages: (pid, m, img) => registry.setModelImages(pid, m, img),
         allModelImages: () => registry.allModelImages(),
+        nearby: () => registry.nearby(),
+        planUsage: (id) => registry.planUsage(id),
       }),
     });
     const { id } = await create();

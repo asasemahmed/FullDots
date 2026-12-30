@@ -1,4 +1,4 @@
-/* The live screen in the computer panel. The labels laid over it live in computer-panel.css. */
+/* The live screen in the computer panel. */
 .cp-panel .computer-screen[hidden] {
   display: none;
 }

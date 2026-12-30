@@ -1,11 +1,13 @@
 import { useState } from 'react';
-import { authHeaders } from './api';
+import { api, authHeaders } from './api';
 import {
   DOT_PACK_MAX_CHARS,
   dotPackProblem,
   dotPackSchema,
   type DotPack,
 } from '../shared/dot-pack';
+import { isRuleCategory, RULE_LABELS } from '../shared/rules';
+import { withoutHidden } from '../shared/skills';
 import type { ApprovalMode, Dot } from '../shared/types';
 
 const APPROVAL_LABEL: Record<ApprovalMode, string> = {
@@ -17,21 +19,29 @@ const APPROVAL_LABEL: Record<ApprovalMode, string> = {
 /** What the import preview shows. A pack's "off" starts as Sensitive, so the preview says so. */
 export function packSummary(pack: DotPack) {
   const rulesSet = Object.values(pack.rules).filter(
-    (rule) => rule && rule !== 'inherit',
+    (rule) => rule && rule !== 'inherit' && rule !== 'allow',
   ).length;
+  const notAllowed = Object.entries(pack.rules).flatMap(([category, rule]) =>
+    rule === 'allow' && isRuleCategory(category) ? [RULE_LABELS[category]] : [],
+  );
   const approval: ApprovalMode =
     pack.approvalMode === 'off' ? 'sensitive' : pack.approvalMode;
   return {
     name: pack.name,
-    instructions: pack.instructions,
+    instructions: withoutHidden(pack.instructions),
     rulesSet,
+    /** What the pack would let the Dot do without asking; it follows the approvals instead. */
+    notAllowed,
     approval,
     approvalLabel: APPROVAL_LABEL[approval],
     approvalNote:
       pack.approvalMode === 'off'
         ? 'The pack asks for Off. A pack cannot turn approvals off, so the Dot starts on Sensitive.'
         : undefined,
-    prompts: pack.prompts.length,
+    prompts: pack.prompts.map(({ title, body }) => ({
+      title: withoutHidden(title),
+      body: withoutHidden(body),
+    })),
   };
 }
 
@@ -64,7 +74,15 @@ async function errorMessage(response: Response): Promise<string> {
 }
 
 /** Saves the Dot as a pack file. Nothing is sent anywhere but the browser's download. */
-export function ExportDotButton({ dot }: { dot: Dot }) {
+export function ExportDotButton({
+  dot,
+  label = 'Export',
+  className = 'dlg-btn',
+}: {
+  dot: Dot;
+  label?: string;
+  className?: string;
+}) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const exportPack = async () => {
@@ -96,11 +114,11 @@ export function ExportDotButton({ dot }: { dot: Dot }) {
     <span className="dlg-pack-export">
       <button
         type="button"
-        className="dlg-btn"
+        className={className}
         disabled={busy}
         onClick={() => void exportPack()}
       >
-        {busy ? 'Exporting…' : 'Export'}
+        {busy ? 'Exporting…' : label}
       </button>
       {error && (
         <span className="dlg-hint" role="alert">
@@ -116,11 +134,9 @@ export function ExportDotButton({ dot }: { dot: Dot }) {
  * the preview and presses the button before anything is created.
  */
 export function ImportDotPanel({
-  mutate,
   onImported,
 }: {
-  mutate: (path: string, method: string, body?: unknown) => Promise<boolean>;
-  onImported: () => void;
+  onImported: (dot: Dot) => void;
 }) {
   const [loaded, setLoaded] = useState<{ raw: unknown; pack: DotPack } | null>(
     null,
@@ -146,10 +162,17 @@ export function ImportDotPanel({
     if (!loaded) return;
     setBusy(true);
     setError('');
-    const ok = await mutate('/dots/import-pack', 'POST', loaded.raw);
-    setBusy(false);
-    if (ok) onImported();
-    else setError('The pack could not be imported. The reason is shown above.');
+    try {
+      onImported(
+        (await api<{ dot: Dot }>('/dots/import-pack', 'POST', loaded.raw)).dot,
+      );
+    } catch (e) {
+      setError(
+        e instanceof Error ? e.message : 'The pack could not be imported.',
+      );
+    } finally {
+      setBusy(false);
+    }
   };
 
   const summary = loaded ? packSummary(loaded.pack) : null;
@@ -181,7 +204,17 @@ export function ImportDotPanel({
             <dt>Role</dt>
             <dd className="dlg-pack-role">{summary.instructions}</dd>
             <dt>Rules set</dt>
-            <dd>{summary.rulesSet}</dd>
+            <dd>
+              {summary.rulesSet}
+              {summary.notAllowed.length > 0 && (
+                <span className="dlg-hint">
+                  {' '}
+                  The pack also wants to do this without asking you:{' '}
+                  {summary.notAllowed.join(', ')}. The Dot starts without that;
+                  you can allow it in its settings, under When it asks you.
+                </span>
+              )}
+            </dd>
             <dt>Approvals</dt>
             <dd>
               {summary.approvalLabel}
@@ -190,7 +223,16 @@ export function ImportDotPanel({
               )}
             </dd>
             <dt>Saved prompts</dt>
-            <dd>{summary.prompts}</dd>
+            <dd>
+              {summary.prompts.length === 0
+                ? 'None'
+                : summary.prompts.map(({ title, body }, index) => (
+                    <details key={index}>
+                      <summary>{title}</summary>
+                      <p className="dlg-pack-role">{body}</p>
+                    </details>
+                  ))}
+            </dd>
           </dl>
           <p className="dlg-hint">
             Creates a new Dot. It starts with no connector access, no computer

@@ -10,7 +10,8 @@ import { ConnectorGallery } from './ConnectorGallery';
 import { ConnectorSheet, type SheetTarget } from './ConnectorSheet';
 import { useConnectorAuth } from './useConnectorAuth';
 import type { ConnectorPreset } from '../shared/connector-presets';
-import type { ConnectorView } from '../shared/types';
+import type { ConnectorStatus, ConnectorView, Dot } from '../shared/types';
+import { isComposingKey } from './composing';
 import './connectors.css';
 
 // The pieces moved into their own files; these names stay importable from here.
@@ -40,10 +41,16 @@ export interface ConnectorsData {
 
 const RUNNING = ['starting', 'waiting', 'finishing'];
 
-/** Settings > Connectors: the gallery, and a detail page that takes its place. */
+/** Store > Connectors: the gallery, and a detail page that takes its place. */
 export function ConnectorsSettings({
   initial,
+  dots = [],
+  link,
 }: {
+  /** What brought the owner here. Each one opens its connector once. */
+  link?: { connector?: string };
+  /** The Dots that can be given a connector on its own page. */
+  dots?: Dot[];
   /** Data for the first render (tests, or a parent that already fetched it). */
   initial?: ConnectorsData;
 }) {
@@ -68,15 +75,32 @@ export function ConnectorsSettings({
     try {
       setData(await api<ConnectorsData>('/connectors'));
       setLoadError('');
+      return true;
     } catch (error) {
       setLoadError(
         error instanceof Error ? error.message : 'Could not load connectors.',
       );
+      return false;
     }
   }, []);
+  const followed = useRef<typeof link>(undefined);
+  // Each time the page is shown: a Dot can have added one since.
   useEffect(() => {
-    void load();
+    // A new link loads it as well, below. One that was followed stays, and does nothing.
+    if (!link?.connector || followed.current === link) void load();
   }, [load]);
+  useEffect(() => {
+    if (!link?.connector || followed.current === link) return;
+    followed.current = link;
+    const id = link.connector;
+    // It can be newer than the list.
+    void load().then((loaded) => {
+      if (!loaded) return;
+      // Why the last sign-in failed is not about this one.
+      auth.reset();
+      setSheet({ kind: 'connector', id });
+    });
+  }, [link, load]);
 
   /** Replace a connector in the list, or add it when it is new. */
   const upsert = useCallback((view: ConnectorView) => {
@@ -92,6 +116,29 @@ export function ConnectorsSettings({
         },
     );
   }, []);
+
+  /** Nothing else asks a new connector to connect: without this it says "Connecting…" for good. */
+  const connect = async (view: ConnectorView) => {
+    if (!view.enabled || view.status.state !== 'connecting') return;
+    try {
+      const status = await api<ConnectorStatus>(
+        `/connectors/${view.id}/test`,
+        'POST',
+        {},
+      );
+      setData(
+        (current) =>
+          current && {
+            ...current,
+            connectors: current.connectors.map((item) =>
+              item.id === view.id ? { ...item, status } : item,
+            ),
+          },
+      );
+    } catch {
+      // The page of the connector can test it again and says what is wrong.
+    }
+  };
 
   const auth = useConnectorAuth({ onConnected: upsert });
   const connectingId =
@@ -110,6 +157,7 @@ export function ConnectorsSettings({
       onKeyDown={(event) => {
         // These fields live inside the settings form: Enter must not submit it.
         // It presses the nearest primary button instead (never a link or a card).
+        if (isComposingKey(event)) return;
         if (event.key === 'Enter' && event.target instanceof HTMLInputElement) {
           event.preventDefault();
           event.target
@@ -164,8 +212,10 @@ export function ConnectorsSettings({
           allowStdio={data.allowStdio}
           auth={auth}
           onClose={close}
+          dots={dots}
           onSaved={(view) => {
             upsert(view);
+            void connect(view);
             // A connector created from a preset or the form: show its own page.
             setSheet((current) =>
               current && current.kind !== 'connector'

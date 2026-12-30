@@ -2,13 +2,13 @@ import type { ReactNode } from 'react';
 import {
   ExternalLink,
   LoaderCircle,
-  Lock,
-  Monitor,
   Plug,
   Play,
   RefreshCw,
   WifiOff,
 } from 'lucide-react';
+import type { Dot } from '../../shared/types';
+import { Mascot, dotLook } from '../Mascot';
 import type { ComputerStatus } from '../../shared/computer-types';
 import type { Working } from './PanelHeader';
 import { DockerSetupCard } from './DockerSetupCard';
@@ -18,7 +18,7 @@ import { COMPUTER_DOCS_URL, type PanelPhase } from './model';
 /** One short message and, where there is something to do about it, one button. */
 export function EmptyState({
   phase,
-  dotName,
+  dot,
   status,
   error,
   working,
@@ -27,7 +27,7 @@ export function EmptyState({
   onRetry,
 }: {
   phase: Exclude<PanelPhase, 'running'>;
-  dotName: string;
+  dot: Dot;
   status?: ComputerStatus;
   error: string;
   working?: Working;
@@ -36,8 +36,11 @@ export function EmptyState({
   onEnable: () => void;
   onRetry: () => void;
 }) {
+  const dotName = dot.name;
   const starting = working === 'start';
-  let icon: ReactNode = <Monitor size={26} aria-hidden="true" />;
+  let icon: ReactNode = (
+    <Mascot identity={dot.id} {...dotLook(dot)} name={dotName} decorative />
+  );
   let title = '';
   let text: ReactNode = '';
   let action: ReactNode = null;
@@ -91,7 +94,6 @@ export function EmptyState({
       );
       break;
     case 'disabled':
-      icon = <Lock size={26} aria-hidden="true" />;
       title = 'Computer access is off';
       text = `Turn it on to let you and ${dotName} use a browser, files and a terminal.`;
       action = (

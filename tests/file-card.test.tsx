@@ -1,7 +1,10 @@
 import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { Message } from '@ag-ui/core';
+vi.mock('../src/client/api', () => ({ api: vi.fn(), authHeaders: () => ({}) }));
+// Its styles cannot load here, and no lane connects.
+vi.mock('@copilotkit/react-core/v2', () => ({}));
 import {
   buildTranscriptItems,
   hasResultCard,
@@ -10,6 +13,7 @@ import {
 } from '../src/client/chat-turns';
 import { ChatTranscript } from '../src/client/ChatTranscript';
 import { FileCard, PageCard } from '../src/client/FileCard';
+import { laneMessages } from '../src/client/lanes/LaneTranscript';
 
 const saved = {
   saved: true,
@@ -48,6 +52,43 @@ function turn(result: unknown, toolName = 'save_space_file'): Message[] {
     },
   ] as Message[];
 }
+
+it('keeps every card of a reply together under it', () => {
+  const messages = turn(saved);
+  const [, reply, result] = messages;
+  const call = (id: string, name: string) => ({
+    id,
+    type: 'function' as const,
+    function: { name, arguments: '{}' },
+  });
+  Object.assign(reply!, {
+    toolCalls: [
+      call('c1', 'save_space_file'),
+      call('c2', 'mcp__mail__list'),
+      call('c3', 'save_space_file'),
+    ],
+  });
+  messages.push({ ...result!, id: 't3', toolCallId: 'c3' } as Message);
+  const kinds = buildTranscriptItems(
+    messages.filter(({ role }) => role !== 'tool'),
+    [],
+    new Map([
+      ['c1', JSON.stringify(saved)],
+      ['c3', JSON.stringify(saved)],
+    ]),
+  ).map(({ kind }) => kind);
+  expect(kinds.slice(kinds.lastIndexOf('bubble'))).toEqual([
+    'bubble',
+    'file',
+    'file',
+  ]);
+});
+
+it('stay in the chat of a teammate that only saved a file', () => {
+  const messages = turn(saved);
+  Object.assign(messages[1]!, { content: '' });
+  expect(laneMessages(messages).map(({ id }) => id)).toEqual(['u1', 'a1']);
+});
 
 describe('saved file results', () => {
   it('read the details a card needs', () => {

@@ -2,7 +2,10 @@
 // bar, earlier attempts in the transcript and the branch hint in the sidebar.
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
-vi.mock('../src/client/api', () => ({ api: vi.fn() }));
+vi.mock('../src/client/api', () => ({
+  authHeaders: () => ({}),
+  api: vi.fn(),
+}));
 import type { Message } from '@ag-ui/core';
 import {
   foldRetries,
@@ -65,6 +68,22 @@ describe('retry', () => {
       'r2',
     ];
     expect(accounted.sort()).toEqual(ids(messages).sort());
+  });
+
+  it('marks only the newest answer as the latest', () => {
+    const html = renderToStaticMarkup(
+      <ChatTranscript
+        messages={[
+          user('q', 'Plan my trip'),
+          reply('a1', 'First try'),
+          user('r1', 'Plan my trip', { retryOf: 'q' }),
+          reply('a2', 'Second try'),
+        ]}
+        calls={[]}
+      />,
+    );
+    expect(html).toContain('First try');
+    expect(html.match(/is-latest/g)).toHaveLength(1);
   });
 
   it('shows a retry whose original is missing, and skips an empty attempt', () => {
@@ -148,10 +167,21 @@ describe('MessageActions', () => {
 
   it('offers Branch, Pin and Copy on a Dot reply, and shows a pin as pressed', () => {
     const html = renderToStaticMarkup(
-      <MessageActions role="assistant" pinned canRetry {...handlers} />,
+      <MessageActions role="assistant" pinned {...handlers} />,
     );
     expect(html).not.toContain('Edit and resend');
     expect(html).not.toContain('aria-label="Retry"');
+    // The reply to the owner's last message can be asked for again.
+    expect(
+      renderToStaticMarkup(
+        <MessageActions
+          role="assistant"
+          pinned={false}
+          canRetry
+          {...handlers}
+        />,
+      ),
+    ).toContain('aria-label="Retry"');
     expect(html).toContain('aria-label="Branch from here"');
     expect(html).toContain('aria-pressed="true"');
     expect(html).toContain('title="Unpin from the top of the chat"');
@@ -268,7 +298,7 @@ describe('sidebar', () => {
         onSelect={() => {}}
         onRename={async () => true}
         onDelete={async () => true}
-        onExport={async () => {}}
+        onExport={async () => true}
       />,
     );
     expect(html).toContain('sb-chat-branch');

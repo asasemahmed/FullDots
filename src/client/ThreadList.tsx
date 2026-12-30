@@ -8,15 +8,20 @@ import {
   type ReactNode,
 } from 'react';
 import {
+  Braces,
   ChevronRight,
+  Copy,
   Download,
   GitBranch,
+  MailOpen,
+  MessageSquareDot,
   Pencil,
   Plus,
   Trash2,
 } from 'lucide-react';
 import type { ConversationSummary, Dot } from '../shared/types';
 import { MAX_CONVERSATION_TITLE_LENGTH } from '../shared/conversation-title';
+import type { ExportAction } from './conversation-export';
 import { Mascot, dotLook } from './Mascot';
 import { RowMenu } from './sidebar/RowMenu';
 import {
@@ -26,12 +31,15 @@ import {
   newestFirst,
 } from './sidebar/chat-groups';
 import { descendants, nestChats, workRunning } from './sidebar/chat-tree';
+import { isComposingKey } from './composing';
 import './sidebar/chat-tree.css';
 
 type Mode = 'idle' | 'rename' | 'confirm';
 
 /** Chats a Dot's list shows before "Show more". */
 export const HISTORY_LIMIT = 8;
+/** How long a row says its chat was copied. */
+const COPIED_MS = 2000;
 
 function ChatRow({
   chat,
@@ -43,9 +51,12 @@ function ChatRow({
   onRename,
   onDelete,
   onExport,
+  onMark,
   onDeleted,
   nest,
+  routines = 0,
   pulse = false,
+  unread = false,
 }: {
   chat: ConversationSummary;
   /** Set only for a teammate's chat nested here, so the row can say whose it is. */
@@ -58,19 +69,26 @@ function ChatRow({
   onSelect: () => void;
   onRename: (title: string) => Promise<boolean>;
   onDelete: () => Promise<boolean>;
-  /** Writes the conversation to a Markdown file the owner keeps. */
-  onExport: () => Promise<void>;
+  /** Writes the conversation to a file the owner keeps, or copies it. Resolves to whether it worked. */
+  onExport: (action: ExportAction) => Promise<boolean>;
+  /** Marks it as read, or as unread. */
+  onMark?: (read: boolean) => void;
   /** The row is gone: let the list put keyboard focus somewhere sensible. */
   onDeleted: () => void;
   /** Teammates' chats nested under this one: how deep it sits, and its own nested chats. */
   nest?: { depth: number; count: number; open: boolean; onToggle: () => void };
+  /** How many routines go away with it. */
+  routines?: number;
   /** Work is running in it, or in a chat nested under it. */
   pulse?: boolean;
+  /** It has a reply the owner has not seen. */
+  unread?: boolean;
 }) {
   const [mode, setMode] = useState<Mode>('idle');
   const [draft, setDraft] = useState(chat.title);
   const [busy, setBusy] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [copied, setCopied] = useState(false);
   const main = useRef<HTMLButtonElement>(null);
   const restoreFocus = useRef(false);
   const settled = useRef(false);
@@ -80,6 +98,11 @@ function ChatRow({
       main.current?.focus();
     }
   }, [mode]);
+  useEffect(() => {
+    if (!copied) return;
+    const timer = setTimeout(() => setCopied(false), COPIED_MS);
+    return () => clearTimeout(timer);
+  }, [copied]);
   const finish = () => {
     restoreFocus.current = true;
     setMode('idle');
@@ -104,11 +127,12 @@ function ChatRow({
     settled.current = true;
     finish();
   };
-  const runExport = async () => {
+  const runExport = async (action: ExportAction) => {
     if (busy) return;
     setBusy(true);
-    await onExport();
+    const ok = await onExport(action);
     setBusy(false);
+    if (action === 'copy') setCopied(ok);
   };
   const hotkeys = (event: KeyboardEvent<HTMLButtonElement>) => {
     if (event.key === 'F2') {
@@ -133,6 +157,7 @@ function ChatRow({
           onChange={(event) => setDraft(event.target.value)}
           onBlur={() => void commitRename()}
           onKeyDown={(event) => {
+            if (isComposingKey(event)) return;
             if (event.key === 'Enter') {
               event.preventDefault();
               void commitRename();
@@ -145,12 +170,18 @@ function ChatRow({
         />
       </li>
     );
-  if (mode === 'confirm')
+  if (mode === 'confirm') {
+    const rest =
+      routines > 1
+        ? ` and its ${routines} routines`
+        : routines
+          ? ' and its routine'
+          : '';
     return (
       <li
         className="sb-chat confirming"
         role="group"
-        aria-label={`Delete ${chat.title}?`}
+        aria-label={`Delete ${chat.title}${rest}?`}
         onKeyDown={(event) => {
           if (event.key === 'Escape') {
             event.stopPropagation();
@@ -158,7 +189,7 @@ function ChatRow({
           }
         }}
       >
-        <span className="sb-confirm-text">Delete this chat?</span>
+        <span className="sb-confirm-text">Delete this chat{rest}?</span>
         <button
           type="button"
           className="sb-pill danger"
@@ -184,6 +215,7 @@ function ChatRow({
         </button>
       </li>
     );
+  }
   const depth = nest?.depth ?? 0;
   return (
     <li
@@ -212,13 +244,14 @@ function ChatRow({
         className="sb-chat-main"
         title={chat.title}
         aria-label={
-          dot || chat.branchedFrom || pulse
+          dot || chat.branchedFrom || pulse || unread
             ? [
                 chat.title,
                 dot?.name,
                 chat.branchedFrom &&
                   (branchOf ? `branch of ${branchOf}` : 'branch'),
                 pulse && 'work running',
+                unread && 'new reply',
               ]
                 .filter(Boolean)
                 .join(', ')
@@ -249,13 +282,31 @@ function ChatRow({
           </span>
         )}
         {pulse && <span className="sb-chat-pulse" aria-hidden="true" />}
+        {unread && !pulse && <span className="sb-unread" aria-hidden="true" />}
       </button>
-      <span className="sb-chat-when">{when}</span>
+      {!copied && <span className="sb-chat-when">{when}</span>}
+      <span className="sb-chat-copied" role="status">
+        {copied ? 'Copied' : ''}
+      </span>
       <RowMenu
         label={`Actions for ${chat.title}`}
         className="sb-chat-more"
         onOpenChange={setMenuOpen}
         items={[
+          ...(onMark
+            ? [
+                {
+                  id: 'mark',
+                  label: unread ? 'Mark as read' : 'Mark as unread',
+                  icon: unread ? (
+                    <MailOpen size={14} aria-hidden />
+                  ) : (
+                    <MessageSquareDot size={14} aria-hidden />
+                  ),
+                  onSelect: () => onMark(unread),
+                },
+              ]
+            : []),
           {
             id: 'rename',
             label: 'Rename',
@@ -266,7 +317,19 @@ function ChatRow({
             id: 'export',
             label: 'Export as Markdown',
             icon: <Download size={14} aria-hidden />,
-            onSelect: () => void runExport(),
+            onSelect: () => void runExport('markdown'),
+          },
+          {
+            id: 'copy',
+            label: 'Copy as Markdown',
+            icon: <Copy size={14} aria-hidden />,
+            onSelect: () => void runExport('copy'),
+          },
+          {
+            id: 'export-json',
+            label: 'Export as JSON',
+            icon: <Braces size={14} aria-hidden />,
+            onSelect: () => void runExport('json'),
           },
           {
             id: 'delete',
@@ -288,12 +351,15 @@ export function ThreadList({
   chats,
   dots,
   selectedId,
+  routines,
+  unread,
   newChatLabel = 'New chat',
   onNewChat,
   onSelect,
   onRename,
   onDelete,
   onExport,
+  onMark,
 }: {
   /** The list's element id, for the toggle that shows it. */
   id?: string;
@@ -303,14 +369,19 @@ export function ThreadList({
   chats: ConversationSummary[];
   dots: Dot[];
   selectedId?: string;
+  /** How many routines each chat has. */
+  routines?: ReadonlyMap<string, number>;
+  unread?: ReadonlySet<string>;
   newChatLabel?: string;
   /** The first row starts a new chat; left out when there is none. */
   onNewChat?: () => void;
   onSelect: (id: string) => void;
   onRename: (id: string, title: string) => Promise<boolean>;
   onDelete: (ids: string[]) => Promise<boolean>;
-  /** Writes one conversation to a Markdown file the owner keeps. */
-  onExport: (id: string) => Promise<void>;
+  /** Writes one conversation to a file the owner keeps, or copies it. Resolves to whether it worked. */
+  onExport: (id: string, action: ExportAction) => Promise<boolean>;
+  /** Marks chats as read, or as unread. */
+  onMark?: (ids: Iterable<string>, read: boolean) => void;
 }) {
   const [clearing, setClearing] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -382,7 +453,10 @@ export function ThreadList({
           onSelect={() => onSelect(chat.id)}
           onRename={(title) => onRename(chat.id, title)}
           onDelete={() => onDelete([chat.id])}
-          onExport={() => onExport(chat.id)}
+          onExport={(action) => onExport(chat.id, action)}
+          {...(onMark && chat.updatedAt && !chat.handedBy
+            ? { onMark: (read: boolean) => onMark([chat.id], read) }
+            : {})}
           onDeleted={refocus}
           nest={{
             depth,
@@ -390,7 +464,9 @@ export function ThreadList({
             open,
             onToggle: () => fold(chat.id),
           }}
+          routines={routines?.get(chat.id)}
           pulse={workRunning(chat, tree)}
+          unread={unread?.has(chat.id)}
         />
         {open &&
           children.map((child) => row(child, Math.min(depth + 1, 3), next))}

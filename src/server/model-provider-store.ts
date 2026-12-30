@@ -23,6 +23,7 @@ export const LAST_ERROR_MAX = 200;
 export const KEY_UNREADABLE_ERROR =
   'The stored API key could not be decrypted. Enter it again.';
 
+const INSTALLATION_KEY = 'installationId';
 const DEFAULT_MODEL_KEY = 'defaultModel';
 const MODEL_IMAGES_KEY = 'modelImages';
 const EXTRA_VALUE_MAX = 200;
@@ -224,6 +225,24 @@ export class ModelProviderStore {
     if (!row || row.keyKind !== 'stored' || typeof row.keySealed !== 'string')
       return undefined;
     return open(this.key, row.keySealed, aad(id));
+  }
+
+  /** The same sign-in with new tokens. Nothing else about the provider changes. */
+  renewKey(id: string, value: string): void {
+    this.db
+      .prepare('UPDATE model_providers SET keySealed=? WHERE id=?')
+      .run(seal(this.key, value, aad(id)), id);
+  }
+
+  /** A random name for this installation, the same at every sign-in with ChatGPT. */
+  installationId(): string {
+    this.db
+      .prepare('INSERT OR IGNORE INTO model_settings(key, value) VALUES (?,?)')
+      .run(INSTALLATION_KEY, randomUUID());
+    const row = this.db
+      .prepare('SELECT value FROM model_settings WHERE key=?')
+      .get(INSTALLATION_KEY) as Row;
+    return String(row.value);
   }
 
   /** Records a test result. `error` is capped; callers must redact it first. Leaves updatedAt alone. */

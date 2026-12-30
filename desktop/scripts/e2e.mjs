@@ -104,7 +104,7 @@ await page.waitForSelector('.boot');
 await page.screenshot({ path: path.join(shots, 'boot.png') });
 check(
   'the boot screen shows while the server starts',
-  await page.isVisible('.dots'),
+  await page.isVisible('.loader-figure[data-ring] .loader-dot > g'),
 );
 
 await page.waitForURL(/^http:\/\/127\.0\.0\.1:4396\//, { timeout: 90_000 });
@@ -180,7 +180,9 @@ check(
 );
 check(
   'the computer setup files are in the data folder, with the rule that keeps data out of builds',
-  existsSync(path.join(home, 'workspace', 'compose.computers.yml')) &&
+  existsSync(
+    path.join(home, 'workspace', 'deployment', 'computers', 'compose.yml'),
+  ) &&
     readFileSync(
       path.join(home, 'workspace', '.dockerignore'),
       'utf8',
@@ -191,9 +193,11 @@ check(
   services.setup.browser === true,
   JSON.stringify(services.setup),
 );
+await page.locator('.connect-way').first().waitFor({ timeout: 10_000 });
 check(
-  'a new chat starts with one line and the message box, and no side panel',
-  (await page.locator('.start-hero h1').count()) === 1 &&
+  'someone new can connect a model at once, and there is no side panel',
+  (await page.getByText('Continue with ChatGPT').isEnabled()) &&
+    (await page.getByLabel('OpenAI API key').isVisible()) &&
     (await page.locator('.result-pane').count()) === 0,
 );
 await page.screenshot({ path: path.join(shots, 'app-dark.png') });
@@ -226,8 +230,40 @@ check(
 await page.screenshot({ path: path.join(shots, 'app-light.png') });
 await page.evaluate(() => localStorage.setItem('fulldots-theme', 'dark'));
 
+// ---- Settings -> App and updates ----------------------------------------------------------------
+console.log('The page can change what the app does');
+const choices = await page.evaluate(() =>
+  window.fulldotsDesktop.setChoices({ keepAwake: true, keepRunning: 'no' }),
+);
+check(
+  'keep awake is saved, and a wrong value is not',
+  choices.keepAwake === true && choices.keepRunning !== 'no',
+  JSON.stringify(choices),
+);
+check(
+  'open at login is not offered by a development run',
+  choices.openAtLogin === null,
+);
+await page.evaluate(() => (location.hash = '#/settings'));
+await page.locator('#settings-tab-app').click();
+await page.waitForSelector('#settings-panel-app .set-switch:checked');
+check('the settings page shows it', true);
+await page.screenshot({ path: path.join(shots, 'settings-app.png') });
+await page.evaluate(() =>
+  window.fulldotsDesktop.setChoices({ keepAwake: false }),
+);
+
 // ---- An update the shell reports reaches the page ------------------------------------------------
 console.log('An update reaches the page');
+await app.evaluate(({ BrowserWindow }) => {
+  const [main] = BrowserWindow.getAllWindows().filter((window) =>
+    window.isVisible(),
+  );
+  main.webContents.send('update:changed', { status: 'downloading' });
+});
+await page.waitForSelector('.desktop-update .loader-ring', { timeout: 15_000 });
+check('the page shows the download', true);
+await page.screenshot({ path: path.join(shots, 'update-downloading.png') });
 await app.evaluate(({ BrowserWindow }) => {
   const [main] = BrowserWindow.getAllWindows().filter((window) =>
     window.isVisible(),

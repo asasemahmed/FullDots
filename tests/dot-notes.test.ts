@@ -289,6 +289,34 @@ describe('routes', () => {
     expect((await r.call('/dots/missing/notes/versions')).status).toBe(404);
   });
 
+  it('keeps a change that was saved while a slower one was still arriving', async () => {
+    const r = platformRig();
+    const text = new TextEncoder().encode('{"name":"Renamed"}');
+    let body!: ReadableStreamDefaultController<Uint8Array>;
+    const slow = r.app.request(
+      new Request(`http://localhost/api/dots/${r.dot.id}`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          'Content-Length': String(text.length),
+        },
+        body: new ReadableStream({
+          start: (controller) => void (body = controller),
+        }),
+        duplex: 'half',
+      } as RequestInit),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    await r.call(`/dots/${r.dot.id}`, 'PUT', { instructions: 'The new role.' });
+    body.enqueue(text);
+    body.close();
+    expect((await slow).status).toBe(200);
+    expect(r.workspace.dot(r.dot.id)).toMatchObject({
+      name: 'Renamed',
+      instructions: 'The new role.',
+    });
+  });
+
   it('turns the switch on through the Dot update, validated, and keeps it across other edits', async () => {
     const r = platformRig();
     expect(r.workspace.dot(r.dot.id)?.notesProposals).toBe(false);

@@ -1,4 +1,6 @@
+import type { ReactNode } from 'react';
 import { Hand, LoaderCircle } from 'lucide-react';
+import type { Activity } from './model';
 import type { Working } from './PanelHeader';
 
 /** What the owner is asked to do on the screen, by the kind of thing the Dot got stuck on. */
@@ -20,6 +22,8 @@ const HANDOFF_HINTS: Record<string, string> = {
  */
 export function ControlBar({
   dotName,
+  badge,
+  activity,
   human,
   waiting,
   disabled,
@@ -28,6 +32,10 @@ export function ControlBar({
   onDismiss,
 }: {
   dotName: string;
+  /** Whether the picture is live. */
+  badge?: ReactNode;
+  /** What the Dot does right now. */
+  activity?: Activity;
   /** The owner holds control. */
   human: boolean;
   waiting?: Extract<Working, 'take' | 'release'>;
@@ -49,7 +57,7 @@ export function ControlBar({
       </div>
     );
   // While the owner drives, the take-over banner at the top of the panel holds the way back.
-  if (human) return null;
+  if (human) return badge ? <div className="cp-control">{badge}</div> : null;
   if (handoff) {
     const hint = HANDOFF_HINTS[handoff.kind];
     return (
@@ -82,7 +90,12 @@ export function ControlBar({
   }
   return (
     <div className="cp-control cp-control-bot">
-      <span className="cp-control-who">{dotName} is in control</span>
+      {badge}
+      <span className="cp-control-who" role="status">
+        {activity
+          ? `${dotName} is ${activity.verb}…`
+          : `${dotName} is in control`}
+      </span>
       <button
         type="button"
         className="cp-btn"

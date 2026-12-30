@@ -172,6 +172,22 @@ export class HandoffService {
     return handoff;
   }
 
+  /** The owner stopped the work of a conversation: nobody has to do its step, and nothing goes on after it. */
+  drop(threadId: string): void {
+    const { handoffs, computers } = this.deps;
+    const dropped = handoffs
+      .list({ status: 'waiting' })
+      .filter((row) => row.threadId === threadId);
+    for (const { id } of dropped) handoffs.finish(id, 'dismissed');
+    for (const dotId of new Set(dropped.map((row) => row.dotId)))
+      // Another conversation of the Dot can wait for the same request.
+      if (!this.waiting(dotId).length)
+        void Promise.resolve(computers.cancelOwnerControl(dotId)).catch(
+          (error: unknown) =>
+            this.log(`Handoff control cancel failed: ${errorText(error)}`),
+        );
+  }
+
   private finishDismissed(waiting: Handoff): Handoff {
     const handoff = this.deps.handoffs.finish(waiting.id, 'dismissed');
     this.guarded('audit', () =>

@@ -19,25 +19,49 @@ import {
   type AdapterFactory,
   type ChannelAdapter,
 } from './adapters.js';
-import { buttons, section, safeFailure, splitReply } from './messages.js';
+import {
+  buttons,
+  keepButton,
+  section,
+  safeFailure,
+  splitReply,
+} from './messages.js';
+import { recordingOf, type RecordingRef } from './recordings.js';
+import {
+  SpeechError,
+  speechModelIn,
+  transcribe,
+} from '../voice-notes/transcribe.js';
 import { artifactLinks } from './artifacts.js';
 import { isDotBusy } from '../turn-registry.js';
+import { unseenText } from '../fact-check.js';
+import { WHATS_NEW_TITLE, factText } from '../../shared/whats-new.js';
+import { sourcesText } from '../../shared/outside-text.js';
+import { replyAsMarkdown } from '../../shared/reply-parts/as-text.js';
 type IngressEventBase = Pick<
   IncomingTurn,
   'actor' | 'identityContext' | 'replyTarget' | 'conversationKey'
 > & { platform?: string };
 
-const actionBinding = z.object({
+const binding = z.object({
   provider: z.enum(['slack', 'telegram']),
   revision: z.number(),
   threadId: z.string(),
   dotId: z.string(),
+});
+const approvalBinding = binding.extend({
   approvalId: z.string(),
   argsHash: z.string().nullable(),
   tool: z.string(),
   toolCallId: z.string(),
   decision: z.enum(['approve', 'deny']),
 });
+const keepBinding = binding.extend({ voiceNoteId: z.string() });
+const actionBinding = z.union([approvalBinding, keepBinding]);
+/** How long "Keep all" works. The cards stay in the Inbox. */
+const KEEP_BUTTON_MS = 7 * 86_400_000;
+/** A longer action is not sent to a chat: the owner reads it, and decides, in FullDots. */
+const CHANNEL_ACTION_MAX = 8000;
 interface RunningChannel {
   revision: number;
   adapter: ChannelAdapter;
@@ -75,6 +99,8 @@ export class ChannelService {
   private runtimes = new Map<ChannelProvider, RunningChannel>();
   private failures = new Map<ChannelProvider, string>();
   private queues = new Map<ChannelProvider, Promise<void>>();
+  /** Connections that are being closed. */
+  private closing = new Map<ChannelProvider, Promise<void>>();
   private controllers = new Map<
     string,
     { provider: ChannelProvider; abort: AbortController }
@@ -128,11 +154,52 @@ export class ChannelService {
       throw new Error(
         'Choose a Dot, set the tokens and list the owner accounts. A Telegram chat without a user list must be a private owner chat.',
       );
-    this.store.configure(provider, parsed);
+    const { revision } = this.store.configure(provider, parsed);
     this.failures.delete(provider);
     await this.disconnect(provider);
-    if (this.started && parsed.enabled) void this.connect(provider);
+    // What was changed again while the old connection was closing connects by itself, or is off by now.
+    const latest = this.store.settings(provider).revision === revision;
+    if (this.started && parsed.enabled && latest) void this.connect(provider);
     return this.settings().find((item) => item.provider === provider)!;
+  }
+  /** A Dot that is deleted no longer answers here. The tokens stay, for another Dot. */
+  release(dotId: string) {
+    for (const provider of ['slack', 'telegram'] as const) {
+      const { workspaceId, ownerUserIds, chatId, ...setting } =
+        this.store.settings(provider);
+      if (setting.dotId !== dotId) continue;
+      this.store.configure(provider, {
+        enabled: false,
+        dotId: '',
+        workspaceId,
+        ownerUserIds,
+        chatId,
+      });
+      this.failures.delete(provider);
+      void this.disconnect(provider);
+    }
+  }
+  /**
+   * A Dot that is back answers here again. False when it cannot: another Dot does by now, or a token is
+   * gone. Never throws, and does not wait for the connection.
+   */
+  takeBack(dotId: string, provider: ChannelProvider): boolean {
+    try {
+      const { workspaceId, ownerUserIds, chatId, ...setting } =
+        this.store.settings(provider);
+      if (setting.dotId) return false;
+      // It checks and saves before it waits for anything, so the setting tells whether it worked.
+      void this.configure(provider, {
+        enabled: true,
+        dotId,
+        workspaceId,
+        ownerUserIds,
+        chatId,
+      }).catch(() => {});
+      return this.store.settings(provider).dotId === dotId;
+    } catch {
+      return false;
+    }
   }
   async start() {
     if (this.started) return;
@@ -166,7 +233,7 @@ export class ChannelService {
               item.role === 'assistant' &&
               typeof item.content === 'string',
           )
-          .map((item) => item.content)
+          .map((item) => replyAsMarkdown(item.content as string))
           .join('\n\n');
         if (event.status === 'stopped')
           text +=
@@ -228,6 +295,14 @@ export class ChannelService {
         `${id}:${index}`,
       ),
     );
+  }
+  /** Says a line of FullDots' own in the chat a conversation belongs to. `id` is sent only once. */
+  tell(threadId: string, text: string, id: string) {
+    if (this.closed) return;
+    const thread = this.store.byThread(threadId);
+    if (!thread || !this.current(thread)) return;
+    this.enqueueText(thread, text, id);
+    void this.tick();
   }
   private ignored(provider: ChannelProvider) {
     if (!this.closed)
@@ -347,7 +422,7 @@ export class ChannelService {
             event.command.replace(/^\//, '').split('@')[0].toLowerCase() ===
             'stop'
           )
-            this.platform.turns.stop(config.dotId);
+            this.platform.stopTurn(config.dotId);
         },
         onWelcome() {},
         onThreadStarted() {},
@@ -365,6 +440,13 @@ export class ChannelService {
     } catch (error) {
       failed(safeFailure(error));
       if (runtime) await runtime.adapter.stop().catch(() => {});
+    }
+  }
+  private conversationExists(id: string) {
+    try {
+      return !!this.platform.workspace.requireThread(id);
+    } catch {
+      return false;
     }
   }
   async receive(provider: ChannelProvider, event: IncomingTurn) {
@@ -402,56 +484,145 @@ export class ChannelService {
         ]);
       return;
     }
-    let thread = this.store.thread(
+    const abort = new AbortController();
+    this.controllers.set(key, { provider, abort });
+    try {
+      const recording = recordingOf(event);
+      const text = recording
+        ? await this.hear(provider, event, recording, abort.signal)
+        : event.userText;
+      if (text === undefined || this.closed) return;
+      const thread = await this.threadFor(provider, event, text);
+      if (!thread || this.closed || !this.current(thread)) return;
+      try {
+        if (recording && (await this.sorted(thread, text, abort.signal)))
+          return;
+        await this.platform.turnAs(
+          thread.id,
+          thread.dotId,
+          text,
+          abort.signal,
+          { source: 'channel' },
+        );
+      } catch (error) {
+        console.error(`${provider} channel turn failed: ${safeFailure(error)}`);
+        if (!this.closed && isDotBusy(error))
+          this.enqueueText(
+            thread,
+            'This Dot is busy with another turn. Wait for it to finish or stop it in FullDots, then send a new message.',
+            `busy:${key}`,
+          );
+      }
+    } finally {
+      this.controllers.delete(key);
+      await this.tick();
+    }
+  }
+  /** The conversation of a chat; its first message starts one. */
+  private async threadFor(
+    provider: ChannelProvider,
+    event: IncomingTurn,
+    text: string,
+  ): Promise<ChannelThread | undefined> {
+    const config = this.store.settings(provider);
+    const thread = this.store.thread(
       provider,
       config.revision,
       event.conversationKey,
     );
-    if (
-      thread &&
-      destination(provider, thread.target) !==
+    if (thread && this.conversationExists(thread.id)) {
+      if (
+        destination(provider, thread.target) ===
         destination(provider, event.replyTarget)
-    ) {
+      )
+        return thread;
       this.ignored(provider);
-      return;
+      return undefined;
     }
-    if (!thread) {
-      const created = await this.platform.createConversation(
-        config.dotId,
-        `${provider === 'slack' ? 'Slack' : 'Telegram'}: ${event.userText.slice(0, 70)}`,
-      );
-      thread = {
-        id: created.id,
-        provider,
-        revision: config.revision,
-        conversationKey: event.conversationKey,
-        target: event.replyTarget,
-        dotId: config.dotId,
-      };
-      this.store.bind(thread);
-    }
-    const abort = new AbortController();
-    if (this.closed || !this.current(thread)) return;
-    this.controllers.set(thread.id, { provider, abort });
+    // The owner deleted the conversation in FullDots: this message starts a new one.
+    if (thread) this.store.unbind(thread.id);
+    const created = await this.platform.createConversation(
+      config.dotId,
+      `${provider === 'slack' ? 'Slack' : 'Telegram'}: ${text.slice(0, 70)}`,
+    );
+    const started = {
+      id: created.id,
+      provider,
+      revision: config.revision,
+      conversationKey: event.conversationKey,
+      target: event.replyTarget,
+      dotId: config.dotId,
+    };
+    this.store.bind(started);
+    return started;
+  }
+  /** What a voice message says; undefined when it could not be heard, and the owner knows why. */
+  private async hear(
+    provider: ChannelProvider,
+    event: IncomingTurn,
+    recording: RecordingRef,
+    signal: AbortSignal,
+  ): Promise<string | undefined> {
+    const adapter = this.runtimes.get(provider)?.adapter;
+    const { models, store } = this.platform;
     try {
-      await this.platform.turnAs(
-        thread.id,
-        thread.dotId,
-        event.userText,
-        abort.signal,
-      );
+      // Asked first, so that a recording nobody can listen to is not even loaded.
+      const speech = speechModelIn(models, store.settings().speechModel);
+      if (!adapter?.loadRecording) return undefined;
+      return await transcribe({
+        models,
+        speech,
+        recording: await adapter.loadRecording(recording, signal),
+        signal,
+      });
     } catch (error) {
-      console.error(`${provider} channel turn failed: ${safeFailure(error)}`);
-      if (!this.closed && isDotBusy(error))
-        this.enqueueText(
-          thread,
-          'This Dot is busy with another turn. Wait for it to finish or stop it in FullDots, then send a new message.',
-          `busy:${key}`,
-        );
-    } finally {
-      this.controllers.delete(thread.id);
-      await this.tick();
+      if (signal.aborted) return undefined;
+      console.error(`${provider} voice message failed: ${safeFailure(error)}`);
+      await adapter?.post(event.replyTarget, [
+        section(
+          this.redact(
+            provider,
+            error instanceof SpeechError
+              ? error.message
+              : 'I could not listen to that. Try again, or write it.',
+          ),
+        ),
+      ]);
+      return undefined;
     }
+  }
+  /** Puts what was said in the Inbox. False when there is nothing in it to keep. */
+  private async sorted(
+    thread: ChannelThread,
+    text: string,
+    signal: AbortSignal,
+  ): Promise<boolean> {
+    const { voiceNotes } = this.platform;
+    const { id: threadId, dotId, provider, revision } = thread;
+    const note = await voiceNotes.take({ threadId, dotId, text, signal });
+    if (!note) return false;
+    const reply = voiceNotes.summary(note);
+    try {
+      await this.platform.writeReply({ threadId, dotId, text, reply });
+    } catch (error) {
+      // It is in the Inbox already, so the owner need not say it again.
+      if (!isDotBusy(error)) throw error;
+      this.enqueueText(thread, reply, `voice:${note.id}`);
+    }
+    if (this.closed || !note.items.length) return true;
+    const id = `ck:${randomUUID().replaceAll('-', '')}`;
+    await this.store.put(
+      id,
+      {
+        conversationKey: thread.conversationKey,
+        path: [],
+        platform: provider,
+        props: { provider, revision, threadId, dotId, voiceNoteId: note.id },
+      },
+      KEEP_BUTTON_MS,
+    );
+    this.store.enqueue(threadId, keepButton(id), `voice:${note.id}:keep`);
+    return true;
   }
   async interact(provider: ChannelProvider, event: InteractionEvent) {
     if (this.closed) return;
@@ -476,6 +647,21 @@ export class ChannelService {
       snapshot.conversationKey !== event.conversationKey
     )
       return;
+    if ('voiceNoteId' in data) {
+      if (!(await this.store.consume(event.id)) || this.closed) return;
+      const { kept, left } = this.platform.voiceNotes.keepAll(data.voiceNoteId);
+      this.enqueueText(
+        thread,
+        !kept && !left
+          ? 'You decided about this already.'
+          : left
+            ? `Kept ${kept}. ${left} still ${left === 1 ? 'needs' : 'need'} a day and time: open the Inbox in FullDots.`
+            : 'Kept.',
+        `kept:${event.id}`,
+      );
+      await this.tick();
+      return;
+    }
     const approval = this.platform.workspace.approvals.get(data.approvalId);
     if (
       !approval ||
@@ -513,6 +699,41 @@ export class ChannelService {
           this.store.hasApproval(approval.id)
         )
           continue;
+        const length = approval.argsRedacted.length;
+        const notes = [
+          ...(approval.whatsNew
+            ? [
+                `${WHATS_NEW_TITLE}: ${approval.whatsNew.map(factText).join('; ')}`,
+              ]
+            : []),
+          ...(approval.outside
+            ? [
+                `This chat has read text from outside, from ${sourcesText(approval.outside)}. Such text can try to steer a Dot. Check that this is what you asked for.`,
+              ]
+            : []),
+          ...(approval.unseen?.length
+            ? [
+                `Check this: not in anything the Dot read: ${unseenText(approval.unseen)}`,
+              ]
+            : []),
+        ]
+          .map((note) => `\n${note}`)
+          .join('');
+        // Too long to read here, or shown as before and after: no buttons to decide without that.
+        const why = approval.change
+          ? 'Open FullDots to see what is there now and what would be there, and to approve or deny it.'
+          : approval.tool !== 'desktop_type' && length > CHANNEL_ACTION_MAX
+            ? `The action is ${length.toLocaleString('en-US')} characters long, too long to show here. Open FullDots to read it and to approve or deny it.`
+            : undefined;
+        if (why) {
+          this.enqueueText(
+            thread,
+            `Approval needed: ${approval.summary}${approval.change ? '' : `\nTool: ${approval.tool}`}\n${why}${notes}`,
+            `approval:${approval.id}:details`,
+          );
+          this.store.markApproval(approval.id);
+          continue;
+        }
         const ids: string[] = [];
         for (const decision of ['approve', 'deny'] as const) {
           const id = `ck:${randomUUID().replaceAll('-', '')}`;
@@ -542,7 +763,7 @@ export class ChannelService {
           thread,
           approval.tool === 'desktop_type'
             ? `Approval needed: type ${this.platform.workspace.approvals.desktopTypeCharacters(approval.id) ?? 'an unknown number of'} characters on the desktop. Open FullDots to see the text.`
-            : `Approval needed: ${approval.summary}\nTool: ${approval.tool}\nArguments: ${approval.argsRedacted}`,
+            : `Approval needed: ${approval.summary}\nTool: ${approval.tool}\nArguments: ${approval.argsRedacted}${notes}`,
           `approval:${approval.id}:details`,
         );
         this.store.enqueue(
@@ -599,11 +820,16 @@ export class ChannelService {
     for (const entry of this.controllers.values())
       if (entry.provider === provider) entry.abort.abort();
     if (runtime)
-      await runtime.adapter
-        .stop()
-        .catch((error) =>
-          console.error(`Channel stop failed: ${safeFailure(error)}`),
-        );
+      this.closing.set(
+        provider,
+        runtime.adapter
+          .stop()
+          .catch((error) =>
+            console.error(`Channel stop failed: ${safeFailure(error)}`),
+          ),
+      );
+    // Also one that was released a moment ago: Telegram refuses two connections of one bot.
+    await this.closing.get(provider);
   }
   async stop() {
     if (this.closed) return;

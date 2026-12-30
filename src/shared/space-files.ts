@@ -7,7 +7,16 @@ export const MAX_SPACE_FILE_MB = 50;
 
 /** What the viewer does with a file. `download` has no preview. */
 export type FileKind =
-  'markdown' | 'html' | 'csv' | 'text' | 'json' | 'image' | 'pdf' | 'download';
+  | 'markdown'
+  | 'html'
+  | 'csv'
+  | 'text'
+  | 'json'
+  | 'image'
+  | 'pdf'
+  | 'word'
+  | 'sheet'
+  | 'download';
 
 interface KnownType {
   mediaType: string;
@@ -16,9 +25,9 @@ interface KnownType {
 
 /**
  * The extensions FullDots knows. The server derives the media type from the name and never trusts
- * the one a client sends. HTML is previewed only inside a sandboxed frame with no script access (see
- * FileViewer); scripts and other active formats are absent, so they are kept as downloads only and
- * a stored file can never run in the app's origin.
+ * the one a client sends. HTML runs only inside a sandboxed frame with an origin of its own (see
+ * file-previews.ts). Code is plain text here, never a script, so a stored file can never run in the
+ * app's origin.
  */
 const KNOWN: Record<string, KnownType> = {
   md: { mediaType: 'text/markdown', kind: 'markdown' },
@@ -37,7 +46,21 @@ const KNOWN: Record<string, KnownType> = {
   webp: { mediaType: 'image/webp', kind: 'image' },
   svg: { mediaType: 'image/svg+xml', kind: 'image' },
   pdf: { mediaType: 'application/pdf', kind: 'pdf' },
+  docx: {
+    mediaType:
+      'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    kind: 'word',
+  },
+  xlsx: {
+    mediaType:
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    kind: 'sheet',
+  },
 };
+for (const code of 'css js ts jsx tsx py sh sql xml yaml yml toml ini'.split(
+  ' ',
+))
+  KNOWN[code] = { mediaType: 'text/plain', kind: 'text' };
 
 const FALLBACK: KnownType = {
   mediaType: 'application/octet-stream',

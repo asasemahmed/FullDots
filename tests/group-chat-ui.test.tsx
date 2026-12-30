@@ -305,7 +305,7 @@ describe('attributed bubbles', () => {
     );
     expect(html).not.toContain('fd-authored');
     expect(html).not.toContain('To Writer');
-    expect(html).toContain('class="chat-bubble assistant"');
+    expect(html).toContain('class="chat-bubble assistant is-latest"');
   });
 
   it('marks addressed owner messages and repeats in the transcript items', () => {

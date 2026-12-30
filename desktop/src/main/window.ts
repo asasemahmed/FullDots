@@ -1,7 +1,7 @@
 // The one window, and the chrome around the page: on Windows and Linux the page runs to the top
 // edge with the system's window buttons drawn over its top bar; on macOS the traffic lights sit
 // over the sidebar. The page's own top bar is the title bar (src/client/desktop/desktop.css).
-import { BrowserWindow, nativeImage, screen } from 'electron';
+import { app, BrowserWindow, nativeImage, screen } from 'electron';
 import { VERSION_ARGUMENT, type ShellTheme, type ThemeReport } from '../ipc';
 import type { SettingsStore } from './settings';
 import { MIN_HEIGHT, MIN_WIDTH, restoreWindow } from './window-state';
@@ -56,8 +56,11 @@ export function createMainWindow(options: {
     show: false,
     title: 'FullDots',
     backgroundColor: chrome.color,
-    // Windows and macOS take the icon from the executable; Linux needs it on the window.
-    ...(process.platform === 'linux' ? { icon: appIcon() } : {}),
+    // The packaged app has the icon in its executable, except on Linux. A development run is
+    // Electron's own executable, so the window brings the icon (macOS: the Dock, in main.ts).
+    ...(process.platform === 'linux' || !app.isPackaged
+      ? { icon: appIcon() }
+      : {}),
     titleBarStyle: mac ? 'hiddenInset' : 'hidden',
     ...(mac
       ? { trafficLightPosition: { x: 18, y: 18 } }

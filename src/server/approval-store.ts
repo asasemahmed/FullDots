@@ -1,6 +1,11 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { randomUUID } from 'node:crypto';
-import type { Approval, ApprovalStatus } from '../shared/types.js';
+import type { ProposedChange } from '../shared/managing.js';
+import type { OutsideSource } from '../shared/outside-text.js';
+import type { Approval, ApprovalStatus, UnseenFact } from '../shared/types.js';
+import { notDeletedIn } from './dots/not-deleted.js';
+import { factsOfShown, type ActionFact } from './whats-new/action-facts.js';
+import { ApprovedBefore } from './whats-new/approved-before.js';
 
 export type ApprovalCreateInput = Omit<
   Approval,
@@ -11,7 +16,19 @@ export type ApprovalCreateInput = Omit<
   | 'expiresAt'
   | 'decidedAt'
   | 'consumedAt'
-> & { ttlMs: number };
+  | 'whatsNew'
+> & {
+  ttlMs: number;
+  /** What the action touches, to say what is new in it. Without them nothing is said. */
+  facts?: ActionFact[];
+  /** The call to make once the owner agrees, for an action that FullDots then asks for itself. */
+  args?: Record<string, unknown>;
+};
+
+/** The same approval for less than was asked: the owner left something out. */
+export type NarrowedApproval = Required<
+  Pick<ApprovalCreateInput, 'args' | 'argsHash' | 'change' | 'summary'>
+>;
 
 export interface ApprovalFilter {
   status?: ApprovalStatus;
@@ -22,13 +39,14 @@ export interface ApprovalFilter {
 
 const DEFAULT_LIMIT = 100;
 
-function toApproval(row: Record<string, unknown>): Approval {
-  const approval = { ...row };
-  delete approval.argsPreview;
-  return approval as unknown as Approval;
-}
+const factsIn = (row: Record<string, unknown>) =>
+  typeof row.facts === 'string'
+    ? (JSON.parse(row.facts) as ActionFact[])
+    : undefined;
 
 export class ApprovalStore {
+  private before: ApprovedBefore;
+
   /** `now` is injectable for tests. */
   constructor(
     private db: DatabaseSync,
@@ -39,15 +57,70 @@ export class ApprovalStore {
       createdAt INTEGER NOT NULL, expiresAt INTEGER NOT NULL, decidedAt INTEGER, consumedAt INTEGER);
       CREATE UNIQUE INDEX IF NOT EXISTS approvals_call ON approvals(threadId, toolCallId);
       CREATE INDEX IF NOT EXISTS approvals_status ON approvals(status, createdAt);`);
-    if (
-      !db
-        .prepare('PRAGMA table_info(approvals)')
-        .all()
-        .some((row) => row.name === 'argsPreview')
-    )
-      db.exec('ALTER TABLE approvals ADD COLUMN argsPreview TEXT');
+    const columns = db.prepare('PRAGMA table_info(approvals)').all();
+    for (const added of [
+      'argsPreview',
+      'unseen',
+      'facts',
+      'outside',
+      'change',
+      'args',
+    ])
+      if (!columns.some((row) => row.name === added))
+        db.exec(`ALTER TABLE approvals ADD COLUMN ${added} TEXT`);
     this.clearExpiredPreviews();
+    this.before = new ApprovedBefore(db);
+    if (this.before.isEmpty()) this.learnFromEarlier();
   }
+
+  /** What was approved before FullDots compared requests, so that not everything looks new. */
+  private learnFromEarlier() {
+    const rows = this.db
+      .prepare(
+        "SELECT dotId, tool, argsRedacted FROM approvals WHERE argsHash IS NOT NULL AND decidedAt IS NOT NULL AND status<>'denied'",
+      )
+      .all();
+    for (const { dotId, tool, argsRedacted } of rows)
+      this.before.add(
+        String(dotId),
+        String(tool),
+        factsOfShown(String(tool), String(argsRedacted)),
+      );
+  }
+
+  /** What is new is worked out on every read: each approval can make it known. */
+  private newIn(
+    approval: Pick<Approval, 'dotId' | 'tool' | 'status'>,
+    facts: ActionFact[] | undefined,
+  ): Pick<Approval, 'whatsNew'> {
+    if (!facts || approval.status !== 'pending') return {};
+    const whatsNew = this.before.whatsNew(approval.dotId, approval.tool, facts);
+    return whatsNew.length ? { whatsNew } : {};
+  }
+
+  private toApproval = (row: Record<string, unknown>): Approval => {
+    const stored = { ...row };
+    delete stored.argsPreview;
+    delete stored.unseen;
+    delete stored.facts;
+    delete stored.outside;
+    delete stored.change;
+    delete stored.args;
+    const approval = stored as unknown as Approval;
+    return {
+      ...approval,
+      ...(typeof row.unseen === 'string'
+        ? { unseen: JSON.parse(row.unseen) as UnseenFact[] }
+        : {}),
+      ...(typeof row.outside === 'string'
+        ? { outside: JSON.parse(row.outside) as OutsideSource[] }
+        : {}),
+      ...(typeof row.change === 'string'
+        ? { change: JSON.parse(row.change) as ProposedChange }
+        : {}),
+      ...this.newIn(approval, factsIn(row)),
+    };
+  };
 
   /** Idempotent on (threadId, toolCallId): a repeat call returns the stored row. */
   create(input: ApprovalCreateInput): Approval {
@@ -63,6 +136,9 @@ export class ApprovalStore {
       argsHash: input.argsHash,
       summary: input.summary,
       argsRedacted: input.argsRedacted,
+      ...(input.unseen?.length ? { unseen: input.unseen } : {}),
+      ...(input.outside?.length ? { outside: input.outside } : {}),
+      ...(input.change ? { change: input.change } : {}),
       status: 'pending',
       note: null,
       createdAt,
@@ -70,9 +146,10 @@ export class ApprovalStore {
       decidedAt: null,
       consumedAt: null,
     };
+    Object.assign(approval, this.newIn(approval, input.facts));
     this.db
       .prepare(
-        'INSERT INTO approvals(id,threadId,dotId,toolCallId,tool,argsHash,summary,argsRedacted,status,note,createdAt,expiresAt,decidedAt,consumedAt,argsPreview) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+        'INSERT INTO approvals(id,threadId,dotId,toolCallId,tool,argsHash,summary,argsRedacted,status,note,createdAt,expiresAt,decidedAt,consumedAt,argsPreview,unseen,facts,outside,change,args) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
       )
       .run(
         approval.id,
@@ -92,6 +169,11 @@ export class ApprovalStore {
         input.tool === 'desktop_type' && typeof input.argsPreview === 'string'
           ? input.argsPreview
           : null,
+        approval.unseen ? JSON.stringify(approval.unseen) : null,
+        input.facts ? JSON.stringify(input.facts) : null,
+        approval.outside ? JSON.stringify(approval.outside) : null,
+        approval.change ? JSON.stringify(approval.change) : null,
+        input.args ? JSON.stringify(input.args) : null,
       );
     return approval;
   }
@@ -101,13 +183,13 @@ export class ApprovalStore {
     const row = this.db
       .prepare('SELECT * FROM approvals WHERE threadId=? AND toolCallId=?')
       .get(threadId, toolCallId);
-    return row ? toApproval(row) : undefined;
+    return row ? this.toApproval(row) : undefined;
   }
 
   get(id: string): Approval | undefined {
     this.clearExpiredPreviews();
     const row = this.db.prepare('SELECT * FROM approvals WHERE id=?').get(id);
-    return row ? toApproval(row) : undefined;
+    return row ? this.toApproval(row) : undefined;
   }
 
   /** Newest first. */
@@ -137,11 +219,16 @@ export class ApprovalStore {
         `SELECT * FROM approvals${where.length ? ` WHERE ${where.join(' AND ')}` : ''} ORDER BY createdAt DESC, rowid DESC LIMIT ?`,
       )
       .all(...params)
-      .map(toApproval);
+      .map(this.toApproval);
   }
 
   /** Only from 'pending' and before its expiry; otherwise throws. */
-  decide(id: string, decision: 'approve' | 'deny', note?: string): Approval {
+  decide(
+    id: string,
+    decision: 'approve' | 'deny',
+    note?: string,
+    narrowed?: NarrowedApproval,
+  ): Approval {
     const now = this.now();
     this.db
       .prepare(
@@ -150,15 +237,25 @@ export class ApprovalStore {
       .run(id, now);
     const row = this.db
       .prepare(
-        "UPDATE approvals SET status=?, note=?, decidedAt=?, argsPreview=NULL WHERE id=? AND status='pending' RETURNING *",
+        `UPDATE approvals SET status=?, note=?, decidedAt=?, argsPreview=NULL, args=COALESCE(?, args),
+           argsHash=COALESCE(?, argsHash), change=COALESCE(?, change), summary=COALESCE(?, summary) WHERE id=? AND status='pending' RETURNING *`,
       )
       .get(
         decision === 'approve' ? 'approved' : 'denied',
         note ?? null,
         now,
+        narrowed ? JSON.stringify(narrowed.args) : null,
+        narrowed?.argsHash ?? null,
+        narrowed ? JSON.stringify(narrowed.change) : null,
+        narrowed?.summary ?? null,
         id,
       );
-    if (row) return toApproval(row);
+    if (row) {
+      const facts = factsIn(row);
+      if (decision === 'approve' && facts)
+        this.before.add(String(row.dotId), String(row.tool), facts);
+      return this.toApproval(row);
+    }
     if (!this.get(id)) throw new Error('Approval not found.');
     throw new Error('Approval is not pending.');
   }
@@ -185,7 +282,7 @@ export class ApprovalStore {
         approvalId ?? null,
         approvalId ?? null,
       );
-    return row ? toApproval(row) : undefined;
+    return row ? this.toApproval(row) : undefined;
   }
 
   /** An approval not used on its resume turn stops counting: true when it was still approved. */
@@ -208,11 +305,66 @@ export class ApprovalStore {
     return Number(result.changes);
   }
 
-  /** Threads with at least one non-expired pending approval. */
+  /** The call the owner has agreed to and that was not made yet, or the one they are asked about. */
+  approvedCall(
+    id: string,
+    status: 'approved' | 'pending' = 'approved',
+  ): { tool: string; args: Record<string, unknown> } | undefined {
+    const row = this.db
+      .prepare(
+        'SELECT tool, args FROM approvals WHERE id=? AND status=? AND expiresAt>? AND args IS NOT NULL',
+      )
+      .get(id, status, this.now());
+    return (
+      row && {
+        tool: String(row.tool),
+        args: JSON.parse(String(row.args)) as Record<string, unknown>,
+      }
+    );
+  }
+
+  /** The owner took back that this Dot may use these tools: what still waits is no longer asked. */
+  withdraw(dotId: string, tools: readonly string[]): Approval[] {
+    if (!tools.length) return [];
+    return this.db
+      .prepare(
+        `UPDATE approvals SET status='expired', argsPreview=NULL WHERE dotId=? AND status IN ('pending', 'approved')
+         AND tool IN (${tools.map(() => '?').join(', ')}) RETURNING *`,
+      )
+      .all(dotId, ...tools)
+      .map(this.toApproval);
+  }
+
+  /** The owner stopped the work of this chat: what still waits there is no longer asked. */
+  close(threadId: string): Approval[] {
+    return this.db
+      .prepare(
+        "UPDATE approvals SET status='expired', argsPreview=NULL WHERE threadId=? AND status IN ('pending', 'approved') RETURNING *",
+      )
+      .all(threadId)
+      .map(this.toApproval);
+  }
+
+  /** The text from outside that the Dot has read, for a card that waits. */
+  nameOutside(id: string, outside: readonly OutsideSource[]) {
+    const row = this.db
+      .prepare(
+        "UPDATE approvals SET outside=? WHERE id=? AND status='pending' RETURNING *",
+      )
+      .get(JSON.stringify(outside), id);
+    return row ? this.toApproval(row) : undefined;
+  }
+
+  /**
+   * Threads whose work waits for a non-expired pending approval. A change of FullDots is asked for in the
+   * owner's own chat and no run stopped for it, and what a deleted Dot asked is out of sight: neither
+   * holds up the planned work of the chat.
+   */
   pendingThreadIds(): string[] {
     return this.db
       .prepare(
-        "SELECT DISTINCT threadId FROM approvals WHERE status='pending' AND expiresAt>? ORDER BY threadId",
+        `SELECT DISTINCT threadId FROM approvals WHERE status='pending' AND expiresAt>? AND change IS NULL
+         AND dotId ${notDeletedIn(this.db)} ORDER BY threadId`,
       )
       .all(this.now())
       .map((row) => String(row.threadId));

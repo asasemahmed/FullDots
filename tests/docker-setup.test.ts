@@ -1,4 +1,10 @@
-import { mkdtempSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -137,8 +143,8 @@ describe('Docker setup steps', () => {
     expect(job.state).toBe('done');
     expect(ran).toEqual([
       'docker info --format {{.ServerVersion}}',
-      'docker compose -f compose.computers.yml build computer-image computer-supervisor',
-      'docker compose -f compose.computers.yml up -d computer-supervisor',
+      'docker compose --project-directory . -f deployment/computers/compose.yml build computer-image computer-supervisor',
+      'docker compose --project-directory . -f deployment/computers/compose.yml up -d computer-supervisor',
     ]);
     const env = readFileSync(join(cwd, '.env'), 'utf8');
     expect(env).toContain('PORT=4310');
@@ -248,7 +254,8 @@ describe('Where the setup is offered', () => {
     const cwd = tempDir();
     const base = { host: '127.0.0.1', cwd, inContainer: false };
     expect(dockerSetupEnabled(base)).toBe(false);
-    writeFileSync(join(cwd, 'compose.computers.yml'), '');
+    mkdirSync(join(cwd, 'deployment', 'computers'), { recursive: true });
+    writeFileSync(join(cwd, 'deployment', 'computers', 'compose.yml'), '');
     expect(dockerSetupEnabled(base)).toBe(true);
     expect(dockerSetupEnabled({ ...base, host: '0.0.0.0' })).toBe(false);
     expect(dockerSetupEnabled({ ...base, inContainer: true })).toBe(false);

@@ -2,11 +2,10 @@ import './privacy.js';
 import { webSearchConfig } from './web-search.js';
 import { readIntegrationSettings, readLimits } from './limits.js';
 import { createShutdown } from './shutdown.js';
-import { join } from 'node:path';
 import { serve } from '@hono/node-server';
-import { serveStatic } from '@hono/node-server/serve-static';
 import { Store } from './store.js';
 import { createApp } from './app.js';
+import { clientFiles } from './client-files.js';
 import { attachComputerStream, type UpgradeServer } from './computer-stream.js';
 import { WorkspaceStore } from './workspace.js';
 import { agentEndpointAllowedHosts } from './agent-endpoint.js';
@@ -91,8 +90,9 @@ const dockerSetup = new DockerSetup({
 });
 platform.dockerSetup = dockerSetup;
 // Computers on the owner's own server, reached over ssh (docs/REMOTE-COMPUTERS.md).
+const remoteStore = new RemoteStore(database, connectorKey);
 const remoteComputers = new RemoteComputers({
-  store: new RemoteStore(database, connectorKey),
+  store: remoteStore,
   computers: workspace.computers,
   ssh: {
     ...(process.env.COMPUTER_SSH_COMMAND
@@ -129,7 +129,7 @@ app.use('*', async (c, next) => {
   c.header('Referrer-Policy', 'no-referrer');
   c.header(
     'Content-Security-Policy',
-    `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; media-src 'self' blob:; frame-src blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'`,
+    `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; media-src 'self' blob:; frame-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'`,
   );
   await next();
 });
@@ -137,8 +137,7 @@ app.get('/api/*', (c) => c.json({ error: 'Not found.' }, 404));
 // Where the built web client is. The desktop app sets CLIENT_DIR: its working directory is the
 // person's data folder, not the folder the build is in.
 const clientDir = process.env.CLIENT_DIR || './dist/client';
-app.use('/*', serveStatic({ root: clientDir }));
-app.get('*', serveStatic({ path: join(clientDir, 'index.html') }));
+app.route('/', clientFiles(clientDir));
 const report = (operation: string, error: unknown) =>
   console.error(
     `${operation}:`,
@@ -156,7 +155,11 @@ const streams = attachComputerStream(server as unknown as UpgradeServer, {
   origin: appOrigin,
 });
 const shutdown = createShutdown({
-  stopRunner: () => runner.stop(),
+  stopRunner: () => {
+    // First: a hand-off this stop cuts off is reported after the restart, not in a turn started now.
+    platform.resumes.stop();
+    runner.stop();
+  },
   stopPlatform: () => platform.stop(),
   closeServer: () => {
     // An open live screen or event feed would keep the server from finishing its close.
@@ -165,6 +168,10 @@ const shutdown = createShutdown({
     return new Promise<void>((resolve, reject) =>
       server.close((error) => (error ? reject(error) : resolve())),
     );
+  },
+  closeStores: () => {
+    // Every connection has to be closed: SQLite tidies up when the last one goes.
+    for (const open of [remoteStore, workspace, store]) open.close();
   },
   exit: (code) => process.exit(code),
   report,

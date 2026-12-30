@@ -6,6 +6,20 @@ import {
   type DotRules,
   type RuleCategory,
 } from '../shared/rules.js';
+import { changedArea } from '../shared/managing.js';
+import { MESSAGE_DOT } from '../shared/writing.js';
+import {
+  DELETE_PROGRAMS,
+  GITHUB_READS,
+  NETWORK_PROGRAMS,
+  SPEND_PROGRAMS,
+  atPaymentHost,
+  controlCategories,
+  deletesBySql,
+  deletesByWeb,
+  deletesInDatabase,
+  toolCategories,
+} from './action-words.js';
 import { SENSITIVE } from './computer-agent.js';
 import {
   composioBaseLevel,
@@ -13,13 +27,18 @@ import {
   composioSlug,
   isComposioRead,
   isComposioTool,
+  maskComposio,
 } from './composio-approval.js';
 
 export type ActionLevel = 'none' | 'write' | 'sensitive';
 
-/** Button, link and field names that suggest an irreversible or outward-facing action. */
-export const SENSITIVE_ACTION =
+const SENSITIVE_WORDS =
   /send|submit|publish|post|buy|pay|order|checkout|delete|remove|confirm|transfer/i;
+/** Button, link and field names that suggest an irreversible or outward-facing action. */
+export const SENSITIVE_ACTION = {
+  test: (name: string) =>
+    SENSITIVE_WORDS.test(name) || controlCategories(name).length > 0,
+};
 
 export interface ElementIdentity {
   role: string;
@@ -62,12 +81,18 @@ export interface Classification {
 }
 
 const METHOD = '(POST|PUT|DELETE|PATCH|post|put|delete|patch)';
+/** `git` and the options that may stand before its command: `git -C repo push`. */
+const GIT =
+  '^git(\\s+(-[Cc]|--(git-dir|work-tree|namespace))\\s+\\S+|\\s+(?!(-[Cc]|--(git-dir|work-tree|namespace))\\s)-\\S+)*\\s+';
+/** `npm publish`, also with options before it (`npm --prefix lib publish`) and `yarn npm publish`. */
+const NODE_PUBLISH =
+  /^(npm|pnpm|yarn)(\s+-\S+(\s+[^-\s]\S*)?)*\s+(npm\s+)?publish\b/;
 
 /**
  * HEURISTIC list of shell commands that change state beyond plain reads or that
  * leave the machine. Each pattern is matched against the whole command and against
  * every segment of it (split on `; & | &&`, newlines, backticks, parentheses and
- * braces), with leading `env VAR=val`, `nohup`, `time` ... prefixes and the directory
+ * braces), with leading `then`, `env VAR=val`, `timeout 60`, `sudo` ... prefixes and the directory
  * part of the program name removed, on text whose quoted strings are masked. It is a
  * best-effort tripwire and not a sandbox: it can miss obfuscated commands and it
  * deliberately errs towards asking.
@@ -84,8 +109,8 @@ export const DESTRUCTIVE_EXEC: RegExp[] = [
   // Truncating redirection: `>` or `>|` (optionally with a fd digit or `&` prefix) to a
   // target other than /dev/null. `>>`, `>&2` and `2>&1` do not match.
   /(?<![<>])(?:\d|&)?>\|?(?![>&])\s*(?!\/dev\/null(?![\w/.-]))\S/,
-  /^git\s+push\b/,
-  /^git\s+(reset\s+--hard|clean)\b/,
+  new RegExp(`${GIT}push\\b`),
+  new RegExp(`${GIT}(reset\\s+--hard|clean)\\b`),
   new RegExp(
     `^curl\\b.*(\\s-(?![A-Za-z]*X)[A-Za-z]*[dFT]\\b|\\s-[A-Za-z]*X\\s*${METHOD}\\b|\\s--(request|method)[=\\s]\\s*${METHOD}\\b|\\s--(data(-\\w+)?|form(-string)?|json|upload-file)\\b)`,
   ),
@@ -93,7 +118,7 @@ export const DESTRUCTIVE_EXEC: RegExp[] = [
     `^wget\\b.*(\\s--(post-data|post-file|body-data|body-file)\\b|\\s--method[=\\s]\\s*${METHOD}\\b)`,
   ),
   /^(ssh|scp|sftp|rsync)\b/,
-  /^(npm|pnpm|yarn)\s+publish\b/,
+  NODE_PUBLISH,
   /^(cargo|gem|twine)\s+(publish|push|upload)\b/,
   /^docker\b/,
   /^systemctl\b/,
@@ -125,39 +150,53 @@ function maskQuotes(command: string): string {
 
 const countPlaceholders = (text: string) => text.split(PLACEHOLDER).length - 1;
 
-const PREFIX_WORDS = new Set([
-  'env',
-  'nohup',
-  'time',
-  'command',
-  'builtin',
-  'nice',
-  'exec',
-  'stdbuf',
+/**
+ * Words that stand before the command that really runs: shell keywords, and programs that run the
+ * command they are given. The value lists the options that take the next word as their value.
+ */
+const PREFIX_WORDS = new Map<string, RegExp | undefined>([
+  ...['if', 'then', 'elif', 'else', 'while', 'until', 'do', '!'].map(
+    (word) => [word, undefined] as const,
+  ),
+  ...['command', 'builtin', 'nohup', 'setsid', 'busybox'].map(
+    (word) => [word, undefined] as const,
+  ),
+  ['env', /^(-[uC]|--unset|--chdir)$/],
+  ['time', /^-[fo]$/],
+  ['timeout', /^(-[ks]|--kill-after|--signal)$/],
+  ['nice', /^(-n|--adjustment)$/],
+  ['ionice', /^-[cnt]$/],
+  ['stdbuf', /^-[ioe]$/],
+  ['exec', /^-a$/],
+  ['sudo', /^(-[ugCDhpRrTtU]|--user|--group|--host|--prompt|--chdir)$/],
+  ['doas', /^-[uC]$/],
 ]);
 
-/** Remove leading `env VAR=val`, `nohup`, `time` ... (and their options) and the program's directory part. */
+/** Remove leading `then`, `env VAR=val`, `timeout 60`, `sudo` ... (and their options) and the program's directory part. */
 function stripPrefixes(segment: string): string {
   let rest = segment.trim();
-  let stripped = false;
-  for (let i = 0; i < 20 && rest; i++) {
+  let prefix = '';
+  for (let i = 0; i < 1000 && rest; i++) {
     const match = /^(\S+)(?:\s+|$)/.exec(rest);
     const word = match?.[1];
     if (!match || !word) break;
-    const isPrefix =
-      PREFIX_WORDS.has(word.toLowerCase()) ||
-      /^[A-Za-z_][A-Za-z0-9_]*=/.test(word) ||
-      (stripped && /^-[\w-]+$/.test(word));
-    if (!isPrefix) break;
-    rest = rest.slice(match[0].length);
-    stripped = true;
+    let cut = match[0].length;
+    const name = word.replace(/^.*[\\/]/, '').toLowerCase();
+    if (PREFIX_WORDS.has(name)) prefix = name;
+    else if (/^[A-Za-z_][A-Za-z0-9_]*=/.test(word)) prefix ||= 'env';
+    else if (prefix && /^-[\w-]+(=\S*)?$/.test(word)) {
+      if (PREFIX_WORDS.get(prefix)?.test(word))
+        cut += /^\S+(?:\s+|$)/.exec(rest.slice(cut))?.[0].length ?? 0;
+    } else if (!(prefix === 'timeout' && /^\d+(\.\d+)?[smhd]?$/.test(word)))
+      break;
+    rest = rest.slice(cut);
   }
-  return rest.replace(/^["']?(?:[^\s"']*[\\/])+(?=[^\s"'\\/]+)/, '');
+  return rest.replace(/^["']?[^\s"']*[\\/](?=[^\s"'\\/])/, '');
 }
 
 /** A set of command patterns checked with the same splitting, unwrapping and quoting rules. */
 interface CommandFamily {
-  patterns: RegExp[];
+  patterns: Pick<RegExp, 'test'>[];
   /** `xargs` followed by one of these runs a command of the family. */
   xargs: RegExp;
 }
@@ -214,6 +253,7 @@ function wrapsFamily(
   quoted: string[],
   index: number,
   family: CommandFamily,
+  depth: number,
 ): boolean {
   const stripped = stripPrefixes(segment);
   // Quoted strings consumed by the stripped prefixes (for example `A="x" sh -c ...`) shift the index.
@@ -237,7 +277,7 @@ function wrapsFamily(
         quoted,
         indexAt(offset),
       );
-      return command === undefined || inFamily(command, family);
+      return command === undefined || inFamily(command, family, depth + 1);
     }
   }
   const evaluated = /^eval(?=\s|$)/.exec(stripped);
@@ -249,7 +289,7 @@ function wrapsFamily(
       quoted,
       indexAt(offset),
     );
-    return command === undefined || inFamily(command, family);
+    return command === undefined || inFamily(command, family, depth + 1);
   }
   const xargs = XARGS.exec(stripped);
   if (xargs) {
@@ -269,17 +309,66 @@ function wrapsFamily(
     const command = tail.slice(cut);
     if (!command.trim()) return false;
     const text = commandText(command, quoted, indexAt(offset + cut));
-    return text === undefined || inFamily(text, family);
+    return text === undefined || inFamily(text, family, depth + 1);
   }
   return false;
 }
 
-function inFamily(command: string, family: CommandFamily): boolean {
+/**
+ * The command as the shell reads it: comments removed and continued lines joined. An apostrophe in
+ * a comment (`# don't`) is not a quote. `open` is true when a quote is never closed, which also
+ * happens with an apostrophe in a here-document.
+ */
+function shellText(command: string): { text: string; open: boolean } {
+  let text = '';
+  let quote = '';
+  for (let i = 0; i < command.length; i++) {
+    const char = command[i]!;
+    if (char === '\\' && quote !== "'") {
+      if (command[i + 1] === '\n') text += ' ';
+      else text += char + (command[i + 1] ?? '');
+      i++;
+    } else if (quote) {
+      if (char === quote) quote = '';
+      text += char;
+    } else if (char === '#' && /(^|[\s;&|(])$/.test(text.slice(-1))) {
+      while (i + 1 < command.length && command[i + 1] !== '\n') i++;
+    } else {
+      if (char === "'" || char === '"') quote = char;
+      text += char;
+    }
+  }
+  return { text: text.trim(), open: quote !== '' };
+}
+
+/** How deep commands inside commands (`sh -c`, `eval`, `xargs`, `$(...)`) are read. */
+const MAX_NESTING = 5;
+
+/**
+ * Whether any part of the command is in the family, read as written and without its comments. A
+ * command nested deeper than `MAX_NESTING` is not read and counts as a match.
+ */
+function inFamily(command: string, family: CommandFamily, depth = 0): boolean {
+  if (depth > MAX_NESTING) return true;
+  if (partInFamily(command, family, depth)) return true;
+  const { text, open } = shellText(command);
+  if (text !== command.trim() && partInFamily(text, family, depth)) return true;
+  // Without knowing where quoted text ends, every line is read as a command of its own.
+  return (
+    open && text.split('\n').some((line) => partInFamily(line, family, depth))
+  );
+}
+
+function partInFamily(
+  command: string,
+  family: CommandFamily,
+  depth: number,
+): boolean {
   const whole = command.trim();
   if (!whole) return false;
   // `$(...)` and backticks run even inside double quotes, so check their contents on the raw text.
   for (const sub of whole.matchAll(/\$\(([^()]*)\)|`([^`]*)`/g)) {
-    if (inFamily(sub[1] ?? sub[2] ?? '', family)) return true;
+    if (inFamily(sub[1] ?? sub[2] ?? '', family, depth + 1)) return true;
   }
   const { masked, quoted } = maskQuoted(whole);
   if (
@@ -301,6 +390,7 @@ function inFamily(command: string, family: CommandFamily): boolean {
           quoted,
           index + countPlaceholders(segment.slice(0, segment.indexOf(trimmed))),
           family,
+          depth,
         ))
     );
   });
@@ -320,16 +410,17 @@ export const DELETE_EXEC: RegExp[] = [
   /^(rm|rmdir|unlink|shred)\b/,
   /^find\b.*\s-delete\b/,
   /^find\b.*\s-(exec|execdir|ok|okdir)\s+(rm|rmdir|unlink|shred)\b/,
-  /^git\s+clean\b/,
+  new RegExp(`${GIT}clean\\b`),
   /^(del|erase|rd)\b/i,
   /^Remove-Item\b/i,
+  ...DELETE_PROGRAMS,
 ];
 /** HEURISTIC: commands that publish (the `publish` rule category). */
 export const PUBLISH_EXEC: RegExp[] = [
-  /^git\s+push\b/,
-  /^(npm|pnpm|yarn)\s+publish\b/,
+  new RegExp(`${GIT}push\\b`),
+  NODE_PUBLISH,
   /^(cargo|gem|twine)\s+(publish|push|upload)\b/,
-  /^docker\s+push\b/,
+  /^docker(\s+-\S+(\s+[^-\s]\S*)?)*\s+(image\s+)?push\b/,
 ];
 /** HEURISTIC: commands that send mail (the `send_messages` rule category). */
 export const SEND_EXEC: RegExp[] = [/^(mail|mailx|sendmail)\b/];
@@ -344,6 +435,51 @@ const PUBLISH_COMMANDS: CommandFamily = {
   xargs: NEVER,
 };
 const SEND_COMMANDS: CommandFamily = { patterns: SEND_EXEC, xargs: NEVER };
+const SPEND_COMMANDS: CommandFamily = {
+  patterns: SPEND_PROGRAMS,
+  xargs: NEVER,
+};
+/** `curl` and `wget` with something to send. */
+const WEB_SEND_COMMANDS: CommandFamily = {
+  patterns: DESTRUCTIVE_EXEC.filter(({ source }) =>
+    /^\^(curl|wget)/.test(source),
+  ),
+  xargs: NEVER,
+};
+const NETWORK_COMMANDS: CommandFamily = {
+  patterns: [...NETWORK_PROGRAMS, new RegExp(`${GIT}push\\b`)],
+  xargs: NEVER,
+};
+const WEB_COMMANDS: CommandFamily = {
+  patterns: [/^(?:curl|wget)(?:\.exe)?(?=\s|$)/i],
+  xargs: NEVER,
+};
+const GITHUB_COMMANDS: CommandFamily = {
+  patterns: [GITHUB_READS],
+  xargs: NEVER,
+};
+/** `"curl"` is the program curl: quotes around one plain word change nothing. */
+const withoutIdleQuotes = (command: string) =>
+  command.replace(/(["'])([\w./:@=+~-]+)\1/g, '$2');
+/** HEURISTIC: whether a command can carry something to another machine. */
+export const reachesOut = (command: string): boolean =>
+  // The shell itself can open a connection.
+  /\/dev\/(?:tcp|udp)\//.test(command) ||
+  inFamily(withoutIdleQuotes(command), NETWORK_COMMANDS);
+/** HEURISTIC: whether `curl` or `wget` runs in a command, and is not only a word in it. */
+export const getsFromWeb = (command: string): boolean =>
+  inFamily(withoutIdleQuotes(command), WEB_COMMANDS);
+/** HEURISTIC: whether `gh` shows what others wrote on GitHub. */
+export const readsFromGitHub = (command: string): boolean =>
+  /\bgh\b/.test(command) &&
+  inFamily(withoutIdleQuotes(command), GITHUB_COMMANDS);
+const deletes = (command: string) =>
+  inFamily(command, DELETE_COMMANDS) ||
+  deletesInDatabase(command) ||
+  deletesByWeb(command);
+const spends = (command: string) =>
+  inFamily(command, SPEND_COMMANDS) ||
+  (atPaymentHost(command) && inFamily(command, WEB_SEND_COMMANDS));
 
 const ENTER_KEY =
   /^(?:(?:ctrl|control|meta|cmd|command|shift|alt|option)\+)*(enter|numpadenter|return)$/i;
@@ -446,11 +582,15 @@ function baseLevel(
     case 'computer_snapshot':
     case 'computer_navigate':
     case 'computer_search':
+    case 'computer_files_list':
+    case 'computer_files_read':
       return { level: 'none', reason: 'not a gated action' };
     default:
   }
   if (tool.startsWith('desktop_') || tool.startsWith('computer_'))
     return { level: 'sensitive', reason: 'unknown computer action' };
+  if (changedArea(tool))
+    return { level: 'sensitive', reason: 'changes FullDots itself' };
   if (isComposioTool(tool)) return composioBaseLevel(tool);
   if (tool.startsWith('mcp__')) {
     // Unknown annotations (e.g. the connector is reconnecting) fail closed.
@@ -487,7 +627,7 @@ export const CATEGORY_WORDS: readonly [RuleCategory, RegExp][] = [
 ];
 
 /** `create_issue`, `sendEmail`, `gh.post-comment`: words separated by spaces. */
-const nameWords = (name: string) =>
+export const nameWords = (name: string) =>
   name.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/[_\-.:/]+/g, ' ');
 
 const wordCategories = (text: string): RuleCategory[] =>
@@ -496,8 +636,18 @@ const wordCategories = (text: string): RuleCategory[] =>
   );
 
 /** The tool part of `mcp__<connector>__<tool>`, when the raw name is not known. */
-const connectorToolPart = (tool: string) =>
+export const connectorToolPart = (tool: string) =>
   tool.slice('mcp__'.length).split('__').slice(1).join(' ');
+
+/** What a tool of another service does, by its name and by the SQL it is given. */
+const connectorCategories = (
+  name: string,
+  args: Record<string, unknown>,
+): RuleCategory[] => [
+  ...wordCategories(name),
+  ...toolCategories(name),
+  ...(deletesBySql(name, args) ? (['delete_things'] as const) : []),
+];
 
 /** The names a page action is about: its target, and for an Enter press the sensitive controls it may reach. */
 function pageSubjects(input: ClassifyInput): string[] {
@@ -538,7 +688,8 @@ export function categoriesOf(input: ClassifyInput): RuleCategory[] {
     case 'computer_exec': {
       const command = String(args.command ?? '');
       found.add('run_shell');
-      if (inFamily(command, DELETE_COMMANDS)) found.add('delete_things');
+      if (deletes(command)) found.add('delete_things');
+      if (spends(command)) found.add('spend_money');
       if (inFamily(command, PUBLISH_COMMANDS)) found.add('publish');
       if (inFamily(command, SEND_COMMANDS)) found.add('send_messages');
       break;
@@ -556,6 +707,7 @@ export function categoriesOf(input: ClassifyInput): RuleCategory[] {
       found.add('edit_pages');
       break;
     case 'delegate_to_dot':
+    case MESSAGE_DOT:
     case 'hand_to_dot':
     case 'start_team_run':
       found.add('hand_off_work');
@@ -568,15 +720,20 @@ export function categoriesOf(input: ClassifyInput): RuleCategory[] {
       if (baseLevel(input, 'sensitive').level === 'sensitive')
         found.add('risky_clicks');
       for (const name of pageSubjects(input))
-        for (const category of wordCategories(name)) found.add(category);
+        for (const category of [
+          ...wordCategories(name),
+          ...controlCategories(name),
+        ])
+          found.add(category);
       break;
     default:
+      if (changedArea(tool)) return ['change_fulldots'];
       if (isComposioTool(tool)) {
         // A read cannot send, pay, delete or publish. Anything else is matched on its slug.
-        if (!isComposioRead(composioSlug(tool))) {
-          for (const category of wordCategories(nameWords(composioSlug(tool))))
+        const slug = composioSlug(tool);
+        if (!isComposioRead(slug))
+          for (const category of connectorCategories(nameWords(slug), args))
             found.add(category);
-        }
         break;
       }
       if (!tool.startsWith('mcp__')) break;
@@ -584,8 +741,9 @@ export function categoriesOf(input: ClassifyInput): RuleCategory[] {
       // A read-only tool cannot send, pay, delete or publish. Unknown annotations fall through (fail closed).
       if (mcp?.readOnly && !mcp.destructive) break;
       if (mcp?.destructive) found.add('delete_things');
-      for (const category of wordCategories(
+      for (const category of connectorCategories(
         nameWords(mcp?.name ?? connectorToolPart(tool)),
+        args,
       ))
         found.add(category);
   }
@@ -597,7 +755,8 @@ type DecidingRule = keyof typeof STRICTNESS;
 
 /**
  * The rule that decides among the action's categories: the strictest of never > ask > allow. `inherit`
- * does not decide, except for the locked categories (spend money, delete things), where it asks.
+ * does not decide, except for the locked categories (spend money, delete things, change FullDots), where
+ * it asks.
  */
 function decidingRule(
   categories: RuleCategory[],
@@ -766,28 +925,38 @@ export function intentHash(intent: Intent): string {
 }
 
 const SECRET_KEY = /authorization|key|token|secret|password|cookie/i;
-const MAX_REDACTED = 2000;
+/** The most characters of an action the owner is shown, and how many of them come from its end. */
+const SHOWN_MAX = 100_000;
+const SHOWN_END = 20_000;
 
-function mask(value: unknown, depth = 0): unknown {
+/** The same value with everything under a secret's name replaced. */
+export function maskSecrets(value: unknown, depth = 0): unknown {
   if (depth > 20) return '[truncated]';
-  if (Array.isArray(value)) return value.map((v) => mask(v, depth + 1));
+  if (Array.isArray(value)) return value.map((v) => maskSecrets(v, depth + 1));
   if (value && typeof value === 'object') {
     const out: Record<string, unknown> = {};
     for (const [key, v] of Object.entries(value))
-      out[key] = SECRET_KEY.test(key) ? '[hidden]' : mask(v, depth + 1);
+      out[key] = SECRET_KEY.test(key) ? '[hidden]' : maskSecrets(v, depth + 1);
     return out;
   }
   return value;
 }
 
+/** The arguments as the owner may see them; those of a connected app are also masked by how they look. */
+export const maskedArgs = (tool: string, args: Record<string, unknown>) =>
+  isComposioTool(tool) ? maskComposio(maskSecrets(args)) : maskSecrets(args);
+
+/** Leaves out the middle of a very long text and says so in its place: what is missing is never silent. */
 function clipText(text: string): string {
   const chars = Array.from(text);
-  return chars.length > MAX_REDACTED
-    ? `${chars.slice(0, MAX_REDACTED - 1).join('')}…`
-    : text;
+  const missing = chars.length - SHOWN_MAX;
+  if (missing <= 0) return text;
+  const start = chars.slice(0, SHOWN_MAX - SHOWN_END).join('');
+  const end = chars.slice(-SHOWN_END).join('');
+  return `${start}\n[… ${missing.toLocaleString('en-US')} characters are not shown here …]\n${end}`;
 }
 
-/** The "Exact action" text shown to the owner: what will happen, secrets masked, at most 2000 characters. */
+/** The "Exact action" text shown to the owner: what will happen, secrets masked. All of it, up to 100,000 characters. */
 export function redactArgs(
   tool: string,
   args: Record<string, unknown>,
@@ -851,6 +1020,9 @@ export function redactArgs(
       // The brief is what the teammate will act on, so the owner reads it in full.
       text = `hand to ${String(args.dot ?? '')}: ${String(args.brief ?? '')}\nDeliverable: ${String(args.deliverable ?? '')}`;
       break;
+    case MESSAGE_DOT:
+      text = `write to ${String(args.dot ?? '')}: ${String(args.message ?? '')}`;
+      break;
     case 'hand_to_dot':
       // The note is what the next Dot acts on, so the owner reads it in full.
       text = `hand this chat to ${String(args.dot ?? '')}: ${String(args.note ?? '')}`;
@@ -866,7 +1038,7 @@ export function redactArgs(
     }
     default: {
       const exact = composioExact(tool, args);
-      text = exact ?? `${tool} ${JSON.stringify(mask(args))}`;
+      text = exact ?? `${tool} ${JSON.stringify(maskSecrets(args))}`;
       break;
     }
   }

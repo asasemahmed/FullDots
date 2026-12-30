@@ -4,6 +4,7 @@ import type { Team } from '../../shared/teams';
 import type { Dot, WorkspaceState } from '../../shared/types';
 import { api } from '../api';
 import type { Dialog } from '../WorkspaceDialog';
+import type { NavView, PageName } from '../app-hash';
 import { CommandPalette } from './CommandPalette';
 import type { PaletteAction, PaletteHandlers } from './palette-model';
 import { readRecents, recordRecent } from './recents';
@@ -15,7 +16,7 @@ export interface PaletteHostProps {
   /** The Dot the owner is working with. */
   dot: Dot;
   configured: boolean;
-  view: 'chat' | 'tasks' | 'memories' | 'space' | 'inbox' | 'mission' | 'team';
+  view: NavView;
   selectedThread?: string;
   spaceId: string;
   pageId?: string;
@@ -25,7 +26,7 @@ export interface PaletteHostProps {
   /** Starts a fresh chat with a Dot, optionally with text already in the composer. */
   onNewChat: (dot: Dot, text?: string) => void;
   onTogglePause: (dot: Dot) => void;
-  onView: (view: 'tasks' | 'inbox' | 'mission') => void;
+  onView: (view: PageName) => void;
   onDialog: (dialog: Dialog) => void;
   onError: (message: string) => void;
   /** Named teams: search results, Start team chat with each, and Create team. */
@@ -83,6 +84,9 @@ export function PaletteHost(props: PaletteHostProps) {
         break;
       case 'scheduled':
         props.onView('tasks');
+        break;
+      case 'open':
+        props.onView(action.page);
         break;
       case 'pause-dot':
       case 'resume-dot':

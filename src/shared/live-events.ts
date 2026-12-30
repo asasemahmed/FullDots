@@ -61,6 +61,3 @@ export type LiveEvent = {
 export interface LiveHello {
   reset?: boolean;
 }
-
-/** Control events that are not part of LiveEventMap: `hello` opens the feed, `bye` ends it on shutdown. */
-export type LiveControlEvent = 'hello' | 'bye';

@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 400" width="960" height="400" role="img" aria-labelledby="t d" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
   <title id="t">How FullDots works</title>
-  <desc id="d">The web app talks to the FullDots server. The server stores everything in SQLite, calls model providers, and sends every Dot action through an approval gate. The gate leads to MCP connectors, Dot computers and teammate Dots. A Dot computer searches the web with its own browser.</desc>
+  <desc id="d">The app, on the web or the desktop, talks to the FullDots server. The server stores everything in SQLite, calls model providers, and sends every Dot action through an approval gate. The gate leads to MCP connectors, Dot computers and teammate Dots. The server searches the web itself, and a Dot computer starts only when a task needs one.</desc>
   <defs>
     <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
       <path d="M0 0 L10 5 L0 10 z" fill="#6b7280" />
@@ -15,8 +15,8 @@
   </g>
   <!-- web app -->
   <rect x="40" y="165" width="160" height="70" rx="12" fill="#ffffff" stroke="#c7c7d4" />
-  <text x="120" y="196" text-anchor="middle" font-size="16" font-weight="600" fill="#1f2230">Web app</text>
-  <text x="120" y="218" text-anchor="middle" font-size="13" fill="#5b5f72">React</text>
+  <text x="120" y="196" text-anchor="middle" font-size="16" font-weight="600" fill="#1f2230">App</text>
+  <text x="120" y="218" text-anchor="middle" font-size="13" fill="#5b5f72">web and desktop</text>
   <!-- server -->
   <rect x="262" y="150" width="178" height="100" rx="12" fill="#4f46e5" />
   <text x="351" y="195" text-anchor="middle" font-size="17" font-weight="600" fill="#ffffff">FullDots server</text>
@@ -49,5 +49,5 @@
     <path d="M660 306 L712 227" />
     <path d="M660 312 L712 312" />
   </g>
-  <text x="480" y="378" text-anchor="middle" font-size="12.5" fill="#5b5f72">A Dot computer also does the Dot's web search, with its own browser.</text>
+  <text x="480" y="378" text-anchor="middle" font-size="12.5" fill="#5b5f72">The server searches the web itself. A Dot computer starts only when a task needs one.</text>
 </svg>

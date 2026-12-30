@@ -69,6 +69,7 @@ describe('Composer SSR: new chat', () => {
     expect(html.match(/<button type="button"/g)).toHaveLength(3);
     expect(html).not.toContain('Stop response');
     expect(html).not.toContain('Add source page link');
+    expect(html).not.toContain('Attach files');
   });
 
   it('enables Start only with text and while it may send', () => {
@@ -142,8 +143,8 @@ describe('Composer SSR: hint, count and triggers', () => {
     const short = openChat({ value: 'hi' });
     expect(short).toContain('<kbd>Enter</kbd> to send');
     expect(short).not.toContain('fd-composer-count');
-    const near = openChat({ value: 'x'.repeat(3700) });
-    expect(near).toContain(`3700 / ${COMPOSER_LIMIT}`);
+    const near = openChat({ value: 'x'.repeat(COMPOSER_LIMIT - 300) });
+    expect(near).toContain(`${COMPOSER_LIMIT - 300} / ${COMPOSER_LIMIT}`);
     expect(near).toContain('data-level="near"');
     expect(near).toMatch(/<textarea[^>]*aria-describedby="[^"]+"/);
     expect(openChat({ value: 'x'.repeat(COMPOSER_LIMIT) })).toContain(

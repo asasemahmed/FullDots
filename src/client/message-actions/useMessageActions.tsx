@@ -1,15 +1,20 @@
 // Wires the message actions of one open chat: pins (loaded per conversation), branch, edit and
 // resend (a branch at the message before, with the text waiting in the branch's composer), retry
 // (handed back to the chat, which owns the running turn) and copy.
+import { reducedMotion } from '../look';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Message } from '@ag-ui/core';
 import type { Conversation } from '../../shared/types';
 import type { PinnedMessage } from '../../shared/message-actions';
 import { api } from '../api';
+import { turnSource } from '../chat-turns';
 import { MessageActions } from './MessageActions';
+import { useReadAloud } from './read-aloud';
 import { PinnedBar, type PinnedItem } from './PinnedBar';
 import { branchPointBefore, lastOwnerMessageId, ownerText } from './retries';
-import { branchDraft, clearBranchDraft, setBranchDraft } from './branch-drafts';
+import { setBranchDraft, takeBranchFocus } from '../chat-drafts';
+import { readableAttachments } from '../../shared/attachments';
+import { replyAsMarkdown } from '../../shared/reply-parts/as-text';
 
 /** What a transcript bubble tells its actions. */
 export interface BubbleInfo {
@@ -33,10 +38,9 @@ export function jumpToMessage(messageId: string) {
   if (!element) return;
   const folded = element.closest('details');
   if (folded) folded.open = true;
-  const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   element.scrollIntoView({
     block: 'center',
-    behavior: still ? 'auto' : 'smooth',
+    behavior: reducedMotion() ? 'auto' : 'smooth',
   });
   element.classList.remove('is-flash');
   // Restart the highlight when the same message is chosen twice.
@@ -70,13 +74,12 @@ export function useMessageActions({
   onOpenThread?(id: string): void;
   onError(text: string): void;
 }) {
+  const aloud = useReadAloud(onError);
   const [pins, setPins] = useState<PinnedMessage[]>([]);
   const composerRef = useRef<HTMLTextAreaElement>(null);
-  // An edit opened this chat with its text in the composer (the chat read it): forget it, focus it.
+  // An edit opened this chat with its text in the composer: focus it.
   useEffect(() => {
-    if (branchDraft(threadId) === undefined) return;
-    clearBranchDraft(threadId);
-    composerRef.current?.focus();
+    if (takeBranchFocus(threadId)) composerRef.current?.focus();
   }, [threadId]);
   useEffect(() => {
     let active = true;
@@ -119,13 +122,28 @@ export function useMessageActions({
   };
   const byId = new Map(messages.map((message) => [message.id, message]));
   const lastOwner = lastOwnerMessageId(visible);
+  // Only a reply to the owner's own message can be asked for again from the reply.
+  const asked = visible.findLast((message) => message.role === 'user');
+  const lastReply =
+    asked && !turnSource(asked)
+      ? visible
+          .slice(visible.indexOf(asked))
+          .findLast(
+            (message) =>
+              message.role === 'assistant' &&
+              typeof message.content === 'string' &&
+              message.content.trim(),
+          )?.id
+      : undefined;
   const textOf = (bubble: BubbleInfo) =>
-    bubble.role === 'user' ? ownerText(bubble.content) : bubble.content;
+    bubble.role === 'user'
+      ? ownerText(bubble.content)
+      : replyAsMarkdown(bubble.content);
   const bubbleActions = (bubble: BubbleInfo): ReactNode => (
     <MessageActions
       role={bubble.role}
       pinned={pinned.has(bubble.messageId)}
-      canRetry={bubble.messageId === lastOwner}
+      canRetry={[lastOwner, lastReply].includes(bubble.messageId)}
       retryBlocked={retryBlocked}
       onEdit={() =>
         void branch(
@@ -134,12 +152,16 @@ export function useMessageActions({
         )
       }
       onRetry={() => {
-        const message = byId.get(bubble.messageId);
+        const message = lastOwner && byId.get(lastOwner);
         if (message) onRetry(message);
       }}
       onBranch={() => void branch(bubble.messageId)}
       onPin={() => void togglePin(bubble.messageId)}
-      onCopy={() => navigator.clipboard.writeText(textOf(bubble))}
+      onRead={aloud && (() => aloud.toggle(bubble.messageId, textOf(bubble)))}
+      reading={aloud?.reading === bubble.messageId}
+      onCopy={() =>
+        navigator.clipboard.writeText(readableAttachments(textOf(bubble)))
+      }
     />
   );
   const items: PinnedItem[] = pins.flatMap((pin) => {
@@ -151,8 +173,8 @@ export function useMessageActions({
         role: message.role,
         text: snippet(
           message.role === 'user'
-            ? ownerText(message.content)
-            : message.content,
+            ? readableAttachments(ownerText(message.content))
+            : replyAsMarkdown(message.content),
         ),
       },
     ];

@@ -1,0 +1,204 @@
+/* The small live window of a Dot's screen. Beside the chat where there is room; otherwise a strip
+   above it. It always has a place of its own in the layout, so it never covers a message. */
+.chat-with-screen {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+.chat-with-screen > .live-chat {
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  height: auto;
+}
+.cp-panel.live-computer {
+  display: grid;
+  grid-template: 'screen head' auto 'screen foot' 1fr / 148px minmax(0, 1fr);
+  flex: none;
+  order: -1;
+  gap: 0 12px;
+  min-height: 0;
+  margin: 10px 12px 0;
+  padding: 8px;
+  overflow: hidden;
+  border: 1px solid var(--cp-line);
+  border-radius: var(--radius-lg);
+  background: var(--surface-0);
+  box-shadow: var(--shadow-md);
+  animation: live-computer-in 320ms var(--ease-out);
+}
+.live-computer[data-note='needs-you'] {
+  border-color: color-mix(in srgb, var(--cp-warn) 55%, transparent);
+}
+.live-computer[data-note='yours'] {
+  border-color: var(--cp-focus);
+}
+@keyframes live-computer-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+.live-computer-head {
+  display: flex;
+  grid-area: head;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.live-computer-head .mascot {
+  flex: none;
+  width: 24px;
+  height: 24px;
+}
+.live-computer-head strong {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 550;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cp-panel .live-computer-head .cp-icon-btn {
+  width: 28px;
+  height: 28px;
+  margin-left: -6px;
+}
+.live-computer-screen {
+  grid-area: screen;
+  align-self: start;
+  overflow: hidden;
+  border: 1px solid var(--cp-line);
+  border-radius: var(--radius-md);
+  background: var(--surface-2);
+}
+.live-computer-url {
+  display: none;
+}
+.live-computer-view {
+  position: relative;
+  aspect-ratio: 16 / 10;
+}
+.live-computer-view .computer-screen-live canvas {
+  aspect-ratio: 16 / 10;
+  object-fit: contain;
+  object-position: top;
+}
+/* What the computer answers to the owner's input; nobody types here. */
+.live-computer .computer-screen-toast {
+  display: none;
+}
+.live-computer-wait {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  padding: 10px;
+  color: var(--cp-muted);
+  font-size: 11.5px;
+  text-align: center;
+}
+.cp-panel .live-computer-open {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  cursor: zoom-in;
+  transform: none;
+}
+.live-computer-foot {
+  display: flex;
+  grid-area: foot;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.cp-panel .live-computer-foot p {
+  display: -webkit-box;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  color: var(--cp-ink);
+  font-size: 12.5px;
+  overflow-wrap: anywhere;
+}
+.live-computer-foot p span {
+  color: var(--cp-muted);
+}
+.live-computer-foot p i {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 7px;
+  border-radius: 50%;
+  background: var(--cp-ok);
+  vertical-align: 1px;
+  animation: cp-pulse 1.4s ease-in-out infinite;
+}
+.cp-panel .live-computer-foot .cp-btn {
+  flex: none;
+  min-height: 30px;
+  padding: 0 11px;
+  font-size: 12.5px;
+}
+/* Room beside the chat: the window stands at its right. */
+@media (min-width: 1180px) {
+  .chat-workspace:not(.split) .chat-with-screen {
+    flex-direction: row;
+  }
+  .chat-workspace:not(.split) .live-computer {
+    display: flex;
+    flex-direction: column;
+    order: 0;
+    align-self: flex-start;
+    gap: 10px;
+    width: clamp(320px, 27vw, 420px);
+    margin: 14px 16px 0 0;
+    padding: 10px;
+    border-radius: var(--radius-xl);
+    box-shadow: var(--shadow-lg);
+    animation-name: live-computer-in-side;
+  }
+  .chat-workspace:not(.split) .live-computer-screen {
+    align-self: stretch;
+  }
+  .chat-workspace:not(.split) .live-computer-url {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    height: 28px;
+    padding: 0 10px;
+    border-bottom: 1px solid var(--cp-line);
+    color: var(--cp-muted);
+    font-size: 11.5px;
+  }
+  .live-computer-url svg {
+    flex: none;
+  }
+  .live-computer-url span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+@keyframes live-computer-in-side {
+  from {
+    opacity: 0;
+    transform: translateX(18px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .live-computer,
+  .live-computer-foot p i {
+    animation: none;
+  }
+}

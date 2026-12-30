@@ -3,7 +3,8 @@
 // their own tables. Rows belong to a thread and go with it (WorkspaceStore.deleteThread).
 import type { DatabaseSync } from 'node:sqlite';
 import { randomUUID } from 'node:crypto';
-import type { InboxItem, InboxKind } from '../shared/inbox.js';
+import type { InboxItem, InboxKind, PreparedAnswer } from '../shared/inbox.js';
+import { notDeletedIn } from './dots/not-deleted.js';
 
 const toItem = (row: Record<string, unknown>): InboxItem => ({
   id: String(row.id),
@@ -13,6 +14,10 @@ const toItem = (row: Record<string, unknown>): InboxItem => ({
   teamRunId: row.teamRunId === null ? null : String(row.teamRunId),
   title: String(row.title),
   text: String(row.text),
+  ...(row.news ? { news: true as const } : {}),
+  ...(row.answers
+    ? { answers: JSON.parse(String(row.answers)) as PreparedAnswer[] }
+    : {}),
   createdAt: Number(row.createdAt),
   readAt: row.readAt === null ? null : Number(row.readAt),
   archivedAt: row.archivedAt === null ? null : Number(row.archivedAt),
@@ -24,6 +29,11 @@ const toItem = (row: Record<string, unknown>): InboxItem => ({
 const OPEN = "kind='question' AND answeredAt IS NULL AND archivedAt IS NULL";
 // rowid breaks ties between items created in the same millisecond.
 const NEWEST = 'ORDER BY createdAt DESC, rowid DESC';
+/** Columns that came later, for databases from before. */
+const ADDED = {
+  news: 'INTEGER NOT NULL DEFAULT 0',
+  answers: 'TEXT',
+};
 
 export class InboxStore {
   constructor(
@@ -35,6 +45,10 @@ export class InboxStore {
       answer TEXT, answeredAt INTEGER);
       CREATE INDEX IF NOT EXISTS inbox_items_thread ON inbox_items(threadId, kind);
       CREATE INDEX IF NOT EXISTS inbox_items_open ON inbox_items(kind, archivedAt, createdAt);`);
+    const columns = db.prepare('PRAGMA table_info(inbox_items)').all();
+    for (const [name, type] of Object.entries(ADDED))
+      if (!columns.some((column) => column.name === name))
+        db.exec(`ALTER TABLE inbox_items ADD COLUMN ${name} ${type}`);
   }
 
   create(input: {
@@ -44,6 +58,8 @@ export class InboxStore {
     title: string;
     text: string;
     teamRunId?: string | null;
+    news?: boolean;
+    answers?: PreparedAnswer[];
   }): InboxItem {
     const item: InboxItem = {
       id: randomUUID(),
@@ -53,6 +69,8 @@ export class InboxStore {
       teamRunId: input.teamRunId ?? null,
       title: input.title,
       text: input.text,
+      ...(input.news ? { news: true as const } : {}),
+      ...(input.answers ? { answers: input.answers } : {}),
       createdAt: this.now(),
       readAt: null,
       archivedAt: null,
@@ -61,8 +79,8 @@ export class InboxStore {
     };
     this.db
       .prepare(
-        `INSERT INTO inbox_items(id,kind,dotId,threadId,teamRunId,title,text,createdAt,readAt,archivedAt,answer,answeredAt)
-         VALUES (?,?,?,?,?,?,?,?,NULL,NULL,NULL,NULL)`,
+        `INSERT INTO inbox_items(id,kind,dotId,threadId,teamRunId,title,text,createdAt,news,answers)
+         VALUES (?,?,?,?,?,?,?,?,?,?)`,
       )
       .run(
         item.id,
@@ -73,6 +91,8 @@ export class InboxStore {
         item.title,
         item.text,
         item.createdAt,
+        item.news ? 1 : 0,
+        item.answers ? JSON.stringify(item.answers) : null,
       );
     return item;
   }
@@ -104,16 +124,21 @@ export class InboxStore {
       .map(toItem);
   }
 
-  counts(): { questions: number; results: number; unread: number } {
+  /** `except`: the Dots whose items do not count. */
+  counts(except: readonly string[] = []): {
+    questions: number;
+    results: number;
+    unread: number;
+  } {
     const row = this.db
       .prepare(
         `SELECT
           SUM(CASE WHEN ${OPEN} THEN 1 ELSE 0 END) AS questions,
           SUM(CASE WHEN kind='result' AND archivedAt IS NULL THEN 1 ELSE 0 END) AS results,
           SUM(CASE WHEN kind='result' AND archivedAt IS NULL AND readAt IS NULL THEN 1 ELSE 0 END) AS unread
-         FROM inbox_items`,
+         FROM inbox_items WHERE dotId NOT IN (${except.map(() => '?').join(', ')})`,
       )
-      .get();
+      .get(...except);
     return {
       questions: Number(row?.questions ?? 0),
       results: Number(row?.results ?? 0),
@@ -121,11 +146,14 @@ export class InboxStore {
     };
   }
 
-  /** The open question of a thread, if any (there is at most one: ask_owner reuses it). */
+  /**
+   * The open question of a thread, if any (there is at most one: ask_owner reuses it). The owner does not
+   * see the question of a deleted Dot, so it does not count.
+   */
   openQuestion(threadId: string): InboxItem | undefined {
     const row = this.db
       .prepare(
-        `SELECT * FROM inbox_items WHERE threadId=? AND ${OPEN} ${NEWEST} LIMIT 1`,
+        `SELECT * FROM inbox_items WHERE threadId=? AND ${OPEN} AND dotId ${notDeletedIn(this.db)} ${NEWEST} LIMIT 1`,
       )
       .get(threadId);
     return row ? toItem(row) : undefined;
@@ -134,7 +162,9 @@ export class InboxStore {
   /** Threads with an open question: the scheduler skips them, like threads with a pending approval. */
   openQuestionThreadIds(): string[] {
     return this.db
-      .prepare(`SELECT DISTINCT threadId FROM inbox_items WHERE ${OPEN}`)
+      .prepare(
+        `SELECT DISTINCT threadId FROM inbox_items WHERE ${OPEN} AND dotId ${notDeletedIn(this.db)}`,
+      )
       .all()
       .map((row) => String(row.threadId));
   }
@@ -175,6 +205,19 @@ export class InboxStore {
         )
         .run(text, now, now, id).changes > 0
     );
+  }
+
+  /** Stores the answer together with what `save` writes: both, or neither when one of them fails. */
+  answerWith<T>(id: string, text: string, save: () => T): T | undefined {
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      const saved = this.answer(id, text) ? save() : undefined;
+      this.db.exec('COMMIT');
+      return saved;
+    } catch (error) {
+      this.db.exec('ROLLBACK');
+      throw error;
+    }
   }
 
   /**

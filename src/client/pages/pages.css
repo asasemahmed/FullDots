@@ -1,0 +1,204 @@
+/* A page in the panel, and its own navigation in the sidebar's column (Page.tsx). */
+.page-view {
+  animation: page-in 160ms var(--ease-out);
+}
+/* A column alone draws nothing in the panel. */
+.page-view:empty {
+  display: none;
+}
+/* Starts half visible: a page that is already loaded should not blink. */
+@keyframes page-in {
+  from {
+    opacity: 0.5;
+    transform: translateY(4px);
+  }
+}
+.top-history {
+  display: flex;
+  gap: 2px;
+}
+.chat-workspace[hidden] {
+  display: none;
+}
+@media (min-width: 701px) {
+  .template-app.app .workspace > .page-view {
+    flex: 1 1 0;
+    min-height: 0;
+    overflow: hidden auto;
+  }
+}
+
+.side-title {
+  margin: 0;
+  padding: 6px 10px 10px;
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 620;
+  letter-spacing: -0.01em;
+}
+.side-heading {
+  margin: 14px 0 2px;
+  padding: 0 10px;
+  color: var(--text-faint);
+  font-size: 12px;
+  font-weight: 560;
+}
+.side-column {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden auto;
+  scrollbar-width: thin;
+}
+.side-item,
+.sb .side-item {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 9px;
+  width: 100%;
+  min-height: 34px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 13px;
+  font-weight: 500;
+  text-align: left;
+}
+.side-item:hover:not(:disabled) {
+  background: var(--hover-veil);
+  color: var(--text);
+}
+.side-item[aria-pressed='true'],
+.sb .side-item[aria-pressed='true'],
+.side-item[aria-selected='true'],
+.sb .side-item[aria-selected='true'] {
+  background: color-mix(in srgb, var(--text) 10%, transparent);
+  color: var(--text);
+}
+.side-item:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+.side-icon {
+  display: inline-grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+}
+.side-icon .mascot.small {
+  width: 20px;
+  height: 20px;
+}
+.side-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.side-count {
+  color: var(--text-faint);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Finds one of the choices below it. */
+.side-find {
+  width: 100%;
+  height: 34px;
+  margin: 0 0 8px;
+  padding: 0 11px;
+  border: 1px solid var(--line-1);
+  border-radius: 9px;
+  background: transparent;
+  color: var(--text);
+  font-size: 13px;
+}
+.side-none {
+  margin: 0;
+  padding: 6px 10px;
+  color: var(--text-muted);
+  font-size: 12.5px;
+}
+.side-inline .side-find {
+  flex-shrink: 0;
+  width: 150px;
+  margin: 0;
+}
+
+/* The same choices as one line on the page: on phones, and while the column is closed. */
+.side-inline {
+  display: flex;
+  gap: 4px;
+  margin: 0 0 18px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.side-inline .side-heading {
+  display: none;
+}
+.side-inline .side-item {
+  flex-shrink: 0;
+  width: auto;
+  border-radius: var(--radius-pill);
+}
+
+/* What every page starts with. */
+.page-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 14px 24px;
+  margin-bottom: 24px;
+}
+.page-top h1 {
+  margin: 0;
+  font-size: 28px;
+  font-weight: 620;
+  letter-spacing: -0.03em;
+}
+.page-top p {
+  max-width: 560px;
+  margin: 6px 0 0;
+  color: var(--text-muted);
+  font-size: 14px;
+  line-height: 1.5;
+}
+/* Two or three choices side by side. */
+.page-choice {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: var(--radius-md);
+  background: var(--surface-3);
+}
+.page-choice button {
+  height: 28px;
+  padding: 0 11px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+.page-choice button[aria-pressed='true'] {
+  background: var(--surface-0);
+  box-shadow: var(--shadow-sm);
+  color: var(--text);
+}
+
+@media (max-width: 700px) {
+  .top-history {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .page-view {
+    animation: none;
+  }
+}

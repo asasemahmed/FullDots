@@ -1,0 +1,146 @@
+/* What model use costs, in "Scheduled and activity". Goes with automations.css. */
+.usage-cost {
+  display: block;
+  color: var(--text);
+}
+.model-prices {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--surface-4);
+}
+.model-prices summary {
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.model-prices-missing {
+  margin-left: 8px;
+  color: var(--text-faint);
+  font-size: 12px;
+  font-weight: 400;
+}
+.model-prices ul {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.price-row {
+  display: grid;
+  grid-template-columns: minmax(120px, 1fr) repeat(3, 84px) auto;
+  align-items: end;
+  gap: 6px 10px;
+  padding: 10px 0;
+}
+.price-model {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  column-gap: 8px;
+  min-width: 0;
+}
+.price-model small {
+  grid-column: 2;
+}
+.price-model strong {
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.price-model small,
+.price-row label > span {
+  color: var(--text-faint);
+  font-size: 12px;
+}
+.price-row label {
+  display: grid;
+  gap: 3px;
+}
+.price-row input {
+  width: 100%;
+  height: 30px;
+  padding: 0 9px;
+  border: 1px solid var(--surface-6);
+  border-radius: 8px;
+  font-size: 12.5px;
+}
+.price-row .ghost-button {
+  height: 30px;
+  padding: 0 12px;
+  border: 1px solid var(--surface-6);
+  border-radius: 8px;
+  background: var(--surface-0);
+  font-size: 12.5px;
+}
+.price-row .usage-error {
+  grid-column: 1 / -1;
+}
+/* The card of a task: what a run costs, and its limit. */
+.run-cost {
+  margin: var(--space-3) 0;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface-raised);
+  font-size: 13.5px;
+}
+.run-cost h3 {
+  margin: 0;
+  font-size: 14px;
+}
+.run-cost p {
+  margin: 4px 0 0;
+  color: var(--muted);
+}
+.run-cost form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+}
+.run-cost input,
+.run-cost select,
+.run-cost button {
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: transparent;
+  color: var(--text);
+  font-size: 12.5px;
+}
+.run-cost input {
+  width: 100px;
+}
+.run-cost select {
+  width: auto;
+  padding-right: 26px;
+}
+.run-cost button {
+  font-weight: 600;
+}
+.run-cost button:disabled {
+  opacity: 0.5;
+}
+.run-cost small,
+.run-cost form p {
+  flex-basis: 100%;
+  margin: 0;
+}
+.run-cost small {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.run-cost form p {
+  color: var(--danger);
+}
+@media (max-width: 640px) {
+  .price-row {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
+  }
+  .price-model {
+    grid-column: 1 / -1;
+  }
+}

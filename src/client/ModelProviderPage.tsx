@@ -19,6 +19,7 @@ import {
   Info,
   KeyRound,
   LoaderCircle,
+  LogIn,
   Power,
   RefreshCw,
   Search,
@@ -27,7 +28,9 @@ import {
   Zap,
   type LucideIcon,
 } from 'lucide-react';
-import { ModelLogo } from './model-logos';
+import { MakerLogo, ModelLogo, servesManyMakers } from './model-logos';
+import { PlanUsage } from './PlanUsage';
+import { useModelSignIn } from './start/useModelSignIn';
 import {
   ModelProviderRequestError,
   StatusPill,
@@ -44,6 +47,7 @@ import type {
   ModelProviderKeyKind,
   ModelProviderView,
 } from '../shared/model-presets';
+import { isComposingKey } from './composing';
 import './model-providers.css';
 
 // ---- The draft: what the form edits, and what it sends ----------------------------
@@ -82,7 +86,8 @@ export function draftFor(
       envName: view.key.envName ?? '',
       workspaceId: '',
       // A stored key that cannot be read has to be pasted again.
-      replacing: view.key.kind === 'stored' && !view.key.set,
+      replacing:
+        view.key.kind === 'stored' && !view.key.set && !view.key.signedIn,
     };
   return {
     name: preset.name,
@@ -155,7 +160,12 @@ export interface DraftProblems {
 const trimSlash = (url: string) => url.trim().replace(/\/+$/, '');
 
 /** Whether a key has to be typed: a new provider, a replacement, or switching to a stored key. */
-const needsKeyValue = (draft: ProviderDraft, view?: ModelProviderView) =>
+const needsKeyValue = (
+  draft: ProviderDraft,
+  preset: ModelPreset,
+  view?: ModelProviderView,
+) =>
+  preset.signIn !== 'only' &&
   draft.keyMode === 'stored' &&
   (!view || view.key.kind !== 'stored' || draft.replacing);
 
@@ -172,7 +182,7 @@ export function draftProblems(
     const message = baseUrlProblem(draft.baseUrl);
     if (message) problems.baseUrl = message;
   }
-  if (needsKeyValue(draft, view)) {
+  if (needsKeyValue(draft, preset, view)) {
     if (!draft.keyValue.trim())
       problems.key = preset.keyOptional
         ? 'Paste a key, or choose “No key”.'
@@ -231,6 +241,7 @@ export function patchBody(
   )
     body.baseUrl = draft.baseUrl.trim();
   const kind = view.key.kind;
+  if (preset.signIn === 'only') return body;
   if (draft.keyMode === 'stored') {
     if (kind !== 'stored' || draft.replacing) body.key = keyBody(draft);
   } else if (draft.keyMode === 'env') {
@@ -239,6 +250,75 @@ export function patchBody(
   } else if (kind !== 'none') body.key = keyBody(draft);
   Object.assign(body, extraBody(draft, preset));
   return body;
+}
+
+/** Connecting by signing in at the provider: the one way for some, the easy way for others. */
+function SignIn({
+  preset,
+  view,
+  onDone,
+}: {
+  preset: ModelPreset;
+  view?: ModelProviderView;
+  onDone: (providerId: string) => Promise<void>;
+}) {
+  const { state, start, cancel } = useModelSignIn(onDone);
+  const again = !!view?.key.set;
+  const signedIn = again && !!view?.key.signedIn;
+  return (
+    <>
+      <div className="mp-test-row">
+        {signedIn && (
+          <span className="cs-muted">
+            Signed in{view?.key.account && ` as ${view.key.account}`}
+          </span>
+        )}
+        <button
+          type="button"
+          className={`cs-btn ${again ? 'cs-btn-sm' : 'cs-btn-primary'}`}
+          disabled={state.phase === 'waiting'}
+          onClick={() => void start(preset.id, view?.id)}
+        >
+          <LogIn size={15} aria-hidden="true" />
+          {signedIn
+            ? 'Sign in again'
+            : again
+              ? 'Sign in instead'
+              : `Continue with ${preset.name}`}
+        </button>
+        {state.phase === 'waiting' && (
+          <button type="button" className="cs-linkbtn" onClick={cancel}>
+            Cancel
+          </button>
+        )}
+      </div>
+      {state.phase === 'waiting' && (
+        <p className="cs-muted" role="status">
+          Finish in the {preset.name} window.{' '}
+          {state.code && (
+            <>
+              It has to show the code <strong>{state.code}</strong>.{' '}
+            </>
+          )}
+          {state.url && (
+            <a
+              className="cs-link"
+              href={state.url}
+              target="_blank"
+              rel="noreferrer noopener"
+            >
+              No window? Open it here
+            </a>
+          )}
+        </p>
+      )}
+      {state.phase === 'failed' && (
+        <p className="cn-problems" role="alert">
+          {state.error}
+        </p>
+      )}
+    </>
+  );
 }
 
 // ---- Page types --------------------------------------------------------------------
@@ -904,6 +984,21 @@ function ProviderForm(
     if (mounted.current) setDefaultBusy('');
   };
 
+  const signInOnly = preset.signIn === 'only';
+  const withSignIn =
+    !signInOnly && !!view?.key.signedIn && draft.keyMode === 'stored';
+  const signedIn = async (providerId: string) => {
+    const { providers } = await providerRequest<{
+      providers: ModelProviderView[];
+    }>('/model-providers');
+    const next = providers.find((item) => item.id === providerId);
+    if (!next) return;
+    onSaved(next);
+    setDraft(draftFor(next, preset));
+    // A provider that was open already has its models looked up anew.
+    if (view) void loadModels(providerId, true);
+  };
+
   const title = view?.name ?? preset.name;
   const status = view ? providerStatus(view, preset) : undefined;
   const subtitle = view
@@ -960,7 +1055,7 @@ function ProviderForm(
   return (
     <>
       <header className="cs-head">
-        <ModelLogo presetId={view?.presetId ?? preset.id} size={56} />
+        <ModelLogo presetId={view?.presetId ?? preset.id} size={48} />
         <div className="cs-head-id">
           <div className="cs-title-row">
             <h3 className="cs-title" id={titleId}>
@@ -1003,560 +1098,619 @@ function ProviderForm(
       )}
 
       {!readOnly && (
-        <Step n={1} title="API key">
-          <ChoiceGroup
-            name={`${uid}-key`}
-            label="How to provide the key"
-            value={draft.keyMode}
-            choices={keyChoices}
-            onChange={(mode) =>
-              set({
-                keyMode: mode,
-                ...(mode === 'env' && !draft.envName
-                  ? { envName: suggestEnvName(preset) }
-                  : {}),
-              })
-            }
-          />
-          {draft.keyMode === 'stored' &&
-            (hasSavedKey ? (
-              <div className="mp-keyrow">
-                <code
-                  className="mp-masked"
-                  aria-label="Saved key, last four characters"
+        <Step
+          n={1}
+          title={
+            signInOnly
+              ? 'Account'
+              : preset.signIn
+                ? 'Account or API key'
+                : 'API key'
+          }
+        >
+          {preset.signIn && (
+            <SignIn
+              preset={preset}
+              {...(view ? { view } : {})}
+              onDone={signedIn}
+            />
+          )}
+          {preset.planUsage && view && usable && (
+            <PlanUsage key={view.updatedAt} providerId={view.id} />
+          )}
+          {withSignIn && !draft.replacing && (
+            <button
+              type="button"
+              className="cs-linkbtn mp-keep"
+              onClick={() => set({ replacing: true, keyValue: '' })}
+            >
+              Use an API key instead
+            </button>
+          )}
+          {!signInOnly && !(withSignIn && !draft.replacing) && (
+            <>
+              <ChoiceGroup
+                name={`${uid}-key`}
+                label="How to provide the key"
+                value={draft.keyMode}
+                choices={keyChoices}
+                onChange={(mode) =>
+                  set({
+                    keyMode: mode,
+                    ...(mode === 'env' && !draft.envName
+                      ? { envName: suggestEnvName(preset) }
+                      : {}),
+                  })
+                }
+              />
+              {draft.keyMode === 'stored' &&
+                (hasSavedKey ? (
+                  <div className="mp-keyrow">
+                    <code
+                      className="mp-masked"
+                      aria-label="Saved key, last four characters"
+                    >
+                      •••• {view?.key.last4 ?? ''}
+                    </code>
+                    <span className="cn-pill cn-pill-ok">
+                      <Check size={12} strokeWidth={2.4} aria-hidden="true" />
+                      Saved
+                    </span>
+                    <button
+                      type="button"
+                      className="cs-btn cs-btn-sm"
+                      onClick={() => set({ replacing: true, keyValue: '' })}
+                    >
+                      Replace key
+                    </button>
+                  </div>
+                ) : (
+                  <Field
+                    id={`${uid}-key-input`}
+                    label={view ? 'New API key' : 'API key'}
+                    aside={
+                      preset.keysUrl && (
+                        <a
+                          className="cs-link"
+                          href={preset.keysUrl}
+                          target="_blank"
+                          rel="noreferrer noopener"
+                        >
+                          Get a key{' '}
+                          <ExternalLink size={12} aria-hidden="true" />
+                        </a>
+                      )
+                    }
+                    warning={keyWarning}
+                    error={live.key ?? keyLive}
+                    hint="Pasted keys are encrypted here and never shown again."
+                  >
+                    <div className="mp-secret">
+                      <input
+                        id={`${uid}-key-input`}
+                        className="cs-input mp-secret-input"
+                        type={showKey ? 'text' : 'password'}
+                        value={draft.keyValue}
+                        placeholder={
+                          preset.keyHint
+                            ? `${preset.keyHint.prefix[0]}…`
+                            : 'Paste your key'
+                        }
+                        autoComplete="off"
+                        spellCheck={false}
+                        autoCapitalize="off"
+                        data-lpignore="true"
+                        data-1p-ignore="true"
+                        aria-invalid={!!(live.key ?? keyLive) || undefined}
+                        onChange={(event) =>
+                          set({ keyValue: event.target.value })
+                        }
+                      />
+                      <button
+                        type="button"
+                        className="mp-eye"
+                        aria-label={showKey ? 'Hide key' : 'Show key'}
+                        aria-pressed={showKey}
+                        onClick={() => setShowKey(!showKey)}
+                      >
+                        {showKey ? (
+                          <EyeOff size={16} aria-hidden="true" />
+                        ) : (
+                          <Eye size={16} aria-hidden="true" />
+                        )}
+                      </button>
+                    </div>
+                    {view?.key.kind === 'stored' && view.key.set && (
+                      <button
+                        type="button"
+                        className="cs-linkbtn mp-keep"
+                        onClick={() => set({ replacing: false, keyValue: '' })}
+                      >
+                        Keep the {withSignIn ? 'sign-in' : 'saved key'}
+                      </button>
+                    )}
+                  </Field>
+                ))}
+              {draft.keyMode === 'env' && (
+                <Field
+                  id={`${uid}-env`}
+                  label="Variable name"
+                  error={live.envName ?? envLive}
+                  hint={
+                    <>
+                      FullDots reads this variable from the server’s{' '}
+                      <code>.env</code> each time it calls the provider, so add
+                      the line there and restart. Only the name is saved.
+                    </>
+                  }
                 >
-                  •••• {view?.key.last4 ?? ''}
-                </code>
-                <span className="cn-pill cn-pill-ok">
-                  <Check size={12} strokeWidth={2.4} aria-hidden="true" />
-                  Saved
-                </span>
-                <button
-                  type="button"
-                  className="cs-btn cs-btn-sm"
-                  onClick={() => set({ replacing: true, keyValue: '' })}
-                >
-                  Replace key
-                </button>
-              </div>
-            ) : (
-              <Field
-                id={`${uid}-key-input`}
-                label={view ? 'New API key' : 'API key'}
-                aside={
-                  preset.keysUrl && (
+                  <div className="cs-with-pill">
+                    <input
+                      id={`${uid}-env`}
+                      className="cs-input mp-mono-input"
+                      value={draft.envName}
+                      placeholder={suggestEnvName(preset)}
+                      spellCheck={false}
+                      autoComplete="off"
+                      autoCapitalize="characters"
+                      aria-invalid={!!(live.envName ?? envLive) || undefined}
+                      onChange={(event) =>
+                        set({
+                          envName: event.target.value
+                            .toUpperCase()
+                            .replace(/\s+/g, '_'),
+                        })
+                      }
+                    />
+                    {envVarSet === true && (
+                      <span className="cn-pill cn-pill-ok cn-set">
+                        <Check size={12} strokeWidth={2.4} aria-hidden="true" />{' '}
+                        Set
+                      </span>
+                    )}
+                    {envVarSet === false && (
+                      <span className="cn-pill cn-pill-warn cn-unset">
+                        Not set
+                      </span>
+                    )}
+                  </div>
+                  {preset.keysUrl && (
                     <a
-                      className="cs-link"
+                      className="cs-link mp-keep"
                       href={preset.keysUrl}
                       target="_blank"
                       rel="noreferrer noopener"
                     >
                       Get a key <ExternalLink size={12} aria-hidden="true" />
                     </a>
-                  )
-                }
-                warning={keyWarning}
-                error={live.key ?? keyLive}
-                hint="Pasted keys are encrypted here and never shown again."
-              >
-                <div className="mp-secret">
-                  <input
-                    id={`${uid}-key-input`}
-                    className="cs-input mp-secret-input"
-                    type={showKey ? 'text' : 'password'}
-                    value={draft.keyValue}
-                    placeholder={
-                      preset.keyHint
-                        ? `${preset.keyHint.prefix[0]}…`
-                        : 'Paste your key'
-                    }
-                    autoComplete="off"
-                    spellCheck={false}
-                    autoCapitalize="off"
-                    data-lpignore="true"
-                    data-1p-ignore="true"
-                    aria-invalid={!!(live.key ?? keyLive) || undefined}
-                    onChange={(event) => set({ keyValue: event.target.value })}
-                  />
-                  <button
-                    type="button"
-                    className="mp-eye"
-                    aria-label={showKey ? 'Hide key' : 'Show key'}
-                    aria-pressed={showKey}
-                    onClick={() => setShowKey(!showKey)}
-                  >
-                    {showKey ? (
-                      <EyeOff size={16} aria-hidden="true" />
-                    ) : (
-                      <Eye size={16} aria-hidden="true" />
-                    )}
-                  </button>
-                </div>
-                {view?.key.kind === 'stored' && view.key.set && (
-                  <button
-                    type="button"
-                    className="cs-linkbtn mp-keep"
-                    onClick={() => set({ replacing: false, keyValue: '' })}
-                  >
-                    Keep the saved key
-                  </button>
-                )}
-              </Field>
-            ))}
-          {draft.keyMode === 'env' && (
-            <Field
-              id={`${uid}-env`}
-              label="Variable name"
-              error={live.envName ?? envLive}
-              hint={
-                <>
-                  FullDots reads this variable from the server’s{' '}
-                  <code>.env</code> each time it calls the provider, so add the
-                  line there and restart. Only the name is saved.
-                </>
-              }
-            >
-              <div className="cs-with-pill">
-                <input
-                  id={`${uid}-env`}
-                  className="cs-input mp-mono-input"
-                  value={draft.envName}
-                  placeholder={suggestEnvName(preset)}
-                  spellCheck={false}
-                  autoComplete="off"
-                  autoCapitalize="characters"
-                  aria-invalid={!!(live.envName ?? envLive) || undefined}
-                  onChange={(event) =>
-                    set({
-                      envName: event.target.value
-                        .toUpperCase()
-                        .replace(/\s+/g, '_'),
-                    })
-                  }
-                />
-                {envVarSet === true && (
-                  <span className="cn-pill cn-pill-ok cn-set">
-                    <Check size={12} strokeWidth={2.4} aria-hidden="true" /> Set
-                  </span>
-                )}
-                {envVarSet === false && (
-                  <span className="cn-pill cn-pill-warn cn-unset">Not set</span>
-                )}
-              </div>
-              {preset.keysUrl && (
-                <a
-                  className="cs-link mp-keep"
-                  href={preset.keysUrl}
-                  target="_blank"
-                  rel="noreferrer noopener"
-                >
-                  Get a key <ExternalLink size={12} aria-hidden="true" />
-                </a>
+                  )}
+                </Field>
               )}
-            </Field>
-          )}
-          {draft.keyMode === 'none' && (
-            <p className="cs-muted">
-              No key is sent. That is right for a program running on this
-              computer; a hosted service will refuse the request.
-            </p>
+              {draft.keyMode === 'none' && (
+                <p className="cs-muted">
+                  No key is sent. That is right for a program running on this
+                  computer; a hosted service will refuse the request.
+                </p>
+              )}
+            </>
           )}
         </Step>
       )}
 
-      <Step n={readOnly ? 1 : 2} title="Connection">
-        {!readOnly && (
-          <Field
-            id={`${uid}-name`}
-            label="Name"
-            error={live.name}
-            hint="Shown in lists and in each Dot’s model choice."
-          >
-            <input
-              id={`${uid}-name`}
-              className="cs-input"
-              value={draft.name}
-              maxLength={60}
-              autoComplete="off"
-              aria-invalid={!!live.name || undefined}
-              onChange={(event) => set({ name: event.target.value })}
-            />
-          </Field>
-        )}
-        <Field
-          id={`${uid}-url`}
-          label="Base URL"
-          error={readOnly ? undefined : (live.baseUrl ?? urlLive)}
-          hint={
-            readOnly || !urlEditable
-              ? `Fixed for ${preset.name}.`
-              : preset.local
-                ? 'Usually http://localhost, where the program listens.'
-                : 'The address your server answers on, ending in /v1 for most.'
-          }
-        >
-          <input
-            id={`${uid}-url`}
-            className="cs-input mp-mono-input"
-            value={readOnly ? (view?.baseUrl ?? '') : draft.baseUrl}
-            readOnly={readOnly || !urlEditable}
-            placeholder="https://api.example.com/v1"
-            spellCheck={false}
-            autoComplete="off"
-            inputMode="url"
-            aria-invalid={
-              (!readOnly && !!(live.baseUrl ?? urlLive)) || undefined
-            }
-            onChange={(event) => set({ baseUrl: event.target.value })}
-          />
-        </Field>
-        {workspaceField && !readOnly && (
-          <Field
-            id={`${uid}-ws`}
-            label={workspaceField.label}
-            hint={
-              view
-                ? 'Only for keys that belong to several workspaces. Leave blank to keep the current setting.'
-                : 'Only for keys that belong to several workspaces.'
-            }
-          >
-            <input
-              id={`${uid}-ws`}
-              className="cs-input mp-mono-input"
-              value={draft.workspaceId}
-              maxLength={200}
-              spellCheck={false}
-              autoComplete="off"
-              onChange={(event) => set({ workspaceId: event.target.value })}
-            />
-          </Field>
-        )}
-      </Step>
-
-      <Step n={readOnly ? 2 : 3} title="Test">
-        {creating ? (
-          <p className="cs-muted">
-            FullDots tests the connection as soon as you add the provider.
-          </p>
-        ) : (
-          <>
-            <div className="mp-test-row">
-              <button
-                type="button"
-                className="cs-btn"
-                disabled={test.phase === 'busy' || dirty || !view?.enabled}
-                onClick={() => id && void runTest(id)}
+      {/* Before a sign-in there is nothing to name, test or list. */}
+      {!(creating && signInOnly) && (
+        <>
+          <Step n={readOnly ? 1 : 2} title="Connection">
+            {!readOnly && (
+              <Field
+                id={`${uid}-name`}
+                label="Name"
+                error={live.name}
+                hint="Shown in lists and in each Dot’s model choice."
               >
-                {test.phase === 'busy' ? (
-                  <>
-                    <LoaderCircle
-                      size={15}
-                      className="cx-spin"
-                      aria-hidden="true"
-                    />
-                    Testing…
-                  </>
-                ) : (
-                  <>
-                    <Zap size={15} aria-hidden="true" />
-                    Test connection
-                  </>
-                )}
-              </button>
-              {dirty && (
-                <span className="cs-muted">
-                  Save your changes first, then test.
-                </span>
-              )}
-              {!view?.enabled && !dirty && (
-                <span className="cs-muted">
-                  Turn the provider on to test it.
-                </span>
-              )}
-            </div>
-            {test.phase === 'done' && (
-              <Banner
-                tone={test.result.ok ? 'ok' : 'bad'}
-                icon={
-                  test.result.ok ? (
-                    <CircleCheck size={18} />
-                  ) : (
-                    <CircleAlert size={18} />
-                  )
-                }
-                role="status"
-              >
-                <strong className="mp-test-result">
-                  {testSummary(test.result)}
-                </strong>
-              </Banner>
-            )}
-            {test.phase === 'failed' && (
-              <Banner tone="bad" icon={<CircleAlert size={18} />} role="status">
-                <strong className="mp-test-result">{test.message}</strong>
-              </Banner>
-            )}
-          </>
-        )}
-      </Step>
-
-      <Step n={readOnly ? 3 : 4} title="Models">
-        {creating ? (
-          <p className="cs-muted">
-            The models this provider offers appear here once it is added.
-          </p>
-        ) : !usable && models.phase !== 'ready' ? (
-          <p className="cs-muted">
-            {view?.enabled
-              ? 'Add a working key to see the models.'
-              : 'Turn the provider on to see its models.'}
-          </p>
-        ) : (
-          <>
-            <div className="mp-models-bar">
-              <div className="cg-search mp-models-search">
-                <Search size={15} aria-hidden="true" />
                 <input
-                  type="search"
-                  className="mp-models-input"
-                  value={query}
-                  placeholder="Search models"
-                  aria-label="Search models"
+                  id={`${uid}-name`}
+                  className="cs-input"
+                  value={draft.name}
+                  maxLength={60}
                   autoComplete="off"
-                  spellCheck={false}
-                  onChange={(event) => setQuery(event.target.value)}
+                  aria-invalid={!!live.name || undefined}
+                  onChange={(event) => set({ name: event.target.value })}
                 />
-              </div>
-              <button
-                type="button"
-                className="cs-btn cs-btn-sm"
-                disabled={models.phase === 'loading' || !id}
-                onClick={() => id && void loadModels(id, true)}
+              </Field>
+            )}
+            <Field
+              id={`${uid}-url`}
+              label="Base URL"
+              error={readOnly ? undefined : (live.baseUrl ?? urlLive)}
+              hint={
+                readOnly || !urlEditable
+                  ? `Fixed for ${preset.name}.`
+                  : preset.local
+                    ? 'Usually http://localhost, where the program listens.'
+                    : 'The address your server answers on, ending in /v1 for most.'
+              }
+            >
+              <input
+                id={`${uid}-url`}
+                className="cs-input mp-mono-input"
+                value={readOnly ? (view?.baseUrl ?? '') : draft.baseUrl}
+                readOnly={readOnly || !urlEditable}
+                placeholder="https://api.example.com/v1"
+                spellCheck={false}
+                autoComplete="off"
+                inputMode="url"
+                aria-invalid={
+                  (!readOnly && !!(live.baseUrl ?? urlLive)) || undefined
+                }
+                onChange={(event) => set({ baseUrl: event.target.value })}
+              />
+            </Field>
+            {workspaceField && !readOnly && (
+              <Field
+                id={`${uid}-ws`}
+                label={workspaceField.label}
+                hint={
+                  view
+                    ? 'Only for keys that belong to several workspaces. Leave blank to keep the current setting.'
+                    : 'Only for keys that belong to several workspaces.'
+                }
               >
-                <RefreshCw
-                  size={13}
-                  className={models.phase === 'loading' ? 'cx-spin' : undefined}
-                  aria-hidden="true"
+                <input
+                  id={`${uid}-ws`}
+                  className="cs-input mp-mono-input"
+                  value={draft.workspaceId}
+                  maxLength={200}
+                  spellCheck={false}
+                  autoComplete="off"
+                  onChange={(event) => set({ workspaceId: event.target.value })}
                 />
-                Refresh
-              </button>
-            </div>
-            {models.phase === 'loading' && (
-              <p className="cs-muted" role="status">
-                Loading models…
-              </p>
+              </Field>
             )}
-            {models.phase === 'failed' && (
-              <p className="cn-problems" role="alert">
-                {models.message}
+          </Step>
+
+          <Step n={readOnly ? 2 : 3} title="Test">
+            {creating ? (
+              <p className="cs-muted">
+                FullDots tests the connection as soon as you add the provider.
               </p>
-            )}
-            {models.phase === 'ready' && models.result.error && (
-              <p className="cs-muted mp-list-error" role="status">
-                {models.result.error} You can still type a model id below, or in
-                a Dot’s Model field.
-              </p>
-            )}
-            {models.phase === 'ready' && (
+            ) : (
               <>
-                <p className="cs-muted" role="status">
-                  {modelList.length}{' '}
-                  {modelList.length === 1 ? 'model' : 'models'}
-                  {models.result.stale ? ' (from an earlier fetch)' : ''}
-                  {query.trim() ? `, ${shownModels.length} match` : ''}
-                </p>
-                {shownModels.length > 0 && (
-                  <ul className="mp-models" aria-label="Models">
-                    {shownModels.slice(0, MODEL_ROW_LIMIT).map((model) => {
-                      const isDefault =
-                        defaultModel?.providerId === id &&
-                        defaultModel?.model === model.id;
-                      const context = formatContext(model.contextLength);
-                      return (
-                        <li className="mp-model" key={model.id}>
-                          <span className="mp-model-id">
-                            <strong title={model.id}>
-                              {model.name && model.name !== model.id
-                                ? model.name
-                                : model.id}
-                            </strong>
-                            {model.name && model.name !== model.id && (
-                              <small className="mp-mono">{model.id}</small>
-                            )}
-                          </span>
-                          {model.tools === true && (
-                            <span className="mp-chip mp-chip-ok">Tools</span>
-                          )}
-                          {model.tools === false && (
-                            <span
-                              className="mp-chip mp-chip-warn"
-                              title="No tool support: a Dot cannot use connectors or save pages with it."
-                            >
-                              No tools
-                            </span>
-                          )}
-                          {context && (
-                            <span className="mp-chip">{context}</span>
-                          )}
-                          <label className="cs-hint">
-                            <input
-                              type="checkbox"
-                              aria-label={`Image input for ${model.id}`}
-                              checked={getModelImageFlag(model.id)}
-                              disabled={
-                                !!savingImages[model.id] || !id || !imagesLoaded
-                              }
-                              onChange={(event) =>
-                                void toggleImage(model.id, event.target.checked)
-                              }
-                            />
-                            <span>Images</span>
-                          </label>
-                          {imageErrors[model.id] && (
-                            <span className="cs-hint-bad" role="alert">
-                              {imageErrors[model.id]}
-                            </span>
-                          )}
-                          {imageSuccess[model.id] && (
-                            <span className="cs-hint" role="status">
-                              Saved
-                            </span>
-                          )}
-                          {isDefault ? (
-                            <span className="mp-badge mp-badge-default">
-                              <Star size={11} aria-hidden="true" />
-                              Default
-                            </span>
-                          ) : (
-                            <button
-                              type="button"
-                              className="cs-btn cs-btn-sm"
-                              disabled={!!defaultBusy || !usable}
-                              onClick={() => void setDefault(model.id)}
-                            >
-                              {defaultBusy === model.id
-                                ? 'Setting…'
-                                : 'Set as default'}
-                            </button>
-                          )}
-                        </li>
-                      );
-                    })}
-                  </ul>
-                )}
-                <p className="cs-hint">
-                  Enable only for models that accept images. Off by default.
-                  Needed for Full desktop.
-                </p>
-                {shownModels.length > MODEL_ROW_LIMIT && (
-                  <p className="cs-muted">
-                    Showing {MODEL_ROW_LIMIT} of {shownModels.length}. Type to
-                    narrow the list.
-                  </p>
-                )}
-                {modelList.length > 0 && shownModels.length === 0 && (
-                  <p className="cs-muted">No model matches.</p>
-                )}
-              </>
-            )}
-            {(usable || readOnly) && (
-              <div className="mp-manual">
-                <label className="cs-label" htmlFor={`${uid}-manual`}>
-                  Not in the list? Type a model id
-                </label>
-                <div className="mp-manual-row">
-                  <input
-                    id={`${uid}-manual`}
-                    className="cs-input mp-mono-input"
-                    value={manualId}
-                    maxLength={200}
-                    placeholder="llama-3.3-70b-versatile"
-                    spellCheck={false}
-                    autoComplete="off"
-                    aria-invalid={
-                      (manualTouched && !!manualProblem) || undefined
-                    }
-                    onChange={(event) =>
-                      handleManualIdChange(event.target.value)
-                    }
-                    onKeyDown={(event) => {
-                      if (event.key === 'Enter') {
-                        event.preventDefault();
-                        setManualTouched(true);
-                        if (usable && !manualProblem)
-                          void setDefault(manualId.trim());
-                      }
-                    }}
-                  />
+                <div className="mp-test-row">
                   <button
                     type="button"
                     className="cs-btn"
-                    disabled={!!defaultBusy || !usable}
-                    onClick={() => {
-                      setManualTouched(true);
-                      if (usable && !manualProblem)
-                        void setDefault(manualId.trim());
-                    }}
+                    disabled={test.phase === 'busy' || dirty || !view?.enabled}
+                    onClick={() => id && void runTest(id)}
                   >
-                    Set as default
+                    {test.phase === 'busy' ? (
+                      <>
+                        <LoaderCircle
+                          size={15}
+                          className="cx-spin"
+                          aria-hidden="true"
+                        />
+                        Testing…
+                      </>
+                    ) : (
+                      <>
+                        <Zap size={15} aria-hidden="true" />
+                        Test connection
+                      </>
+                    )}
                   </button>
+                  {dirty && (
+                    <span className="cs-muted">
+                      Save your changes first, then test.
+                    </span>
+                  )}
+                  {!view?.enabled && !dirty && (
+                    <span className="cs-muted">
+                      Turn the provider on to test it.
+                    </span>
+                  )}
                 </div>
-                {manualTouched && manualProblem && (
-                  <p className="cs-hint cs-hint-bad">{manualProblem}</p>
+                {test.phase === 'done' && (
+                  <Banner
+                    tone={test.result.ok ? 'ok' : 'bad'}
+                    icon={
+                      test.result.ok ? (
+                        <CircleCheck size={18} />
+                      ) : (
+                        <CircleAlert size={18} />
+                      )
+                    }
+                    role="status"
+                  >
+                    <strong className="mp-test-result">
+                      {testSummary(test.result)}
+                    </strong>
+                  </Banner>
                 )}
-                <div className="mp-manual-row">
-                  <label className="cs-hint">
+                {test.phase === 'failed' && (
+                  <Banner
+                    tone="bad"
+                    icon={<CircleAlert size={18} />}
+                    role="status"
+                  >
+                    <strong className="mp-test-result">{test.message}</strong>
+                  </Banner>
+                )}
+              </>
+            )}
+          </Step>
+
+          <Step n={readOnly ? 3 : 4} title="Models">
+            {creating ? (
+              <p className="cs-muted">
+                The models this provider offers appear here once it is added.
+              </p>
+            ) : !usable && models.phase !== 'ready' ? (
+              <p className="cs-muted">
+                {view?.enabled
+                  ? 'Add a working key to see the models.'
+                  : 'Turn the provider on to see its models.'}
+              </p>
+            ) : (
+              <>
+                <div className="mp-models-bar">
+                  <div className="cg-search mp-models-search">
+                    <Search size={15} aria-hidden="true" />
                     <input
-                      type="checkbox"
-                      aria-label="Image input"
-                      checked={manualImages}
-                      disabled={
-                        manualSaving ||
-                        !imagesLoaded ||
-                        !manualId.trim() ||
-                        !!manualProblem ||
-                        !id
-                      }
-                      onChange={(event) =>
-                        setManualImages(event.target.checked)
-                      }
+                      type="search"
+                      className="mp-models-input"
+                      value={query}
+                      placeholder="Search models"
+                      aria-label="Search models"
+                      autoComplete="off"
+                      spellCheck={false}
+                      onChange={(event) => setQuery(event.target.value)}
                     />
-                    <span>Image input</span>
-                  </label>
+                  </div>
                   <button
                     type="button"
                     className="cs-btn cs-btn-sm"
-                    disabled={
-                      manualSaving ||
-                      !imagesLoaded ||
-                      !manualId.trim() ||
-                      !!manualProblem ||
-                      !id
-                    }
-                    onClick={() => void saveManualImage()}
+                    disabled={models.phase === 'loading' || !id}
+                    onClick={() => id && void loadModels(id, true)}
                   >
-                    {manualSaving ? 'Saving…' : 'Save image setting'}
+                    <RefreshCw
+                      size={13}
+                      className={
+                        models.phase === 'loading' ? 'cx-spin' : undefined
+                      }
+                      aria-hidden="true"
+                    />
+                    Refresh
                   </button>
-                  {manualImageError && (
-                    <span className="cs-hint-bad" role="alert">
-                      {manualImageError}
-                    </span>
-                  )}
-                  {manualImageSuccess && (
-                    <span className="cs-hint" role="status">
-                      Saved
-                    </span>
-                  )}
                 </div>
-                <p className="cs-hint">
-                  Enable only for models that accept images. Off by default.
-                  Needed for Full desktop.
-                </p>
-              </div>
+                {models.phase === 'loading' && (
+                  <p className="cs-muted" role="status">
+                    Loading models…
+                  </p>
+                )}
+                {models.phase === 'failed' && (
+                  <p className="cn-problems" role="alert">
+                    {models.message}
+                  </p>
+                )}
+                {models.phase === 'ready' && models.result.error && (
+                  <p className="cs-muted mp-list-error" role="status">
+                    {models.result.error} You can still type a model id below,
+                    or in a Dot’s Model field.
+                  </p>
+                )}
+                {models.phase === 'ready' && (
+                  <>
+                    <p className="cs-muted" role="status">
+                      {modelList.length}{' '}
+                      {modelList.length === 1 ? 'model' : 'models'}
+                      {models.result.stale ? ' (from an earlier fetch)' : ''}
+                      {query.trim() ? `, ${shownModels.length} match` : ''}
+                    </p>
+                    {shownModels.length > 0 && (
+                      <ul className="mp-models" aria-label="Models">
+                        {shownModels.slice(0, MODEL_ROW_LIMIT).map((model) => {
+                          const isDefault =
+                            defaultModel?.providerId === id &&
+                            defaultModel?.model === model.id;
+                          const context = formatContext(model.contextLength);
+                          return (
+                            <li className="mp-model" key={model.id}>
+                              {servesManyMakers(preset.id) && (
+                                <MakerLogo model={model.id} />
+                              )}
+                              <span className="mp-model-id">
+                                <strong title={model.id}>
+                                  {model.name && model.name !== model.id
+                                    ? model.name
+                                    : model.id}
+                                </strong>
+                                {model.name && model.name !== model.id && (
+                                  <small className="mp-mono">{model.id}</small>
+                                )}
+                              </span>
+                              {model.tools === true && (
+                                <span className="mp-chip mp-chip-ok">
+                                  Tools
+                                </span>
+                              )}
+                              {model.tools === false && (
+                                <span
+                                  className="mp-chip mp-chip-warn"
+                                  title="No tool support: a Dot cannot use connectors or save pages with it."
+                                >
+                                  No tools
+                                </span>
+                              )}
+                              {context && (
+                                <span className="mp-chip">{context}</span>
+                              )}
+                              <label className="cs-hint">
+                                <input
+                                  type="checkbox"
+                                  aria-label={`Image input for ${model.id}`}
+                                  checked={getModelImageFlag(model.id)}
+                                  disabled={
+                                    !!savingImages[model.id] ||
+                                    !id ||
+                                    !imagesLoaded
+                                  }
+                                  onChange={(event) =>
+                                    void toggleImage(
+                                      model.id,
+                                      event.target.checked,
+                                    )
+                                  }
+                                />
+                                <span>Images</span>
+                              </label>
+                              {imageErrors[model.id] && (
+                                <span className="cs-hint-bad" role="alert">
+                                  {imageErrors[model.id]}
+                                </span>
+                              )}
+                              {imageSuccess[model.id] && (
+                                <span className="cs-hint" role="status">
+                                  Saved
+                                </span>
+                              )}
+                              {isDefault ? (
+                                <span className="mp-badge mp-badge-default">
+                                  <Star size={11} aria-hidden="true" />
+                                  Default
+                                </span>
+                              ) : (
+                                <button
+                                  type="button"
+                                  className="cs-btn cs-btn-sm"
+                                  disabled={!!defaultBusy || !usable}
+                                  onClick={() => void setDefault(model.id)}
+                                >
+                                  {defaultBusy === model.id
+                                    ? 'Setting…'
+                                    : 'Set as default'}
+                                </button>
+                              )}
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    )}
+                    <p className="cs-hint">
+                      Enable only for models that accept images. Off by default.
+                      Needed for Full desktop.
+                    </p>
+                    {shownModels.length > MODEL_ROW_LIMIT && (
+                      <p className="cs-muted">
+                        Showing {MODEL_ROW_LIMIT} of {shownModels.length}. Type
+                        to narrow the list.
+                      </p>
+                    )}
+                    {modelList.length > 0 && shownModels.length === 0 && (
+                      <p className="cs-muted">No model matches.</p>
+                    )}
+                  </>
+                )}
+                {(usable || readOnly) && (
+                  <div className="mp-manual">
+                    <label className="cs-label" htmlFor={`${uid}-manual`}>
+                      Not in the list? Type a model id
+                    </label>
+                    <div className="mp-manual-row">
+                      <input
+                        id={`${uid}-manual`}
+                        className="cs-input mp-mono-input"
+                        value={manualId}
+                        maxLength={200}
+                        placeholder="llama-3.3-70b-versatile"
+                        spellCheck={false}
+                        autoComplete="off"
+                        aria-invalid={
+                          (manualTouched && !!manualProblem) || undefined
+                        }
+                        onChange={(event) =>
+                          handleManualIdChange(event.target.value)
+                        }
+                        onKeyDown={(event) => {
+                          if (event.key === 'Enter' && !isComposingKey(event)) {
+                            event.preventDefault();
+                            setManualTouched(true);
+                            if (usable && !manualProblem)
+                              void setDefault(manualId.trim());
+                          }
+                        }}
+                      />
+                      <button
+                        type="button"
+                        className="cs-btn"
+                        disabled={!!defaultBusy || !usable}
+                        onClick={() => {
+                          setManualTouched(true);
+                          if (usable && !manualProblem)
+                            void setDefault(manualId.trim());
+                        }}
+                      >
+                        Set as default
+                      </button>
+                    </div>
+                    {manualTouched && manualProblem && (
+                      <p className="cs-hint cs-hint-bad">{manualProblem}</p>
+                    )}
+                    <div className="mp-manual-row">
+                      <label className="cs-hint">
+                        <input
+                          type="checkbox"
+                          aria-label="Image input"
+                          checked={manualImages}
+                          disabled={
+                            manualSaving ||
+                            !imagesLoaded ||
+                            !manualId.trim() ||
+                            !!manualProblem ||
+                            !id
+                          }
+                          onChange={(event) =>
+                            setManualImages(event.target.checked)
+                          }
+                        />
+                        <span>Image input</span>
+                      </label>
+                      <button
+                        type="button"
+                        className="cs-btn cs-btn-sm"
+                        disabled={
+                          manualSaving ||
+                          !imagesLoaded ||
+                          !manualId.trim() ||
+                          !!manualProblem ||
+                          !id
+                        }
+                        onClick={() => void saveManualImage()}
+                      >
+                        {manualSaving ? 'Saving…' : 'Save image setting'}
+                      </button>
+                      {manualImageError && (
+                        <span className="cs-hint-bad" role="alert">
+                          {manualImageError}
+                        </span>
+                      )}
+                      {manualImageSuccess && (
+                        <span className="cs-hint" role="status">
+                          Saved
+                        </span>
+                      )}
+                    </div>
+                    <p className="cs-hint">
+                      Enable only for models that accept images. Off by default.
+                      Needed for Full desktop.
+                    </p>
+                  </div>
+                )}
+              </>
             )}
-          </>
-        )}
-      </Step>
+          </Step>
+        </>
+      )}
 
       {manageError && (
         <p className="cn-problems" role="alert">
@@ -1618,31 +1772,33 @@ function ProviderForm(
             <button type="button" className="cs-btn" onClick={onClose}>
               Cancel
             </button>
-            <button
-              type="button"
-              className="cs-btn cs-btn-primary"
-              data-primary
-              disabled={saving || (!creating && !dirty)}
-              onClick={() => void save()}
-            >
-              {saving ? (
-                <>
-                  <LoaderCircle
-                    size={16}
-                    className="cx-spin"
-                    aria-hidden="true"
-                  />
-                  Saving…
-                </>
-              ) : creating ? (
-                <>
-                  <Power size={16} aria-hidden="true" />
-                  Add provider
-                </>
-              ) : (
-                'Save changes'
-              )}
-            </button>
+            {!(creating && signInOnly) && (
+              <button
+                type="button"
+                className="cs-btn cs-btn-primary"
+                data-primary
+                disabled={saving || (!creating && !dirty)}
+                onClick={() => void save()}
+              >
+                {saving ? (
+                  <>
+                    <LoaderCircle
+                      size={16}
+                      className="cx-spin"
+                      aria-hidden="true"
+                    />
+                    Saving…
+                  </>
+                ) : creating ? (
+                  <>
+                    <Power size={16} aria-hidden="true" />
+                    Add provider
+                  </>
+                ) : (
+                  'Save changes'
+                )}
+              </button>
+            )}
           </div>
         </div>
       )}

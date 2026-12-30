@@ -12,7 +12,11 @@ export interface Settings {
   themeColor?: string;
   /** Closing the window keeps FullDots running in the tray. Unset means the platform default. */
   keepRunning?: boolean;
+  /** The computer does not go to sleep while FullDots runs. */
+  keepAwake?: boolean;
   backgroundHintShown?: boolean;
+  /** The version that ran last, to tell the first start after an update. */
+  lastVersion?: string;
 }
 
 export class SettingsStore {

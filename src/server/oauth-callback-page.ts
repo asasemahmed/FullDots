@@ -1,3 +1,5 @@
+import { randomBytes } from 'node:crypto';
+
 export interface CallbackPageInput {
   /** Per-response CSP nonce; the inline script, the style tag and the CSP header share it. */
   nonce: string;
@@ -64,7 +66,7 @@ export function renderCallbackPage(input: CallbackPageInput): string {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
-<title>FullDots connector</title>
+<title>FullDots</title>
 <style nonce="${escapeHtml(nonce)}">${STYLE}</style>
 </head>
 <body>
@@ -77,4 +79,21 @@ export function renderCallbackPage(input: CallbackPageInput): string {
 </body>
 </html>
 `;
+}
+
+/** That page as a response of its own: nothing is stored, framed or loaded from elsewhere. */
+export function callbackPageResponse(
+  input: Omit<CallbackPageInput, 'nonce'>,
+): Response {
+  const nonce = randomBytes(16).toString('base64');
+  return new Response(renderCallbackPage({ ...input, nonce }), {
+    headers: {
+      'Content-Type': 'text/html; charset=utf-8',
+      'Cache-Control': 'no-store',
+      'X-Content-Type-Options': 'nosniff',
+      'Referrer-Policy': 'no-referrer',
+      'X-Frame-Options': 'DENY',
+      'Content-Security-Policy': `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'nonce-${nonce}'; img-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'`,
+    },
+  });
 }

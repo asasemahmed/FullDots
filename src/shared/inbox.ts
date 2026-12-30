@@ -10,8 +10,28 @@ import type {
   Handoff,
   TurnSource,
 } from './types.js';
+import type { Assumption } from './assumptions.js';
+import type { ParkedChat } from './bookmarks.js';
+import type { MorningBrief } from './brief.js';
+import type { Receipt } from './receipt.js';
+import type { Reminders } from './reminders.js';
+import type { SigningFolder } from './signing.js';
+import type { VoiceNote } from './voice-notes.js';
 
 export type InboxKind = 'question' | 'result' | 'memory';
+
+/** The most answers a Dot may prepare for one question. */
+export const PREPARED_MAX = 3;
+
+/** A likely answer to a question, with the finished text the Dot wrote for it. */
+export interface PreparedAnswer {
+  answer: string;
+  /** What sets this version apart from the others. */
+  difference: string;
+  title: string;
+  /** Markdown. It becomes a page when the owner chooses it. */
+  text: string;
+}
 
 export interface InboxItem {
   id: string;
@@ -24,40 +44,59 @@ export interface InboxItem {
   title: string;
   /** The question, an excerpt of the Dot's final reply, or the line a Dot proposes to remember. */
   text: string;
+  /** A result the owner asked to hear about: what a check found. */
+  news?: true;
   createdAt: number;
   readAt: number | null;
   archivedAt: number | null;
+  /** Versions to choose from; only on questions that have any. */
+  answers?: PreparedAnswer[];
   /** The owner's answer to a question. */
   answer: string | null;
   answeredAt: number | null;
+  /** What the Dot had to guess in this work; only on results that have any. */
+  assumptions?: Assumption[];
+  /** What the Dot did in this work; only on results that have any. */
+  receipt?: Receipt;
 }
 
 /** The inbox sections; `#/approvals` opens the first one. */
 export type InboxSection =
-  'approvals' | 'handoffs' | 'questions' | 'memory' | 'results';
-export const INBOX_SECTIONS: readonly InboxSection[] = [
-  'approvals',
-  'handoffs',
-  'questions',
-  'memory',
-  'results',
-];
+  | 'reminders'
+  | 'voice'
+  | 'approvals'
+  | 'signing'
+  | 'handoffs'
+  | 'questions'
+  | 'memory'
+  | 'results';
 
 export interface InboxCounts {
+  /** Reminders whose time has come. */
+  reminders: number;
+  /** Voice messages with something to decide. */
+  voice: number;
   approvals: number;
+  /** Actions in the signing folders. */
+  toSign: number;
   handoffs: number;
   questions: number;
   /** Finished work not archived yet. */
   results: number;
   /** Finished work not read yet. */
   unread: number;
-  /** What waits for the owner: approvals, handoffs and open questions. */
+  /** What waits for the owner: reminders, voice messages, approvals, actions to sign, handoffs and open questions. */
   needsYou: number;
 }
 
 export interface InboxResponse {
   counts: InboxCounts;
+  brief: MorningBrief;
+  reminders: Reminders;
+  voiceNotes: VoiceNote[];
   approvals: Approval[];
+  /** What background work kept back for the owner to sign, by run. */
+  folders: SigningFolder[];
   handoffs: Handoff[];
   questions: InboxItem[];
   /** Lines Dots propose for their notes; nothing is saved until the owner says so. */
@@ -109,6 +148,8 @@ export interface MissionGroup {
 export interface MissionResponse {
   dots: MissionDot[];
   groups: MissionGroup[];
+  /** Chats the owner parked, newest first. */
+  parked: ParkedChat[];
   /** Whether every Dot is paused from the top bar. */
   allPaused: boolean;
   generatedAt: number;

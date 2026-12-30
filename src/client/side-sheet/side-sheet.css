@@ -1,0 +1,74 @@
+.side-sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  justify-content: flex-end;
+  background: var(--overlay);
+}
+.side-sheet {
+  display: flex;
+  flex-direction: column;
+  width: min(560px, 100%);
+  height: 100%;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow-lg);
+}
+.side-sheet:focus {
+  outline: none;
+}
+.side-sheet > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--space-4) var(--space-5);
+  border-bottom: 1px solid var(--line);
+}
+.side-sheet h3,
+.side-sheet h4,
+.side-sheet p {
+  margin: 0;
+}
+.side-sheet h3 {
+  font-size: var(--text-xl);
+}
+.side-sheet-body {
+  display: grid;
+  flex: 1;
+  grid-auto-rows: max-content;
+  align-content: start;
+  justify-items: start;
+  gap: var(--space-5);
+  padding: var(--space-5);
+  overflow-y: auto;
+}
+.side-sheet-body > section,
+.side-sheet-body > form {
+  width: 100%;
+}
+.sheet-hint {
+  color: var(--muted);
+  font-size: var(--text-md);
+  line-height: 1.5;
+}
+.sheet-hint a {
+  color: var(--text);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.private-files-form {
+  display: grid;
+  gap: var(--space-3);
+}
+.private-files-form label {
+  font-size: var(--text-md);
+  font-weight: 600;
+}
+.private-files-form > button {
+  justify-self: end;
+}
+.sheet-error {
+  color: var(--danger);
+  font-size: var(--text-md);
+}

@@ -85,7 +85,15 @@ const team: Team = {
   ],
 };
 const workspace: WorkspaceState = {
-  spaces: [{ id: 'space-1', name: 'Everyday', description: '', createdAt: 1 }],
+  spaces: [
+    {
+      id: 'space-1',
+      name: 'Everyday',
+      description: '',
+      createdAt: 1,
+      fileReader: null,
+    },
+  ],
   dots,
   conversations: [],
   setup: {
@@ -114,7 +122,6 @@ const sidebar = (teams?: SidebarTeams, collapsed = false) =>
       workspace={workspace}
       dot={dots[0]!}
       view="team"
-      spaceId=""
       taskCount={0}
       memoryCount={0}
       configured
@@ -128,9 +135,7 @@ const sidebar = (teams?: SidebarTeams, collapsed = false) =>
       onSelectThread={noop}
       onRenameThread={async () => true}
       onDeleteThreads={async () => true}
-      onExportThread={async () => {}}
-      onOpenPage={noop}
-      onOpenFile={noop}
+      onExportThread={async () => true}
       onView={noop}
       onDialog={noop}
       {...(teams ? { teams } : {})}
@@ -138,20 +143,14 @@ const sidebar = (teams?: SidebarTeams, collapsed = false) =>
   );
 
 describe('sidebar Teams', () => {
-  const rows = (teams: SidebarTeams, collapsed = false) =>
-    renderToStaticMarkup(
-      <TeamRows {...teams} dots={dots} collapsed={collapsed} />,
-    );
+  const rows = (teams: SidebarTeams) =>
+    renderToStaticMarkup(<TeamRows {...teams} dots={dots} />);
 
-  it('has a footer button that opens the Teams panel, marked while a team page is open', () => {
+  it('lists the teams below the Dots, with the open one marked', () => {
     const html = sidebar(sidebarTeams({ activeTeamId: 'team-1' }));
-    expect(html).toContain('aria-label="Teams"');
-    expect(html).toContain('data-flyout="teams"');
-    expect(html).toMatch(
-      /sb-foot-button active"[^>]*aria-label="Teams"[^>]*aria-current="page"/,
-    );
-    // The panel and its rows appear only once the button is used.
-    expect(html).not.toContain('Launch crew');
+    expect(html).toContain('aria-label="Create team"');
+    expect(html.indexOf('>Dots<')).toBeLessThan(html.indexOf('Launch crew'));
+    expect(html).toMatch(/sb-team active"[^>]*aria-current="page"/);
   });
 
   it('lists one row per team, the lead first and larger', () => {
@@ -175,15 +174,12 @@ describe('sidebar Teams', () => {
     expect(html).toContain('sb-team working');
   });
 
-  it('offers a first team when there is none, and names rows when slim', () => {
+  it('offers a first team when there is none', () => {
     expect(rows(sidebarTeams({ teams: [] }))).toContain('Make your first team');
-    const slim = rows(sidebarTeams(), true);
-    expect(slim).toContain('aria-label="Launch crew"');
-    expect(rows(sidebarTeams({ teams: [] }), true)).toBe('');
   });
 
   it('is absent when the host passes no teams', () => {
-    expect(sidebar()).not.toContain('aria-label="Teams"');
+    expect(sidebar()).not.toContain('>Teams<');
   });
 });
 
@@ -443,6 +439,11 @@ describe('Dot dialog: Can hand work to', () => {
     expect(locked).toContain('checked=""');
     expect(locked).toContain('disabled=""');
     expect(html).toContain('via 🚀 Launch crew');
+    // Each with its face, its name and what it does, on one line.
+    expect(html.match(/class="mascot[^"]*"/g)).toHaveLength(3);
+    expect(html).toMatch(
+      /dot-cut">Scout<\/strong><small class="[^"]*dot-cut">Scout helps\./,
+    );
     expect(html).toContain('Make a team from these teammates');
     expect(html).not.toContain('>Captain<');
     expect(madeTeamName('Captain', 0)).toBe("Captain's team");

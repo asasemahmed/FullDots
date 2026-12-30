@@ -12,16 +12,19 @@ import { PanelHeader } from '../src/client/computer-panel/PanelHeader';
 import { SettingsSheet } from '../src/client/computer-panel/SettingsSheet';
 import { TakeoverBanner } from '../src/client/computer-panel/TakeoverBanner';
 import {
-  MORE_OPEN_KEY,
+  TOOL_KEY,
   PAST_LABELS,
   auditLabel,
   currentActivity,
   newestFirst,
   normalizeUrl,
   panelPhase,
-  readMorePrefs,
+  commandOutput,
+  filesIn,
+  groupedAudit,
+  readTool,
+  workspaceEntries,
   visibleAudit,
-  writeMorePrefs,
 } from '../src/client/computer-panel/model';
 import type {
   ComputerAudit,
@@ -164,7 +167,7 @@ describe('panel states', () => {
     });
     expect(body(html)).toContain('No computer is set up');
     expect(body(html)).toContain('Not set up');
-    expect(body(html)).toContain('docs/COMPUTERS.md');
+    expect(body(html)).toContain('/docs/computers/');
     expect(body(html)).not.toContain('cp-more');
     expect(body(html)).not.toContain('Start computer');
   });
@@ -218,14 +221,17 @@ describe('panel states', () => {
 
   it('shows the live screen first, the Dot in control, and the way to take over', () => {
     const html = body(
-      view({ activity: { action: 'click', verb: 'clicking' } }),
+      view({
+        activity: { action: 'click', verb: 'clicking' },
+        stream: { phase: 'live' },
+      }),
     );
     expect(html).toContain('Running');
     expect(html).toContain('Stop the computer');
     expect(html).toContain('computer-screen-live');
     expect(html).toContain('LIVE');
     expect(html).toContain('Dot is clicking…');
-    expect(html).toContain('Dot is in control');
+    expect(body(view())).toContain('Dot is in control');
     expect(html).toContain('Take control</button>');
     expect(html).not.toContain('Give control back');
     expect(html).toContain('aria-label="Open a web address"');
@@ -271,7 +277,7 @@ describe('panel states', () => {
     );
     expect(html).toContain('The browser is turned off');
     expect(html).not.toContain('Take control</button>');
-    expect(html).toContain('cp-more');
+    expect(html).toContain('cp-tools');
   });
 
   it('falls back to the still picture and offers to retry the live view', () => {
@@ -547,7 +553,7 @@ describe('settings sheet', () => {
   });
 });
 
-describe('more tools', () => {
+describe('tools', () => {
   const store = (initial: Record<string, string> = {}) => {
     const data = new Map(Object.entries(initial));
     vi.stubGlobal('localStorage', {
@@ -557,30 +563,23 @@ describe('more tools', () => {
     return data;
   };
 
-  it('is collapsed by default, with files first', () => {
+  it('stand open beside the screen, activity first', () => {
     store();
-    expect(readMorePrefs()).toEqual({ open: false, tool: 'files' });
     const html = body(view());
-    expect(tag(html, 'cp-more-toggle')).toContain('aria-expanded="false"');
-    expect(tag(html, 'cp-more-region')).toContain('hidden');
+    expect(html).toContain('cp-tools');
+    expect(html).toMatch(
+      /aria-selected="true"[^>]*>(<svg.*?<\/svg>)?Activity</,
+    );
   });
 
-  it('remembers being opened, and which tool, for next time', () => {
-    const data = store();
-    writeMorePrefs({ open: true, tool: 'activity' });
-    expect(data.get(MORE_OPEN_KEY)).toBe('1');
-    expect(readMorePrefs()).toEqual({ open: true, tool: 'activity' });
-    const html = body(view());
-    expect(tag(html, 'cp-more-toggle')).toContain('aria-expanded="true"');
-    expect(tag(html, 'cp-more-region')).not.toContain('hidden');
-    expect(html).toMatch(/aria-selected="true"[^>]*>Activity</);
-    writeMorePrefs({ open: false, tool: 'activity' });
-    expect(readMorePrefs().open).toBe(false);
-  });
-
-  it('ignores a stored tool it does not know', () => {
-    store({ 'fulldots:computer:more-tool': 'nonsense' });
-    expect(readMorePrefs().tool).toBe('files');
+  it('opens the tool chosen last time, and ignores one it does not know', () => {
+    store({ [TOOL_KEY]: 'terminal' });
+    expect(readTool()).toBe('terminal');
+    expect(body(view())).toMatch(
+      /aria-selected="true"[^>]*>(<svg.*?<\/svg>)?Terminal</,
+    );
+    store({ [TOOL_KEY]: 'nonsense' });
+    expect(readTool()).toBe('activity');
   });
 
   it('works when browser storage throws or is missing', () => {
@@ -588,15 +587,53 @@ describe('more tools', () => {
       getItem: () => {
         throw new Error('blocked');
       },
-      setItem: () => {
-        throw new Error('full');
-      },
     });
-    expect(readMorePrefs()).toEqual({ open: false, tool: 'files' });
-    expect(() => writeMorePrefs({ open: true, tool: 'files' })).not.toThrow();
-    expect(body(view())).toContain('cp-more');
+    expect(readTool()).toBe('activity');
+    expect(body(view())).toContain('cp-tools');
     vi.stubGlobal('localStorage', undefined);
-    expect(readMorePrefs().open).toBe(false);
+    expect(readTool()).toBe('activity');
+  });
+
+  it('shows one folder at a time from the whole list', () => {
+    const { entries, truncated } = workspaceEntries({
+      entries: [
+        { path: 'b.txt', kind: 'file', bytes: 3 },
+        { path: 'notes', kind: 'folder' },
+        { path: 'notes/a.md', kind: 'file' },
+        { path: 'notes-old.txt', kind: 'file' },
+        { path: 5, kind: 'file' },
+        null,
+      ],
+      truncated: true,
+    });
+    expect(truncated).toBe(true);
+    const names = (folder: string) =>
+      filesIn(entries, folder).map((entry) => entry.path);
+    expect(names('')).toEqual(['notes', 'b.txt', 'notes-old.txt']);
+    expect(names('notes')).toEqual(['notes/a.md']);
+    expect(workspaceEntries(null).entries).toEqual([]);
+  });
+
+  it('prints a command as a terminal does', () => {
+    expect(
+      commandOutput({ stdout: 'one\n', stderr: 'two\n', exitCode: 1 }),
+    ).toBe('one\ntwo');
+    expect(commandOutput({ stdout: '', stderr: '', timedOut: true })).toBe(
+      'Stopped: it took too long.',
+    );
+    expect(commandOutput({ stdout: '', stderr: '', exitCode: 0 })).toBe('');
+  });
+
+  it('folds the same thing done again into one line', () => {
+    const groups = groupedAudit([
+      entry({ id: '3', action: 'click', createdAt: 3 }),
+      entry({ id: '2', action: 'click', createdAt: 2 }),
+      entry({ id: '1', action: 'click', createdAt: 1, outcome: 'failed' }),
+    ]);
+    expect(groups.map((group) => [group.entry.id, group.count])).toEqual([
+      ['3', 2],
+      ['1', 1],
+    ]);
   });
 
   it('keeps the terminal off, and says why, without the shell permission', () => {
@@ -614,6 +651,14 @@ describe('more tools', () => {
     expect(on).not.toMatch(
       /<textarea[^>]*aria-label="Terminal command"[^>]*disabled/,
     );
+  });
+
+  it('leaves the cursor in the terminal line while a command runs', () => {
+    const line = /<textarea[^>]*aria-label="Terminal command"[^>]*>/.exec(
+      body(view({ busy: true })),
+    )![0];
+    expect(line).toContain('readOnly=""');
+    expect(line).not.toContain('disabled');
   });
 
   it('keeps files off without their permission, and while stopped', () => {
@@ -714,6 +759,16 @@ describe('what the Dot is doing', () => {
       entry({ id: String(index), createdAt: index }),
     );
     expect(visibleAudit(many)).toHaveLength(30);
+  });
+
+  it('tells about a hand-over once, not with a line that stays in progress', () => {
+    const audit = [
+      entry({ id: '4', action: 'handoff', actor: 'owner', createdAt: 4 }),
+      entry({ id: '3', action: 'release', actor: 'owner', createdAt: 3 }),
+      entry({ id: '2', action: 'handoff', outcome: 'pending', createdAt: 2 }),
+      entry({ id: '1', action: 'request_control', createdAt: 1 }),
+    ];
+    expect(visibleAudit(audit).map(({ id }) => id)).toEqual(['3', '1']);
   });
 });
 

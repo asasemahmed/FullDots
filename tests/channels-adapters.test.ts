@@ -5,6 +5,7 @@ import type { IngressSink, IncomingTurn } from '@copilotkit/channels-core';
 import { makeAdapter } from '../src/server/channels/adapters.js';
 import { ChannelStore } from '../src/server/channels/store.js';
 import { buttons } from '../src/server/channels/messages.js';
+import { recordingOf } from '../src/server/channels/recordings.js';
 
 afterEach(() => vi.restoreAllMocks());
 function settings(provider: 'slack' | 'telegram') {
@@ -30,7 +31,7 @@ function sink() {
     onModalClose() {},
   } satisfies IngressSink;
 }
-it('decodes Telegram owner messages and native buttons while rejecting strangers before the SDK listener', async () => {
+async function startTelegram() {
   const refused = vi.fn();
   const adapter = (await makeAdapter(
     settings('telegram'),
@@ -58,8 +59,13 @@ it('decodes Telegram owner messages and native buttons while rejecting strangers
   await adapter.bot.init();
   const target = sink();
   await adapter.start(target);
-  const owner = { id: 111, is_bot: false, first_name: 'Owner' };
-  const chat = { id: 111, type: 'private' as const, first_name: 'Owner' };
+  return { adapter, refused, offline, send, target };
+}
+const owner = { id: 111, is_bot: false, first_name: 'Owner' };
+const chat = { id: 111, type: 'private' as const, first_name: 'Owner' };
+
+it('decodes Telegram owner messages and native buttons while rejecting strangers before the SDK listener', async () => {
+  const { adapter, refused, offline, send, target } = await startTelegram();
   const message = { message_id: 10, date: 1, chat, from: owner, text: 'Hello' };
   await adapter.bot.handleUpdate({ update_id: 1, message });
   expect(target.onTurn).toHaveBeenCalledWith(
@@ -100,6 +106,25 @@ it('decodes Telegram owner messages and native buttons while rejecting strangers
   });
   expect(refused).toHaveBeenCalledTimes(1);
   expect(target.onTurn).toHaveBeenCalledTimes(1);
+});
+it('hands over a voice message without loading it', async () => {
+  const { adapter, offline, target } = await startTelegram();
+  const voice = { file_id: 'f1', file_unique_id: 'u1', duration: 12 };
+  const earlier = { message_id: 9, date: 1, chat, from: owner, voice };
+  await adapter.bot.handleUpdate({
+    update_id: 1,
+    message: {
+      ...earlier,
+      message_id: 10,
+      reply_to_message: { ...earlier, reply_to_message: undefined },
+    },
+  });
+  expect(target.onTurn).toHaveBeenCalledOnce();
+  const [turn] = target.onTurn.mock.calls[0];
+  expect(turn.userText).toBe('Voice message');
+  expect(recordingOf(turn)).toMatchObject({ file_id: 'f1', duration: 12 });
+  // Loading a file starts with asking Telegram where it is.
+  expect(offline).not.toHaveBeenCalled();
 });
 it('checks the actual Slack event workspace and human owner before dispatch', async () => {
   const refused = vi.fn();

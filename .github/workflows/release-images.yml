@@ -76,7 +76,7 @@ jobs:
           # refs/tags/ makes a branch with the same name fail instead of being built.
           ref: refs/tags/${{ steps.release.outputs.tag }}
           persist-credentials: false
-      - name: Read the licence and commit
+      - name: Read the licence, commit and Dockerfile
         id: source
         env:
           VERSION: ${{ steps.release.outputs.version }}
@@ -87,6 +87,10 @@ jobs:
           fi
           echo "license=$(jq -r .license package.json)" >> "$GITHUB_OUTPUT"
           echo "revision=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          # Releases up to 2.4.0 have the Dockerfile in the root.
+          dockerfile=deployment/Dockerfile
+          if [[ ! -f "$dockerfile" ]]; then dockerfile=Dockerfile; fi
+          echo "dockerfile=$dockerfile" >> "$GITHUB_OUTPUT"
       - uses: docker/setup-qemu-action@v4
         with:
           platforms: arm64
@@ -128,6 +132,7 @@ jobs:
         uses: docker/build-push-action@v7
         with:
           context: .
+          file: ${{ steps.source.outputs.dockerfile }}
           target: ${{ matrix.target }}
           platforms: linux/amd64,linux/arm64
           push: true

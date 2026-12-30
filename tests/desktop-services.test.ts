@@ -66,10 +66,10 @@ describe('A browser for the page reader', () => {
 describe('The computer setup files in the data folder', () => {
   const kit = () => {
     const folder = temp();
-    writeFileSync(join(folder, COMPOSE_FILE), 'services: {}\n');
     mkdirSync(join(folder, 'deployment', 'computers', 'desktop'), {
       recursive: true,
     });
+    writeFileSync(join(folder, COMPOSE_FILE), 'services: {}\n');
     writeFileSync(
       join(folder, 'deployment', 'computers', 'computer.Dockerfile'),
       'FROM scratch\n',

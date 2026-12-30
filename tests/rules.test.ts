@@ -29,6 +29,7 @@ import type { TurnBudget } from '../src/server/turn-budget.js';
 import {
   emptyRules,
   inheritOutcome,
+  LOCKED_CATEGORIES,
   RULE_CATEGORIES,
   type DotRules,
   type Rule,
@@ -107,6 +108,10 @@ const SAMPLES: Record<
     },
     inherit: { sensitive: false, writes: false, off: false },
   },
+  change_fulldots: {
+    input: { tool: 'change_routine', args: { action: 'delete', id: 'r1' } },
+    inherit: { sensitive: true, writes: true, off: true },
+  },
 };
 
 describe('categories', () => {
@@ -136,12 +141,33 @@ describe('categories', () => {
       'send_messages',
     ]);
     expect(exec('mv a b')).toEqual(['run_shell']);
+    for (const command of [
+      'sudo -u root rm -rf build',
+      'if [ -d build ]; then rm -rf build; fi',
+      'for d in a b; do rm "$d"; done',
+      'timeout 60 rm x',
+      "# don't keep it\nrm x\n# it's rebuilt",
+    ])
+      expect(exec(command), command).toEqual(['delete_things', 'run_shell']);
+    for (const command of [
+      'git -C repo push',
+      'npm -w lib publish',
+      'yarn npm publish',
+      'docker --context x push y',
+      'docker image push y',
+      'then sudo git push',
+    ])
+      expect(exec(command), command).toEqual(['publish', 'run_shell']);
+    expect(exec('timeout 60 npm test && git -C repo log')).toEqual([
+      'run_shell',
+    ]);
     // A wrapped command that cannot be read counts under every family (fail closed).
     expect(exec('sh -c $CMD')).toEqual([
       'delete_things',
       'publish',
       'run_shell',
       'send_messages',
+      'spend_money',
     ]);
 
     const click = (name: string) =>
@@ -218,7 +244,7 @@ describe('classify with rules: category × rule × mode', () => {
   it.each(cases)('%s / %s / %s', (category, rule, mode) => {
     const { input, inherit } = SAMPLES[category];
     const result = classify(input, mode, rulesWith({ [category]: rule }));
-    const locked = category === 'spend_money' || category === 'delete_things';
+    const locked = LOCKED_CATEGORIES.includes(category);
     if (rule === 'never') {
       expect(result).toMatchObject({ gated: true, denied: true, category });
       return;
@@ -231,7 +257,7 @@ describe('classify with rules: category × rule × mode', () => {
   });
 
   it('inherit for spending money and deleting asks in mode off', () => {
-    for (const category of ['spend_money', 'delete_things'] as const) {
+    for (const category of LOCKED_CATEGORIES) {
       expect(
         classify(SAMPLES[category].input, 'off', emptyRules()),
       ).toMatchObject({
@@ -250,7 +276,7 @@ describe('classify with rules: category × rule × mode', () => {
     expect(classify(SAMPLES.spend_money.input, 'off').gated).toBe(true);
   });
 
-  it('agrees with what the editor says Inherit means', () => {
+  it('agrees with what the editor says Default means', () => {
     for (const category of RULE_CATEGORIES)
       for (const mode of MODES) {
         const outcome = inheritOutcome(category, mode);
@@ -781,7 +807,7 @@ describe('rule storage', () => {
     );
     expect(() =>
       workspace.rules.set(dot.id, { delete_things: 'allow' }),
-    ).toThrow('Delete things can only be Inherit, Ask me first or Never.');
+    ).toThrow('Delete things can only be Default, Ask me first or Never.');
     // The refused write changed nothing.
     expect(workspace.rules.get(dot.id).run_shell).toBe('allow');
     workspace.rules.deleteDot(dot.id);
@@ -888,7 +914,7 @@ describe('rules API', () => {
       });
       expect(refused.status).toBe(400);
       expect(((await refused.json()) as { error: string }).error).toContain(
-        'can only be Inherit, Ask me first or Never',
+        'can only be Default, Ask me first or Never',
       );
     }
     expect(

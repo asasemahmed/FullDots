@@ -1,4 +1,5 @@
 import { renderToStaticMarkup } from 'react-dom/server';
+import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { describe, expect, it, vi } from 'vitest';
 vi.mock('../src/client/api', () => ({
   api: vi.fn(),
@@ -13,8 +14,12 @@ import {
 import { WorkspaceDialog } from '../src/client/WorkspaceDialog';
 import {
   emptyRules,
+  inheritOutcome,
+  LOCKED_CATEGORIES,
   RULE_CATEGORIES,
+  RULE_LABELS,
   type DotRules,
+  type RuleCategory,
 } from '../src/shared/rules';
 import type {
   ApprovalMode,
@@ -35,57 +40,79 @@ const row = (html: string, category: string) => {
   return html.slice(start, html.indexOf('</li>', start));
 };
 
+/** What the choice of a row shows as chosen: [value, label]. */
+const chosen = (html: string, category: string) =>
+  row(html, category)
+    .match(/<option value="([^"]*)" selected="">([^<]*)<\/option>/)
+    ?.slice(1);
+
 describe('DotRulesEditor', () => {
-  it('renders one labelled radiogroup per category, with Inherit chosen by default', () => {
+  it('has one labelled choice per category, in the known order, with Default chosen', () => {
     const html = render(emptyRules());
-    expect(html.match(/role="radiogroup"/g)).toHaveLength(
-      RULE_CATEGORIES.length,
-    );
+    expect(html.match(/<select/g)).toHaveLength(RULE_CATEGORIES.length);
+    expect(
+      [...html.matchAll(/data-category="([^"]+)"/g)].map((match) => match[1]),
+    ).toEqual([...RULE_CATEGORIES]);
     for (const category of RULE_CATEGORIES) {
       const markup = row(html, category);
-      expect(markup).toMatch(/role="radiogroup" aria-labelledby="[^"]+"/);
-      expect(markup).toMatch(/checked="" value="inherit"/);
+      const [, id] = markup.match(/<label[^>]* for="([^"]+)"/)!;
+      expect(markup).toContain(`<select id="${id}"`);
+      const [, name] = markup.match(/<select[^>]* aria-labelledby="([^"]+)"/)!;
+      expect(markup).toContain(`id="${name}">${RULE_LABELS[category]}<`);
+      expect(chosen(html, category)![0]).toBe('inherit');
       expect(markup).toContain('Ask me first');
       expect(markup).toContain('Never');
     }
     expect(html).toContain('Hand work to teammates');
+    expect(html).not.toContain('Inherit');
   });
 
-  it('offers no Allow on spending money and deleting things', () => {
+  it('offers no Allow on what is locked', () => {
     const html = render(emptyRules());
-    for (const category of ['spend_money', 'delete_things']) {
-      const markup = row(html, category);
-      expect(markup).not.toContain('value="allow"');
-      expect(markup.match(/type="radio"/g)).toHaveLength(3);
+    for (const category of RULE_CATEGORIES) {
+      const locked = LOCKED_CATEGORIES.includes(category);
+      expect(row(html, category).includes('value="allow"')).toBe(!locked);
+      expect(row(html, category).match(/<option/g)).toHaveLength(
+        locked ? 3 : 4,
+      );
     }
-    for (const category of ['send_messages', 'run_shell', 'hand_off_work'])
-      expect(row(html, category)).toContain('value="allow"');
-    expect(ruleOptions('spend_money').map((option) => option.value)).toEqual([
-      'inherit',
-      'ask',
-      'never',
-    ]);
+    expect(
+      ruleOptions('spend_money', 'off').map((option) => option.value),
+    ).toEqual(['inherit', 'ask', 'never']);
   });
 
-  it('shows what Inherit resolves to under the current mode', () => {
-    const off = render(emptyRules(), 'off');
-    expect(row(off, 'spend_money')).toContain(
-      'Inherit asks you first in every mode.',
+  it('says in the first choice what happens now, in every mode', () => {
+    const words = {
+      ask: 'Default (asks first)',
+      allow: 'Default (does not ask)',
+      some: 'Default (asks for risky ones)',
+    };
+    for (const mode of ['sensitive', 'writes', 'off'] as const) {
+      const html = render(emptyRules(), mode);
+      for (const category of RULE_CATEGORIES)
+        expect(chosen(html, category)).toEqual([
+          'inherit',
+          words[inheritOutcome(category, mode)],
+        ]);
+    }
+    const label = (category: RuleCategory, mode: ApprovalMode) =>
+      ruleOptions(category, mode)[0]!.label;
+    expect(label('spend_money', 'off')).toBe(words.ask);
+    expect(label('run_shell', 'off')).toBe(words.allow);
+    expect(label('run_shell', 'writes')).toBe(words.ask);
+    expect(label('hand_off_work', 'writes')).toBe(words.allow);
+    expect(label('send_messages', 'sensitive')).toBe(words.some);
+  });
+
+  it('does not promise a question that Full access skips', () => {
+    expect(ruleOptions('change_fulldots', 'off')[0]!.label).toBe(
+      'Default (asks first)',
     );
-    expect(row(off, 'run_shell')).toContain(
-      'Inherit runs without asking with this approval mode.',
+    expect(ruleOptions('change_fulldots', 'off', true)[0]!.label).toBe(
+      'Default (mostly does not ask)',
     );
-    const writes = render(emptyRules(), 'writes');
-    expect(row(writes, 'run_shell')).toContain('Inherit asks you first');
-    expect(row(writes, 'hand_off_work')).toContain(
-      'Inherit runs without asking',
-    );
-    const sensitive = render(emptyRules(), 'sensitive');
-    expect(row(sensitive, 'send_messages')).toContain(
-      'Inherit asks for the risky ones',
-    );
-    expect(row(sensitive, 'write_files')).toContain(
-      'Inherit runs without asking',
+    expect(ruleOptions('spend_money', 'off', true)[0]!.label).toBe(
+      'Default (asks first)',
     );
   });
 
@@ -98,12 +125,69 @@ describe('DotRulesEditor', () => {
     });
     expect(row(html, 'send_messages')).toContain('class="dr-warning"');
     expect(row(html, 'send_messages')).toContain(
-      'This Dot will send messages without asking you',
+      'This Dot will send messages without asking you, in every mode',
+    );
+    // The choice itself names the warning.
+    const [, id] = row(html, 'send_messages').match(
+      /class="dr-warning" id="([^"]+)"/,
+    )!;
+    expect(row(html, 'send_messages')).toMatch(
+      new RegExp(`<select[^>]*aria-describedby="[^"]*${id}"`),
     );
     expect(row(html, 'run_shell')).toContain('class="dr-warning"');
     expect(row(html, 'write_files')).not.toContain('dr-warning');
     expect(row(html, 'publish')).not.toContain('dr-warning');
-    expect(row(html, 'send_messages')).toMatch(/checked="" value="allow"/);
+    expect(chosen(html, 'send_messages')).toEqual(['allow', 'Allow']);
+  });
+
+  it('marks what is set, and sets all of it back at once', async () => {
+    const focus = vi.fn();
+    const onChange = vi.fn();
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    let root!: ReactTestRenderer;
+    const show = (value: DotRules, disabled = false) =>
+      act(async () => {
+        const editor = (
+          <DotRulesEditor
+            value={value}
+            mode="sensitive"
+            onChange={onChange}
+            disabled={disabled}
+          />
+        );
+        if (root) root.update(editor);
+        else
+          root = create(editor, {
+            createNodeMock: () => ({ querySelector: () => ({ focus }) }),
+          });
+      });
+    const set = () =>
+      root.root
+        .findAllByType('select')
+        .filter((item) => item.props['data-set'])
+        .map((item) => item.props.value);
+    await show(emptyRules());
+    expect(root.root.findAllByType('button')).toHaveLength(0);
+    expect(set()).toEqual([]);
+    await show({ ...emptyRules(), publish: 'never', run_shell: 'ask' });
+    expect(set()).toEqual(['never', 'ask']);
+    const reset = root.root.findByType('button');
+    expect(reset.props.children).toBe('Reset all to default');
+    await act(async () => reset.props.onClick());
+    expect(onChange).toHaveBeenCalledExactlyOnceWith(emptyRules());
+    // The button is gone after this, so the focus has to go somewhere.
+    expect(focus).toHaveBeenCalledOnce();
+    // Rules that are not known show no choice and cannot be set back.
+    await show(emptyRules(), true);
+    for (const item of root.root.findAllByType('select')) {
+      expect(item.props).toMatchObject({ value: '', disabled: true });
+      expect(item.findAllByType('option')[0]!.props.children).toBe(
+        'Not loaded',
+      );
+    }
+    expect(root.root.findAllByType('button')).toHaveLength(0);
+    await act(async () => root.unmount());
+    vi.unstubAllGlobals();
   });
 });
 
@@ -144,7 +228,9 @@ describe('Rules in the Dot dialog', () => {
     expect(html).toContain('id="dot-sec-rules"');
     expect(html).toContain('class="dr-root"');
     // The editor follows the mode chosen in the same dialog.
-    expect(row(html, 'run_shell')).toContain('Inherit runs without asking');
+    expect(row(html, 'run_shell')).toContain('Default (does not ask)');
+    // The saved rules are still on their way here, and none is shown as chosen.
+    expect(chosen(html, 'run_shell')).toEqual(['', 'Not loaded']);
   });
 });
 
@@ -188,26 +274,44 @@ describe('connector "Treat as"', () => {
     },
   };
 
-  it('offers a Treat as choice for each granted tool and keeps the pinned one', () => {
+  it('offers a Treat as choice for each granted tool and keeps the pinned one', async () => {
     const grant: GrantInput = {
       connectorId: 'gh',
       tools: ['create_issue'],
       categories: { create_issue: 'publish' },
     };
-    const html = renderToStaticMarkup(
-      <DotConnectorGrants
-        connectors={[github]}
-        value={[grant]}
-        onChange={() => {}}
-      />,
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    const onChange = vi.fn();
+    let root!: ReactTestRenderer;
+    await act(async () => {
+      root = create(
+        <DotConnectorGrants
+          connectors={[github]}
+          value={[grant]}
+          onChange={onChange}
+        />,
+      );
+    });
+    await act(async () =>
+      root.root
+        .findByProps({ 'aria-label': 'Choose tools for github' })
+        .props.onClick(),
     );
-    expect(html).toContain('aria-label="Treat create_issue as"');
-    // Not granted: no choice.
-    expect(html).not.toContain('aria-label="Treat get_issue as"');
-    expect(html).toContain('<option value="">Automatic</option>');
-    expect(html).toMatch(
-      /<option value="publish" selected="">Publish<\/option>/,
+    // Not granted: no choice, so there is this one only.
+    const treat = root.root.findByType('select');
+    expect(treat.props['aria-label']).toBe('Treat create_issue as');
+    expect(treat.props.value).toBe('publish');
+    expect(
+      treat.findAllByType('option').map((item) => item.props.children),
+    ).toEqual(expect.arrayContaining(['Automatic', 'Publish']));
+    await act(async () =>
+      treat.props.onChange({ target: { value: 'send_messages' } }),
     );
+    expect(onChange).toHaveBeenCalledExactlyOnceWith([
+      { ...grant, categories: { create_issue: 'send_messages' } },
+    ]);
+    await act(async () => root.unmount());
+    vi.unstubAllGlobals();
   });
 
   it('pins and unpins a tool', () => {

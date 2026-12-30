@@ -113,6 +113,52 @@
   font-size: 11.5px;
   user-select: all;
 }
+.trigger-row:has(.trigger-rules-form) {
+  flex-wrap: wrap;
+}
+.trigger-rules-form {
+  flex: 1 0 100%;
+  padding: 4px 0 6px 42px;
+}
+.trigger-rules-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 10px;
+}
+.trg-rules {
+  min-width: 0;
+  margin: 16px 0 0;
+  padding: 0;
+  border: 0;
+}
+.trg-rules > legend {
+  padding: 0;
+}
+.trg-rules .dlg-hint {
+  margin-top: 8px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-faint);
+}
+.trg-rule {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 144px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+@media (max-width: 560px) {
+  .trigger-rules-form {
+    padding-left: 0;
+  }
+  .trg-rule {
+    grid-template-columns: 144px minmax(0, 1fr) auto;
+  }
+  .trg-rule > :first-child {
+    grid-column: 1 / -1;
+  }
+}
 .trigger-toggle {
   display: flex;
   align-items: center;
@@ -165,6 +211,10 @@
   .usage-row .usage-bar {
     grid-column: 1 / -1;
     grid-row: 2;
+  }
+  .usage-numbers {
+    grid-column: 1 / -1;
+    white-space: normal;
   }
 }
 .usage-row:first-child {
@@ -228,9 +278,6 @@
 }
 
 /* Trigger dialog extras */
-.modal.dlg .trg-kinds {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
 .modal.dlg .trg-kinds strong {
   display: inline-flex;
   align-items: center;
@@ -270,9 +317,4 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-}
-@media (max-width: 560px) {
-  .modal.dlg .trg-kinds {
-    grid-template-columns: 1fr;
-  }
 }

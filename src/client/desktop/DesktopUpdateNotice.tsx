@@ -7,12 +7,21 @@ import {
   type DesktopBridge,
   type DesktopUpdate,
 } from '../../shared/desktop-bridge';
+import { LoaderRing } from '../loader/Loader';
 import './desktop.css';
 
-/** What the notice says for an update; nothing while there is nothing for the person to do. */
+/** What the notice says for an update; nothing while there is nothing new. */
 export function updateNotice(
   update: DesktopUpdate,
-): { title: string; detail: string; action: string } | undefined {
+): { title: string; detail: string; action?: string } | undefined {
+  if (update.status === 'downloading')
+    return {
+      title:
+        update.percent === undefined
+          ? 'Downloading an update'
+          : `Downloading an update: ${update.percent}%`,
+      detail: 'Keep working. FullDots tells you when it is ready.',
+    };
   if (update.status !== 'ready' && update.status !== 'available')
     return undefined;
   // An updater can name a release in words; then there is no number to show.
@@ -69,30 +78,37 @@ export function DesktopUpdateNotice({
   if (dismissed === key) return null;
 
   return (
-    <aside className="desktop-update" role="status" aria-live="polite">
+    <aside
+      className="desktop-update"
+      role="status"
+      // Each percent of a download is not worth reading out.
+      aria-live={update.status === 'downloading' ? 'off' : 'polite'}
+    >
       <span className="desktop-update-mark" aria-hidden="true">
-        <ArrowDownToLine size={16} />
+        {notice.action ? <ArrowDownToLine size={16} /> : <LoaderRing />}
       </span>
       <span className="desktop-update-text">
         <strong>{notice.title}</strong>
         <span>{notice.detail}</span>
       </span>
-      <button
-        type="button"
-        className="primary"
-        disabled={busy}
-        onClick={() => {
-          setBusy(update.status === 'ready');
-          void bridge.installUpdate().catch(() => setBusy(false));
-        }}
-      >
-        {notice.action}
-      </button>
+      {notice.action && (
+        <button
+          type="button"
+          className="primary"
+          disabled={busy}
+          onClick={() => {
+            setBusy(update.status === 'ready');
+            void bridge.installUpdate().catch(() => setBusy(false));
+          }}
+        >
+          {notice.action}
+        </button>
+      )}
       <button
         type="button"
         className="icon-button"
-        aria-label="Later"
-        title="Later"
+        aria-label={notice.action ? 'Later' : 'Hide'}
+        title={notice.action ? 'Later' : 'Hide'}
         onClick={() => setDismissed(key)}
       >
         <X size={15} />

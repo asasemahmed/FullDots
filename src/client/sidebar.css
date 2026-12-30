@@ -1,7 +1,7 @@
 /*
  * The single workspace sidebar: header, New chat, the Dots (each with its chats behind an arrow)
  * and a footer with the other places as icons, Settings and Apps. Spaces and Teams open in a
- * panel above the footer. It collapses to a slim icon rail on desktop and becomes a drawer on
+ * panel above the footer. It collapses to the rail of places on desktop and becomes a drawer on
  * phones. Every selector is namespaced `sb-` so nothing here depends on the older global button
  * rules.
  */
@@ -24,29 +24,25 @@
   position: fixed;
   inset: 0 auto 0 0;
   z-index: 30;
-  width: 256px;
+  width: 308px;
   display: flex;
-  flex-direction: column;
-  padding: 10px 8px 6px;
+  padding: 10px 8px 8px;
   background: var(--sb-bg);
   border-right: 1px solid var(--sb-line);
   color: var(--sb-ink);
   font-size: 13px;
-  overflow: hidden;
 }
 .sb.collapsed {
-  width: 56px;
-  padding-left: 7px;
-  padding-right: 7px;
+  width: 64px;
 }
 .template-app.app .workspace {
-  margin-left: var(--sb-width, 256px);
+  margin-left: var(--sb-width, 308px);
 }
 .template-app.app {
-  --sb-width: 256px;
+  --sb-width: 308px;
 }
 .template-app.app.nav-collapsed {
-  --sb-width: 56px;
+  --sb-width: 64px;
 }
 
 /* Reset the app-wide button chrome inside the sidebar and its menus. */
@@ -85,25 +81,7 @@
   white-space: nowrap;
 }
 
-/* ---- Header ----------------------------------------------------------- */
-.sb-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 4px;
-  padding: 0 0 8px 4px;
-}
-.sb .sb-brand {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  height: 34px;
-  padding: 0 8px;
-  font-size: 16px;
-  font-weight: 650;
-  letter-spacing: -0.4px;
-  color: var(--sb-ink);
-}
+/* ---- Icon buttons ------------------------------------------------------ */
 .sb .sb-icon {
   display: inline-grid;
   place-items: center;
@@ -125,7 +103,8 @@
 /* ---- New chat --------------------------------------------------------- */
 .sb-actions {
   display: grid;
-  gap: 8px;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px;
   padding: 2px 0 10px;
 }
 .sb .sb-new {
@@ -149,7 +128,14 @@
 .sb .sb-new svg {
   color: var(--sb-accent);
 }
-.sb .sb-new-avatar,
+.sb .sb-actions > .sb-new-more {
+  width: 38px;
+  height: 38px;
+  border: 1px solid var(--sb-line);
+  border-radius: 10px;
+  background: var(--shell-pill);
+  opacity: 1;
+}
 .sb .sb-avatar {
   display: inline-grid;
   place-items: center;
@@ -157,9 +143,18 @@
   width: 22px;
   height: 22px;
 }
-.sb .sb-new-avatar .mascot,
 .sb .sb-avatar .mascot,
 .sb .sb-chat-dot .mascot {
+  width: 100%;
+  height: 100%;
+}
+.sb-menu-face {
+  display: inline-grid;
+  flex-shrink: 0;
+  width: 20px;
+  height: 20px;
+}
+.sb-menu-face .mascot {
   width: 100%;
   height: 100%;
 }
@@ -180,6 +175,9 @@
   align-items: center;
   justify-content: space-between;
   padding: 0 2px 2px 0;
+}
+* + .sb-label-row {
+  margin-top: 14px;
 }
 .sb-label {
   display: flex;
@@ -278,7 +276,129 @@
   opacity: 1;
 }
 
-/* One Dot: the arrow for its chats, then its face, name and what it is doing. The whole row is
+/* A reply the owner has not seen. */
+.sb-unread {
+  flex-shrink: 0;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent-solid);
+}
+.sb-chat-main > .sb-unread {
+  margin-left: auto;
+}
+/* More than one: the mark counts them. */
+.sb-avatar > .sb-unread:not(:empty) {
+  width: auto;
+  min-width: 17px;
+  height: 17px;
+  top: -3px;
+  right: -5px;
+  padding: 0 4px;
+  border-radius: 9px;
+  color: var(--on-accent);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 17px;
+  text-align: center;
+}
+.has-news .sb-dot-name {
+  font-weight: 720;
+}
+.has-news .sb-dot-status.idle {
+  color: var(--sb-ink);
+  font-weight: 500;
+}
+
+/* ---- Find, and All or Unread ------------------------------------------- */
+.sb-find {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 9px;
+  height: 34px;
+  padding: 0 11px;
+  border-radius: 10px;
+  background: var(--sb-hover);
+  color: var(--text-faint);
+}
+.sb-find:focus-within {
+  box-shadow: inset 0 0 0 1px var(--line-3);
+}
+.sb .sb-find input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--sb-ink);
+  font-size: 13px;
+}
+.sb-tabs {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 14px;
+  height: 38px;
+  margin-bottom: 4px;
+  padding: 0 8px;
+  border-bottom: 1px solid var(--sb-line);
+}
+.sb .sb-tabs button[aria-pressed] {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 38px;
+  border-radius: 0;
+  background: transparent;
+  color: var(--sb-muted);
+  font-weight: 560;
+}
+.sb .sb-tabs button[aria-pressed='true'] {
+  box-shadow: inset 0 -2px 0 var(--sb-ink);
+  color: var(--sb-ink);
+}
+.sb-tabs button > span {
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--accent-solid);
+  color: var(--on-accent);
+  font-size: 11px;
+  font-weight: 650;
+  line-height: 18px;
+  text-align: center;
+}
+.sb-tabs .sb-icon {
+  margin-left: auto;
+}
+.sb-tabs .sb-icon + .sb-icon {
+  margin-left: -10px;
+}
+.sb .sb-away {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 30px;
+  margin-top: 6px;
+  padding: 0 8px;
+  color: var(--text-faint);
+  font-size: 12px;
+  font-weight: 560;
+}
+.is-away .sb-avatar {
+  opacity: 0.55;
+}
+.sb .sb-found .sb-avatar {
+  width: 26px;
+  height: 26px;
+}
+
+/* One Dot, as a line in a messenger: its face, its name with the time of its last chat, and what was
+   said last. The arrow for its chats and its menu take the place of the time. The whole row is
    the hover and selection surface, calm and neutral; the open chat below carries the accent. */
 .sb-dot-row {
   display: flex;
@@ -295,8 +415,8 @@
   background: var(--surface-3);
 }
 .sb .sb-twisty {
-  width: 22px;
-  height: 40px;
+  width: 26px;
+  height: 36px;
   border-radius: 6px;
   color: var(--text-faint);
 }
@@ -310,9 +430,9 @@
 .sb .sb-dot-row > .sb-row.sb-dot {
   flex: 1;
   min-width: 0;
-  min-height: 44px;
-  padding-left: 2px;
-  gap: 9px;
+  min-height: 56px;
+  padding: 0 0 0 8px;
+  gap: 11px;
 }
 .sb .sb-dot-row > .sb-row.sb-dot,
 .sb .sb-dot-row > .sb-row.sb-dot:hover:not(:disabled) {
@@ -323,8 +443,17 @@
   content: none;
 }
 .sb .sb-dot .sb-avatar {
-  width: 30px;
-  height: 30px;
+  position: relative;
+  width: 38px;
+  height: 38px;
+}
+.sb-avatar > .sb-unread {
+  position: absolute;
+  top: 0;
+  right: -1px;
+  width: 11px;
+  height: 11px;
+  box-shadow: 0 0 0 2px var(--sb-bg);
 }
 .sb-dot-text {
   display: grid;
@@ -332,8 +461,21 @@
   gap: 1px;
   line-height: 1.25;
 }
+.sb-dot-line {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
 .sb-dot-name {
+  flex: 1;
   font-weight: 600;
+}
+.sb-dot-when {
+  flex-shrink: 0;
+  color: var(--text-faint);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
 }
 .sb-dot-status {
   color: var(--text-faint);
@@ -360,9 +502,32 @@
   line-height: 18px;
   text-align: center;
 }
-.sb-dot-row:hover .sb-count,
-.sb-dot-row:focus-within .sb-count {
-  visibility: hidden;
+/* The arrow and the menu lie over the end of the row and show when they are of use. */
+.sb-dot-row {
+  position: relative;
+  padding-right: 8px;
+}
+.sb .sb-dot-row > :is(.sb-twisty, .sb-more) {
+  position: absolute;
+  top: 10px;
+  right: 2px;
+  height: 36px;
+  margin: 0;
+  opacity: 0;
+}
+.sb .sb-dot-row > .sb-twisty {
+  right: 28px;
+}
+.sb
+  .sb-dot-row:is(:hover, :focus-within, .menu-open)
+  > :is(.sb-twisty, .sb-more) {
+  opacity: 1;
+}
+.sb-dot-row:is(:hover, :focus-within, .menu-open) {
+  padding-right: 58px;
+}
+.sb-dot-row:is(:hover, :focus-within, .menu-open) :is(.sb-count, .sb-dot-when) {
+  display: none;
 }
 
 /* ---- A Dot's chats ---------------------------------------------------- */
@@ -370,7 +535,7 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 1px;
-  margin: 2px 0 6px 30px;
+  margin: 2px 0 8px 44px;
   padding: 0;
   list-style: none;
 }
@@ -448,6 +613,15 @@
 .sb-chat.menu-open > .sb-chat-when {
   display: none;
 }
+.sb-chat-copied {
+  flex-shrink: 0;
+  color: var(--sb-muted);
+  font-size: 11px;
+  white-space: nowrap;
+}
+.sb-chat-copied:not(:empty) {
+  padding-right: 8px;
+}
 /* A branched chat: a small branch mark and where it came from. */
 .sb .sb-chat-branch {
   flex-shrink: 0;
@@ -497,7 +671,12 @@
   padding: 4px 6px 4px 10px;
 }
 .sb .sb-chat.confirming {
+  flex-wrap: wrap;
   background: var(--red-50);
+}
+/* The question can be long: it has a line of its own, above the buttons. */
+.sb-chat.confirming > .sb-confirm-text {
+  flex-basis: 100%;
 }
 .sb-confirm-text {
   flex: 1;
@@ -545,41 +724,7 @@
   padding-top: 10px;
 }
 
-/* ---- Spaces and Teams, in the panel above the footer ------------------ */
-.sb-flyout {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: calc(100% + 6px);
-  z-index: 5;
-  display: flex;
-  flex-direction: column;
-  max-height: min(60vh, 460px);
-  padding: 6px;
-  background: var(--surface-0);
-  border: 1px solid var(--sb-line);
-  border-radius: 12px;
-  box-shadow: var(--shadow-lg);
-}
-.sb-flyout-head {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  padding: 0 0 4px 6px;
-}
-.sb-flyout-title {
-  flex: 1;
-  margin: 0;
-  font-size: 12px;
-  font-weight: 650;
-  color: var(--sb-ink);
-}
-.sb-flyout-body {
-  min-height: 0;
-  overflow-x: hidden;
-  overflow-y: auto;
-  scrollbar-width: thin;
-}
+/* ---- Spaces, in the Library's column ----------------------------------- */
 .sb-space-row {
   display: flex;
   align-items: center;
@@ -608,84 +753,127 @@
   padding-bottom: 2px;
 }
 
-/* ---- Footer ----------------------------------------------------------- */
-.sb-foot {
+/* ---- The rail --------------------------------------------------------- */
+/* Every place in the workspace, always there. A pill glides to the one that is open. */
+.sb-rail {
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  align-items: center;
+  width: 48px;
+}
+.sb-rail-space {
+  flex: 1;
+}
+.sb .sb-brand {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  margin-bottom: 4px;
+}
+.sb-places {
   position: relative;
   display: grid;
-  gap: 6px;
-  margin-top: 4px;
-  padding: 6px 0 2px;
-  border-top: 1px solid var(--sb-line);
+  gap: 2px;
 }
-.sb-foot-icons {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-.sb .sb-foot-button {
-  position: relative;
-  width: 32px;
-  height: 32px;
-}
-.sb .sb-foot-button.active,
-.sb .sb-foot-button[aria-expanded='true'] {
+.sb-places::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
   background: var(--sb-active);
-  color: var(--sb-accent);
+  opacity: 0;
+  transform: translateY(calc(var(--at) * 42px));
+  transition:
+    transform 0.26s var(--ease-out),
+    opacity 0.15s;
 }
-.sb-foot-buttons {
+.sb-places[data-here='true']::before {
+  opacity: 1;
+}
+.sb .sb-place {
+  position: relative;
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: 6px;
-}
-.sb .sb-foot-wide {
-  display: flex;
-  align-items: center;
+  place-items: center;
   justify-content: center;
-  gap: 7px;
-  height: 36px;
-  padding: 0 12px;
-  border: 1px solid var(--sb-line);
-  border-radius: 9px;
-  background: var(--surface-0);
-  color: var(--sb-ink);
-  font-size: 13px;
-  font-weight: 600;
-  white-space: nowrap;
-}
-.sb .sb-foot-wide:hover:not(:disabled) {
-  background: var(--surface-0);
-  border-color: var(--line-2);
-}
-/* The button's own icon only: the app logos draw in their brand colours. */
-.sb .sb-foot-wide > svg {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
   color: var(--sb-muted);
 }
-/* Apps: a few app logos overlapping like a stack of tiles, which spread a little on hover. */
-.sb .sb-apps {
-  gap: 9px;
+.sb .sb-place:hover:not(:disabled),
+.sb .sb-place[aria-current='page'] {
+  color: var(--sb-ink);
 }
-.sb-app-logos {
-  display: inline-flex;
-  align-items: center;
+.sb .sb-place[aria-current='page']:hover:not(:disabled) {
+  background: transparent;
 }
-.sb-app-logo {
-  display: inline-grid;
-  border-radius: 6px;
-  box-shadow: 0 0 0 1.5px var(--surface-0);
-  transition: margin 0.15s ease;
+/* A place that opens a menu: More and Help. */
+.sb .sb-rail-menu {
+  opacity: 1;
 }
-.sb-app-logo + .sb-app-logo {
-  margin-left: -4px;
+.sb .sb-rail-menu:is(.here, .open) {
+  background: var(--sb-active);
+  color: var(--sb-ink);
 }
-.sb-apps:hover .sb-app-logo + .sb-app-logo,
-.sb-apps:focus-visible .sb-app-logo + .sb-app-logo {
-  margin-left: -1px;
+.sb .sb-rail-menu.open .sb-place-name {
+  opacity: 0;
 }
-.sb-app-logo .connector-logo {
-  display: inline-grid;
-  place-items: center;
+/* The name of a place, at once and next to it. */
+.sb-place-name {
+  position: absolute;
+  left: calc(100% + 10px);
+  z-index: 60;
+  padding: 5px 10px;
+  border-radius: 8px;
+  background: var(--solid-1);
+  color: var(--on-solid);
+  font-size: 12px;
+  font-weight: 550;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transform: translateX(-4px);
+  transition:
+    opacity 0.12s,
+    transform 0.12s;
 }
-.sb .sb-apps-plug {
+.sb-place-name kbd {
+  margin-left: 6px;
+  font: inherit;
+  opacity: 0.65;
+}
+@media (hover: hover) {
+  .sb-place:hover .sb-place-name {
+    opacity: 1;
+    transform: none;
+  }
+}
+.sb-place:focus-visible .sb-place-name {
+  opacity: 1;
+  transform: none;
+}
+
+/* ---- The column next to it --------------------------------------------- */
+.sb-column {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  padding-left: 8px;
+}
+.sb-chats {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+.sb-column > [hidden] {
   display: none;
 }
 .sb-badge {
@@ -703,6 +891,11 @@
   line-height: 16px;
   text-align: center;
 }
+/* Only new and waiting things stand out; the number of tasks is no news. */
+.sb-badge:not(.new, .needs) {
+  background: var(--surface-6);
+  color: var(--text-muted);
+}
 /* What waits for the owner is amber everywhere: the Inbox badge, a Dot's count, "Needs you". */
 .sb-badge.needs {
   background: var(--amber-100);
@@ -715,6 +908,9 @@
   position: fixed;
   z-index: 80;
   min-width: 168px;
+  max-width: min(320px, calc(100vw - 16px));
+  max-height: calc(100dvh - 16px);
+  overflow-y: auto;
   padding: 4px;
   background: var(--surface-0);
   border: 1px solid var(--sb-line);
@@ -730,10 +926,51 @@
   align-items: center;
   gap: 10px;
   width: 100%;
-  height: 34px;
+  min-height: 34px;
   padding: 0 10px;
   border-radius: 6px;
   text-align: left;
+}
+.sb-menu .sb-menu-item svg {
+  flex-shrink: 0;
+}
+.sb-menu .sb-menu-item small {
+  margin-left: auto;
+  padding-left: 12px;
+  color: var(--sb-muted);
+  font-size: 11px;
+  white-space: nowrap;
+}
+.sb-menu .sb-menu-row {
+  display: flex;
+  align-items: center;
+}
+.sb-menu .sb-menu-toggle {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 34px;
+  color: var(--text-faint);
+}
+.sb-menu .sb-menu-toggle[aria-checked='true'] {
+  color: var(--accent);
+}
+.sb-menu .sb-menu-item[aria-current] {
+  background: var(--sb-active);
+  font-weight: 600;
+}
+.sb-menu .sb-menu-item.divided:not(:first-child) {
+  margin-top: 9px;
+}
+.sb-menu .sb-menu-item.divided:not(:first-child)::before {
+  content: '';
+  position: absolute;
+  right: 4px;
+  left: 4px;
+  margin-top: -39px;
+  border-top: 1px solid var(--sb-line);
 }
 .sb-menu .sb-menu-item svg {
   color: var(--sb-muted);
@@ -749,75 +986,6 @@
   background: var(--sb-hover);
 }
 
-/* ---- Slim icon-only mode (desktop) ------------------------------------ */
-.sb.collapsed .sb-head {
-  flex-direction: column;
-  align-items: center;
-  gap: 2px;
-  padding: 0 0 8px;
-}
-.sb.collapsed .sb-text,
-.sb.collapsed .sb-label-row,
-.sb.collapsed .sb-twisty,
-.sb.collapsed .sb-more,
-.sb.collapsed .sb-setup-note {
-  display: none;
-}
-.sb.collapsed .sb-brand,
-.sb.collapsed .sb-new,
-.sb.collapsed .sb-row,
-.sb.collapsed .sb-dot-row > .sb-row.sb-dot {
-  width: 40px;
-  height: 40px;
-  min-height: 40px;
-  padding: 0;
-  justify-content: center;
-  margin: 0 auto;
-}
-.sb.collapsed .sb-actions {
-  gap: 4px;
-  padding-bottom: 8px;
-}
-.sb.collapsed .sb-dots {
-  padding-top: 6px;
-  border-top: 1px solid var(--sb-line);
-}
-.sb.collapsed .sb-count {
-  position: absolute;
-  top: 0;
-  right: -2px;
-  min-width: 16px;
-  height: 16px;
-  padding: 0 4px;
-  font-size: 10px;
-  line-height: 16px;
-}
-.sb.collapsed .sb-dot-row:hover .sb-count,
-.sb.collapsed .sb-dot-row:focus-within .sb-count {
-  visibility: visible;
-}
-.sb.collapsed .sb-foot-icons,
-.sb.collapsed .sb-foot-buttons {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 2px;
-}
-.sb.collapsed .sb-app-logos {
-  display: none;
-}
-.sb.collapsed .sb-apps-plug {
-  display: block;
-}
-.sb.collapsed .sb-foot-button,
-.sb.collapsed .sb-foot-wide {
-  width: 40px;
-  height: 40px;
-  padding: 0;
-  border: 0;
-  background: transparent;
-}
-
 /* ---- Touch: always show row actions, comfortable targets -------------- */
 @media (hover: none) {
   .sb .sb-more {
@@ -826,9 +994,18 @@
   .sb .sb-chat .sb-chat-main {
     padding-right: 32px;
   }
-  .sb-chat > .sb-chat-when,
-  .sb-dot-row .sb-count {
+  .sb-chat > .sb-chat-when {
     display: none;
+  }
+  /* No pointer to rest on the row: the arrow and the menu are always there. */
+  .sb .sb-dot-row {
+    padding-right: 66px;
+  }
+  .sb .sb-dot-row > :is(.sb-twisty, .sb-more) {
+    opacity: 1;
+  }
+  .sb .sb-dot-row :is(.sb-count, .sb-dot-when) {
+    display: block;
   }
 }
 
@@ -871,24 +1048,16 @@
   .sb .sb-chat-main {
     height: 40px;
   }
-  .sb .sb-twisty {
-    width: 28px;
-    height: 44px;
-  }
   .sb-history {
-    margin-left: 34px;
+    margin-left: 40px;
   }
   .sb .sb-more {
     width: 36px;
     height: 36px;
+  }
+  .sb-row-wrap > .sb-more,
+  .sb-chat > .sb-more {
     margin-top: -18px;
-  }
-  .sb .sb-foot-button {
-    width: 36px;
-    height: 36px;
-  }
-  .sb .sb-foot-wide {
-    height: 40px;
   }
   .sb .sb-chat-input {
     height: 38px;
@@ -900,8 +1069,85 @@
   .sb.open {
     transition: none;
   }
-  .sb .sb-twisty svg,
-  .sb-app-logo {
+  .sb .sb-twisty svg {
+    transition: none;
+  }
+}
+
+/* The drawer names its places: there is no pointer to rest on an icon. */
+@media (max-width: 700px) {
+  .sb,
+  .sb.collapsed {
+    flex-direction: column;
+  }
+  .sb-rail {
+    position: relative;
+    flex-direction: row;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    width: 100%;
+  }
+  .sb-places {
+    display: contents;
+  }
+  .sb-places::before,
+  .sb-rail-space {
+    display: none;
+  }
+  .sb .sb-brand {
+    order: -2;
+    margin: 0 calc(100% - 40px) 4px 0;
+  }
+  .sb-rail > .sb-close {
+    position: absolute;
+    top: 0;
+    right: 0;
+  }
+  .sb .sb-place,
+  .sb .sb-place.sb-search {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 4px;
+    width: 25%;
+    height: 58px;
+  }
+  .sb .sb-place.sb-collapse,
+  .sb-place-name kbd {
+    display: none;
+  }
+  .sb .sb-place[aria-current='page'] {
+    background: var(--sb-active);
+  }
+  .sb-place-name {
+    position: static;
+    max-width: 100%;
+    padding: 0;
+    overflow: hidden;
+    background: none;
+    color: inherit;
+    font-size: 11.5px;
+    text-overflow: ellipsis;
+    line-height: 1.15;
+    text-align: center;
+    white-space: normal;
+    opacity: 1;
+    transform: none;
+  }
+  .sb-place .sb-badge {
+    top: 2px;
+    right: 8px;
+  }
+  .sb-column {
+    min-height: 0;
+    margin-top: 10px;
+    padding: 10px 0 0;
+    border-top: 1px solid var(--sb-line);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sb-places::before,
+  .sb-place-name {
     transition: none;
   }
 }

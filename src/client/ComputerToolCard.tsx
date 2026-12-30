@@ -120,7 +120,7 @@ function headField(head: string, key: string): string {
     return match[1];
   }
 }
-function parseResult(raw: unknown): Record<string, unknown> {
+export function parseResult(raw: unknown): Record<string, unknown> {
   if (typeof raw !== 'string') return computerToolResult(raw);
   if (raw.length > PARSE_LIMIT) {
     const head = raw.slice(0, 4000);

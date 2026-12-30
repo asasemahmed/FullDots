@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  The Windows .msi: the same Setup.exe in a Windows Installer package, built by forge.config.mts.
+
+  Setup.exe does the installing, so an app that came from either file is the same app: in the
+  person's own folder, with no administrator, one entry in Settings > Apps, and the updater that
+  finds new releases. Windows Installer keeps no record of the package (the steps that would are
+  switched off below), so there is no second entry to go stale when the app updates or is removed,
+  and opening the file again installs again.
+-->
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Product
+    Id="*"
+    UpgradeCode="6D2A3E0B-51C7-4C0A-9B0E-6B7D6E1B5F42"
+    Name="FullDots"
+    Version="$(var.Version)"
+    Manufacturer="FullDots"
+    Language="1033"
+  >
+    <Package InstallerVersion="500" Compressed="yes" InstallScope="perUser" Platform="x64" />
+    <Media Id="1" />
+    <!-- Windows Installer does not run a package with no component, so here is one it never installs. -->
+    <Directory Id="TARGETDIR" Name="SourceDir">
+      <Directory Id="TempFolder">
+        <Component Id="Nothing" Guid="" KeyPath="yes">
+          <Condition>0</Condition>
+          <CreateFolder />
+        </Component>
+      </Directory>
+    </Directory>
+    <Feature Id="FullDots" Level="1">
+      <ComponentRef Id="Nothing" />
+    </Feature>
+
+    <Binary Id="Setup" SourceFile="$(var.Setup)" />
+    <!-- With windows: Setup.exe shows its own animation and opens FullDots when it is done. -->
+    <CustomAction Id="InstallFullDots" BinaryKey="Setup" ExeCommand="" Return="check" />
+    <!-- Without (msiexec /qn): nothing is shown and nothing opens. -->
+    <CustomAction Id="InstallFullDotsSilently" BinaryKey="Setup" ExeCommand="--silent" Return="check" />
+    <InstallExecuteSequence>
+      <Custom Action="InstallFullDots" Before="InstallFinalize">UILevel &gt; 3</Custom>
+      <Custom Action="InstallFullDotsSilently" Before="InstallFinalize">UILevel &lt;= 3</Custom>
+      <RegisterUser Suppress="yes" />
+      <RegisterProduct Suppress="yes" />
+      <PublishFeatures Suppress="yes" />
+      <PublishProduct Suppress="yes" />
+    </InstallExecuteSequence>
+
+    <WixVariable Id="WixUIDialogBmp" Value="assets/installer/wizard-side.jpg" />
+    <WixVariable Id="WixUIBannerBmp" Value="assets/installer/wizard-top.jpg" />
+    <UI>
+      <TextStyle Id="WixUI_Font_Normal" FaceName="Segoe UI" Size="8" />
+      <TextStyle Id="WixUI_Font_Bigger" FaceName="Segoe UI" Size="13" />
+      <TextStyle Id="WixUI_Font_Title" FaceName="Segoe UI" Size="10" Bold="yes" />
+      <Property Id="DefaultUIFont" Value="WixUI_Font_Normal" />
+      <Property Id="WixUI_Mode" Value="Minimal" />
+      <DialogRef Id="ErrorDlg" />
+      <DialogRef Id="FatalError" />
+      <DialogRef Id="FilesInUse" />
+      <DialogRef Id="PrepareDlg" />
+      <DialogRef Id="ProgressDlg" />
+      <DialogRef Id="UserExit" />
+      <Publish Dialog="ExitDialog" Control="Finish" Event="EndDialog" Value="Return" Order="999">1</Publish>
+      <Publish Dialog="WelcomeDlg" Control="Next" Event="NewDialog" Value="VerifyReadyDlg">1</Publish>
+      <Publish Dialog="VerifyReadyDlg" Control="Back" Event="NewDialog" Value="WelcomeDlg">1</Publish>
+      <ProgressText Action="InstallFullDots">Installing FullDots. It opens by itself when it is ready.</ProgressText>
+    </UI>
+    <UIRef Id="WixUI_Common" />
+  </Product>
+</Wix>

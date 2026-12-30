@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { X } from 'lucide-react';
+import { Check, Minus, X } from 'lucide-react';
 import type { Dot } from '../../shared/types';
 import type {
   ComputerKind,
@@ -12,15 +12,20 @@ import '../computer-panel.css';
 import { AddressBar } from './AddressBar';
 import { ControlBar } from './ControlBar';
 import { EmptyState } from './EmptyState';
-import { MoreTools } from './MoreTools';
+import { FilesTool } from './FilesTool';
+import { ToolTabs } from './ToolTabs';
 import { PanelHeader, type Working } from './PanelHeader';
 import { ReplayPanel } from './ReplayView';
-import { ScreenStage, type PagePosition, type Snapshot } from './ScreenStage';
+import {
+  ScreenBadge,
+  ScreenStage,
+  type PagePosition,
+  type Snapshot,
+} from './ScreenStage';
 import { SettingsSheet, type SaveNote } from './SettingsSheet';
 import { TakeoverBanner } from './TakeoverBanner';
 import {
   ActivityTool,
-  FilesTool,
   KeyboardTool,
   TerminalTool,
   type Act,
@@ -29,10 +34,10 @@ import {
 import {
   isUsable,
   panelPhase,
-  readMorePrefs,
-  writeMorePrefs,
+  readTool,
+  TOOL_KEY,
+  writeStored,
   type Activity,
-  type MoreTool,
   type PermissionKey,
 } from './model';
 
@@ -86,8 +91,8 @@ export interface PanelViewProps {
 }
 
 /**
- * The computer panel, top to bottom: who and whether it is on, the screen, who is driving, an
- * address bar, and the rest folded away. Everything here is drawn from props, so each state of the
+ * The computer: who and whether it is on, the screen in its frame with the address above it and who
+ * is driving below it, and beside it what was done, the files and a terminal. Everything here is drawn from props, so each state of the
  * panel can be rendered on its own.
  */
 export function PanelView({
@@ -116,7 +121,7 @@ export function PanelView({
 }: PanelViewProps) {
   const settingsId = useId();
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [more, setMore] = useState(readMorePrefs);
+  const [tool, setTool] = useState(readTool);
   const [tab, setTab] = useState<PanelTab>(initialView);
   const tabsId = useId();
   const gear = useRef<HTMLButtonElement>(null);
@@ -169,10 +174,15 @@ export function PanelView({
               settings: true,
             }
           : undefined;
-  const chooseMore = (open: boolean, tool: MoreTool) => {
-    setMore({ open, tool });
-    writeMorePrefs({ open, tool });
-  };
+
+  const abilities = [
+    {
+      name: isDesktop ? 'Desktop' : 'Browser',
+      on: isDesktop ? permissions?.desktop : permissions?.browser,
+    },
+    { name: 'Files', on: permissions?.files },
+    { name: 'Terminal', on: permissions?.shell },
+  ];
 
   return (
     <section
@@ -194,76 +204,16 @@ export function PanelView({
         onClose={onClose}
       />
       <div className="cp-body" hidden={settingsOpen}>
-        {phase === 'running' && screenAvailable && human && !waiting && (
-          <TakeoverBanner
-            dotId={dot.id}
-            dotName={dot.name}
-            reason={handoff?.reason}
-            disabled={busy}
-            onRelease={actions.release}
-          />
-        )}
-        {status?.configured && (
-          <div
-            className="cp-segments cp-view-tabs"
-            role="tablist"
-            aria-label="Screen"
-            onKeyDown={(event) => {
-              if (
-                !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)
-              )
-                return;
-              event.preventDefault();
-              const next: PanelTab =
-                event.key === 'Home'
-                  ? 'live'
-                  : event.key === 'End'
-                    ? 'replay'
-                    : tab === 'live'
-                      ? 'replay'
-                      : 'live';
-              setTab(next);
-              document.getElementById(`${tabsId}-${next}`)?.focus();
-            }}
-          >
-            {(['live', 'replay'] as const).map((name) => (
-              <button
-                key={name}
-                id={`${tabsId}-${name}`}
-                type="button"
-                role="tab"
-                aria-selected={tab === name}
-                aria-controls={`${tabsId}-${name}-panel`}
-                tabIndex={tab === name ? 0 : -1}
-                onClick={() => setTab(name)}
-              >
-                {name === 'live' ? 'Live' : 'Replay'}
-              </button>
-            ))}
-          </div>
-        )}
-        {status?.configured && tab === 'replay' && (
-          <div
-            id={`${tabsId}-replay-panel`}
-            role="tabpanel"
-            aria-labelledby={`${tabsId}-replay`}
-          >
-            <ReplayPanel
+        <div className="cp-main">
+          {phase === 'running' && screenAvailable && human && !waiting && (
+            <TakeoverBanner
               dotId={dot.id}
               dotName={dot.name}
-              threadId={threadId}
-              onJumpToLive={() => setTab('live')}
-              onOpenSettings={openSettings}
+              reason={handoff?.reason}
+              disabled={busy}
+              onRelease={actions.release}
             />
-          </div>
-        )}
-        <div
-          className="cp-live"
-          id={`${tabsId}-live-panel`}
-          role={status?.configured ? 'tabpanel' : undefined}
-          aria-labelledby={status?.configured ? `${tabsId}-live` : undefined}
-          hidden={!!status?.configured && tab !== 'live'}
-        >
+          )}
           {error && phase !== 'unreachable' && (
             <div className="cp-alert" role="alert">
               <span>{error}</span>
@@ -277,84 +227,179 @@ export function PanelView({
               </button>
             </div>
           )}
-          {phase === 'running' && status ? (
-            <>
-              <ScreenStage
+          {status?.configured && (
+            <div
+              className="cp-segments cp-view-tabs"
+              role="tablist"
+              aria-label="Screen"
+              onKeyDown={(event) => {
+                if (
+                  !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(
+                    event.key,
+                  )
+                )
+                  return;
+                event.preventDefault();
+                const next: PanelTab =
+                  event.key === 'Home'
+                    ? 'live'
+                    : event.key === 'End'
+                      ? 'replay'
+                      : tab === 'live'
+                        ? 'replay'
+                        : 'live';
+                setTab(next);
+                document.getElementById(`${tabsId}-${next}`)?.focus();
+              }}
+            >
+              {(['live', 'replay'] as const).map((name) => (
+                <button
+                  key={name}
+                  id={`${tabsId}-${name}`}
+                  type="button"
+                  role="tab"
+                  aria-selected={tab === name}
+                  aria-controls={`${tabsId}-${name}-panel`}
+                  tabIndex={tab === name ? 0 : -1}
+                  onClick={() => setTab(name)}
+                >
+                  {name === 'live' ? 'Live' : 'Replay'}
+                </button>
+              ))}
+            </div>
+          )}
+          {status?.configured && tab === 'replay' && (
+            <div
+              id={`${tabsId}-replay-panel`}
+              role="tabpanel"
+              aria-labelledby={`${tabsId}-replay`}
+            >
+              <ReplayPanel
                 dotId={dot.id}
                 dotName={dot.name}
-                screenAvailable={screenAvailable}
-                isDesktop={isDesktop}
-                browser={browser}
-                human={human}
-                typeChars={status.limits?.typeChars ?? 16_000}
-                streamKey={streamKey}
-                stream={stream}
-                snapshot={snapshot}
-                snapshotError={snapshotError}
-                page={page}
-                activity={activity}
-                busy={busy}
-                onPhase={actions.onPhase}
-                onFrameSize={actions.onFrameSize}
-                onRetryStream={actions.retryStream}
-                onClickSnapshot={actions.clickSnapshot}
+                threadId={threadId}
+                onJumpToLive={() => setTab('live')}
                 onOpenSettings={openSettings}
               />
-              {screenAvailable && (
-                <ControlBar
-                  dotName={dot.name}
-                  human={human}
-                  waiting={
-                    waiting === 'take' || waiting === 'release'
-                      ? waiting
-                      : undefined
-                  }
-                  disabled={busy}
-                  handoff={handoff}
-                  onTake={actions.take}
-                  onDismiss={
-                    handoff
-                      ? () => actions.dismissHandoff(handoff.id)
-                      : undefined
-                  }
-                />
-              )}
-              {browser && (
-                <AddressBar
-                  disabled={busy || human}
-                  placeholder={
-                    human
-                      ? `Hand back to ${dot.name} to open a page`
-                      : 'Open a website'
-                  }
-                  onOpen={actions.navigate}
-                />
-              )}
-            </>
-          ) : (
-            <EmptyState
-              phase={phase === 'running' ? 'loading' : phase}
-              dotName={dot.name}
-              status={status}
-              error={error}
-              working={working}
-              onStart={actions.start}
-              onEnable={actions.enable}
-              onRetry={actions.refresh}
-            />
+            </div>
           )}
+          <div
+            className="cp-live"
+            id={`${tabsId}-live-panel`}
+            role={status?.configured ? 'tabpanel' : undefined}
+            aria-labelledby={status?.configured ? `${tabsId}-live` : undefined}
+            hidden={!!status?.configured && tab !== 'live'}
+          >
+            {phase === 'running' && status ? (
+              <div className="cp-frame">
+                {browser && (
+                  <AddressBar
+                    disabled={busy || human}
+                    page={page}
+                    placeholder={
+                      human
+                        ? `Hand back to ${dot.name} to open a page`
+                        : 'Open a website'
+                    }
+                    onOpen={actions.navigate}
+                  />
+                )}
+                <ScreenStage
+                  dotId={dot.id}
+                  dotName={dot.name}
+                  screenAvailable={screenAvailable}
+                  isDesktop={isDesktop}
+                  browser={browser}
+                  human={human}
+                  typeChars={status.limits?.typeChars ?? 16_000}
+                  streamKey={streamKey}
+                  stream={stream}
+                  snapshot={snapshot}
+                  snapshotError={snapshotError}
+                  busy={busy}
+                  onPhase={actions.onPhase}
+                  onFrameSize={actions.onFrameSize}
+                  onRetryStream={actions.retryStream}
+                  onClickSnapshot={actions.clickSnapshot}
+                  onOpenSettings={openSettings}
+                />
+                {screenAvailable && (
+                  <ControlBar
+                    dotName={dot.name}
+                    badge={<ScreenBadge stream={stream} snapshot={snapshot} />}
+                    activity={activity}
+                    human={human}
+                    waiting={
+                      waiting === 'take' || waiting === 'release'
+                        ? waiting
+                        : undefined
+                    }
+                    disabled={busy}
+                    handoff={handoff}
+                    onTake={actions.take}
+                    onDismiss={
+                      handoff
+                        ? () => actions.dismissHandoff(handoff.id)
+                        : undefined
+                    }
+                  />
+                )}
+              </div>
+            ) : (
+              <div className="cp-frame cp-frame-off">
+                <EmptyState
+                  phase={phase === 'running' ? 'loading' : phase}
+                  dot={dot}
+                  status={status}
+                  error={error}
+                  working={working}
+                  onStart={actions.start}
+                  onEnable={actions.enable}
+                  onRetry={actions.refresh}
+                />
+                {(phase === 'stopped' || phase === 'disabled') && (
+                  <div className="cp-abilities">
+                    <ul aria-label={`What ${dot.name} may use here`}>
+                      {abilities.map(({ name, on }) => (
+                        <li key={name} data-on={!!on}>
+                          {on ? (
+                            <Check size={13} aria-hidden="true" />
+                          ) : (
+                            <Minus size={13} aria-hidden="true" />
+                          )}
+                          {name} {on ? 'on' : 'off'}
+                        </li>
+                      ))}
+                    </ul>
+                    <button
+                      type="button"
+                      className="cp-link"
+                      onClick={openSettings}
+                    >
+                      Change
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
         </div>
         {status?.configured && (
-          <MoreTools
-            open={more.open}
-            tool={more.tool}
-            onToggle={() => chooseMore(!more.open, more.tool)}
-            onTool={(tool) => chooseMore(true, tool)}
+          <ToolTabs
+            tool={tool}
+            onTool={(next) => {
+              setTool(next);
+              writeStored(TOOL_KEY, next);
+            }}
             panels={{
+              activity: (
+                <ActivityTool dotName={dot.name} audit={status.audit} />
+              ),
               files: (
                 <FilesTool
                   blocked={blockedFor('files', 'files')}
                   busy={busy}
+                  shown={tool === 'files' && !settingsOpen}
                   fileChars={status.limits?.fileChars ?? 100_000}
                   act={actions.act}
                   onOpenSettings={openSettings}
@@ -369,9 +414,6 @@ export function PanelView({
                   act={actions.act}
                   onOpenSettings={openSettings}
                 />
-              ),
-              activity: (
-                <ActivityTool dotName={dot.name} audit={status.audit} />
               ),
               keyboard: (
                 <KeyboardTool

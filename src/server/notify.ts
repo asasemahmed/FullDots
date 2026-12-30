@@ -1,4 +1,4 @@
-// Notification-only webhook for approvals and handoffs; it carries no secrets.
+// Notification-only webhook for what needs the owner; it carries no secrets.
 export type Notify = (event: {
   title: string;
   text: string;

@@ -1,8 +1,10 @@
 # A computer for each Dot
 
+[Read this on the website](https://fulldots.asemahmed.com/docs/computers/)
+
 FullDots connects each specialist to its own container through [OpenBot](https://github.com/CopilotKit/OpenBot)'s computer service and supervisor. A Dot's ID determines its computer and persistent volumes. Files and browser profiles survive stop/start; they are separate from Spaces pages and conversation history.
 
-The app exposes selected computer tools to the same Dot agent used by web chat, scheduled work, and voice's compute delegation. Browser, workspace-file, and shell permissions are saved per Dot and checked by the server. They start disabled. No action falls back to your host's shell or files when the computer service is unavailable.
+The app exposes selected computer tools to the same Dot agent used by web chat, scheduled work, and voice's compute delegation. Browser, workspace-file, and shell permissions are saved per Dot and checked by the server. They start disabled. A Dot with [Full access](APPROVALS.md#full-access) may use all three without them, and the full desktop when you chose that kind of computer for it. No action falls back to your host's shell or files when the computer service is unavailable.
 
 To run the computers on a Linux server you own while FullDots stays on this machine, see [Dot computers on your own server](REMOTE-COMPUTERS.md): only the computers move, over ssh.
 
@@ -31,11 +33,11 @@ COMPUTER_NAMESPACE=opendots
 
 Do not use the placeholder values. The supervisor token authorizes lifecycle requests. The computer token is a master used to derive a different credential for each Dot; the master stays in the application and supervisor.
 
-Build both images before starting the supervisor:
+Build both images before starting the supervisor. Run the commands on this page in the repository root:
 
 ```sh
-docker compose -f compose.computers.yml build computer-image computer-supervisor
-docker compose -f compose.computers.yml up -d computer-supervisor
+docker compose --project-directory . -f deployment/computers/compose.yml build computer-image computer-supervisor
+docker compose --project-directory . -f deployment/computers/compose.yml up -d computer-supervisor
 npm run dev
 ```
 
@@ -48,8 +50,8 @@ Open a Dot's **Computer** panel, enable computer access and the capabilities you
 Configure the existing `OWNER_TOKEN` and `BROWSER_SECRET` as well as the computer secrets. Use the overlay that connects the app to the supervisor and computer network:
 
 ```sh
-docker compose -f compose.yml -f compose.computers.yml -f compose.computers-app.yml build computer-image computer-supervisor app browser
-docker compose -f compose.yml -f compose.computers.yml -f compose.computers-app.yml up -d app browser computer-supervisor
+docker compose -f compose.yml -f deployment/computers/compose.yml -f deployment/computers/compose.app.yml build computer-image computer-supervisor app browser
+docker compose -f compose.yml -f deployment/computers/compose.yml -f deployment/computers/compose.app.yml up -d app browser computer-supervisor
 ```
 
 Here, the app addresses computers by their container names. Computers have no published host ports. The supervisor lives on a separate control network, and only the supervisor mounts the Docker socket. Neither the web app nor a Dot's computer receives that socket. Changing the namespace changes which containers and volumes are selected; keep it stable and unique for each deployment.
@@ -61,8 +63,8 @@ Each Dot can use **Browser** (the default) or **Full desktop**. Full desktop add
 Build the desktop image before selecting it. The in-app Docker setup builds the browser computer; build the extra desktop image locally with:
 
 ```sh
-docker compose -f compose.computers.yml --profile build-computers build computer-image computer-desktop-image computer-supervisor
-docker compose -f compose.computers.yml up -d computer-supervisor
+docker compose --project-directory . -f deployment/computers/compose.yml --profile build-computers build computer-image computer-desktop-image computer-supervisor
+docker compose --project-directory . -f deployment/computers/compose.yml up -d computer-supervisor
 ```
 
 For an app in Compose, use the same three Compose files as above. For Dokploy, build `computer-desktop-image` in the `computers` profile. Builds use reviewed OpenBot commit `b6932d31a8d6e7896c15139dfc27a6c6911deb27`. `COMPUTER_DESKTOP_IMAGE` defaults to the locally built tag `opendots-computer-desktop:b6932d3-desk1`; no registry account is needed.
@@ -75,7 +77,7 @@ The Dot uses `desktop_screenshot`, `desktop_click`, `desktop_drag`, `desktop_typ
 
 Full desktop includes a terminal. The Dot can run commands through it as the desktop user, even with Terminal (shell) off; desktop key presses and typed text still go through your approval rules.
 
-Desktop input goes through the approval gate. Its target cannot be identified as a page element, so it is treated as sensitive; rules for risky clicks also apply. **Desktop typing always asks unless the approval mode is Off**, even if a rule otherwise allows it. FullDots cannot tell whether a desktop field is a password field. While an approval waits, the app shows the exact proposed text and its character count, up to the first 2,000 characters, with control characters escaped. That preview is removed when the approval is decided, expires or is consumed. Chat channels show only the count and an instruction to open FullDots; typed text stays hidden in audit records, replay and finished approval details. Unknown desktop actions are refused.
+Desktop input goes through the approval gate. Its target cannot be identified as a page element, so it is treated as sensitive; rules for risky clicks also apply. **Desktop typing always asks unless you chose Never ask or Full access for the Dot**, even if a rule otherwise allows it. With those two choices, clicks on the desktop do not ask either, unless you set the rule **Risky clicks** to **Ask me first**. FullDots cannot tell whether a desktop field is a password field. While an approval waits, the app shows the exact proposed text and its character count, up to the first 2,000 characters, with control characters escaped. That preview is removed when the approval is decided, expires or is consumed. Chat channels show only the count and an instruction to open FullDots; typed text stays hidden in audit records, replay and finished approval details. Unknown desktop actions are refused.
 
 Only the newest desktop screenshot is supplied to the model, as image input for the current turn. It is not saved in tool-result text or sent again in later turns. Captures are refused while you hold or request control. If control changes during capture or before the provider request, the image is discarded. After handback the Dot takes a new screenshot before continuing. The live view still shows your screen while you work; replay pictures are retained according to the replay switch.
 
@@ -89,9 +91,10 @@ Workspace files and coding sign-ins survive changing kind. The desktop has a sep
 
 - **Browser:** navigate and inspect the current page, including screenshots and element snapshots. Browser profiles keep cookies and logins across container restarts. The panel shows the screen live, as Chrome draws it, instead of refreshing a picture. Only one panel at a time can watch a Dot's screen; opening it elsewhere stops it here until you choose **Watch here**. If the live connection cannot be made, the panel falls back to a snapshot every few seconds and offers **Retry live view**.
 - **How a Dot drives the browser:** every browser action (open a page, click, type, choose an option, press a key, scroll) returns a fresh list of the page's interactive elements, up to 150, so a Dot acts on what it was just given instead of asking for a new snapshot after each step. `computer_search` searches the web in the Dot's browser (dismissing cookie banners on the search host and rotating across `WEB_SEARCH_ENGINE` on a soft bot block) and returns a compact list of `{title, url, snippet, ref}` results with `snapshotId`, so the Dot can open a result with `computer_click` or `computer_navigate` without reading a full search page dump. `computer_select` chooses an option in a native or custom dropdown by opening it, clicking the matching option, and falling back to typing the text. OpenBot has no select call, so this is built from clicks, typing and keys; it never presses Enter in a plain text field and stops pressing keys once an option has been clicked. If the computer refuses an action because control was just handed back, the Dot refreshes the page and goes on (navigation, keys, scrolling) or is shown the new page before repeating a click or typing. If you hold control, or a site shows a captcha, the Dot is told to stop and wait for you; it never works around either. Screenshots are not sent to the model: it receives only the address and size, and reads the page through its text and elements. The live view in the panel is how you see the screen.
+- **Beside the chat:** while a Dot uses its browser or desktop, a small live window stands at the right of the chat, or above it when there is little room. It shows the address, the current step and **Take over**, and closes by itself a few seconds after the work ends. It only watches and never starts a computer. Close it with ✕; **View live** on the chat's computer steps brings it back while the Dot works, and opens the computer page otherwise. A teammate's screen shows the same way.
 - **Take control:** pause agent input while you click, type, scroll, paste, or press keys directly on the live screen. Click the screen first so it receives the keyboard; Shift+Esc leaves it. Release control when done. The agent must obtain a fresh snapshot before resuming element actions.
-- **Files:** list, read, and write text files in the Dot's workspace. Paths must stay relative to that workspace. These files are not automatically added to Spaces pages.
-- **Terminal:** run a bounded command inside that Dot's container when shell access is enabled. Command output is displayed; execution does not run on the FullDots host.
+- **Files:** go through the folders of the Dot's workspace, open a text file, change it and save it, or make a new one. A file too long to load whole opens read-only. Paths must stay relative to that workspace. These files are not automatically added to Spaces pages.
+- **Terminal:** run a bounded command inside that Dot's container when shell access is enabled. Enter runs it, Shift+Enter adds a line, and the output stays until you leave the page. Execution does not run on the FullDots host.
 - **Activity:** inspect action names, who requested them, and success/failure. The audit record deliberately excludes typed values, file contents, and full commands.
 - **Replay:** the panel's **Replay** tab steps through the browser steps of the open conversation: the address and title, what the Dot did, whether it worked, and a small picture of the screen after the step. Use the slider with the arrow keys, Page Up/Down, Home and End, pick a request or the whole conversation, and choose **Jump to live** to return. Steps come from the chat itself, so the tab works without pictures. Pictures are kept per Dot while **Keep a replay** is on in the computer settings (on by default whenever Browser is on): after each page-changing step (open, click, type, choose, key, scroll) the app takes a screenshot inside that same action, so Activity still shows one entry, shrinks it to a JPEG at most 1024 pixels wide, and stores it in the database. When you are watching the live screen, the latest frame is reused instead. Each Dot keeps the newest `COMPUTER_REPLAY_FRAMES` steps (300 by default; 0 keeps none); a conversation's pictures are deleted with it. Pictures show whatever was on the screen, so turn the switch off for a Dot whose pages you do not want stored.
 - **Take over from the chat:** when a Dot asks for your help, its card in the chat offers **Take over here**, which opens the computer and takes control in one click. While you hold control, a banner across the panel says the Dot is paused and sees nothing you type, shows why it asked, and offers **Hand back**.
@@ -108,11 +111,19 @@ Revoking a capability cancels the application's active request and prevents subs
 
 The template uses standard Docker container isolation; containers share the host kernel. Shell access permits programs and network access inside the container and can read that Dot's own browser profile. Run this on infrastructure appropriate for that trust level. `COMPUTER_RUNTIME=runsc` can select an already-installed gVisor runtime; the template does not install it or claim stronger isolation by default. It does not configure a restrictive network-egress policy.
 
+### What a deleted Dot leaves
+
+Deleting a Dot stops its computer and keeps two Docker volumes, also when the Dot is gone for good: one with its files, and one with its browser, where it can still be signed in to websites. To end a sign-in without Docker, sign out on the website while the Dot is still there. FullDots does not delete the volumes. To delete them yourself, on the machine where the computer ran:
+
+1. Run `docker volume ls`. The volumes are named `opendots-workspace-<dot id>` and `opendots-profile-<dot id>`. Leave those of the Dots you still have.
+2. Remove the stopped computer with `docker rm -f opendots-computer-<dot id>`.
+3. Remove both volumes with `docker volume rm opendots-workspace-<dot id> opendots-profile-<dot id>`. Nothing brings them back.
+
 ## Coding agents
 
-Turn on **Coding agents** in a Dot's settings, save, and start its computer. The switch is off by default for every Dot. An enabled Dot with a running computer can use `delegate_to_coding_agent` to give a coding task to Claude Code or Codex in that computer's `/workspace`. Progress appears in a separate Coding worker card, buffered to at most one update per second plus the final result. It does not add assistant-message bubbles. The worker never runs on the FullDots host. This switch grants coding access separately from the Browser, Files and Terminal switches; the computer itself must remain enabled.
+Turn on **Coding agents** in a Dot's settings, under **What it may use**, save, and start its computer. The switch is off by default for every Dot; one with [Full access](APPROVALS.md#full-access) can use coding agents without it. An enabled Dot with a running computer can use `delegate_to_coding_agent` to give a coding task to Claude Code or Codex in that computer's `/workspace`. Progress appears in a separate Coding worker card, buffered to at most one update per second plus the final result. It does not add assistant-message bubbles. The worker never runs on the FullDots host. This switch grants coding access separately from the Browser, Files and Terminal switches; the computer itself must remain enabled.
 
-Rebuild the computer image and supervisor using the setup commands above before enabling this feature. The new computer image tag ends in `-acp4`. On the next start, the supervisor replaces an older computer image while retaining its workspace and browser-profile volumes. This ends active work, so coordinate the upgrade first. The bridge shares the existing authenticated computer API port and private network; there is no new service or port to publish.
+Rebuild the computer image and supervisor using the setup commands above before enabling this feature. The new computer image tag ends in `-acp5`. On the next start, the supervisor replaces an older computer image while retaining its workspace and browser-profile volumes. This ends active work, so coordinate the upgrade first. The bridge shares the existing authenticated computer API port and private network; there is no new service or port to publish.
 
 The first task downloads a pinned adapter inside the computer, using npm's registry, into `/profiles/.coding/adapters/claude-0.95.0`. Allow up to three minutes for installation. Installation uses the reviewed lockfile, `--ignore-scripts` and `NPM_CONFIG_USERCONFIG=/dev/null`, with a working directory outside the project. The base computer image contains only the small bridge, managed policy and adapter manifests, with no coding-worker binaries. The tested Linux installation used about **353 MiB per computer**, plus caches and sign-in state in the profiles volume. Project files stay in the workspace volume. Both volumes survive stop/start. Unused computers do not download the adapter.
 
@@ -120,7 +131,7 @@ The cache and sign-in home are outside the Files API root, so ordinary file tool
 
 ### Choose Claude Code or Codex
 
-With Coding agents on, the Dot settings show a **Coding agent** list. Pick **Claude Code** or **Codex** and save. New and existing Dots use Claude Code until you change it. A change applies to the next task, not to one that is running. Each agent has its own sign-in, cache and usage limits, so you can switch back without signing in again.
+With Coding agents on, a **Coding agent** list stands below the switch. Pick **Claude Code** or **Codex** and save. New and existing Dots use Claude Code until you change it. A change applies to the next task, not to one that is running. Each agent has its own sign-in, cache and usage limits, so you can switch back without signing in again.
 
 Codex is installed on demand the same way, at the pinned version 2.2.2, into `/profiles/.coding/adapters/codex-2.2.2`. It adds about **430 MB** to that computer's profiles volume the first time it runs, next to the cache of any other agent you have used. Allow up to three minutes for the first task. Its settings and sign-in live in `/profiles/.coding/home/.codex`, outside the Files root. Codex needs the rebuilt computer image too; an older image tells you so instead of starting Claude Code.
 
@@ -161,15 +172,17 @@ Type the API key into the terminal yourself. FullDots never stores or forwards i
 
 ### Approvals and stopping
 
-The worker starts in `default` (manual) mode for Claude Code and in `read-only` for Codex. Every ACP permission request becomes an owner approval displaying the requested action and paths. Approving permits that request once; always-allow, rest-of-turn and mode-changing choices are refused, including plan exits into auto mode. A worker reporting a mode other than `default` is cancelled and closed. Requests time out after two minutes, or earlier if the turn ends or the stored approval expires, and are denied by default. These requests still ask when the Dot's ordinary approval mode is Off.
+The worker starts in `default` (manual) mode for Claude Code and in `read-only` for Codex. Every ACP permission request becomes an owner approval displaying the requested action and paths. Approving permits that request once; always-allow, rest-of-turn and mode-changing choices are refused, including plan exits into auto mode. A worker reporting a mode other than `default` is cancelled and closed. Requests time out after two minutes, or earlier if the turn ends or the stored approval expires, and are denied by default. These requests still ask when you chose **Never ask** for the Dot. With [Full access](APPROVALS.md#full-access), a command, or an edit inside `/workspace`, goes through once without a card when the Dot could do the same itself without asking. Every other request still shows the card.
 
 The image supplies a root-owned, read-only `/etc/claude-code/managed-settings.json`. It disables bypass and auto modes, permits only managed permission rules and managed/adapter SDK hooks, and requires confirmation for shell commands and edits. Project/user settings are excluded from both the adapter's settings manager and its SDK session. The bridge verifies the installed policy before launch, and a pinned-loader patch refuses installation if the adapter's settings-loading code changes. The [adapter verification note](../deployment/computers/acp-bridge/README.md) explains what was checked for version 0.95.0. These controls do not add an operating-system sandbox or an egress filter; an owner-approved shell command still has the computer's normal privileges.
 
 Pausing the Dot, stopping its turn or computer, disabling Coding agents or computer access, or taking control cancels active coding work and closes the adapter process. Policy checks run at least once a second while it is active. Completed edits are retained; cancellation cannot undo them. Each task is bounded to ten minutes and reports a timeout separately from cancellation; it may end sooner under the normal Dot turn limit. A second simultaneous task returns “A coding task is already running for this Dot.” Installation failures report the bridge's safe reason. Review the workspace before retrying an interrupted task. Session identifiers and status are stored in SQLite; application restarts mark unfinished sessions interrupted rather than automatically repeating their work.
 
-Adapter upgrades require a reviewed version change and lockfile update in `deployment/computers/acp-bridge/adapter`, review of the settings-loader patch, a matching version/cache entry in the bridge, and rebuilding the computer image with a new tag. They install into a new versioned cache on first use and retain the protected sign-in directory. Do not delete either named volume to upgrade. Codex has its own folder, `adapter-codex`, and its own lockfile and cache. Support for other coding workers is not included in this release.
+Adapter upgrades require a reviewed version change and lockfile update in `deployment/computers/acp-bridge/adapter`, review of the settings-loader patch, a matching version/cache entry in the bridge, and rebuilding the computer image with a new tag. They install into a new versioned cache on first use and retain the protected sign-in directory. When only the lockfile changes, rebuild the computer image under the same tag: each computer is replaced on its next start and installs its coding agent again with the next coding task. Do not delete either named volume to upgrade. Codex has its own folder, `adapter-codex`, and its own lockfile and cache. Support for other coding workers is not included in this release.
 
 ## Verify and troubleshoot
+
+A computer does not start? [Problems and fixes](PROBLEMS.md#dot-computers) says what to check. This section is for testing a setup.
 
 Create two Dots and enable the capabilities being tested. Write a file in the first computer, then verify that the second cannot list it. Stop/start the first and verify the file persists. Test a browser session across a restart, takeover and handback, disabled permissions, and pause behavior. Confirm that computer tools fail clearly if the service is unavailable.
 

@@ -3,6 +3,7 @@ import { DOT_PACK_MAX_CHARS } from '../shared/dot-pack.js';
 import {
   DotPackError,
   dotPackFileName,
+  dotPackText,
   exportDotPack,
   importDotPack,
   parseDotPack,
@@ -17,11 +18,17 @@ export function dotPackRoutes(workspace: WorkspaceStore) {
     const dot = workspace.dot(c.req.param('id'));
     if (!dot) return c.json({ error: 'Dot not found.' }, 404);
     const file = dotPackFileName(dot.name);
-    return c.body(JSON.stringify(exportDotPack(workspace, dot), null, 2), 200, {
-      'Content-Type': 'application/json; charset=utf-8',
-      'Content-Disposition': `attachment; filename="${file}"`,
-      'Cache-Control': 'no-store',
-    });
+    try {
+      return c.body(dotPackText(exportDotPack(workspace, dot)), 200, {
+        'Content-Type': 'application/json; charset=utf-8',
+        'Content-Disposition': `attachment; filename="${file}"`,
+        'Cache-Control': 'no-store',
+      });
+    } catch (error) {
+      if (error instanceof DotPackError)
+        return c.json({ error: error.message }, error.status);
+      throw error;
+    }
   });
 
   app.post('/dots/import-pack', async (c) => {

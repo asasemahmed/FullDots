@@ -1,15 +1,12 @@
 import { useId, useState } from 'react';
-import {
-  Check,
-  CircleAlert,
-  KeyRound,
-  Monitor,
-  Search,
-  Server,
-  Star,
-  type LucideIcon,
-} from 'lucide-react';
+import { Check, Star } from 'lucide-react';
 import { authHeaders } from './api';
+import {
+  GalleryItem,
+  GalleryRow,
+  GallerySearch,
+  type Tone,
+} from './gallery-parts';
 import { ModelLogo } from './model-logos';
 import { ModelPicker, type ModelChoice } from './ModelPicker';
 import type { ModelPreset, ModelProviderView } from '../shared/model-presets';
@@ -53,7 +50,8 @@ export async function providerRequest<T>(
     method,
     headers: {
       ...authHeaders(),
-      ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+      // The server wants it on everything but a GET, a DELETE without a body too.
+      ...(method === 'GET' ? {} : { 'Content-Type': 'application/json' }),
     },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
@@ -87,43 +85,86 @@ export function presetOf(
   return presets.find((preset) => preset.id === view.presetId);
 }
 
-/** One muted line: the preset name (when it adds something) and the address, in plain type. */
+/** One muted line on a provider's own page: what it is and its address. */
 export function providerSubtitle(
   view: ModelProviderView,
   preset: ModelPreset | undefined,
 ): string {
   const address = hostPath(view.baseUrl);
   return preset && preset.name !== view.name
-    ? `${preset.name} · ${address}`
+    ? `${preset.name} at ${address}`
     : address;
 }
 
-export interface Caption {
-  label: string;
-  icon: LucideIcon;
+/** One muted line in the list: how FullDots gets in. A server of your own shows where it is. */
+export function providerNote(
+  view: ModelProviderView,
+  preset: ModelPreset | undefined,
+): string {
+  if (view.builtIn) return `From .env, ${hostPath(view.baseUrl)}`;
+  const { key } = view;
+  const access =
+    preset?.local || view.presetId === 'custom'
+      ? hostPath(view.baseUrl)
+      : key.signedIn
+        ? key.account
+          ? `Signed in as ${key.account}`
+          : 'Signed in'
+        : key.kind === 'env'
+          ? `Key from ${key.envName ?? '.env'}`
+          : key.last4
+            ? `Key ending in ${key.last4}`
+            : 'API key';
+  return preset && preset.name !== view.name
+    ? `${preset.name}: ${access}`
+    : access;
 }
 
-/** The small chip on a preset card. */
-export function presetCaption(preset: ModelPreset): Caption {
-  if (preset.id === 'custom')
-    return { label: 'Any compatible server', icon: Server };
-  if (preset.local) return { label: 'Runs on this computer', icon: Monitor };
-  return { label: 'API key', icon: KeyRound };
+/** What is unusual about adding a provider. Its group already says how you connect. */
+export function presetTag(preset: ModelPreset): string | undefined {
+  return preset.signIn === 'or-key' ? 'or API key' : undefined;
+}
+
+export interface PresetGroup {
+  id: 'sign-in' | 'key' | 'own';
+  title: string;
+  presets: ModelPreset[];
+}
+
+/** Presets by what you need for them, the easiest first. */
+export function groupPresets(presets: ModelPreset[]): PresetGroup[] {
+  const own = (preset: ModelPreset) => !!preset.local || preset.id === 'custom';
+  const groups: PresetGroup[] = [
+    {
+      id: 'sign-in',
+      title: 'Sign in with your account',
+      presets: presets.filter((preset) => !!preset.signIn),
+    },
+    {
+      id: 'key',
+      title: 'Paste an API key',
+      presets: presets.filter((preset) => !preset.signIn && !own(preset)),
+    },
+    {
+      id: 'own',
+      title: 'Your own computer or server',
+      presets: presets.filter(own),
+    },
+  ];
+  return groups.filter((group) => group.presets.length > 0);
 }
 
 // ---- Status -----------------------------------------------------------------------
 
-export type StatusTone = 'ok' | 'warn' | 'bad' | 'neutral';
-
 export interface ProviderStatus {
-  tone: StatusTone;
+  tone: Tone;
   label: string;
   /** The reason, shown on its own line under the name. */
   detail?: string;
 }
 
 /**
- * The pill on a provider card. `count` is the number of models, once known.
+ * The state of a provider. `count` is the number of models, once known.
  * Order matters: a provider that is off says so before anything else.
  */
 export function providerStatus(
@@ -132,6 +173,12 @@ export function providerStatus(
   count?: number,
 ): ProviderStatus {
   if (!view.enabled) return { tone: 'neutral', label: 'Disabled' };
+  if ((preset?.signIn === 'only' || view.key.signedIn) && !view.key.set)
+    return {
+      tone: 'warn',
+      label: 'Signed out',
+      detail: 'Your sign-in has ended. Sign in again.',
+    };
   if (view.key.kind !== 'none' && !view.key.set)
     return {
       tone: 'warn',
@@ -152,7 +199,7 @@ export function providerStatus(
   if (count !== undefined)
     return {
       tone: 'ok',
-      label: `Ready · ${count} ${count === 1 ? 'model' : 'models'}`,
+      label: `${count} ${count === 1 ? 'model' : 'models'} ready`,
     };
   // Ready only after a test (or a model list) succeeded, the built-in .env provider included.
   if (view.lastTestedAt === null)
@@ -160,7 +207,7 @@ export function providerStatus(
   return { tone: 'ok', label: 'Ready' };
 }
 
-/** `live` makes the pill a status region, for the one pill on an open provider page. */
+/** The state on an open provider page. `live` makes it a status region. */
 export function StatusPill({
   status,
   live = false,
@@ -217,16 +264,17 @@ export function filterPresets(
   );
 }
 
-/** "OpenRouter · deepseek/deepseek-v4" for the default model bar. */
-export function defaultModelLabel(
-  defaultModel: DefaultModel | null,
+/** Where the default model comes from, for the line under its name. */
+export function defaultModelSource(
+  defaultModel: DefaultModel,
   providers: ModelProviderView[],
 ): string {
-  if (!defaultModel) return '';
   const provider = providers.find(
     (item) => item.id === defaultModel.providerId,
   );
-  return `${provider?.name ?? defaultModel.providerId} · ${defaultModel.model}`;
+  return provider?.builtIn
+    ? 'the provider in .env'
+    : (provider?.name ?? defaultModel.providerId);
 }
 
 // ---- Gallery -----------------------------------------------------------------------
@@ -245,7 +293,7 @@ export interface ModelGalleryProps {
   initialQuery?: string;
 }
 
-function ProviderCard({
+function ProviderRow({
   view,
   preset,
   count,
@@ -259,109 +307,25 @@ function ProviderCard({
   onOpen: () => void;
 }) {
   const status = providerStatus(view, preset, count);
-  const subtitle = providerSubtitle(view, preset);
   return (
-    <li
-      className="cg-card mp-card"
-      data-provider={view.id}
-      data-tone={status.tone}
-    >
-      <div className="cg-card-head">
-        <ModelLogo presetId={view.presetId} size={56} />
-        <div className="cg-card-id">
-          <button
-            type="button"
-            className="cg-card-open"
-            onClick={onOpen}
-            aria-label={`${view.name}, ${status.label}. Open details`}
-          >
-            {view.name}
-          </button>
-          <span className="cg-sub" title={subtitle}>
-            {subtitle}
-          </span>
-        </div>
-      </div>
-      {status.detail && (
-        <p className="cg-card-note">
-          <CircleAlert size={13} aria-hidden="true" />
-          <span
-            className={
-              status.tone === 'bad'
-                ? 'cn-detail cn-detail-bad'
-                : 'cn-detail cn-detail-warn'
-            }
-          >
-            {status.detail}
-          </span>
-        </p>
-      )}
-      <div className="cg-card-foot">
-        <StatusPill status={status} />
-        {view.builtIn && <span className="mp-badge">From .env</span>}
-        {isDefault && (
-          <span className="mp-badge mp-badge-default">
-            <Star size={11} aria-hidden="true" />
+    <GalleryRow
+      logo={<ModelLogo presetId={view.presetId} />}
+      name={view.name}
+      mark={
+        isDefault && (
+          <span className="mp-is-default">
+            <Star size={14} strokeWidth={1.5} aria-hidden="true" />
             Default
           </span>
-        )}
-      </div>
-    </li>
-  );
-}
-
-function PresetCard({
-  preset,
-  added,
-  onOpen,
-}: {
-  preset: ModelPreset;
-  added: number;
-  onOpen: () => void;
-}) {
-  const caption = presetCaption(preset);
-  const descId = useId();
-  return (
-    <li
-      className="cg-card cg-card-preset"
-      data-preset={preset.id}
-      data-added={added > 0 ? 'true' : undefined}
-    >
-      <div className="cg-card-head">
-        <ModelLogo presetId={preset.id} size={56} />
-        <div className="cg-card-id">
-          <button
-            type="button"
-            className="cg-card-open"
-            aria-describedby={descId}
-            onClick={onOpen}
-          >
-            {preset.name}
-          </button>
-          <span className="cg-sub">
-            {preset.baseUrl ? hostPath(preset.baseUrl) : 'You choose the URL'}
-          </span>
-        </div>
-      </div>
-      <p className="cg-desc" id={descId}>
-        {preset.description}
-      </p>
-      <div className="cg-card-foot">
-        <span className="cg-chip">
-          <caption.icon size={12} aria-hidden="true" />
-          {caption.label}
-        </span>
-        {added > 0 && (
-          <span className="cg-added mp-added">
-            <Check size={13} strokeWidth={2.4} aria-hidden="true" />
-            {added} added
-          </span>
-        )}
-        <span className="cg-go" aria-hidden="true">
-          Set up
-        </span>
-      </div>
-    </li>
+        )
+      }
+      note={status.detail ?? providerNote(view, preset)}
+      problem={!!status.detail}
+      state={status.label}
+      tone={status.tone}
+      onOpen={onOpen}
+      data={{ 'data-provider': view.id }}
+    />
   );
 }
 
@@ -379,7 +343,7 @@ export function ModelProviderGallery({
   const [query, setQuery] = useState(initialQuery);
   const searchId = useId();
   const mine = filterProviders(providers, presets, query);
-  const available = filterPresets(presets, query);
+  const groups = groupPresets(filterPresets(presets, query));
   const addedCount = (presetId: string) =>
     providers.filter((view) => view.presetId === presetId && !view.builtIn)
       .length;
@@ -389,56 +353,43 @@ export function ModelProviderGallery({
     : undefined;
   return (
     <div className="cg-root mp-root">
-      <header className="cg-header">
-        <div className="cg-titles">
-          <h3 className="cg-title">Models</h3>
-          <p className="cg-subtitle">
-            Bring your own keys. Keys are encrypted on this computer and never
-            shown again.
-          </p>
-        </div>
-        <div className="cg-tools">
-          <div className="cg-search">
-            <Search size={15} aria-hidden="true" />
-            <input
-              id={searchId}
-              type="search"
-              value={query}
-              placeholder="Search providers"
-              aria-label="Search providers"
-              autoComplete="off"
-              spellCheck={false}
-              onChange={(event) => setQuery(event.target.value)}
-            />
-          </div>
-        </div>
+      <header className="cg-header cg-header-line">
+        <p className="cg-subtitle">
+          Sign in, or bring your own keys. Keys are encrypted on this computer
+          and never shown again.
+        </p>
+        <GallerySearch
+          id={searchId}
+          label="Search providers"
+          value={query}
+          onChange={setQuery}
+        />
       </header>
 
       <section className="mp-default" aria-label="Default model">
-        <span className="mp-default-icon" aria-hidden="true">
-          <Star size={18} />
-        </span>
+        {defaultModel ? (
+          <ModelLogo
+            presetId={defaultProvider?.presetId}
+            model={defaultModel.model}
+          />
+        ) : (
+          <span className="mp-default-icon" aria-hidden="true">
+            <Star size={18} strokeWidth={1.5} />
+          </span>
+        )}
         <div className="mp-default-text">
-          <span className="mp-default-label">Default model</span>
-          {defaultModel ? (
-            <span className="mp-default-value">
-              {defaultProvider && (
-                <ModelLogo presetId={defaultProvider.presetId} size={20} />
-              )}
-              <span className="mp-default-name">
-                {defaultModelLabel(defaultModel, providers)}
-              </span>
-            </span>
-          ) : (
-            <span className="mp-default-value mp-default-none">
-              None yet. Add a provider, then choose a model.
-            </span>
-          )}
-          <small>Dots without a model of their own use this one.</small>
+          <strong className="mp-default-name">
+            {defaultModel?.model ?? 'No default model yet'}
+          </strong>
+          <span className="mp-default-note">
+            {defaultModel
+              ? `Default model from ${defaultModelSource(defaultModel, providers)}. Dots without a model of their own use it.`
+              : 'Add a provider, then choose the model your Dots start with.'}
+          </span>
           {defaultError && (
-            <small className="mp-default-error" role="alert">
+            <span className="mp-default-error" role="alert">
               {defaultError}
-            </small>
+            </span>
           )}
         </div>
         {providers.length > 0 && (
@@ -455,35 +406,32 @@ export function ModelProviderGallery({
         )}
       </section>
 
-      {providers.length > 0 && (
+      {/* A search that finds none of yours goes straight to what you can add. */}
+      {mine.length > 0 && (
         <section className="cg-section" aria-labelledby={`${searchId}-mine`}>
-          <h4 className="cg-heading" id={`${searchId}-mine`}>
+          <h3 className="cg-heading" id={`${searchId}-mine`}>
             Your providers{' '}
             <span className="cg-heading-count">{mine.length}</span>
-          </h4>
-          {mine.length > 0 ? (
-            <ul className="cg-grid">
-              {mine.map((view) => (
-                <ProviderCard
-                  key={view.id}
-                  view={view}
-                  preset={presetOf(presets, view)}
-                  count={counts[view.id]}
-                  isDefault={defaultModel?.providerId === view.id}
-                  onOpen={() => onOpenProvider(view)}
-                />
-              ))}
-            </ul>
-          ) : (
-            <p className="cg-empty">No provider matches.</p>
-          )}
+          </h3>
+          <ul className="cg-list">
+            {mine.map((view) => (
+              <ProviderRow
+                key={view.id}
+                view={view}
+                preset={presetOf(presets, view)}
+                count={counts[view.id]}
+                isDefault={defaultModel?.providerId === view.id}
+                onOpen={() => onOpenProvider(view)}
+              />
+            ))}
+          </ul>
         </section>
       )}
 
       <section className="cg-section" aria-labelledby={`${searchId}-add`}>
-        <h4 className="cg-heading" id={`${searchId}-add`}>
+        <h3 className="cg-heading" id={`${searchId}-add`}>
           Add a provider
-        </h4>
+        </h3>
         {userProviders.length === 0 && !norm(query) && (
           <p className="cg-lead">
             {providers.length === 0
@@ -491,21 +439,34 @@ export function ModelProviderGallery({
               : 'Only the .env provider so far. Pick another below to use more models.'}
           </p>
         )}
-        {available.length > 0 ? (
-          <ul className="cg-grid">
-            {available.map((preset) => (
-              <PresetCard
-                key={preset.id}
-                preset={preset}
-                added={addedCount(preset.id)}
-                onOpen={() => onOpenPreset(preset)}
-              />
-            ))}
-          </ul>
-        ) : (
-          <p className="cg-empty">No provider matches.</p>
+        {groups.map((group) => (
+          <div className="cg-group" key={group.id}>
+            <h4 className="cg-group-title">{group.title}</h4>
+            <ul className="cg-items">
+              {group.presets.map((preset) => {
+                const added = addedCount(preset.id);
+                return (
+                  <GalleryItem
+                    key={preset.id}
+                    logo={<ModelLogo presetId={preset.id} />}
+                    name={preset.name}
+                    text={preset.description.replace(/\.$/, '')}
+                    added={
+                      added > 1 ? `${added} added` : added ? 'Added' : undefined
+                    }
+                    tag={presetTag(preset)}
+                    onOpen={() => onOpenPreset(preset)}
+                    data={{ 'data-preset': preset.id }}
+                  />
+                );
+              })}
+            </ul>
+          </div>
+        ))}
+        {groups.length === 0 && (
+          <p className="cg-empty">No provider to add matches.</p>
         )}
-        <p className="cg-note mp-footnote" role="note">
+        <p className="cg-footnote" role="note">
           Looking for Perplexity? Add OpenRouter and use its perplexity/ models.
         </p>
       </section>

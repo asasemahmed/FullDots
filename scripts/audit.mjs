@@ -1,5 +1,5 @@
 // The CI dependency audit: fails on any high or critical advisory, except the ones listed in
-// audit-allowlist.json with a reason and a review-by date. An entry past its date fails again,
+// scripts/audit-allowlist.json with a reason and a review-by date. An entry past its date fails again,
 // so an exception is looked at again instead of living forever.
 //
 //   node scripts/audit.mjs            # runs `npm audit --json` and checks it
@@ -58,7 +58,7 @@ export function auditProblems(report, allowlist, today = new Date()) {
 function main() {
   const root = fileURLToPath(new URL('..', import.meta.url));
   const allowlist = JSON.parse(
-    readFileSync(new URL('../audit-allowlist.json', import.meta.url), 'utf8'),
+    readFileSync(new URL('./audit-allowlist.json', import.meta.url), 'utf8'),
   ).allow;
   let raw;
   if (process.argv[2]) raw = readFileSync(process.argv[2], 'utf8');
@@ -92,7 +92,7 @@ function main() {
   );
   for (const advisory of allowed)
     console.log(
-      `allowed: ${advisory.id} (${advisory.packages.join(', ')}), see audit-allowlist.json`,
+      `allowed: ${advisory.id} (${advisory.packages.join(', ')}), see scripts/audit-allowlist.json`,
     );
   if (problems.length) {
     console.error('High or critical advisories:');

@@ -1,0 +1,59 @@
+/* Settings → Private names. The list, the form and its buttons come from palette.css (.pr-). */
+
+.names-add {
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: end;
+}
+.names-add input,
+.names-add select,
+.pr .names-add .pr-add {
+  height: 38px;
+}
+.names-row {
+  align-items: center;
+  padding-block: 8px;
+}
+.names-row .pr-row-title {
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  overflow-wrap: anywhere;
+}
+.names-row .pr-scope {
+  font-family: var(--font-mono, ui-monospace, monospace);
+}
+.pr-form > label[for] {
+  display: block;
+}
+.pr-form .names-try {
+  min-height: 62px;
+}
+.names-got {
+  display: block;
+  font-size: 13px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.names-got strong {
+  display: block;
+  color: var(--pal-muted);
+  font-size: 12px;
+  font-weight: 560;
+}
+.names-lost {
+  padding: 12px 14px;
+  border: 1px solid var(--red-300);
+  border-radius: 12px;
+  font-size: 13px;
+}
+.names-lost p {
+  margin: 0 0 8px;
+}
+@media (max-width: 560px) {
+  .names-add {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .names-add label:first-child {
+    grid-column: 1 / -1;
+  }
+}

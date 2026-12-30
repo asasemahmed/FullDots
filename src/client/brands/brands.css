@@ -1,0 +1,51 @@
+/* One quiet tile for every company logo. The logo is the only colour on it. */
+.company-logo {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  color: var(--text);
+  background: var(--logo-tile);
+  box-shadow: inset 0 0 0 1px var(--logo-line);
+}
+.company-logo-plain {
+  background: none;
+  box-shadow: none;
+}
+.company-mark,
+.company-mark svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.company-logo > svg {
+  color: var(--text-muted);
+}
+
+/* Marks drawn in a dark brand colour: the lighter one of the same brand on a dark tile. */
+[data-theme='dark'] [data-brand='atlassian'],
+[data-theme='dark'] [data-brand='confluence'],
+[data-theme='dark'] [data-brand='jira'] {
+  --brand: #4c9aff;
+}
+[data-theme='dark'] [data-brand='box'] {
+  --brand: #4a9eff;
+}
+[data-theme='dark'] [data-brand='cohere'] {
+  --brand: #8fb3a2;
+}
+[data-theme='dark'] [data-brand='exa'] {
+  --brand: #6d86ff;
+}
+[data-theme='dark'] [data-brand='fireworks'] {
+  --brand: #a47bff;
+}
+[data-theme='dark'] [data-brand='paypal'] {
+  --brand: #dfe7ff;
+  --brand-deep: #b9c9f5;
+}
+[data-theme='dark'] [data-brand='qwen'] {
+  --brand: #7c8cff;
+}
+[data-theme='dark'] [data-brand='webflow'] {
+  --brand: #4c93ff;
+}

@@ -22,6 +22,8 @@ export function FileKindIcon({
     markdown: FileText,
     text: FileText,
     pdf: FileText,
+    word: FileText,
+    sheet: FileSpreadsheet,
     download: File,
   };
   const Icon = ICONS[kind];

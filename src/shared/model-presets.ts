@@ -1,12 +1,16 @@
 // Model providers FullDots can talk to. Every preset is reached through its OpenAI-compatible
-// chat-completions endpoint; the fields below describe each provider's differences.
+// chat-completions endpoint; the fields below describe each provider's differences. Models that need
+// OpenAI's Responses API are served by src/server/responses-api.
 // Facts verified against official docs on 2026-10-09 (see MODEL-PROVIDERS-PLAN.md section 1).
 
 export type ModelPresetId =
+  | 'chatgpt'
   | 'openai'
   | 'anthropic'
   | 'gemini'
   | 'openrouter'
+  | 'opencode-go'
+  | 'opencode'
   | 'groq'
   | 'mistral'
   | 'deepseek'
@@ -31,12 +35,19 @@ export interface ModelPreset {
   /** Runs on this computer: http on loopback allowed, key optional. */
   local?: boolean;
   keyOptional?: boolean;
+  /**
+   * The owner can connect by signing in at the provider (src/server/model-sign-in): `only` where there
+   * is no key to paste, `or-key` where both work.
+   */
+  signIn?: 'only' | 'or-key';
+  /** What a sign-in gives. The start page offers the sign-ins that say it. */
+  signInText?: string;
   /** Observed key prefixes; the UI only warns, it never rejects. */
   keyHint?: { prefix: string[]; label: string };
   maxTokensKey: 'max_tokens' | 'max_completion_tokens';
   models: {
     path: string;
-    shape: 'openai' | 'array' | 'gemini';
+    shape: 'openai' | 'array' | 'gemini' | 'chatgpt' | 'opencode';
     auth: 'bearer' | 'x-api-key';
     headers?: Record<string, string>;
   };
@@ -45,16 +56,24 @@ export interface ModelPreset {
    * (OpenRouter), so a working list does not prove the key works.
    */
   keyCheckPath?: string;
+  /** `keyCheckPath` also says how much of a plan is used (see `PlanUsage`). */
+  planUsage?: boolean;
+  /** A pattern for a good first model; the newest match is suggested (see `starterModel`). */
+  starter?: string;
+  /** A pattern for the models known to answer only through the Responses API. */
+  responsesModels?: string;
+  /** Its model for speech to text, where the provider has the endpoint for it. */
+  speechModel?: string;
   /** Top-level request fields the provider rejects (removed before sending). */
   dropFields?: string[];
+  /** Top-level request fields the provider needs, unless the request has its own. */
+  addFields?: Record<string, unknown>;
+  /** Where a request says how long the model may think. Left out: the provider does not take it. */
+  effortField?: 'reasoning_effort' | 'reasoning';
+  /** A model that thinks sends its content as a list of parts (see src/server/content-parts.ts). */
+  contentParts?: boolean;
   defaultHeaders?: Record<string, string>;
   extraFields?: { id: 'anthropicWorkspaceId'; label: string; header: string }[];
-}
-
-/** The model a Dot uses: a plain model id plus the provider that serves it (null = default). */
-export interface ModelRef {
-  providerId: string | null;
-  model: string;
 }
 
 export type ModelProviderKeyKind = 'stored' | 'env' | 'none';
@@ -71,6 +90,10 @@ export interface ModelProviderView {
     /** Last four characters of a stored key, for recognition only. */
     last4?: string;
     envName?: string;
+    /** The owner signed in; there is no key. */
+    signedIn?: boolean;
+    /** The account they signed in to, where the provider says it. */
+    account?: string;
   };
   enabled: boolean;
   createdAt: number;
@@ -79,6 +102,24 @@ export interface ModelProviderView {
   lastError: string | null;
   /** The provider configured in .env (OPENAI_API_KEY/OPENAI_BASE_URL): read-only in the UI. */
   builtIn: boolean;
+}
+
+/** How a sign-in at a provider is going (`GET /api/model-sign-in/:id`). */
+export type SignInStatus =
+  | { status: 'waiting' }
+  | { status: 'done'; providerId: string }
+  | { status: 'failed'; error: string };
+
+/** How much of a subscription is used (`GET /api/model-providers/:id/plan`). */
+export interface PlanUsage {
+  limits: {
+    /** The last five hours, this week, this month. */
+    id: 'rolling' | 'weekly' | 'monthly';
+    /** 0 to 100. */
+    percent: number;
+    usedUp: boolean;
+    resetsAt?: number;
+  }[];
 }
 
 export interface ModelInfo {
@@ -95,7 +136,37 @@ const openaiList = {
   auth: 'bearer',
 } as const;
 
+/** One OpenCode account and one key serve both its plan and its pay-as-you-go models. */
+const opencodeAccount = {
+  keysUrl: 'https://opencode.ai/auth',
+  signIn: 'or-key',
+  keyHint: {
+    prefix: ['oc_sk_'],
+    label: 'OpenCode keys usually start with oc_sk_',
+  },
+  maxTokensKey: 'max_tokens',
+  effortField: 'reasoning_effort',
+  responsesModels: '^(gpt|grok|muse|subq)-',
+  models: { path: '/models', shape: 'opencode', auth: 'bearer' },
+} as const satisfies Partial<ModelPreset>;
+
 export const modelPresets: ModelPreset[] = [
+  {
+    id: 'chatgpt',
+    name: 'ChatGPT',
+    description: 'Your own Plus or Pro plan. No API key.',
+    docsUrl:
+      'https://help.openai.com/en/articles/20001410-sign-in-with-chatgpt',
+    baseUrl: 'https://api.openai.com/v1',
+    signIn: 'only',
+    signInText: 'Use your Plus or Pro plan. No key.',
+    maxTokensKey: 'max_completion_tokens',
+    effortField: 'reasoning_effort',
+    responsesModels: '.',
+    // In OpenAI's own order, the one it recommends first.
+    starter: '.',
+    models: { path: '/models', shape: 'chatgpt', auth: 'bearer' },
+  },
   {
     id: 'openai',
     name: 'OpenAI',
@@ -108,6 +179,9 @@ export const modelPresets: ModelPreset[] = [
       label: 'OpenAI keys usually start with sk-',
     },
     maxTokensKey: 'max_completion_tokens',
+    effortField: 'reasoning_effort',
+    speechModel: 'gpt-transcribe',
+    starter: '^gpt-\\d+(\\.\\d+)?(-sol)?$',
     models: openaiList,
   },
   {
@@ -122,6 +196,7 @@ export const modelPresets: ModelPreset[] = [
       label: 'Anthropic keys usually start with sk-ant-',
     },
     maxTokensKey: 'max_tokens',
+    starter: '^claude-sonnet-\\d+(-\\d{1,2})?$',
     // The native list endpoint wants x-api-key and a version header; it pages at 20 unless limit is set.
     models: {
       path: '/models?limit=1000',
@@ -146,6 +221,8 @@ export const modelPresets: ModelPreset[] = [
     baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai',
     keyHint: { prefix: ['AIza'], label: 'Gemini keys usually start with AIza' },
     maxTokensKey: 'max_tokens',
+    effortField: 'reasoning_effort',
+    starter: '^gemini-[\\d.]+-flash$',
     models: { path: '/models', shape: 'gemini', auth: 'bearer' },
   },
   {
@@ -154,17 +231,44 @@ export const modelPresets: ModelPreset[] = [
     description: 'One key for hundreds of models from many labs.',
     docsUrl: 'https://openrouter.ai/docs/api-reference/overview',
     keysUrl: 'https://openrouter.ai/settings/keys',
+    signIn: 'or-key',
+    signInText: 'One account, hundreds of models. No key to copy.',
+    // It picks a fitting model for each message.
+    starter: '^openrouter/auto$',
     baseUrl: 'https://openrouter.ai/api/v1',
     keyHint: {
       prefix: ['sk-or-v1-'],
       label: 'OpenRouter keys usually start with sk-or-v1-',
     },
     maxTokensKey: 'max_completion_tokens',
+    effortField: 'reasoning',
     // OpenRouter's optional attribution headers (HTTP-Referer, X-Title) are not sent: FullDots
     // identifies itself to no one.
     models: openaiList,
     // The model list is public, so the key is checked separately.
     keyCheckPath: '/key',
+  },
+  {
+    id: 'opencode-go',
+    name: 'OpenCode Go',
+    description: 'Your Go plan: GLM, Kimi, DeepSeek and more at a fixed price.',
+    docsUrl: 'https://opencode.ai/docs/go/',
+    baseUrl: 'https://opencode.ai/inference/go/openai/v1',
+    signInText: 'Use your Go plan. No key to copy.',
+    ...opencodeAccount,
+    starter: '^kimi-k\\d+(\\.\\d+)?-pro$',
+    // Next to /openai/v1: it answers only where the account has a plan.
+    keyCheckPath: '/../../v1/usage',
+    planUsage: true,
+  },
+  {
+    id: 'opencode',
+    name: 'OpenCode Zen',
+    description: 'GPT, Claude, Kimi, GLM and more, paid by use.',
+    docsUrl: 'https://opencode.ai/docs/zen/',
+    baseUrl: 'https://opencode.ai/inference/openai/v1',
+    ...opencodeAccount,
+    starter: '^gpt-\\d+(\\.\\d+)?-sol$',
   },
   {
     id: 'groq',
@@ -175,6 +279,8 @@ export const modelPresets: ModelPreset[] = [
     baseUrl: 'https://api.groq.com/openai/v1',
     keyHint: { prefix: ['gsk_'], label: 'Groq keys usually start with gsk_' },
     maxTokensKey: 'max_completion_tokens',
+    effortField: 'reasoning_effort',
+    speechModel: 'whisper-large-v3-turbo',
     models: openaiList,
   },
   {
@@ -185,7 +291,10 @@ export const modelPresets: ModelPreset[] = [
     keysUrl: 'https://console.mistral.ai/api-keys',
     baseUrl: 'https://api.mistral.ai/v1',
     maxTokensKey: 'max_tokens',
+    effortField: 'reasoning_effort',
+    speechModel: 'voxtral-mini-latest',
     models: openaiList,
+    contentParts: true,
   },
   {
     id: 'deepseek',
@@ -197,6 +306,9 @@ export const modelPresets: ModelPreset[] = [
     keyHint: { prefix: ['sk-'], label: 'DeepSeek keys usually start with sk-' },
     maxTokensKey: 'max_tokens',
     models: openaiList,
+    // On by default, and then every request with tools must return the reasoning_content of all
+    // earlier replies, which FullDots does not keep.
+    addFields: { thinking: { type: 'disabled' } },
   },
   {
     id: 'xai',
@@ -207,6 +319,7 @@ export const modelPresets: ModelPreset[] = [
     baseUrl: 'https://api.x.ai/v1',
     keyHint: { prefix: ['xai-'], label: 'xAI keys usually start with xai-' },
     maxTokensKey: 'max_tokens',
+    effortField: 'reasoning_effort',
     models: openaiList,
   },
   {
@@ -217,6 +330,7 @@ export const modelPresets: ModelPreset[] = [
     keysUrl: 'https://api.together.ai/settings/api-keys',
     baseUrl: 'https://api.together.ai/v1',
     maxTokensKey: 'max_tokens',
+    effortField: 'reasoning_effort',
     // Returns a bare array that also holds image and embedding models.
     models: { path: '/models', shape: 'array', auth: 'bearer' },
   },
@@ -232,6 +346,7 @@ export const modelPresets: ModelPreset[] = [
       label: 'Fireworks keys usually start with fw_',
     },
     maxTokensKey: 'max_tokens',
+    effortField: 'reasoning_effort',
     // The model list under /inference/v1 is undocumented; if it fails, type the model id by hand.
     models: openaiList,
   },
@@ -247,6 +362,7 @@ export const modelPresets: ModelPreset[] = [
       label: 'Cerebras keys usually start with csk-',
     },
     maxTokensKey: 'max_completion_tokens',
+    effortField: 'reasoning_effort',
     models: openaiList,
   },
   {
@@ -258,6 +374,7 @@ export const modelPresets: ModelPreset[] = [
     local: true,
     keyOptional: true,
     maxTokensKey: 'max_tokens',
+    effortField: 'reasoning_effort',
     models: openaiList,
     // Ollama rejects tool_choice on its OpenAI-compatible endpoint.
     dropFields: ['tool_choice'],
@@ -280,10 +397,23 @@ export const modelPresets: ModelPreset[] = [
     docsUrl: 'https://platform.openai.com/docs/api-reference/chat',
     keyOptional: true,
     maxTokensKey: 'max_tokens',
+    effortField: 'reasoning_effort',
     models: openaiList,
   },
 ];
 
 export function modelPreset(id: string): ModelPreset | undefined {
   return modelPresets.find((preset) => preset.id === id);
+}
+
+/** The model to begin with: the newest one of the kind the preset suggests, or the only one there is. */
+export function starterModel(
+  preset: ModelPreset | undefined,
+  models: ModelInfo[],
+): string | undefined {
+  const pattern = preset?.starter ? new RegExp(preset.starter) : undefined;
+  const fitting = models.filter(({ id }) => pattern?.test(id));
+  if (preset?.id !== 'chatgpt')
+    fitting.sort((a, b) => b.id.localeCompare(a.id, 'en', { numeric: true }));
+  return fitting[0]?.id ?? (models.length === 1 ? models[0]!.id : undefined);
 }

@@ -1,10 +1,12 @@
 # An agent you run yourself
 
+[Read this on the website](https://fulldots.asemahmed.com/docs/agents/)
+
 A Dot normally thinks with a model you added in Settings → Models. You can instead point it at an agent you run, as long as that agent speaks the AG-UI protocol. LangGraph, CrewAI, Mastra, Pydantic AI, Google ADK and the Claude Agent SDK can all expose an AG-UI endpoint. This page is separate from [Teams](TEAMS.md) because a team hands work between FullDots' own Dots. An agent endpoint replaces how that one Dot thinks.
 
 ## Set the endpoint
 
-Open the Dot (its menu in the sidebar, **Edit Dot**) and open **Advanced**.
+Open the form of the Dot (its menu in the sidebar, **Edit Dot**) and choose **Advanced → Your own agent**.
 
 - **Agent endpoint** is an https address, such as `https://agent.example/ag-ui`.
 - **Authorization header** is optional. FullDots sends it only as the `Authorization` header on the request to that address. It is encrypted with the same key as connector sign-ins, and the app never sends it back to the browser. Leave the field blank to keep a header you already saved.
@@ -33,7 +35,7 @@ The check runs when you save the Dot, and again on every connection and every re
 
 A host you listed may point at a private address. A metadata address stays refused even when listed.
 
-The request stops at the same time limit as a built-in turn (`AGENT_TURN_TIMEOUT`, then `AGENT_TURN_GRACE`). A response larger than 4 MB is stopped. That is the same default cap as a computer response.
+The request has no time limit unless you set one for all turns (`AGENT_TURN_TIMEOUT`, then `AGENT_TURN_GRACE`). A response larger than 4 MB is stopped. That is the same default cap as a computer response.
 
 ## What is not included
 

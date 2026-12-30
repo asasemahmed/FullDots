@@ -1,28 +1,37 @@
 import {
+  Fragment,
   useEffect,
   useRef,
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
+  type MouseEvent,
   type ReactNode,
+  useCallback,
 } from 'react';
+import { flushSync } from 'react-dom';
 import {
+  ArrowLeft,
   Bookmark,
+  ChevronDown,
   CircleAlert,
   Cpu,
-  FolderLock,
+  EyeOff,
+  FileInput,
+  GraduationCap,
+  History,
   Info,
-  NotebookPen,
-  ListChecks,
+  AppWindow,
+  Bell,
+  Database,
+  Keyboard,
+  Mic,
+  Palette,
   Plug,
   Radio,
   Users,
-  Monitor,
-  Moon,
   Server,
   Settings2,
-  ShieldCheck,
-  Sparkles,
-  Sun,
+  Trash2,
   X,
   type LucideIcon,
 } from 'lucide-react';
@@ -32,7 +41,19 @@ import { parseToolkitField } from '../shared/composio';
 import { ComposioAccounts } from './ComposioAccounts';
 import { ConnectorsSettings } from './ConnectorsSettings';
 import { ComputersSettings } from './ComputersSettings';
+import { ImportSettings } from './import/ImportSettings';
 import { ChannelsSettings } from './ChannelsSettings';
+import { AppearanceSettings } from './settings/AppearanceSettings';
+import {
+  AboutSettings,
+  DataSettings,
+  DesktopSettings,
+} from './settings/AppSettings';
+import { KeyboardSettings } from './settings/KeyboardSettings';
+import { NotificationSettings } from './settings/NotificationSettings';
+import { SettingRow, SettingsGroup, SwitchRow } from './settings/parts';
+import { desktopBridge } from '../shared/desktop-bridge';
+import { SpeechSettings } from './voice-notes/SpeechSettings';
 import {
   ApprovalModeField,
   DotConnectorGrants,
@@ -40,15 +61,42 @@ import {
 } from './DotConnectorGrants';
 import { DotColorPicker } from './DotColorPicker';
 import { DotLookPicker } from './DotLookPicker';
+import { DotStart } from './DotStart';
 import { DotNotes } from './DotNotes';
 import { ExportDotButton, ImportDotPanel } from './DotPack';
 import { DotRulesEditor } from './DotRulesEditor';
 import { Mascot } from './Mascot';
 import { ModelPicker, modelFields, type ModelChoice } from './ModelPicker';
 import { ModelProvidersSettings } from './ModelProvidersSettings';
+import { ReasoningEffortField } from './ReasoningEffortField';
 import { PromptsSettings } from './palette/PromptsSettings';
-import { useThemePreference, type ThemePreference } from './theme';
+import { PrivateNamesSettings } from './private-names/PrivateNamesSettings';
+import { DeletedDots } from './dots/DeletedDots';
+import { RoleAuthor } from './dots/RoleAuthor';
+import { TemporaryNote } from './dots/TemporaryNote';
+import { ManagedChanges } from './managing/ManagedChanges';
+import { MANAGE_TEXT } from './managing/areas';
+import { MANAGE_AREAS, type ManageArea } from '../shared/managing';
+import { guide } from '../shared/links';
+import { SkillsSettings } from './skills/SkillsSettings';
+import { TryFirstField } from './first-try/TryFirstField';
+import { readTopics } from '../shared/first-try';
+import type { ScheduleProposal } from '../shared/schedule-proposal';
+import {
+  ScheduleFields,
+  newSchedule,
+  scheduleOf,
+  schedulePayload,
+  type ScheduleDraft,
+} from './schedule/ScheduleFields';
+import { TemplatePicker } from './teams/TemplatePicker';
+import './teams/teams.css';
+import { SideColumn } from './pages/Page';
+import type { Team } from '../shared/teams';
 import { DotDelegatesField } from './teams/DotDelegatesField';
+import { SCHEDULE_KINDS, type ScheduleKind } from './schedule/kinds';
+import { HoldOutgoing } from './signing/HoldOutgoing';
+import { OutsideTextField } from './outside-text/OutsideTextField';
 import {
   CodingAgentsField,
   type CodingProviderChoice,
@@ -65,31 +113,200 @@ import type {
   State,
   WorkspaceState,
 } from '../shared/types';
+import type { ReasoningEffort } from '../shared/reasoning-effort';
 import { emptyRules, type DotRules } from '../shared/rules';
+import {
+  DOT_INSTRUCTIONS_MAX,
+  DOT_PAGES,
+  DotChoiceRow,
+  DotPage,
+  DotPageRow,
+  DotSwitchRow,
+  useDotPages,
+  type DotPageId,
+} from './dot-form';
+import {
+  advancedSummary,
+  asksSummary,
+  dotsSummary,
+  memorySummary,
+  rulesSummary,
+  toolsSummary,
+  type LoadState,
+} from './dot-form-summary';
 import './dialog.css';
 export type Dialog =
   | { type: 'space' }
-  | { type: 'dot'; dot?: Dot; spaceId: string }
-  | { type: 'settings'; tab?: SettingsTab }
+  /** `section` is the part of the form to start at, by its DotSection id. */
+  | { type: 'dot'; dot?: Dot; spaceId: string; section?: string }
+  /** A page, not a dialog: Settings, or the Store when `store` is set or `tab` is one of its tabs. */
+  | {
+      type: 'settings';
+      tab?: SettingsTab;
+      store?: boolean;
+      /** The connector to open, by its id. */
+      connector?: string;
+    }
   | { type: 'memory'; memory?: Memory }
-  | { type: 'schedule'; threadId: string };
+  | {
+      type: 'schedule';
+      threadId: string;
+      prompt?: string;
+      /** What a Dot proposed, to begin with. */
+      proposal?: ScheduleProposal;
+    };
 export type SettingsTab =
   | 'general'
+  | 'appearance'
+  | 'notifications'
+  | 'keyboard'
+  | 'voice'
+  | 'app'
+  | 'data'
   | 'models'
   | 'connectors'
   | 'computers'
   | 'channels'
   | 'prompts'
+  | 'skills'
+  | 'teams'
+  | 'names'
+  | 'changes'
+  | 'deleted'
+  | 'import'
   | 'about';
-const SETTINGS_TABS: { id: SettingsTab; label: string; icon: LucideIcon }[] = [
-  { id: 'general', label: 'General', icon: Settings2 },
-  { id: 'models', label: 'Models', icon: Cpu },
-  { id: 'connectors', label: 'Connectors', icon: Plug },
-  { id: 'computers', label: 'Computers', icon: Server },
-  { id: 'channels', label: 'Channels', icon: Radio },
-  { id: 'prompts', label: 'Prompts', icon: Bookmark },
-  { id: 'about', label: 'About', icon: Info },
+const SETTINGS_TABS: {
+  id: SettingsTab;
+  label: string;
+  icon: LucideIcon;
+  /** The heading this one is under in the column. */
+  group?: string;
+  /** What a search finds it by, besides its label. */
+  words?: string;
+}[] = [
+  {
+    id: 'general',
+    label: 'General',
+    icon: Settings2,
+    group: 'You',
+    words: 'web research memory permissions apps composio try first setup',
+  },
+  {
+    id: 'appearance',
+    label: 'Appearance',
+    icon: Palette,
+    group: 'You',
+    words:
+      'theme dark light system accent colour color text size font width motion animation',
+  },
+  {
+    id: 'notifications',
+    label: 'Notifications',
+    icon: Bell,
+    group: 'You',
+    words: 'desktop alerts approvals questions reminders brief mute',
+  },
+  {
+    id: 'keyboard',
+    label: 'Keyboard',
+    icon: Keyboard,
+    group: 'You',
+    words: 'shortcuts keys enter send search',
+  },
+  {
+    id: 'voice',
+    label: 'Voice',
+    icon: Mic,
+    group: 'You',
+    words: 'speech messages calls whisper recording telegram',
+  },
+  {
+    id: 'models',
+    label: 'Models',
+    icon: Cpu,
+    group: 'Your Dots',
+    words:
+      'provider api key openai anthropic ollama local default thinking effort',
+  },
+  {
+    id: 'computers',
+    label: 'Computers',
+    icon: Server,
+    group: 'Your Dots',
+    words: 'docker remote desktop browser screen container',
+  },
+  {
+    id: 'channels',
+    label: 'Channels',
+    icon: Radio,
+    group: 'Your Dots',
+    words: 'telegram slack messages',
+  },
+  {
+    id: 'names',
+    label: 'Private names',
+    icon: EyeOff,
+    group: 'Your Dots',
+    words: 'privacy hide people words',
+  },
+  {
+    id: 'changes',
+    label: 'Changed by Dots',
+    icon: History,
+    group: 'Your Dots',
+    words: 'undo routines managing history teams',
+  },
+  {
+    id: 'deleted',
+    label: 'Deleted Dots',
+    icon: Trash2,
+    group: 'Your Dots',
+    words: 'restore bring back undelete trash bin remove',
+  },
+  {
+    id: 'app',
+    label: 'App and updates',
+    icon: AppWindow,
+    group: 'FullDots',
+    words: 'version update start login background tray awake sleep',
+  },
+  {
+    id: 'data',
+    label: 'Data',
+    icon: Database,
+    group: 'FullDots',
+    words: 'backup export folder storage reset privacy',
+  },
+  {
+    id: 'import',
+    label: 'Import',
+    icon: FileInput,
+    group: 'FullDots',
+    words: 'chatgpt claude export chats history',
+  },
+  {
+    id: 'about',
+    label: 'About',
+    icon: Info,
+    group: 'FullDots',
+    words: 'version github open source help guides problem',
+  },
 ];
+/** What a Dot can be given: apps, know-how, wording and teammates. */
+const STORE_TABS: typeof SETTINGS_TABS = [
+  { id: 'connectors', label: 'Connectors', icon: Plug },
+  { id: 'skills', label: 'Skills', icon: GraduationCap },
+  { id: 'prompts', label: 'Prompts', icon: Bookmark },
+  { id: 'teams', label: 'Dots and teams', icon: Users },
+];
+/** Asks before a Dot is deleted, in a small dialog of its own: see dots/DeleteDot.tsx. */
+export interface DeleteDialog {
+  type: 'delete-dot';
+  dot: Dot;
+}
+export const isStore = (dialog: { tab?: SettingsTab; store?: boolean }) =>
+  !!dialog.store || STORE_TABS.some((item) => item.id === dialog.tab);
+
 const TAB_STORAGE_KEY = 'fulldots-settings-tab';
 /** The tab used last time; storage can be missing or blocked, so every access is guarded. */
 export function readStoredTab(): SettingsTab {
@@ -110,157 +327,171 @@ function storeTab(tab: SettingsTab) {
   }
 }
 
-/** Longest role instructions the server accepts. */
-const DOT_INSTRUCTIONS_MAX = 2000;
-
-/** One titled group of the Dot form: icon tile, title, one-line description, then the fields. */
-function DotSection({
+/** One tab's panel, on the page that has the tab. */
+function SettingsPanel({
   id,
-  icon: Icon,
-  title,
-  description,
+  at,
+  tabs,
+  className = '',
   children,
 }: {
-  id: string;
-  icon: LucideIcon;
-  title: string;
-  description: string;
+  id: SettingsTab;
+  at: SettingsTab;
+  tabs: typeof SETTINGS_TABS;
+  className?: string;
   children: ReactNode;
 }) {
+  if (!tabs.some((item) => item.id === id)) return null;
   return (
-    <div className="dlg-section" role="group" aria-labelledby={`dot-sec-${id}`}>
-      <div className="dlg-section-head">
-        <span className="dlg-icon" aria-hidden="true">
-          <Icon size={16} strokeWidth={1.9} />
-        </span>
-        <div>
-          <h3 id={`dot-sec-${id}`}>{title}</h3>
-          <p>{description}</p>
-        </div>
-      </div>
-      <div className="dlg-section-body">{children}</div>
+    <div
+      className={`ss-panel ${className}`}
+      role="tabpanel"
+      id={`settings-panel-${id}`}
+      aria-labelledby={`settings-tab-${id}`}
+      hidden={at !== id}
+    >
+      {children}
     </div>
   );
 }
 
-const THEME_OPTIONS: {
-  value: ThemePreference;
-  label: string;
-  icon: LucideIcon;
-}[] = [
-  { value: 'system', label: 'System', icon: Monitor },
-  { value: 'light', label: 'Light', icon: Sun },
-  { value: 'dark', label: 'Dark', icon: Moon },
-];
+const INVALID = 'input:invalid, select:invalid, textarea:invalid';
 
-/** Appearance: follow the operating system, or pin one theme. Applies at once and is saved per browser. */
-function ThemeField() {
-  const { preference, theme, setPreference } = useThemePreference();
-  return (
-    <fieldset className="theme-field">
-      <legend className="theme-field-label">Appearance</legend>
-      <p className="theme-field-note">
-        Dark unless you pick another. System follows your device. Every screen
-        has a light and a dark version.
-      </p>
-      <div className="theme-choice">
-        {THEME_OPTIONS.map(({ value, label, icon: Icon }) => (
-          <label
-            key={value}
-            className={`theme-option${preference === value ? ' is-active' : ''}`}
-          >
-            <input
-              type="radio"
-              name="theme"
-              value={value}
-              checked={preference === value}
-              onChange={() => setPreference(value)}
-            />
-            <Icon size={16} aria-hidden="true" />
-            <span>{label}</span>
-          </label>
-        ))}
-      </div>
-      <p className="theme-field-status" role="status">
-        Using the {theme} theme.
-      </p>
-    </fieldset>
-  );
-}
-
-/** A permission row with a real checkbox (role switch) drawn as a toggle. */
-function DotSwitchRow({
+/** One titled part of a page of the Dot form. */
+function DotSection({
+  id,
   title,
   description,
-  checked,
-  onChange,
+  unseen = false,
+  children,
 }: {
+  id: string;
   title: string;
-  description: string;
-  checked: boolean;
-  onChange: (value: boolean) => void;
+  /** Only what a person must know to choose rightly. */
+  description?: string;
+  /** The page or the field itself already says it; the title is then for screen readers. */
+  unseen?: boolean;
+  children: ReactNode;
 }) {
   return (
-    <label className="dlg-switch-row">
-      <span className="dlg-switch-text">
-        <strong>{title}</strong>
-        <small>{description}</small>
-      </span>
-      <input
-        type="checkbox"
-        role="switch"
-        className="dlg-sr"
-        checked={checked}
-        onChange={(e) => onChange(e.target.checked)}
-      />
-      <span className="dlg-switch-track" aria-hidden="true" />
-    </label>
+    <div className="dlg-section" role="group" aria-labelledby={`dot-sec-${id}`}>
+      <h3 id={`dot-sec-${id}`} className={unseen ? 'dlg-vh' : undefined}>
+        {title}
+      </h3>
+      {description && <p className="dlg-section-text">{description}</p>}
+      {children}
+    </div>
   );
 }
 
-/** The two workspace-wide permission switches, shared by the Dot form and Settings. */
-function PermissionRows({
-  research,
-  memory,
-  onResearch,
-  onMemory,
-}: {
-  research: boolean;
-  memory: boolean;
-  onResearch: (value: boolean) => void;
-  onMemory: (value: boolean) => void;
-}) {
+const NO_SPACE = 'Choose at least one Space';
+const NOT_SAVED = 'Could not save.';
+
+function OwnSettingsNote({ name }: { name: string }) {
   return (
-    <>
-      <label className="permission-row">
-        <input
-          type="checkbox"
-          checked={research}
-          onChange={(e) => onResearch(e.target.checked)}
-        />
+    <p className="dlg-page-text">
+      Full access is on, so {name} may use all of this already. What you choose
+      here counts again when you switch it off.
+    </p>
+  );
+}
+
+/** Appearance: follow the operating system, or pin one theme. Applies at once and is saved per browser. */
+/**
+ * A Dot's rules or teammates. Saving replaces the whole set on the server, so it can be
+ * changed and saved only after the saved one has loaded. A new Dot has nothing to load.
+ */
+function useDotSet<T>(
+  dotId: string | undefined,
+  part: 'rules' | 'team',
+  read: (data: { rules?: T; delegateIds?: T }) => T | undefined,
+  empty: () => T,
+) {
+  const [value, setValue] = useState<T>(empty);
+  const [loaded, setLoaded] = useState(!dotId);
+  const [error, setError] = useState<string | null>(null);
+  const [dirty, setDirty] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    // Nothing of the Dot shown before may reach this one.
+    setValue(empty);
+    setDirty(false);
+    setError(null);
+    setLoaded(!dotId);
+    if (!dotId) return;
+    let active = true;
+    void api<{ rules?: T; delegateIds?: T }>(`/dots/${dotId}/${part}`)
+      .then((data) => {
+        if (!active) return;
+        const saved = read(data);
+        // An unreadable answer can still have status 200.
+        if (!saved) throw new Error('The server sent an unreadable response.');
+        setValue(saved);
+        setLoaded(true);
+      })
+      .catch((err) => {
+        if (!active) return;
+        setError(err instanceof Error ? err.message : 'The request failed.');
+      });
+    return () => {
+      active = false;
+    };
+  }, [dotId, attempt]);
+  return {
+    value,
+    loaded,
+    error,
+    shouldSave: loaded && dirty,
+    change: (next: T) => {
+      setValue(next);
+      setDirty(true);
+    },
+    retry: () => setAttempt((count) => count + 1),
+    attempt,
+  };
+}
+
+const sameAreas = (
+  a: readonly ManageArea[],
+  b: readonly ManageArea[] = [],
+): boolean =>
+  MANAGE_AREAS.every((area) => a.includes(area) === b.includes(area));
+
+const loadState = (set: {
+  loaded: boolean;
+  error: string | null;
+}): LoadState => (set.error ? 'failed' : set.loaded ? 'ready' : 'loading');
+
+/** Says why a section of the Dot form is locked: still loading, or it could not load. */
+function DotSetStatus({
+  name,
+  set,
+}: {
+  name: string;
+  set: { loaded: boolean; error: string | null; retry: () => void };
+}) {
+  if (set.error)
+    return (
+      <div className="dlg-error dlg-load-status" role="alert">
         <span>
-          <strong>Public-page research</strong>
-          <small>
-            Allow the server-side read-only browser tool. Global settings always
-            take precedence.
-          </small>
+          Could not load the saved {name}, so they are locked. Saving leaves
+          them unchanged. {set.error}
         </span>
-      </label>
-      <label className="permission-row">
-        <input
-          type="checkbox"
-          checked={memory}
-          onChange={(e) => onMemory(e.target.checked)}
-        />
-        <span>
-          <strong>Use saved memories</strong>
-          <small>
-            Include your preferences in new turns. Changing permission stops
-            active work.
-          </small>
-        </span>
-      </label>
-    </>
+        <button
+          type="button"
+          className="dlg-btn"
+          aria-label={`Retry loading ${name}`}
+          onClick={set.retry}
+        >
+          Retry
+        </button>
+      </div>
+    );
+  if (set.loaded) return null;
+  return (
+    <p className="dlg-hint dlg-load-status" role="status" aria-live="polite">
+      Loading {name}…
+    </p>
   );
 }
 
@@ -269,13 +500,27 @@ export function WorkspaceDialog({
   state,
   workspace,
   onClose,
+  onDialog,
   mutate,
+  problem,
+  teams = [],
+  onTeam,
+  onDot,
 }: {
   dialog: Dialog;
   state: State;
   workspace: WorkspaceState;
   onClose: () => void;
+  /** Opens another dialog in place of this one. */
+  onDialog?: (dialog: Dialog | DeleteDialog) => void;
   mutate: (path: string, method: string, body?: unknown) => Promise<boolean>;
+  /** Why mutate failed. The app says it too, but on the page behind this window. */
+  problem?: string;
+  /** The teams there are, and what happens with one made in the Store. */
+  teams?: Team[];
+  onTeam?: (team: Team) => void;
+  /** Opens a Dot that was just made from a pack. */
+  onDot?: (dot: Dot) => void;
 }) {
   const [name, setName] = useState(
     dialog.type === 'dot' ? (dialog.dot?.name ?? '') : '',
@@ -285,7 +530,9 @@ export function WorkspaceDialog({
       ? (dialog.dot?.instructions ?? '')
       : dialog.type === 'memory'
         ? (dialog.memory?.text ?? '')
-        : '',
+        : dialog.type === 'schedule'
+          ? (dialog.proposal?.prompt ?? dialog.prompt ?? '')
+          : '',
   );
   const [research, setResearch] = useState(
     dialog.type === 'dot'
@@ -297,33 +544,78 @@ export function WorkspaceDialog({
       ? (dialog.dot?.memoryAllowed ?? true)
       : state.settings.memoryAllowed,
   );
+  const [guesses, setGuesses] = useState(
+    dialog.type !== 'dot' || (dialog.dot?.showGuesses ?? true),
+  );
+  const [richReplies, setRichReplies] = useState(
+    (dialog.type === 'dot' && dialog.dot?.richReplies) ?? null,
+  );
+  const [manages, setManages] = useState<readonly ManageArea[]>(
+    dialog.type === 'dot' && dialog.dot
+      ? (dialog.dot.manages ?? [])
+      : MANAGE_AREAS,
+  );
+  const [fullAccess, setFullAccess] = useState(
+    dialog.type === 'dot' && !!dialog.dot?.fullAccess,
+  );
+  // What the server has of these two. A save can end half way, and the form stays open after that. What is
+  // not known is sent again: a permission that was taken back must not stay.
+  const [stored, setStored] = useState<{
+    manages?: readonly ManageArea[];
+    fullAccess?: boolean;
+  }>({
+    fullAccess,
+    ...(dialog.type === 'dot' && dialog.dot ? { manages } : {}),
+  });
+  const [pastChats, setPastChats] = useState(
+    dialog.type === 'dot' && !!dialog.dot?.historySearch,
+  );
   const [apps, setApps] = useState(
     dialog.type === 'dot'
       ? !!dialog.dot?.composioAllowed
       : !!state.settings.composioAllowed,
+  );
+  const [tryFirst, setTryFirst] = useState(
+    (state.settings.tryFirst ?? []).join(', '),
   );
   const [toolkits, setToolkits] = useState(
     dialog.type === 'dot'
       ? (dialog.dot?.composioToolkits ?? []).join(', ')
       : '',
   );
+  // Without apps an empty list is not shown, but it does not go away while somebody empties it.
+  const [toolkitsUsed, setToolkitsUsed] = useState(!!toolkits);
   const [spaceIds, setSpaceIds] = useState(
     dialog.type === 'dot' ? (dialog.dot?.spaceIds ?? [dialog.spaceId]) : [],
   );
   const [defaultSpace, setDefaultSpace] = useState(
     dialog.type === 'dot' ? (dialog.dot?.spaceId ?? dialog.spaceId) : '',
   );
-  const [interval, setInterval] = useState('86400');
-  const [scheduleKind, setScheduleKind] = useState<'once' | 'repeat' | 'goal'>(
-    'repeat',
+  const proposal = dialog.type === 'schedule' ? dialog.proposal : undefined;
+  const [schedule, setSchedule] = useState<ScheduleDraft>(() =>
+    proposal ? scheduleOf(proposal) : newSchedule(),
   );
+  const [scheduleKind, setScheduleKind] = useState<ScheduleKind>(
+    proposal?.kind ?? 'repeat',
+  );
+  const kind = SCHEDULE_KINDS[scheduleKind];
   const [maxRuns, setMaxRuns] = useState('');
+  const [holdOutgoing, setHoldOutgoing] = useState(false);
   // A model id plus the provider that serves it; a null provider means the default one.
   const [modelChoice, setModelChoice] = useState<ModelChoice>({
     providerId:
       dialog.type === 'dot' ? (dialog.dot?.modelProviderId ?? null) : null,
     model: dialog.type === 'dot' ? (dialog.dot?.model ?? '') : '',
   });
+  // Answers when the first model is down; an empty choice means none.
+  const [fallbackChoice, setFallbackChoice] = useState<ModelChoice>({
+    providerId:
+      dialog.type === 'dot' ? (dialog.dot?.fallbackProviderId ?? null) : null,
+    model: dialog.type === 'dot' ? (dialog.dot?.fallbackModel ?? '') : '',
+  });
+  const [effort, setEffort] = useState<ReasoningEffort | null>(
+    dialog.type === 'dot' ? (dialog.dot?.reasoningEffort ?? null) : null,
+  );
   const [approvalMode, setApprovalMode] = useState<ApprovalMode>(
     dialog.type === 'dot'
       ? (dialog.dot?.approvalMode ?? 'sensitive')
@@ -346,10 +638,40 @@ export function WorkspaceDialog({
   const [connectors, setConnectors] = useState<ConnectorView[]>([]);
   const [grants, setGrants] = useState<GrantInput[]>([]);
   const [grantsDirty, setGrantsDirty] = useState(false);
-  const [teamIds, setTeamIds] = useState<string[]>([]);
-  const [teamDirty, setTeamDirty] = useState(false);
-  const [rules, setRules] = useState<DotRules>(emptyRules);
-  const [rulesDirty, setRulesDirty] = useState(false);
+  const [connectorsState, setConnectorsState] = useState<LoadState>('loading');
+  const [connectorsError, setConnectorsError] = useState<string | null>(null);
+  const [connectorsAttempt, setConnectorsAttempt] = useState(0);
+  const connectorSet = {
+    loaded: connectorsState === 'ready',
+    error: connectorsError,
+    retry: () => setConnectorsAttempt((count) => count + 1),
+  };
+  const [looks, setLooks] = useState(false);
+  // Teammates that a team gives this Dot, the Dots it works for, and how to save the note that is typed but
+  // not saved.
+  const [implied, setImplied] = useState<string[]>([]);
+  const [worksFor, setWorksFor] = useState<string[]>([]);
+  const [saveNote, setSaveNote] = useState<(() => Promise<boolean>) | null>(
+    null,
+  );
+  const takeNote = useCallback(
+    (save: (() => Promise<boolean>) | null) => setSaveNote(() => save),
+    [],
+  );
+  const editedDot = dialog.type === 'dot' ? dialog.dot : undefined;
+  const editedDotId = editedDot?.id;
+  const team = useDotSet<string[]>(
+    editedDotId,
+    'team',
+    (data) => data.delegateIds,
+    () => [],
+  );
+  const rules = useDotSet<DotRules>(
+    editedDotId,
+    'rules',
+    (data) => data.rules,
+    emptyRules,
+  );
   const savedDotId = useRef<string | undefined>(undefined);
   const [codingAgents, setCodingAgents] = useState(false);
   const [codingProvider, setCodingProvider] =
@@ -394,9 +716,7 @@ export function WorkspaceDialog({
       .catch((err) => {
         if (!active) return;
         setCodingAgentsError(
-          err instanceof Error
-            ? err.message
-            : 'Could not load coding agent settings.',
+          err instanceof Error ? err.message : 'The request failed.',
         );
         setCodingAgentsLoading(false);
       });
@@ -420,21 +740,10 @@ export function WorkspaceDialog({
     codingAgentsDirty &&
     (codingAgentsLoaded || !dialog.dot);
   useEffect(() => {
-    if (dialog.type !== 'dot' || !dialog.dot) return;
-    let active = true;
-    void api<{ delegateIds: string[] }>(`/dots/${dialog.dot.id}/team`)
-      .then((team) => active && setTeamIds(team.delegateIds))
-      .catch(() => {});
-    void api<{ rules: DotRules }>(`/dots/${dialog.dot.id}/rules`)
-      .then((saved) => active && setRules(saved.rules))
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
-  }, [dialog]);
-  useEffect(() => {
     if (dialog.type !== 'dot') return;
     let active = true;
+    setConnectorsState('loading');
+    setConnectorsError(null);
     void Promise.all([
       api<{ connectors: ConnectorView[] }>('/connectors'),
       dialog.dot
@@ -456,34 +765,86 @@ export function WorkspaceDialog({
             ...(grant.categories ? { categories: grant.categories } : {}),
           })),
         );
+        setConnectorsState('ready');
       })
-      .catch(() => {});
+      .catch((err) => {
+        if (!active) return;
+        setConnectorsState('failed');
+        setConnectorsError(
+          err instanceof Error ? err.message : 'The request failed.',
+        );
+      });
     return () => {
       active = false;
     };
-  }, [dialog.type]);
+  }, [dialog.type, connectorsAttempt]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [scrolled, setScrolled] = useState(false);
   const [tab, setTab] = useState<SettingsTab>(() =>
-    dialog.type === 'settings' && dialog.tab ? dialog.tab : readStoredTab(),
+    dialog.type !== 'settings'
+      ? 'general'
+      : (dialog.tab ?? (isStore(dialog) ? 'connectors' : readStoredTab())),
   );
+  const page = dialog.type === 'settings';
+  const inStore = page && isStore(dialog);
+  const shell = desktopBridge();
+  // The desktop app has choices of its own; in a browser there is nothing to choose.
+  const tabs = inStore
+    ? STORE_TABS
+    : SETTINGS_TABS.filter(({ id }) => id !== 'app' || shell);
+  const [saved, setSaved] = useState(false);
   // The models and connectors tabs mount on first visit and then stay, so a sign-in in
   // progress (or a half-typed key) survives a tab switch.
   const [connectorsSeen, setConnectorsSeen] = useState(tab === 'connectors');
   const [channelsSeen, setChannelsSeen] = useState(tab === 'channels');
   const [modelsSeen, setModelsSeen] = useState(tab === 'models');
   const [promptsSeen, setPromptsSeen] = useState(tab === 'prompts');
+  const [skillsSeen, setSkillsSeen] = useState(tab === 'skills');
+  const [namesSeen, setNamesSeen] = useState(tab === 'names');
   const [computersSeen, setComputersSeen] = useState(tab === 'computers');
+  const [importSeen, setImportSeen] = useState(tab === 'import');
   const selectTab = (next: SettingsTab) => {
     setTab(next);
     if (next === 'connectors') setConnectorsSeen(true);
     if (next === 'channels') setChannelsSeen(true);
     if (next === 'models') setModelsSeen(true);
     if (next === 'prompts') setPromptsSeen(true);
+    if (next === 'skills') setSkillsSeen(true);
+    if (next === 'names') setNamesSeen(true);
     if (next === 'computers') setComputersSeen(true);
-    storeTab(next);
+    if (next === 'import') setImportSeen(true);
+    if (!inStore) storeTab(next);
   };
+  // The page stays loaded: follow a link to one of its tabs, and what is saved elsewhere. Effects run
+  // again each time it is shown, so each link and each saved change counts once.
+  const linked = dialog.type === 'settings' ? dialog.tab : undefined;
+  const followed = useRef<Dialog>(undefined);
+  useEffect(() => {
+    if (!linked || followed.current === dialog) return;
+    followed.current = dialog;
+    selectTab(linked);
+  }, [dialog]);
+  const { researchAllowed, memoryAllowed, composioAllowed } = state.settings;
+  const taken = useRef('');
+  useEffect(() => {
+    const now = [researchAllowed, memoryAllowed, composioAllowed].join();
+    if (!page || taken.current === now) return;
+    taken.current = now;
+    setResearch(researchAllowed);
+    setMemory(memoryAllowed);
+    setApps(!!composioAllowed);
+  }, [page, researchAllowed, memoryAllowed, composioAllowed]);
+  const [find, setFind] = useState('');
+  const words = find.toLowerCase().split(/\s+/).filter(Boolean);
+  const savedDot =
+    dialog.type === 'dot'
+      ? workspace.dots.find(({ id }) => id === dialog.dot?.id)
+      : undefined;
+  const foundTabs = tabs.filter((item) => {
+    const text = `${item.label} ${item.words ?? ''}`.toLowerCase();
+    return words.every((word) => text.includes(word));
+  });
   const onTabKeyDown = (event: ReactKeyboardEvent) => {
     const step =
       event.key === 'ArrowDown' || event.key === 'ArrowRight'
@@ -491,33 +852,81 @@ export function WorkspaceDialog({
         : event.key === 'ArrowUp' || event.key === 'ArrowLeft'
           ? -1
           : 0;
-    const count = SETTINGS_TABS.length;
-    const current = SETTINGS_TABS.findIndex((item) => item.id === tab);
+    const count = foundTabs.length;
+    const current = foundTabs.findIndex((item) => item.id === tab);
     let index: number;
     if (step) index = (current + step + count) % count;
     else if (event.key === 'Home') index = 0;
     else if (event.key === 'End') index = count - 1;
     else return;
     event.preventDefault();
-    const next = SETTINGS_TABS[index]!.id;
+    const next = foundTabs[index]!.id;
     selectTab(next);
     document.getElementById(`settings-tab-${next}`)?.focus();
   };
   const container = useRef<HTMLElement>(null);
-  const modal = useModalDialog(container, { onClose });
+  const section = dialog.type === 'dot' ? dialog.section : undefined;
+  const pages = useDotPages(container, section, looks);
+  const topic = pages.page === 'home' ? undefined : DOT_PAGES[pages.page];
+  const modal = useModalDialog(container, {
+    onClose: topic ? pages.back : onClose,
+    modal: !page,
+    ...(topic ? { initialFocus: pages.backButton } : {}),
+  });
+  const ownAgent = !!agentEndpoint.trim();
+  // A Dot on the owner's own agent has none of FullDots' tools, so there is nothing to have access to.
+  const hasFull = fullAccess && !ownAgent;
+  const dotName = name.trim() || 'this Dot';
+  const handsTo = new Set([...team.value, ...implied]).size;
+  const roleNearlyFull = text.length >= DOT_INSTRUCTIONS_MAX * 0.8;
+  const linkedSection = useRef(section);
+  useEffect(() => {
+    if (!linkedSection.current) return;
+    document
+      .getElementById(`dot-sec-${linkedSection.current}`)
+      ?.scrollIntoView({ block: 'start' });
+    // Once more when the connectors are there: they come in above the Spaces.
+    if (connectorsState !== 'loading') linkedSection.current = undefined;
+  }, [connectorsState]);
+  // Every Dot needs a Space. The browser says so when the form is saved without one.
+  const firstSpace = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    firstSpace.current?.setCustomValidity(spaceIds.length ? '' : NO_SPACE);
+  }, [spaceIds]);
+  // Too short for the server, which could not say which field it means.
+  const nameField = useRef<HTMLInputElement>(null);
+  const roleField = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    nameField.current?.setCustomValidity(
+      name && !name.trim() ? 'Write a name.' : '',
+    );
+    roleField.current?.setCustomValidity(
+      text && text.trim().length < 3 ? 'Write at least 3 characters.' : '',
+    );
+  }, [name, text]);
+  const imported = (dot: Dot) => {
+    onClose();
+    onDot?.(dot);
+  };
   const title =
     dialog.type === 'space'
       ? 'A space for something.'
       : dialog.type === 'dot'
         ? dialog.dot
-          ? 'Make this Dot yours.'
-          : 'Meet your next specialist.'
+          ? `Edit ${dialog.dot.name}`
+          : 'New Dot'
         : dialog.type === 'settings'
-          ? 'Settings'
+          ? inStore
+            ? 'Store'
+            : 'Settings'
           : dialog.type === 'memory'
             ? 'Something to remember.'
             : 'Let your Dot keep time.';
   const isDot = dialog.type === 'dot';
+  // The Store and Settings are loaded side by side.
+  const titleId = page
+    ? `${inStore ? 'store' : 'settings'}-title`
+    : 'dialog-title';
   const showFooter = dialog.type !== 'settings' || tab === 'general';
   const submitLabel = busy
     ? 'Saving…'
@@ -527,7 +936,10 @@ export function WorkspaceDialog({
         : 'Create Dot'
       : 'Save';
   return (
-    <div className="modal-backdrop dlg-backdrop" onClick={onClose}>
+    <div
+      className={page ? 'settings-page' : 'modal-backdrop dlg-backdrop'}
+      onClick={page ? undefined : onClose}
+    >
       <section
         className={[
           'modal',
@@ -537,36 +949,73 @@ export function WorkspaceDialog({
         ]
           .filter(Boolean)
           .join(' ')}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="dialog-title"
+        aria-labelledby={titleId}
         ref={container}
-        tabIndex={-1}
-        onKeyDown={modal.onKeyDown}
-        onClick={(e) => e.stopPropagation()}
+        {...(isDot
+          ? { 'data-at': pages.page, style: { height: pages.height } }
+          : {})}
+        {...(page
+          ? {}
+          : {
+              role: 'dialog',
+              'aria-modal': true,
+              tabIndex: -1,
+              onKeyDown: modal.onKeyDown,
+              onClick: (e: MouseEvent) => e.stopPropagation(),
+            })}
       >
         <header className="dlg-header" data-scrolled={scrolled}>
+          {topic && (
+            <button
+              type="button"
+              className="dlg-close dlg-back"
+              ref={pages.backButton}
+              aria-label={`Back to ${topic.from === 'home' ? (editedDot?.name ?? 'New Dot') : DOT_PAGES[topic.from].title}`}
+              onClick={pages.back}
+            >
+              <ArrowLeft size={18} aria-hidden="true" />
+            </button>
+          )}
           <div className="dlg-heading">
-            <span className="eyebrow">FULLDOTS</span>
-            <h2 id="dialog-title">{title}</h2>
+            <h2 id={titleId}>
+              {topic && <span className="dlg-vh">{title}: </span>}
+              {page && dialog.type === 'settings'
+                ? tabs.find((item) => item.id === tab)?.label
+                : (topic?.title ?? title)}
+            </h2>
           </div>
-          <button
-            type="button"
-            className="dlg-close"
-            aria-label="Close dialog"
-            onClick={onClose}
-          >
-            <X size={18} />
-          </button>
+          {!page && (
+            <button
+              type="button"
+              className="dlg-close"
+              aria-label="Close dialog"
+              onClick={onClose}
+            >
+              <X size={18} />
+            </button>
+          )}
         </header>
         <form
           className={
             dialog.type === 'settings' ? 'ss-form dlg-form' : 'dlg-form'
           }
+          onChange={() => setSaved(false)}
+          // A field that needs an answer may be on another page. The browser goes to the first such field
+          // after this, and cannot go to one that is hidden.
+          onInvalidCapture={(event) => {
+            const field = event.target as HTMLElement;
+            if (event.currentTarget.querySelector(INVALID) !== field) return;
+            // What an earlier try ended with is not what is wrong now.
+            setError('');
+            const at = field.closest<HTMLElement>('[data-page]')?.dataset.page;
+            if (at && at !== pages.page)
+              flushSync(() => pages.open(at as DotPageId));
+          }}
           onSubmit={async (e) => {
             e.preventDefault();
             setBusy(true);
             setError('');
+            setSaved(false);
             let path = '',
               method = 'POST',
               body: unknown;
@@ -575,6 +1024,15 @@ export function WorkspaceDialog({
               body = { name, description: text };
             }
             if (dialog.type === 'dot') {
+              // Saving closes the form, and a note that is typed but not saved would be gone with it.
+              if (saveNote && !(await saveNote())) {
+                pages.open('memory');
+                setError(
+                  'The note could not be saved. Nothing else was saved.',
+                );
+                setBusy(false);
+                return;
+              }
               path = dialog.dot ? `/dots/${dialog.dot.id}` : '/dots';
               method = dialog.dot ? 'PUT' : 'POST';
               let connected: {
@@ -593,6 +1051,7 @@ export function WorkspaceDialog({
                       ? cause.message
                       : 'Check the toolkit list.',
                   );
+                  pages.open('use', 'composio-toolkits');
                   setBusy(false);
                   return;
                 }
@@ -604,7 +1063,17 @@ export function WorkspaceDialog({
                 instructions: text,
                 researchAllowed: research,
                 memoryAllowed: memory,
+                historySearch: pastChats,
+                showGuesses: guesses,
+                richReplies,
+                ...(stored.manages && sameAreas(manages, stored.manages)
+                  ? {}
+                  : { manages }),
+                ...(fullAccess === stored.fullAccess ? {} : { fullAccess }),
                 ...modelFields(modelChoice),
+                fallbackModel: fallbackChoice.model.trim() || null,
+                fallbackProviderId: fallbackChoice.providerId,
+                reasoningEffort: effort,
                 approvalMode,
                 agentEndpoint: agentEndpoint.trim() || null,
                 ...(agentAuth
@@ -624,6 +1093,7 @@ export function WorkspaceDialog({
               body = {
                 researchAllowed: research,
                 memoryAllowed: memory,
+                tryFirst: readTopics(tryFirst),
                 ...(workspace.setup.composio ? { composioAllowed: apps } : {}),
               };
             }
@@ -635,103 +1105,143 @@ export function WorkspaceDialog({
               body = { text };
             }
             if (dialog.type === 'schedule') {
+              const repeats = schedulePayload(schedule);
+              if (scheduleKind !== 'once' && 'error' in repeats) {
+                setError(repeats.error);
+                setBusy(false);
+                return;
+              }
               path = '/tasks';
               body = {
                 prompt: text,
                 threadId: dialog.threadId,
                 kind: scheduleKind,
+                holdOutgoing: holdOutgoing && scheduleKind !== 'check',
                 ...(scheduleKind === 'once'
                   ? {}
                   : {
-                      intervalSeconds: Number(interval),
+                      ...repeats,
                       maxRuns: maxRuns ? Number(maxRuns) : null,
                     }),
               };
             }
-            let saved: boolean;
+            let done: boolean;
             if (
               dialog.type === 'dot' &&
               (savedDotId.current ||
                 grantsDirty ||
-                teamDirty ||
-                rulesDirty ||
+                team.shouldSave ||
+                rules.shouldSave ||
                 shouldSaveCodingAgents)
             ) {
               try {
-                // A new Dot needs its id before the grants can be saved. The
+                // A new Dot needs its id before the grants can be done. The
                 // last step goes through mutate so the workspace refreshes.
                 let dotId = dialog.dot?.id ?? savedDotId.current;
-                if (dotId) saved = await mutate(`/dots/${dotId}`, 'PUT', body);
+                if (dotId) done = await mutate(`/dots/${dotId}`, 'PUT', body);
                 else {
                   dotId = (await api<Dot>('/dots', 'POST', body)).id;
                   savedDotId.current = dotId;
-                  saved = true;
+                  done = true;
                 }
-                if (saved && grantsDirty)
-                  saved = await mutate(`/dots/${dotId}/connectors`, 'PUT', {
+                setStored(done ? { manages, fullAccess } : {});
+                if (done && grantsDirty)
+                  done = await mutate(`/dots/${dotId}/connectors`, 'PUT', {
                     grants: grants.filter((grant) =>
                       connectors.some((item) => item.id === grant.connectorId),
                     ),
                   });
-                if (saved && teamDirty)
-                  saved = await mutate(`/dots/${dotId}/team`, 'PUT', {
-                    delegateIds: teamIds,
+                if (done && team.shouldSave)
+                  done = await mutate(`/dots/${dotId}/team`, 'PUT', {
+                    delegateIds: team.value,
                   });
-                if (saved && rulesDirty)
-                  saved = await mutate(`/dots/${dotId}/rules`, 'PUT', {
-                    rules,
+                if (done && rules.shouldSave)
+                  done = await mutate(`/dots/${dotId}/rules`, 'PUT', {
+                    rules: rules.value,
                   });
-                if (saved && shouldSaveCodingAgents) {
-                  saved = await mutate(`/dots/${dotId}/coding-agents`, 'PUT', {
+                if (done && shouldSaveCodingAgents) {
+                  done = await mutate(`/dots/${dotId}/coding-agents`, 'PUT', {
                     enabled: codingAgents,
                     provider: codingProvider,
                   });
-                  if (saved) setCodingAgentsDirty(false);
+                  if (done) setCodingAgentsDirty(false);
                 }
               } catch (e) {
                 setError(e instanceof Error ? e.message : 'Could not save.');
                 setBusy(false);
                 return;
               }
-            } else saved = await mutate(path, method, body);
-            if (saved) onClose();
-            else
-              setError('Could not save. Review the workspace error and retry.');
+            } else {
+              done = await mutate(path, method, body);
+              if (!done) setStored({});
+            }
+            if (done && page) setSaved(true);
+            else if (done) onClose();
+            else setError(NOT_SAVED);
             setBusy(false);
           }}
         >
           <div
             className="dlg-body"
+            ref={pages.body}
+            data-move={pages.move}
+            {...(isDot
+              ? {
+                  onMouseDownCapture: pages.onPress,
+                  onClickCapture: pages.onPress,
+                }
+              : {})}
             onScroll={(e) => setScrolled(e.currentTarget.scrollTop > 0)}
           >
-            {dialog.type === 'dot' && !dialog.dot && (
-              <ImportDotPanel mutate={mutate} onImported={onClose} />
-            )}
             {dialog.type === 'dot' && (
               <>
-                <DotSection
-                  id="identity"
-                  icon={Sparkles}
-                  title="Identity"
-                  description="Name your specialist and tell it what it does."
-                >
+                <DotPage id="home" at={pages.page}>
+                  {!dialog.dot && (
+                    <DotStart
+                      onChoose={(start) => {
+                        setName(start.name);
+                        setText(start.instructions);
+                        if (start.color) setColor(start.color);
+                        if (start.species) setSpecies(start.species);
+                        if (start.gear) setGear(start.gear);
+                      }}
+                      onImported={imported}
+                    />
+                  )}
                   <div className="dlg-identity">
-                    <span className="dlg-avatar">
+                    <button
+                      type="button"
+                      className="dlg-face"
+                      aria-expanded={looks}
+                      aria-controls="dot-looks"
+                      onClick={() => {
+                        pages.hold();
+                        setLooks(!looks);
+                      }}
+                    >
                       <Mascot
                         identity={dialog.dot?.id}
                         color={color}
                         species={species}
                         gear={gear}
                         name={name || 'New Dot'}
+                        decorative
                       />
-                    </span>
-                    <div className="dlg-identity-fields">
-                      <label className="dlg-label" htmlFor="entity-name">
-                        Name
-                      </label>
+                      <span className="dlg-face-text">
+                        Change look
+                        <ChevronDown
+                          size={14}
+                          strokeWidth={1.75}
+                          aria-hidden="true"
+                        />
+                      </span>
+                    </button>
+                    <div className="dlg-name">
+                      <label htmlFor="entity-name">Name</label>
                       <input
                         id="entity-name"
-                        className="dlg-input dlg-input-lg"
+                        ref={nameField}
+                        className="dlg-input"
                         value={name}
                         maxLength={40}
                         placeholder="Research partner"
@@ -739,312 +1249,520 @@ export function WorkspaceDialog({
                         onChange={(e) => setName(e.target.value)}
                         required
                       />
-                      <p className="dlg-hint">
-                        Each Dot keeps its own penguin and colour.
-                      </p>
                     </div>
                   </div>
-                  <span className="dlg-label">Colour</span>
-                  <DotColorPicker
-                    value={color}
-                    onChange={setColor}
-                    identity={dialog.dot?.id}
-                    name={name || 'New Dot'}
-                    species={species}
-                    gear={gear}
-                  />
-                  <DotLookPicker
-                    identity={dialog.dot?.id}
-                    color={color}
-                    species={species}
-                    gear={gear}
-                    onSpecies={setSpecies}
-                    onGear={setGear}
-                  />
-                  <label className="dlg-label" htmlFor="entity-text">
-                    Role instructions
-                  </label>
+                  <div className="dlg-looks" id="dot-looks" hidden={!looks}>
+                    <DotColorPicker
+                      value={color}
+                      onChange={setColor}
+                      identity={dialog.dot?.id}
+                      name={name || 'New Dot'}
+                      species={species}
+                      gear={gear}
+                    />
+                    <DotLookPicker
+                      identity={dialog.dot?.id}
+                      color={color}
+                      species={species}
+                      gear={gear}
+                      onSpecies={setSpecies}
+                      onGear={setGear}
+                    />
+                  </div>
+                  <div className="dlg-label-row">
+                    <label className="dlg-label" htmlFor="entity-text">
+                      What it does
+                    </label>
+                    {roleNearlyFull && (
+                      <span className="dlg-hint" id="dot-role-count">
+                        {text.length} / {DOT_INSTRUCTIONS_MAX}
+                      </span>
+                    )}
+                  </div>
                   <textarea
                     id="entity-text"
+                    ref={roleField}
                     className="dlg-input dlg-textarea"
-                    rows={5}
+                    rows={3}
                     maxLength={DOT_INSTRUCTIONS_MAX}
                     required
                     value={text}
                     onChange={(e) => setText(e.target.value)}
-                    aria-describedby="dot-instructions-hint"
+                    aria-describedby={
+                      roleNearlyFull ? 'dot-role-count' : undefined
+                    }
                     placeholder="You are a thoughtful research partner. Compare evidence and be clear about uncertainty."
                   />
-                  <div className="dlg-hint-row" id="dot-instructions-hint">
-                    <span className="dlg-hint">
-                      Describe the role, tone and what to avoid.
-                    </span>
-                    <span className="dlg-hint dlg-count">
-                      {text.length} / {DOT_INSTRUCTIONS_MAX}
-                    </span>
-                  </div>
-                </DotSection>
-                <DotSection
-                  id="model"
-                  icon={Cpu}
-                  title="Model"
-                  description="Which AI model this Dot runs on."
-                >
-                  <label className="dlg-vh" htmlFor="dot-model">
-                    Model
-                  </label>
-                  <ModelPicker
-                    id="dot-model"
-                    value={modelChoice}
-                    onChange={setModelChoice}
-                    defaultLabel={workspace.setup.defaultModel ?? null}
-                    describedBy="dot-model-help"
-                  />
-                  <p className="dlg-hint" id="dot-model-help">
-                    Use the default, or pick any model from the providers you
-                    added in Settings → Models. A stronger one suits research; a
-                    faster one suits quick tasks.
-                  </p>
-                </DotSection>
-                <DotSection
-                  id="connectors"
-                  icon={Plug}
-                  title="Connectors"
-                  description="Tools from your connected services this Dot may use."
-                >
-                  <DotConnectorGrants
-                    connectors={connectors}
-                    value={grants}
-                    onChange={(next) => {
-                      setGrants(next);
-                      setGrantsDirty(true);
-                    }}
-                  />
-                </DotSection>
-                <DotSection
-                  id="team"
-                  icon={Users}
-                  title="Can hand work to"
-                  description="Dots this one may hand work to. Each works in its own conversation and reports back."
-                >
-                  <DotDelegatesField
-                    dotId={dialog.dot?.id}
-                    dotName={dialog.dot?.name ?? name}
-                    dotColor={color}
-                    dots={workspace.dots}
-                    value={teamIds}
-                    onChange={(ids) => {
-                      setTeamIds(ids);
-                      setTeamDirty(true);
-                    }}
-                  />
-                </DotSection>
-                <DotSection
-                  id="approvals"
-                  icon={ShieldCheck}
-                  title="Approvals"
-                  description="When this Dot should stop and ask you first."
-                >
-                  <ApprovalModeField
-                    value={approvalMode}
-                    onChange={setApprovalMode}
-                  />
-                </DotSection>
-                <DotSection
-                  id="rules"
-                  icon={ListChecks}
-                  title="Rules"
-                  description="What this Dot may do on its own, must ask about first, or never does."
-                >
-                  <DotRulesEditor
-                    value={rules}
-                    mode={approvalMode}
-                    onChange={(next) => {
-                      setRules(next);
-                      setRulesDirty(true);
-                    }}
-                  />
-                </DotSection>
-                {dialog.dot && (
-                  <DotSection
-                    id="notes"
-                    icon={NotebookPen}
-                    title="Notes"
-                    description="What this Dot remembers about you. You write it, you clear it."
-                  >
-                    <DotNotes dot={dialog.dot} />
-                  </DotSection>
-                )}
-                <DotSection
-                  id="access"
-                  icon={FolderLock}
-                  title="Access"
-                  description="Where this Dot can read and edit pages, and what it may use."
-                >
-                  <div
-                    className="dlg-list"
-                    role="group"
-                    aria-label="Space access"
-                  >
-                    {workspace.spaces.length === 0 && (
-                      <p className="dlg-hint">No Spaces yet.</p>
-                    )}
-                    {workspace.spaces.map((space) => (
-                      <label className="dlg-check-row" key={space.id}>
-                        <input
-                          type="checkbox"
-                          checked={spaceIds.includes(space.id)}
-                          onChange={(event) => {
-                            const next = event.target.checked
-                              ? [...spaceIds, space.id]
-                              : spaceIds.filter((id) => id !== space.id);
-                            setSpaceIds(next);
-                            if (!next.includes(defaultSpace))
-                              setDefaultSpace(next[0] ?? '');
-                          }}
-                        />
-                        <span>{space.name}</span>
+                  {savedDot && text === savedDot.instructions && (
+                    <RoleAuthor dot={savedDot} dots={workspace.dots} />
+                  )}
+                  {savedDot && <TemporaryNote dot={savedDot} />}
+                  <div className="dlg-rows">
+                    <div className="dlg-row dlg-model-row" id="dot-sec-model">
+                      <label className="dlg-row-title" htmlFor="dot-model">
+                        Model
                       </label>
-                    ))}
+                      <ModelPicker
+                        id="dot-model"
+                        value={modelChoice}
+                        onChange={setModelChoice}
+                        defaultLabel={workspace.setup.defaultModel ?? null}
+                        row
+                        footer={
+                          <span className="dlg-model-more">
+                            Add more in Settings → Models
+                          </span>
+                        }
+                      />
+                    </div>
+                    <DotPageRow
+                      page="asks"
+                      value={asksSummary({
+                        fullAccess: hasFull,
+                        mode: approvalMode,
+                        rules: rules.value,
+                        rulesState: loadState(rules),
+                      })}
+                      onOpen={pages.open}
+                    />
+                    <DotPageRow
+                      page="use"
+                      value={toolsSummary({
+                        fullAccess: hasFull,
+                        connectors: {
+                          state: connectorsState,
+                          count: grants.length,
+                        },
+                        spaces: spaceIds.length,
+                        research,
+                        codingAgents: {
+                          state: loadState({
+                            loaded: codingAgentsLoaded,
+                            error: codingAgentsError,
+                          }),
+                          on: codingAgents,
+                        },
+                        apps: !!workspace.setup.composio && apps,
+                      })}
+                      onOpen={pages.open}
+                    />
+                    <DotPageRow
+                      page="memory"
+                      value={memorySummary({
+                        fullAccess: hasFull,
+                        memory,
+                        pastChats,
+                        noteTyped: !!saveNote,
+                      })}
+                      onOpen={pages.open}
+                    />
+                    <DotPageRow
+                      page="dots"
+                      value={dotsSummary({
+                        fullAccess: hasFull,
+                        team: { state: loadState(team), count: handsTo },
+                        manages,
+                      })}
+                      onOpen={pages.open}
+                    />
+                    <DotPageRow
+                      page="advanced"
+                      value={advancedSummary({
+                        effort,
+                        fallback: !!fallbackChoice.model.trim(),
+                        replies: richReplies !== null || !guesses,
+                        agent: ownAgent,
+                      })}
+                      onOpen={pages.open}
+                    />
                   </div>
-                  <label className="dlg-label" htmlFor="default-space">
-                    Default destination for saved pages
-                  </label>
-                  <select
-                    id="default-space"
-                    className="dlg-input dlg-select"
-                    value={defaultSpace}
-                    required
-                    onChange={(event) => setDefaultSpace(event.target.value)}
-                  >
-                    <option value="" disabled>
-                      Choose a Space
-                    </option>
-                    {workspace.spaces
-                      .filter((space) => spaceIds.includes(space.id))
-                      .map((space) => (
-                        <option key={space.id} value={space.id}>
-                          {space.name}
-                        </option>
+                </DotPage>
+                <DotPage id="asks" at={pages.page}>
+                  <div id="dot-sec-approvals">
+                    <ApprovalModeField
+                      value={approvalMode}
+                      onChange={setApprovalMode}
+                      full={{
+                        on: fullAccess,
+                        saved: stored.fullAccess ?? !!dialog.dot?.fullAccess,
+                        onChange: setFullAccess,
+                        dotName,
+                        worksFor: workspace.dots
+                          .filter(({ id }) => worksFor.includes(id))
+                          .map((other) => other.name),
+                        ...(ownAgent
+                          ? {
+                              blocked:
+                                'Not for a Dot on your own agent, which has its own tools',
+                            }
+                          : {}),
+                      }}
+                    />
+                  </div>
+                  <div className="dlg-rows">
+                    <DotPageRow
+                      page="rules"
+                      value={rulesSummary(rules.value, loadState(rules))}
+                      onOpen={pages.open}
+                    />
+                  </div>
+                </DotPage>
+                <DotPage id="rules" at={pages.page}>
+                  <DotSection id="rules" title={DOT_PAGES.rules.title} unseen>
+                    <DotSetStatus name="rules" set={rules} />
+                    <DotRulesEditor
+                      value={rules.value}
+                      mode={hasFull ? 'off' : approvalMode}
+                      fullAccess={hasFull}
+                      onChange={rules.change}
+                      disabled={!rules.loaded}
+                    />
+                    {dialog.dot && (
+                      <OutsideTextField
+                        dotId={dialog.dot.id}
+                        mode={hasFull ? 'sensitive' : approvalMode}
+                      />
+                    )}
+                  </DotSection>
+                </DotPage>
+                <DotPage id="use" at={pages.page}>
+                  {hasFull && <OwnSettingsNote name={dotName} />}
+                  <DotSection id="connectors" title="Connectors">
+                    <DotSetStatus name="connectors" set={connectorSet} />
+                    {connectorSet.loaded && (
+                      <DotConnectorGrants
+                        connectors={connectors}
+                        value={grants}
+                        onChange={(next) => {
+                          setGrants(next);
+                          setGrantsDirty(true);
+                        }}
+                      />
+                    )}
+                  </DotSection>
+                  <DotSection id="access" title="Spaces">
+                    <div
+                      className="dlg-list"
+                      role="group"
+                      aria-labelledby="dot-sec-access"
+                    >
+                      {workspace.spaces.length === 0 && (
+                        <p className="dlg-hint">No Spaces yet</p>
+                      )}
+                      {workspace.spaces.map((space, index) => (
+                        <label className="dlg-check-row" key={space.id}>
+                          <input
+                            type="checkbox"
+                            className="dot-check"
+                            ref={index ? undefined : firstSpace}
+                            checked={spaceIds.includes(space.id)}
+                            onChange={(event) => {
+                              const next = event.target.checked
+                                ? [...spaceIds, space.id]
+                                : spaceIds.filter((id) => id !== space.id);
+                              setSpaceIds(next);
+                              if (!next.includes(defaultSpace))
+                                setDefaultSpace(next[0] ?? '');
+                            }}
+                          />
+                          <span>{space.name}</span>
+                        </label>
                       ))}
-                  </select>
-                  <div className="dlg-switches">
-                    <DotSwitchRow
-                      title="Public-page research"
-                      description="Allow the server-side read-only browser tool. Global settings always take precedence."
-                      checked={research}
-                      onChange={setResearch}
-                    />
-                    <DotSwitchRow
-                      title="Use saved memories"
-                      description="Include your preferences in new turns. Changing permission stops active work."
-                      checked={memory}
-                      onChange={setMemory}
-                    />
-                    <CodingAgentsField
-                      enabled={codingAgents}
-                      onChange={onCodingAgentsChange}
-                      provider={codingProvider}
-                      onProviderChange={onCodingProviderChange}
-                      loading={codingAgentsLoading}
-                      error={codingAgentsError}
-                      disabled={
-                        codingAgentsLoading || Boolean(codingAgentsError)
-                      }
-                      onRetry={() => setCodingAgentsRetry((r) => r + 1)}
-                    />
-                  </div>
-                  {workspace.setup.composio && (
+                      {spaceIds.length > 1 && (
+                        <DotChoiceRow
+                          id="default-space"
+                          title="Save new pages in"
+                          value={defaultSpace}
+                          required
+                          onChange={setDefaultSpace}
+                        >
+                          {workspace.spaces
+                            .filter((space) => spaceIds.includes(space.id))
+                            .map((space) => (
+                              <option key={space.id} value={space.id}>
+                                {space.name}
+                              </option>
+                            ))}
+                        </DotChoiceRow>
+                      )}
+                    </div>
+                    {spaceIds.length === 0 && (
+                      <p className="dlg-hint">{NO_SPACE}</p>
+                    )}
+                  </DotSection>
+                  <DotSection id="tools" title="Other tools">
                     <div className="dlg-switches">
                       <DotSwitchRow
-                        title="Connected apps"
-                        description="Let this Dot use the apps you connect through Composio. The workspace switch has to be on too."
-                        checked={apps}
-                        onChange={setApps}
+                        title="Read public web pages"
+                        description="Settings can switch this off for all Dots"
+                        checked={research}
+                        onChange={setResearch}
                       />
-                      <label className="dlg-label" htmlFor="composio-toolkits">
-                        Toolkit allow-list
-                      </label>
-                      <input
-                        id="composio-toolkits"
-                        className="dlg-input"
-                        value={toolkits}
-                        placeholder="gmail, google_calendar"
-                        onChange={(event) => setToolkits(event.target.value)}
+                      <CodingAgentsField
+                        enabled={codingAgents}
+                        onChange={onCodingAgentsChange}
+                        provider={codingProvider}
+                        onProviderChange={onCodingProviderChange}
+                        loading={codingAgentsLoading}
+                        error={codingAgentsError}
+                        disabled={
+                          codingAgentsLoading || Boolean(codingAgentsError)
+                        }
+                        onRetry={() => setCodingAgentsRetry((r) => r + 1)}
                       />
-                      <p className="dlg-hint">
-                        A blank list allows every toolkit in the Composio
-                        project. Separate slugs with commas, for example gmail,
-                        google_calendar.
-                      </p>
+                      {workspace.setup.composio && (
+                        <>
+                          <DotSwitchRow
+                            title="Connected apps"
+                            description="Through Composio, when it is on in Settings too"
+                            checked={apps}
+                            onChange={setApps}
+                          />
+                          <div
+                            className="dlg-field-row"
+                            hidden={!apps && !toolkitsUsed}
+                          >
+                            <label
+                              className="dlg-label"
+                              htmlFor="composio-toolkits"
+                            >
+                              Toolkit allow-list
+                            </label>
+                            <input
+                              id="composio-toolkits"
+                              className="dlg-input"
+                              value={toolkits}
+                              placeholder="gmail, google_calendar"
+                              onChange={(event) => {
+                                setToolkits(event.target.value);
+                                setToolkitsUsed(true);
+                              }}
+                              aria-describedby="composio-toolkits-help"
+                            />
+                            <p className="dlg-hint" id="composio-toolkits-help">
+                              Blank allows every toolkit in the Composio project
+                            </p>
+                          </div>
+                        </>
+                      )}
+                    </div>
+                  </DotSection>
+                </DotPage>
+                <DotPage id="memory" at={pages.page}>
+                  {hasFull && <OwnSettingsNote name={dotName} />}
+                  <DotSection id="memory" title="What it looks at" unseen>
+                    <div className="dlg-switches">
+                      <DotSwitchRow
+                        title="Use saved memories"
+                        description="What you asked it to remember. A change stops work that is running."
+                        checked={memory}
+                        onChange={setMemory}
+                      />
+                      <DotSwitchRow
+                        title="Search past chats"
+                        description="Its own chats and Space pages. What it finds goes to its model."
+                        checked={pastChats}
+                        onChange={setPastChats}
+                      />
+                    </div>
+                  </DotSection>
+                  {dialog.dot && (
+                    <DotSection id="notes" title="Notes" unseen>
+                      <DotNotes dot={dialog.dot} onTyped={takeNote} />
+                    </DotSection>
+                  )}
+                </DotPage>
+                <DotPage id="dots" at={pages.page}>
+                  {hasFull && <OwnSettingsNote name={dotName} />}
+                  <DotSection
+                    id="team"
+                    title="Can hand work to"
+                    description="It may write to these Dots without asking you"
+                  >
+                    <DotSetStatus name="teammates" set={team} />
+                    {/* A new key after Retry: the field loads its locked rows itself. */}
+                    <DotDelegatesField
+                      key={team.attempt}
+                      dotId={dialog.dot?.id}
+                      dotName={dialog.dot?.name ?? name}
+                      dotColor={color}
+                      dots={workspace.dots}
+                      value={team.value}
+                      onChange={team.change}
+                      disabled={!team.loaded}
+                      onImplied={setImplied}
+                      onWorksFor={setWorksFor}
+                    />
+                  </DotSection>
+                  <DotSection
+                    id="managing"
+                    title="Managing FullDots"
+                    description="You approve every change first, unless it has full access"
+                  >
+                    <div className="dlg-switches">
+                      {MANAGE_AREAS.map((area) => (
+                        <DotSwitchRow
+                          key={area}
+                          {...MANAGE_TEXT[area]}
+                          checked={manages.includes(area)}
+                          onChange={(on) =>
+                            setManages(
+                              MANAGE_AREAS.filter((item) =>
+                                item === area ? on : manages.includes(item),
+                              ),
+                            )
+                          }
+                        />
+                      ))}
+                    </div>
+                  </DotSection>
+                </DotPage>
+                <DotPage id="advanced" at={pages.page}>
+                  <div className="dlg-rows">
+                    <DotSection
+                      id="fallback"
+                      title="Thinking and backup model"
+                      unseen
+                    >
+                      <ReasoningEffortField
+                        value={effort}
+                        onChange={setEffort}
+                        providerId={modelChoice.providerId}
+                      />
+                      <div className="dlg-row dlg-model-row">
+                        <span className="dlg-row-text">
+                          <label
+                            className="dlg-row-title"
+                            htmlFor="dot-fallback-model"
+                          >
+                            Backup model
+                          </label>
+                          <small id="dot-fallback-help">
+                            Answers when the first is down. It then sees the
+                            chat too.
+                          </small>
+                        </span>
+                        <ModelPicker
+                          id="dot-fallback-model"
+                          value={fallbackChoice}
+                          onChange={setFallbackChoice}
+                          row
+                          none={{
+                            title: 'None',
+                            detail: 'The Dot reports the error and stops',
+                          }}
+                          describedBy="dot-fallback-help"
+                        />
+                      </div>
+                    </DotSection>
+                    <DotSection id="replies" title="Replies" unseen>
+                      <DotChoiceRow
+                        id="dot-rich-replies"
+                        title="Tables, charts and forms in replies"
+                        description="Automatic is off for a model on your own computer"
+                        value={richReplies === null ? '' : String(richReplies)}
+                        onChange={(value) =>
+                          setRichReplies(value ? value === 'true' : null)
+                        }
+                      >
+                        <option value="">Automatic</option>
+                        <option value="true">On</option>
+                        <option value="false">Off</option>
+                      </DotChoiceRow>
+                      <DotSwitchRow
+                        title="Show what it assumed"
+                        description="Lists its guesses under finished work"
+                        checked={guesses}
+                        onChange={setGuesses}
+                      />
+                    </DotSection>
+                    <DotPageRow
+                      page="agent"
+                      value={ownAgent ? 'On' : 'Off'}
+                      onOpen={pages.open}
+                    />
+                  </div>
+                  {dialog.dot && (
+                    <div className="dlg-end">
+                      <ExportDotButton
+                        dot={dialog.dot}
+                        label="Export this Dot"
+                        className="dlg-quiet-btn"
+                      />
+                      {onDialog && workspace.dots.length > 1 && (
+                        <button
+                          type="button"
+                          className="dlg-quiet-btn dlg-delete"
+                          onClick={() =>
+                            onDialog({ type: 'delete-dot', dot: dialog.dot! })
+                          }
+                        >
+                          Delete this Dot
+                        </button>
+                      )}
                     </div>
                   )}
-                </DotSection>
-                <DotSection
-                  id="agent"
-                  icon={Settings2}
-                  title="Advanced"
-                  description="Use an agent you run yourself."
-                >
-                  <label className="dlg-label" htmlFor="agent-endpoint">
-                    Agent endpoint
-                  </label>
-                  <input
-                    id="agent-endpoint"
-                    className="dlg-input"
-                    type="url"
-                    inputMode="url"
-                    autoComplete="off"
-                    spellCheck={false}
-                    maxLength={2000}
-                    placeholder="https://agent.example/ag-ui"
-                    value={agentEndpoint}
-                    onChange={(event) => setAgentEndpoint(event.target.value)}
-                  />
-                  <label className="dlg-label" htmlFor="agent-authorization">
-                    Authorization header
-                  </label>
-                  <input
-                    id="agent-authorization"
-                    className="dlg-input"
-                    type="password"
-                    autoComplete="new-password"
-                    maxLength={4000}
-                    placeholder={
-                      dialog.dot?.agentAuthSet && !clearAgentAuth
-                        ? 'A header is saved. Leave this blank to keep it.'
-                        : 'Optional'
-                    }
-                    value={agentAuth}
-                    onChange={(event) => {
-                      setAgentAuth(event.target.value);
-                      setClearAgentAuth(false);
-                    }}
-                  />
-                  <p className="dlg-hint">
-                    Optional. Sent only as the Authorization header. FullDots
-                    encrypts it and does not show it again.
-                  </p>
-                  {dialog.dot?.agentAuthSet && !clearAgentAuth && (
-                    <button
-                      type="button"
-                      className="dlg-hint"
-                      onClick={() => {
-                        setAgentAuth('');
-                        setClearAgentAuth(true);
+                </DotPage>
+                <DotPage id="agent" at={pages.page}>
+                  <DotSection id="agent" title="Your own agent" unseen>
+                    <p className="dlg-page-text">
+                      With an address here, this Dot's turns go to that agent.
+                      It uses its own tools, and FullDots' approvals do not see
+                      them. The Dot then has no hand-offs, Spaces or computer.
+                    </p>
+                    <label className="dlg-label" htmlFor="agent-endpoint">
+                      Agent endpoint
+                    </label>
+                    <input
+                      id="agent-endpoint"
+                      className="dlg-input"
+                      type="url"
+                      inputMode="url"
+                      autoComplete="off"
+                      spellCheck={false}
+                      maxLength={2000}
+                      placeholder="https://agent.example/ag-ui"
+                      value={agentEndpoint}
+                      onChange={(event) => setAgentEndpoint(event.target.value)}
+                    />
+                    <label className="dlg-label" htmlFor="agent-authorization">
+                      Authorization header
+                    </label>
+                    <input
+                      id="agent-authorization"
+                      className="dlg-input"
+                      type="password"
+                      autoComplete="new-password"
+                      maxLength={4000}
+                      placeholder={
+                        dialog.dot?.agentAuthSet && !clearAgentAuth
+                          ? 'A header is saved. Leave this blank to keep it.'
+                          : 'Optional'
+                      }
+                      value={agentAuth}
+                      onChange={(event) => {
+                        setAgentAuth(event.target.value);
+                        setClearAgentAuth(false);
                       }}
-                    >
-                      Remove saved header
-                    </button>
-                  )}
-                  <p className="dlg-hint">
-                    When this is set, this Dot's turns go to that agent. A
-                    remote agent uses its own tools. FullDots' approval gate
-                    does not see them. Hand-offs, Spaces and the computer are
-                    FullDots tools, and this Dot does not use them while an
-                    agent endpoint is set.
-                  </p>
-                </DotSection>
+                      aria-describedby="agent-authorization-help"
+                    />
+                    <p className="dlg-hint" id="agent-authorization-help">
+                      Saved encrypted, and not shown again
+                    </p>
+                    {dialog.dot?.agentAuthSet && !clearAgentAuth && (
+                      <button
+                        type="button"
+                        className="dlg-quiet-btn"
+                        onClick={() => {
+                          setAgentAuth('');
+                          setClearAgentAuth(true);
+                        }}
+                      >
+                        Remove saved header
+                      </button>
+                    )}
+                  </DotSection>
+                </DotPage>
               </>
             )}
             {dialog.type === 'space' && (
@@ -1066,16 +1784,11 @@ export function WorkspaceDialog({
               <fieldset className="dlg-segments">
                 <legend className="field-label">What kind of work</legend>
                 {(
-                  [
-                    ['once', 'Once', 'Runs one time.'],
-                    ['repeat', 'Repeat', 'Runs again on a schedule.'],
-                    [
-                      'goal',
-                      'Goal',
-                      'Keeps working until the Dot says it is done.',
-                    ],
-                  ] as const
-                ).map(([value, label, hint]) => (
+                  Object.entries(SCHEDULE_KINDS) as [
+                    ScheduleKind,
+                    (typeof SCHEDULE_KINDS)[ScheduleKind],
+                  ][]
+                ).map(([value, { label, hint }]) => (
                   <label
                     key={value}
                     className="dlg-segment"
@@ -1103,9 +1816,7 @@ export function WorkspaceDialog({
                     ? 'What belongs here?'
                     : dialog.type === 'memory'
                       ? 'Preference or context'
-                      : scheduleKind === 'goal'
-                        ? 'Goal'
-                        : 'Task to revisit'}
+                      : kind.ask}
                 </label>
                 <textarea
                   id="entity-text"
@@ -1116,31 +1827,18 @@ export function WorkspaceDialog({
                   value={text}
                   onChange={(e) => setText(e.target.value)}
                   placeholder={
-                    dialog.type === 'schedule' && scheduleKind === 'goal'
-                      ? 'Keep the release notes in the Launch space up to date with every merged change.'
-                      : undefined
+                    dialog.type === 'schedule' ? kind.example : undefined
                   }
                 />
               </>
             )}
             {dialog.type === 'schedule' && scheduleKind !== 'once' && (
               <>
-                <label className="field-label" htmlFor="schedule-interval">
-                  {scheduleKind === 'goal'
-                    ? 'Check on the goal'
-                    : 'Repeat after each successful run'}
-                </label>
-                <select
-                  id="schedule-interval"
-                  className="dlg-input dlg-select"
-                  value={interval}
-                  onChange={(e) => setInterval(e.target.value)}
-                >
-                  <option value="60">Every minute (testing)</option>
-                  <option value="3600">Every hour</option>
-                  <option value="86400">Every day</option>
-                  <option value="604800">Every week</option>
-                </select>
+                <ScheduleFields
+                  value={schedule}
+                  onChange={setSchedule}
+                  label={kind.repeat}
+                />
                 <label className="field-label" htmlFor="schedule-max-runs">
                   Stop after (runs, optional)
                 </label>
@@ -1157,77 +1855,107 @@ export function WorkspaceDialog({
                 />
               </>
             )}
+            {dialog.type === 'schedule' && scheduleKind !== 'check' && (
+              <HoldOutgoing checked={holdOutgoing} onChange={setHoldOutgoing} />
+            )}
             {dialog.type === 'schedule' && (
               <p className="dlg-hint">
-                {scheduleKind === 'goal'
-                  ? 'Each check is a turn in this conversation. The Dot closes the goal itself when it is achieved, or it stops at the run limit. '
-                  : ''}
+                {kind.about && `${kind.about} `}
                 Runs on the server in this same conversation, even with the tab
-                closed. Failed or interrupted runs wait for manual retry. Review
-                completed work before retrying an interrupted run.
+                closed.{' '}
+                {scheduleKind === 'once'
+                  ? 'A run that fails waits until you start it again.'
+                  : 'After a failed run the schedule goes on; ten failures in a row switch it off.'}{' '}
+                {scheduleKind === 'once'
+                  ? 'If FullDots stops in the middle of a run, look at what was done before you start it again.'
+                  : scheduleKind !== 'check' &&
+                    'If FullDots stops in the middle of a run, that run is not repeated: look at what was done. The next one comes at its time.'}
               </p>
             )}
             {dialog.type === 'settings' && (
               <div className="ss-shell">
-                <div
-                  className="ss-tabs"
-                  role="tablist"
-                  aria-label="Settings"
-                  aria-orientation="vertical"
-                  onKeyDown={onTabKeyDown}
-                >
-                  {SETTINGS_TABS.map((item) => (
-                    <button
-                      key={item.id}
-                      type="button"
-                      role="tab"
-                      className="ss-tab"
-                      id={`settings-tab-${item.id}`}
-                      aria-selected={tab === item.id}
-                      aria-controls={`settings-panel-${item.id}`}
-                      tabIndex={tab === item.id ? 0 : -1}
-                      onClick={() => selectTab(item.id)}
-                    >
-                      <item.icon size={17} aria-hidden="true" />
-                      {item.label}
-                    </button>
-                  ))}
-                </div>
-                <div className="ss-panels">
-                  <div
-                    className="ss-panel"
-                    role="tabpanel"
-                    id="settings-panel-general"
-                    aria-labelledby="settings-tab-general"
-                    hidden={tab !== 'general'}
-                  >
-                    <ThemeField />
-                    <PermissionRows
-                      research={research}
-                      memory={memory}
-                      onResearch={setResearch}
-                      onMemory={setMemory}
+                <SideColumn title={title}>
+                  {!inStore && (
+                    <input
+                      type="search"
+                      className="side-find"
+                      aria-label="Find a setting"
+                      placeholder="Find a setting"
+                      value={find}
+                      onChange={(event) => setFind(event.target.value)}
+                      onKeyDown={(event) => {
+                        if (event.key !== 'Enter') return;
+                        // Not the form's Save.
+                        event.preventDefault();
+                        if (foundTabs[0]) selectTab(foundTabs[0].id);
+                      }}
                     />
-                    {workspace.setup.composio && (
-                      <label className="permission-row">
-                        <input
-                          type="checkbox"
+                  )}
+                  <div
+                    className="ss-tabs"
+                    role="tablist"
+                    aria-label={title}
+                    aria-orientation="vertical"
+                    onKeyDown={onTabKeyDown}
+                  >
+                    {foundTabs.map((item, index) => (
+                      <Fragment key={item.id}>
+                        {item.group &&
+                          item.group !== foundTabs[index - 1]?.group && (
+                            <span className="side-group" role="presentation">
+                              {item.group}
+                            </span>
+                          )}
+                        <button
+                          type="button"
+                          role="tab"
+                          className="side-item"
+                          id={`settings-tab-${item.id}`}
+                          aria-selected={tab === item.id}
+                          aria-controls={`settings-panel-${item.id}`}
+                          tabIndex={tab === item.id ? 0 : -1}
+                          onClick={() => selectTab(item.id)}
+                        >
+                          <item.icon size={17} aria-hidden="true" />
+                          {item.label}
+                        </button>
+                      </Fragment>
+                    ))}
+                  </div>
+                  {!foundTabs.length && (
+                    <p className="side-none">No setting has these words.</p>
+                  )}
+                </SideColumn>
+                <div className="ss-panels">
+                  <SettingsPanel id="general" at={tab} tabs={tabs}>
+                    <SettingsGroup
+                      title="What Dots may do"
+                      note="Each Dot has its own switches too. Off here is off for all of them, and a change stops active work."
+                    >
+                      <SwitchRow
+                        title="Public-page research"
+                        note="Read public web pages with the server's read-only browser. Routines, and Dots that work together, need it too."
+                        checked={research}
+                        onChange={setResearch}
+                      />
+                      <SwitchRow
+                        title="Use saved memories"
+                        note="Include what you asked FullDots to remember in new turns."
+                        checked={memory}
+                        onChange={setMemory}
+                      />
+                      {workspace.setup.composio && (
+                        <SwitchRow
+                          title="Connected apps"
+                          note="Use Gmail, Google Calendar, GitHub and other apps you connect through Composio."
                           checked={apps}
-                          onChange={(event) => setApps(event.target.checked)}
+                          onChange={setApps}
                         />
-                        <span>
-                          <strong>Connected apps</strong>
-                          <small>
-                            Let Dots use Gmail, Google Calendar, GitHub and
-                            other apps you connect through Composio. Each Dot
-                            also has its own switch. Turning this off stops
-                            active work.
-                          </small>
-                        </span>
-                      </label>
-                    )}
+                      )}
+                    </SettingsGroup>
                     {workspace.setup.composio &&
                       state.settings.composioAllowed && <ComposioAccounts />}
+                    <TryFirstField value={tryFirst} onChange={setTryFirst} />
                     <div className="config-note">
                       <strong>Service setup</strong>
                       <p>
@@ -1258,87 +1986,140 @@ export function WorkspaceDialog({
                           : 'needs VOICE_API_KEY and VOICE_MODEL'}
                         .
                       </p>
-                      <a
-                        href="https://github.com/asasemahmed/FullDots/blob/main/docs/SETUP.md"
-                        target="_blank"
-                        rel="noreferrer"
-                      >
+                      <a href={guide('setup')} target="_blank" rel="noreferrer">
                         Template setup guide ↗
                       </a>
                     </div>
-                  </div>
-                  <div
-                    className="ss-panel ss-panel-connectors"
-                    role="tabpanel"
-                    id="settings-panel-models"
-                    aria-labelledby="settings-tab-models"
-                    hidden={tab !== 'models'}
-                  >
-                    {modelsSeen && <ModelProvidersSettings />}
-                  </div>
-                  <div
-                    className="ss-panel ss-panel-connectors"
-                    role="tabpanel"
-                    id="settings-panel-connectors"
-                    aria-labelledby="settings-tab-connectors"
-                    hidden={tab !== 'connectors'}
-                  >
-                    {connectorsSeen && <ConnectorsSettings />}
-                  </div>
-                  <div
-                    className="ss-panel"
-                    role="tabpanel"
-                    id="settings-panel-computers"
-                    aria-labelledby="settings-tab-computers"
-                    hidden={tab !== 'computers'}
-                  >
-                    {computersSeen && <ComputersSettings />}
-                  </div>
-                  <div
-                    className="ss-panel"
-                    role="tabpanel"
-                    id="settings-panel-channels"
-                    aria-labelledby="settings-tab-channels"
-                    hidden={tab !== 'channels'}
-                  >
-                    {channelsSeen && (
-                      <ChannelsSettings
-                        dots={workspace.dots}
-                        active={tab === 'channels'}
+                  </SettingsPanel>
+                  <SettingsPanel id="appearance" at={tab} tabs={tabs}>
+                    <AppearanceSettings dot={workspace.dots[0]} />
+                  </SettingsPanel>
+                  <SettingsPanel id="notifications" at={tab} tabs={tabs}>
+                    <NotificationSettings />
+                  </SettingsPanel>
+                  <SettingsPanel id="keyboard" at={tab} tabs={tabs}>
+                    <KeyboardSettings />
+                  </SettingsPanel>
+                  <SettingsPanel id="voice" at={tab} tabs={tabs}>
+                    {tab === 'voice' && (
+                      <>
+                        <SettingsGroup title="Calls">
+                          <SettingRow
+                            title={
+                              workspace.setup.voice
+                                ? 'Calls are ready'
+                                : 'Calls are off'
+                            }
+                            note={
+                              workspace.setup.voice
+                                ? 'Press the phone at the top of a chat to talk to its Dot.'
+                                : 'To talk to a Dot, set VOICE_API_KEY and VOICE_MODEL where FullDots runs, then restart it.'
+                            }
+                          />
+                        </SettingsGroup>
+                        <SpeechSettings
+                          value={state.settings.speechModel}
+                          onSave={(speechModel) =>
+                            mutate('/settings', 'PATCH', { speechModel })
+                          }
+                        />
+                      </>
+                    )}
+                  </SettingsPanel>
+                  <SettingsPanel id="app" at={tab} tabs={tabs}>
+                    {shell && <DesktopSettings bridge={shell} />}
+                  </SettingsPanel>
+                  <SettingsPanel id="data" at={tab} tabs={tabs}>
+                    {tab === 'data' && (
+                      <DataSettings
+                        counts={[
+                          ['Dots', workspace.dots.length],
+                          [
+                            'Chats',
+                            workspace.conversations.filter(
+                              (chat) => !chat.empty,
+                            ).length,
+                          ],
+                          ['Memories', state.memories.length],
+                          ['Flows', state.tasks.length],
+                        ]}
+                        onImport={() => selectTab('import')}
                       />
                     )}
-                  </div>
-                  <div
-                    className="ss-panel"
-                    role="tabpanel"
-                    id="settings-panel-prompts"
-                    aria-labelledby="settings-tab-prompts"
-                    hidden={tab !== 'prompts'}
+                  </SettingsPanel>
+                  <SettingsPanel
+                    id="models"
+                    at={tab}
+                    tabs={tabs}
+                    className="ss-panel-connectors"
                   >
-                    {promptsSeen && <PromptsSettings dots={workspace.dots} />}
-                  </div>
-                  <div
-                    className="ss-panel"
-                    role="tabpanel"
-                    id="settings-panel-about"
-                    aria-labelledby="settings-tab-about"
-                    hidden={tab !== 'about'}
+                    {modelsSeen && <ModelProvidersSettings />}
+                  </SettingsPanel>
+                  <SettingsPanel
+                    id="connectors"
+                    at={tab}
+                    tabs={tabs}
+                    className="ss-panel-connectors"
                   >
-                    <div className="config-note">
-                      <strong>About</strong>
-                      <p>
-                        FullDots is an open source template <span>v0.1</span>.
-                        Fork it and make it your own.
-                      </p>
-                      <a
-                        href="https://github.com/asasemahmed/FullDots"
-                        target="_blank"
-                        rel="noreferrer"
-                      >
-                        Make it your own ↗
-                      </a>
-                    </div>
-                  </div>
+                    {connectorsSeen && (
+                      <ConnectorsSettings
+                        dots={workspace.dots}
+                        {...(dialog.type === 'settings'
+                          ? { link: dialog }
+                          : {})}
+                      />
+                    )}
+                  </SettingsPanel>
+                  <SettingsPanel id="computers" at={tab} tabs={tabs}>
+                    {computersSeen && <ComputersSettings />}
+                  </SettingsPanel>
+                  <SettingsPanel id="channels" at={tab} tabs={tabs}>
+                    {channelsSeen && (
+                      <>
+                        <ChannelsSettings
+                          dots={workspace.dots}
+                          active={tab === 'channels'}
+                        />
+                      </>
+                    )}
+                  </SettingsPanel>
+                  <SettingsPanel id="prompts" at={tab} tabs={tabs}>
+                    {promptsSeen && (
+                      <PromptsSettings
+                        dots={workspace.dots}
+                        onTask={
+                          onDialog &&
+                          ((prompt, threadId) =>
+                            onDialog({ type: 'schedule', threadId, prompt }))
+                        }
+                      />
+                    )}
+                  </SettingsPanel>
+                  <SettingsPanel id="skills" at={tab} tabs={tabs}>
+                    {skillsSeen && <SkillsSettings dots={workspace.dots} />}
+                  </SettingsPanel>
+                  <SettingsPanel id="teams" at={tab} tabs={tabs}>
+                    <ImportDotPanel onImported={imported} />
+                    <TemplatePicker
+                      teams={teams}
+                      onCreated={(team) => onTeam?.(team)}
+                    />
+                  </SettingsPanel>
+                  <SettingsPanel id="names" at={tab} tabs={tabs}>
+                    {namesSeen && <PrivateNamesSettings />}
+                  </SettingsPanel>
+                  <SettingsPanel id="changes" at={tab} tabs={tabs}>
+                    {tab === 'changes' && <ManagedChanges />}
+                  </SettingsPanel>
+                  <SettingsPanel id="deleted" at={tab} tabs={tabs}>
+                    {tab === 'deleted' && <DeletedDots />}
+                  </SettingsPanel>
+                  <SettingsPanel id="import" at={tab} tabs={tabs}>
+                    {importSeen && <ImportSettings dots={workspace.dots} />}
+                  </SettingsPanel>
+                  <SettingsPanel id="about" at={tab} tabs={tabs}>
+                    <AboutSettings />
+                  </SettingsPanel>
                 </div>
               </div>
             )}
@@ -1354,17 +2135,22 @@ export function WorkspaceDialog({
               {error && (
                 <p className="dlg-error" role="alert">
                   <CircleAlert size={16} aria-hidden="true" />
-                  <span>{error}</span>
+                  <span>
+                    {error === NOT_SAVED && problem
+                      ? `${error} ${problem}`
+                      : error}
+                  </span>
                 </p>
               )}
               {showFooter && (
                 <div className="dlg-actions">
-                  {dialog.type === 'dot' && dialog.dot && (
-                    <ExportDotButton dot={dialog.dot} />
+                  {page ? (
+                    <span role="status">{saved ? 'Saved' : ''}</span>
+                  ) : (
+                    <button type="button" className="dlg-btn" onClick={onClose}>
+                      Cancel
+                    </button>
                   )}
-                  <button type="button" className="dlg-btn" onClick={onClose}>
-                    Cancel
-                  </button>
                   <button
                     type="submit"
                     className="dlg-btn dlg-primary"

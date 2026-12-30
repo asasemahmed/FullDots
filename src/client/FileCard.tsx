@@ -14,6 +14,8 @@ const KIND_LABELS: Record<SavedFile['kind'], string> = {
   json: 'JSON',
   image: 'Image',
   pdf: 'PDF',
+  word: 'Word document',
+  sheet: 'Spreadsheet',
   download: 'File',
 };
 

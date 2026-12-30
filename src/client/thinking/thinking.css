@@ -1,0 +1,243 @@
+/* The steps of a turn (TurnSteps.tsx), the working line and the loading shape (Thinking.tsx). */
+.chat-steps {
+  flex: 0 0 auto;
+  align-self: stretch;
+  min-width: 0;
+  margin: -6px 0;
+}
+.chat-steps .chat-steps-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  margin-left: -8px;
+  padding: 2px 8px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 13px;
+  font-weight: 500;
+}
+.chat-steps .chat-steps-toggle:hover {
+  background: var(--hover-veil);
+  color: var(--text);
+}
+.chat-steps-toggle:focus-visible,
+.chat-steps-scroll:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+.chat-steps-toggle svg {
+  transition: transform var(--dur-med) var(--ease-out);
+}
+.chat-steps-toggle[aria-expanded='true'] svg {
+  transform: rotate(180deg);
+}
+.chat-steps-panel {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows var(--dur-med) var(--ease-out),
+    opacity var(--dur-med) var(--ease-out);
+}
+.chat-steps-panel[data-open='true'] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+.chat-steps-scroll {
+  min-width: 0;
+  min-height: 0;
+  max-height: 260px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.chat-steps ol {
+  margin: 0;
+  padding: 10px 4px 4px 0;
+  list-style: none;
+}
+.chat-steps li {
+  position: relative;
+  display: flex;
+  gap: 10px;
+  padding-bottom: 12px;
+  color: var(--text-muted);
+  font-size: 13px;
+  line-height: 1.6;
+  animation: chat-appear var(--dur-med) var(--ease-out);
+}
+/* The line that joins one step to the next. */
+.chat-steps li:not(:last-child)::before {
+  content: '';
+  position: absolute;
+  top: 26px;
+  bottom: -2px;
+  left: 11px;
+  width: 1px;
+  background: var(--line-2);
+}
+.chat-step-icon {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 23px;
+  height: 23px;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--surface-3);
+}
+.chat-steps li[data-state='running'] .chat-step-icon {
+  border-color: var(--accent);
+  color: var(--accent);
+  animation: chat-ring 1.6s ease-out infinite;
+}
+.chat-steps li[data-state='failed'] :is(.chat-step-icon, .chat-step-state) {
+  color: var(--red-ink);
+}
+.chat-step-text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.chat-step-text strong {
+  color: var(--text-soft);
+  font-weight: 550;
+}
+.chat-step-text > * {
+  margin: 0 0 4px;
+  font-size: inherit;
+  line-height: inherit;
+}
+.chat-step-text > strong {
+  display: block;
+  margin: 0;
+}
+.chat-step-text pre {
+  white-space: pre-wrap;
+}
+.chat-step-state {
+  display: grid;
+  place-items: center;
+  height: 23px;
+  color: var(--accent);
+}
+.chat-steps-count {
+  color: var(--text-faint);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.chat-working {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-muted);
+  font-size: 13px;
+  animation: chat-appear var(--dur-med) var(--ease-out);
+}
+/* Live steps right above already say it. */
+.chat-steps.is-live + .chat-working {
+  display: none;
+}
+.chat-working-mark {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+  animation: chat-breathe 1.4s ease-in-out infinite;
+}
+.chat-elapsed {
+  color: var(--text-faint);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+.chat-shimmer {
+  background: linear-gradient(
+      90deg,
+      var(--text-faint) 35%,
+      var(--text) 50%,
+      var(--text-faint) 65%
+    )
+    100% 0 / 240% 100%;
+  background-clip: text;
+  color: transparent;
+  animation: chat-sweep 1.6s linear infinite;
+}
+
+.chat-skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.chat-skeleton span {
+  width: 86%;
+  height: 14px;
+  border-radius: var(--radius-xs);
+  background: linear-gradient(
+      90deg,
+      var(--surface-3) 35%,
+      var(--surface-6) 50%,
+      var(--surface-3) 65%
+    )
+    100% 0 / 240% 100%;
+  animation: chat-sweep 1.6s linear infinite;
+}
+.chat-skeleton .is-owner {
+  align-self: flex-end;
+  width: 42%;
+  height: 42px;
+  margin-bottom: 14px;
+  border-radius: 18px;
+}
+.chat-skeleton .is-short {
+  width: 54%;
+}
+
+@keyframes chat-sweep {
+  to {
+    background-position: 0 0;
+  }
+}
+@keyframes chat-ring {
+  from {
+    box-shadow: 0 0 0 0 var(--ring-accent);
+  }
+  to {
+    box-shadow: 0 0 0 7px transparent;
+  }
+}
+@keyframes chat-breathe {
+  50% {
+    opacity: 0.35;
+    transform: scale(0.75);
+  }
+}
+@keyframes chat-appear {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chat-shimmer {
+    background: none;
+    color: inherit;
+  }
+  .chat-steps li,
+  .chat-steps li[data-state='running'] .chat-step-icon,
+  .chat-working,
+  .chat-working-mark,
+  .chat-shimmer,
+  .chat-skeleton span {
+    animation: none;
+  }
+  .chat-steps-panel,
+  .chat-steps-toggle svg {
+    transition: none;
+  }
+}

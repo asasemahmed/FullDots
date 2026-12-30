@@ -4,7 +4,6 @@ import {
   ChatTranscript,
   isInternalVoiceReceipt,
 } from '../src/client/ChatTranscript';
-import { ComputerAutoOpen } from '../src/client/chat-turns';
 import { ComputerActivity } from '../src/client/ComputerActivity';
 import { describeComputerSteps } from '../src/client/ComputerToolCard';
 import type { Message } from '@ag-ui/core';
@@ -282,51 +281,6 @@ it('does not render screenshots or base64 in the transcript', () => {
   );
   expect(html).not.toContain('<img');
   expect(html).not.toContain('iVBORw0KGgo');
-});
-
-it('opens the computer panel once per turn and never for loaded history', () => {
-  const old: Message[] = [
-    { id: 'u0', role: 'user', content: 'Earlier' },
-    {
-      id: 'a0',
-      role: 'assistant',
-      toolCalls: [toolCall('computer_navigate', {}, 'old')],
-    },
-  ];
-  const tracker = new ComputerAutoOpen();
-  // History loaded on page load: no turn has begun.
-  expect(tracker.shouldOpen(old)).toBe(false);
-  const turn: Message[] = [...old, { id: 'u1', role: 'user', content: 'Now' }];
-  tracker.beginTurn(turn);
-  expect(tracker.shouldOpen(turn)).toBe(false);
-  const reply = {
-    id: 'a1',
-    role: 'assistant' as const,
-    toolCalls: [toolCall('search_web', {}, 'search')],
-  };
-  expect(tracker.shouldOpen([...turn, reply])).toBe(false);
-  reply.toolCalls.push(toolCall('computer_navigate', {}, 'new'));
-  expect(tracker.shouldOpen([...turn, reply])).toBe(true);
-  reply.toolCalls.push(toolCall('computer_click', {}, 'newer'));
-  expect(tracker.shouldOpen([...turn, reply])).toBe(false);
-  tracker.endTurn();
-  const next: Message[] = [
-    ...turn,
-    reply,
-    { id: 'u2', role: 'user', content: 'Again' },
-  ];
-  tracker.beginTurn(next);
-  expect(tracker.shouldOpen(next)).toBe(false);
-  expect(
-    tracker.shouldOpen([
-      ...next,
-      {
-        id: 'a2',
-        role: 'assistant',
-        toolCalls: [toolCall('computer_scroll', {}, 'again')],
-      },
-    ]),
-  ).toBe(true);
 });
 
 it('hides only marked receipt prompts while retaining summaries and prior unmarked messages', () => {

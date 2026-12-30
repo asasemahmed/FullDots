@@ -1,5 +1,8 @@
 // The one message composer, for a new chat (with starter chips) and for an open chat (with the
 // source link and Stop). Popovers such as @mentions (P2) and /prompts (P8) plug in through `triggers`.
+import { SEND_WITH_CTRL } from '../chat-composer';
+import { shortcutLabel } from '../palette/palette-model';
+import { readFlag } from '../sidebar/hooks';
 import {
   useId,
   useLayoutEffect,
@@ -27,6 +30,12 @@ import {
   type ComposerTriggerMatch,
   type ComposerTriggerSpec,
 } from './composer-keys';
+import {
+  AttachButton,
+  ComposerFileList,
+  useFileDrop,
+} from '../attachments/ComposerFiles';
+import type { ComposerAttachments } from '../attachments/useAttachments';
 import './composer.css';
 
 export interface ComposerTriggerContext extends ComposerTriggerMatch {
@@ -72,6 +81,8 @@ export interface ComposerProps {
   note?: ReactNode;
   triggers?: readonly ComposerTrigger[];
   textareaRef?: Ref<HTMLTextAreaElement>;
+  /** Offers attaching files, by button, paste and drop. */
+  attachments?: ComposerAttachments;
 }
 
 function assignRef<T>(ref: Ref<T> | undefined, value: T | null) {
@@ -96,6 +107,7 @@ export function Composer({
   note,
   triggers,
   textareaRef,
+  attachments,
 }: ComposerProps) {
   const field = useRef<HTMLTextAreaElement | null>(null);
   const countId = useId();
@@ -104,7 +116,12 @@ export function Composer({
   const [sourceOpen, setSourceOpen] = useState(false);
   const [caret, setCaret] = useState(() => value.length);
   const [dismissed, setDismissed] = useState<string>();
-  const ready = canSubmit && !disabled && !!value.trim();
+  const ready =
+    canSubmit &&
+    !disabled &&
+    !attachments?.uploading &&
+    (!!value.trim() || !!attachments?.files.length);
+  const dragging = useFileDrop(attachments, disabled);
 
   // Grow with the text; the stylesheet's max-height turns the rest into a scroll.
   useLayoutEffect(() => {
@@ -118,6 +135,9 @@ export function Composer({
     ? activeTrigger(value, caret, triggers)
     : undefined;
   const matchKey = match ? `${match.char}@${match.start}` : undefined;
+  // Escape hides the list for one mention only. Once the caret is no longer in it, forget it, so a
+  // new mention that starts at the same place opens the list again.
+  if (dismissed && dismissed !== matchKey) setDismissed(undefined);
   const trigger =
     match && matchKey !== dismissed
       ? triggers?.find((item) => item.char === match.char)
@@ -165,7 +185,17 @@ export function Composer({
   const meta = (
     <div className="fd-composer-meta">
       <span className="fd-composer-hint" aria-hidden="true">
-        <kbd>Enter</kbd> to send · <kbd>Shift</kbd>+<kbd>Enter</kbd> new line
+        {readFlag(SEND_WITH_CTRL, false) ? (
+          <>
+            <kbd>{shortcutLabel().startsWith('⌘') ? '⌘' : 'Ctrl'}</kbd>+
+            <kbd>Enter</kbd> to send
+          </>
+        ) : (
+          <>
+            <kbd>Enter</kbd> to send · <kbd>Shift</kbd>+<kbd>Enter</kbd> new
+            line
+          </>
+        )}
       </span>
       {showCount && (
         <span
@@ -185,6 +215,7 @@ export function Composer({
         assignRef(textareaRef, element);
       }}
       aria-label={label}
+      dir="auto"
       aria-describedby={showCount ? countId : undefined}
       aria-autocomplete={triggers?.length ? 'list' : undefined}
       aria-controls={popover && context ? context.listId : undefined}
@@ -202,7 +233,37 @@ export function Composer({
       }}
       onSelect={(event) => setCaret(event.currentTarget.selectionStart ?? 0)}
       onKeyDown={onKeyDown}
+      onPaste={(event) => {
+        const files = Array.from(event.clipboardData.files);
+        const text = event.clipboardData.getData('text/plain');
+        // The box would cut it without a word: a long text goes along as a file.
+        if (
+          attachments &&
+          !attachments.uploading &&
+          text.length + value.length > COMPOSER_LIMIT
+        ) {
+          event.preventDefault();
+          void attachments.add([
+            new File([text], 'Pasted text.txt', { type: 'text/plain' }),
+          ]);
+          return;
+        }
+        // Copied cells and formatted text also carry a picture of themselves; paste their text.
+        if (!attachments || attachments.uploading || !files.length || text)
+          return;
+        event.preventDefault();
+        void attachments.add(files);
+      }}
     />
+  );
+  const files = attachments && (
+    <ComposerFileList
+      attachments={attachments}
+      onRemoved={() => field.current?.focus()}
+    />
+  );
+  const attach = attachments && (
+    <AttachButton attachments={attachments} disabled={disabled} />
   );
   const send = (
     <button className="send-button" aria-label={submitLabel} disabled={!ready}>
@@ -226,10 +287,15 @@ export function Composer({
           {popover}
         </div>
       )}
+      {dragging && (
+        <div className="fd-composer-drop">Drop files to attach them</div>
+      )}
       {mode === 'new' ? (
         <>
           {textarea}
+          {files}
           <div className="composer-bottom">
+            {attach}
             <span>
               <MessageCircle size={14} />
               {note}
@@ -240,59 +306,63 @@ export function Composer({
         </>
       ) : (
         <>
-          {sourceLink && sourceOpen && (
-            <div className="source-input">
-              <Link2 size={15} />
-              <input
-                aria-label="Source page URL"
-                type="url"
-                value={source}
-                onChange={(event) => setSource(event.target.value)}
-                placeholder="https://example.com/page"
-              />
-              <button
-                type="button"
-                className="icon-button"
-                aria-label="Remove source"
-                onClick={() => {
-                  setSourceOpen(false);
-                  setSource('');
-                }}
-              >
-                <X size={14} />
-              </button>
-            </div>
-          )}
           <div className="chat-compose-row">
-            {sourceLink && (
-              <button
-                type="button"
-                className="icon-button"
-                aria-label="Add source page link"
-                aria-expanded={sourceOpen}
-                onClick={() => setSourceOpen(!sourceOpen)}
-              >
-                <Link2 size={19} />
-              </button>
+            {sourceLink && sourceOpen && (
+              <div className="source-input">
+                <Link2 size={15} />
+                <input
+                  aria-label="Source page URL"
+                  type="url"
+                  value={source}
+                  onChange={(event) => setSource(event.target.value)}
+                  placeholder="https://example.com/page"
+                />
+                <button
+                  type="button"
+                  className="icon-button"
+                  aria-label="Remove source"
+                  onClick={() => {
+                    setSourceOpen(false);
+                    setSource('');
+                  }}
+                >
+                  <X size={14} />
+                </button>
+              </div>
             )}
+            {files}
             {textarea}
-            {running ? (
-              <button
-                type="button"
-                className="send-button fd-composer-stop"
-                aria-label="Stop response"
-                onClick={onStop}
-              >
-                <Square size={16} />
-              </button>
-            ) : (
-              send
-            )}
+            <div className="chat-compose-bar">
+              {attach}
+              {sourceLink && (
+                <button
+                  type="button"
+                  className="icon-button"
+                  aria-label="Add source page link"
+                  title="Add a source page link"
+                  aria-expanded={sourceOpen}
+                  onClick={() => setSourceOpen(!sourceOpen)}
+                >
+                  <Link2 size={18} />
+                </button>
+              )}
+              {meta}
+              {running && (
+                <button
+                  type="button"
+                  className="send-button fd-composer-stop"
+                  aria-label="Stop response"
+                  title="Stop response"
+                  onClick={onStop}
+                >
+                  <Square size={13} fill="currentColor" />
+                </button>
+              )}
+              {/* While a turn runs, Send only shows when the parent can take a message. */}
+              {(!running || ready) && send}
+            </div>
           </div>
-          <div className="chat-compose-note">
-            {note && <span>{note}</span>}
-            {meta}
-          </div>
+          {note && <div className="chat-compose-note">{note}</div>}
         </>
       )}
     </form>

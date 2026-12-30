@@ -50,7 +50,13 @@ const serverSchema = z.object({
         version: z.string().min(1).max(255).nullish(),
         transport: z.object({ type: z.string().max(40) }),
         environmentVariables: z
-          .array(z.object({ name: z.string().min(1).max(200) }))
+          .array(
+            z.object({
+              name: z.string().min(1).max(200),
+              isRequired: z.boolean().nullish(),
+              isSecret: z.boolean().nullish(),
+            }),
+          )
           .max(50)
           .nullish(),
       }),
@@ -96,9 +102,11 @@ function normalise(entry: ServerEntry): RegistryServer {
       transport: item.transport.type,
       ...(item.identifier ? { identifier: item.identifier } : {}),
       ...(item.version ? { version: item.version } : {}),
-      envNames: (item.environmentVariables ?? []).map(
-        (variable) => variable.name,
-      ),
+      // A connector does not start while one of its variables is missing, so only what the program needs.
+      // Many publishers forget to say so for a key.
+      envNames: (item.environmentVariables ?? [])
+        .filter(({ isRequired, isSecret }) => isRequired ?? isSecret)
+        .map(({ name }) => name),
     })),
   };
 }

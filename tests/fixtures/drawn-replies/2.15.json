@@ -1,0 +1,114 @@
+[
+  {
+    "wrote": "```openui-lang\nroot = Choices(\"Which workshop slot should the invitation name?\", [Choice(\"Tuesday 10:00\"), Choice(\"Wednesday 14:00\"), Choice(\"Friday 9:00\")])\n```",
+    "reads": "Which workshop slot should the invitation name?\n\n1. Tuesday 10:00\n2. Wednesday 14:00\n3. Friday 9:00"
+  },
+  {
+    "wrote": "```openui-lang\nroot = Choices(\"Which workshop slot should the invitation offer?\", Choice(\"Tuesday 10:00\"), Choice(\"Wednesday 14:00\"), Choice(\"Friday 9:00\"))\n```",
+    "reads": "Which workshop slot should the invitation offer?\n\n1. Tuesday 10:00\n2. Wednesday 14:00\n3. Friday 9:00"
+  },
+  {
+    "wrote": "```openui-lang\nroot = Choices(\"Which slot do you want for the workshop?\", [Choice(\"Tuesday 10:00\"), Choice(\"Wednesday 14:00\"), Choice(\"Friday 9:00\")])\n```",
+    "reads": "Which slot do you want for the workshop?\n\n1. Tuesday 10:00\n2. Wednesday 14:00\n3. Friday 9:00"
+  },
+  {
+    "wrote": "```openui-lang\nroot = Form(\"New client offer\", [Field(\"Client name\", \"text\"), Field(\"Service or project\", \"long\"), Field(\"Pricing model\", \"choice\", [\"Fixed price\", \"Hourly rate\", \"Monthly retainer\"]), Field(\"Budget or target price\", \"number\"), Field(\"Deadline or start date\", \"date\"), Field(\"Anything else I should know\", \"long\")])\n```",
+    "reads": "**New client offer**\n\n- Client name\n- Service or project\n- Pricing model (Fixed price, Hourly rate, Monthly retainer)\n- Budget or target price\n- Deadline or start date\n- Anything else I should know"
+  },
+  {
+    "wrote": "```openui-lang\nroot = Form(\"Details for the client offer\", [Field(\"Client name and company\", \"text\"), Field(\"Services or deliverables to include\", \"long\"), Field(\"Pricing model\", \"choice\", [\"Fixed price\", \"Hourly rate\", \"Monthly retainer\", \"Per milestone\"]), Field(\"Budget or price target\", \"number\"), Field(\"Desired start or delivery date\", \"date\"), Field(\"Currency\", \"choice\", [\"EUR\", \"USD\", \"GBP\", \"Other\"])])\n```",
+    "reads": "**Details for the client offer**\n\n- Client name and company\n- Services or deliverables to include\n- Pricing model (Fixed price, Hourly rate, Monthly retainer, Per milestone)\n- Budget or price target\n- Desired start or delivery date\n- Currency (EUR, USD, GBP, Other)"
+  },
+  {
+    "wrote": "```openui-lang\nroot = Form(\"New client offer\", [Field(\"Client name\", \"text\"), Field(\"Scope of work\", \"long\"), Field(\"Deadline\", \"date\"), Field(\"Budget (EUR)\", \"number\"), Field(\"Pricing model\", \"choice\", [\"Fixed price\", \"Hourly\", \"Monthly retainer\"]), Field(\"Other terms or notes\", \"long\")])\n```",
+    "reads": "**New client offer**\n\n- Client name\n- Scope of work\n- Deadline\n- Budget (EUR)\n- Pricing model (Fixed price, Hourly, Monthly retainer)\n- Other terms or notes"
+  },
+  {
+    "wrote": "```openui-lang\nroot = Form(\"Offer details\", [Field(\"Client name and company\", \"text\"), Field(\"Project scope and deliverables\", \"long\"), Field(\"Target start or deadline\", \"date\"), Field(\"Budget or target amount\", \"number\"), Field(\"Pricing model\", \"choice\", [\"Fixed price\", \"Hourly rate\", \"Monthly retainer\"]), Field(\"Your name and company\", \"text\")])\n```",
+    "reads": "**Offer details**\n\n- Client name and company\n- Project scope and deliverables\n- Target start or deadline\n- Budget or target amount\n- Pricing model (Fixed price, Hourly rate, Monthly retainer)\n- Your name and company"
+  },
+  {
+    "wrote": "```openui-lang\nroot = Form(\"Birthday message details\", [Field(\"Client's first name\", \"text\"), Field(\"Tone\", \"choice\", [\"Formal\", \"Warm and professional\", \"Casual and friendly\"], \"Warm and professional\"), Field(\"Language\", \"choice\", [\"English\", \"Another language\"], \"English\"), Field(\"Anything personal to mention (optional)\", \"long\")])\n```",
+    "reads": "**Birthday message details**\n\n- Client's first name\n- Tone (Formal, Warm and professional, Casual and friendly): Warm and professional\n- Language (English, Another language): English\n- Anything personal to mention (optional)"
+  },
+  {
+    "wrote": "```openui-lang\nroot = Form(\"Birthday message details\", [Field(\"Client's first name\", \"text\"), Field(\"Formality\", \"choice\", [\"Formal\", \"Warm but professional\", \"Casual\"]), Field(\"How long you have worked together\", \"text\"), Field(\"Anything personal to mention, such as a project, hobby, or shared history\", \"long\")])\n```",
+    "reads": "**Birthday message details**\n\n- Client's first name\n- Formality (Formal, Warm but professional, Casual)\n- How long you have worked together\n- Anything personal to mention, such as a project, hobby, or shared history"
+  },
+  {
+    "wrote": "```openui-lang\nroot = Form(\"Birthday message for your client\", [Field(\"Client's first name\", \"text\"), Field(\"Tone\", \"choice\", [\"Formal\", \"Friendly\", \"Warm and personal\"]), Field(\"Anything to mention, such as a project or shared history\", \"long\")])\n```",
+    "reads": "**Birthday message for your client**\n\n- Client's first name\n- Tone (Formal, Friendly, Warm and personal)\n- Anything to mention, such as a project or shared history"
+  },
+  {
+    "wrote": "```openui-lang\nroot = Form(\"Birthday message details\", [Field(\"Client's first name\", \"text\"), Field(\"Level of formality\", \"choice\", [\"Formal\", \"Friendly but professional\", \"Warm and personal\"]), Field(\"Something personal to mention (optional)\", \"long\"), Field(\"Your name or company to sign with\", \"text\")])\n```",
+    "reads": "**Birthday message details**\n\n- Client's first name\n- Level of formality (Formal, Friendly but professional, Warm and personal)\n- Something personal to mention (optional)\n- Your name or company to sign with"
+  },
+  {
+    "wrote": "```openui-lang\nroot = Form(\"بيانات عرض السعر\", [Field(\"اسم العميل أو الشركة\", \"text\"), Field(\"وصف الخدمة أو المنتج المطلوب\", \"long\"), Field(\"الميزانية التقديرية\", \"number\"), Field(\"الموعد النهائي المطلوب\", \"date\"), Field(\"عملة العرض\", \"choice\", [\"يورو €\", \"دولار $\", \"ريال\", \"أخرى\"])])\n```",
+    "reads": "**بيانات عرض السعر**\n\n- اسم العميل أو الشركة\n- وصف الخدمة أو المنتج المطلوب\n- الميزانية التقديرية\n- الموعد النهائي المطلوب\n- عملة العرض (يورو €, دولار $, ريال, أخرى)"
+  },
+  {
+    "wrote": "```openui-lang\nroot = Form(\"تفاصيل عرض السعر\", [Field(\"اسم العميل والشركة\", \"text\"), Field(\"الخدمة أو المنتج المطلوب\", \"long\"), Field(\"حجم العمل أو الكمية\", \"number\"), Field(\"العملة\", \"choice\", [\"EUR\", \"USD\", \"SAR\", \"AED\"]), Field(\"صالح حتى\", \"date\")])\n```",
+    "reads": "**تفاصيل عرض السعر**\n\n- اسم العميل والشركة\n- الخدمة أو المنتج المطلوب\n- حجم العمل أو الكمية\n- العملة (EUR, USD, SAR, AED)\n- صالح حتى"
+  },
+  {
+    "wrote": "```openui-lang\nroot = Form(\"بيانات عرض السعر\", [Field(\"اسم العميل والشركة\", \"text\"), Field(\"الخدمة أو المنتجات المطلوبة\", \"long\"), Field(\"الكميات والأسعار إن كانت معروفة\", \"long\"), Field(\"العملة\", \"choice\", [\"يورو (€)\", \"دولار ($)\", \"ريال سعودي (SAR)\", \"درهم إماراتي (AED)\"]), Field(\"تاريخ انتهاء صلاحية العرض\", \"date\"), Field(\"اسم شركتك وبيانات التواصل\", \"long\")])\n```",
+    "reads": "**بيانات عرض السعر**\n\n- اسم العميل والشركة\n- الخدمة أو المنتجات المطلوبة\n- الكميات والأسعار إن كانت معروفة\n- العملة (يورو (€), دولار ($), ريال سعودي (SAR), درهم إماراتي (AED))\n- تاريخ انتهاء صلاحية العرض\n- اسم شركتك وبيانات التواصل"
+  },
+  {
+    "wrote": "```openui-lang\nroot = Form(\"بيانات عرض السعر\", [Field(\"اسم العميل\", \"text\"), Field(\"وصف الخدمة أو المنتج والنطاق المطلوب\", \"long\"), Field(\"الكمية أو عدد الوحدات\", \"number\"), Field(\"العملة\", \"choice\", [\"يورو\", \"دولار أمريكي\", \"ريال سعودي\", \"درهم إماراتي\"]), Field(\"صلاحية العرض حتى\", \"date\")])\n```",
+    "reads": "**بيانات عرض السعر**\n\n- اسم العميل\n- وصف الخدمة أو المنتج والنطاق المطلوب\n- الكمية أو عدد الوحدات\n- العملة (يورو, دولار أمريكي, ريال سعودي, درهم إماراتي)\n- صلاحية العرض حتى"
+  },
+  {
+    "wrote": "```openui-lang\nroot = Choices(\"Wie lang soll der Newsletter werden?\", [Choice(\"Kurz\", \"Etwa 100 bis 150 Wörter, nur das Wichtigste\"), Choice(\"Mittel\", \"Etwa 300 bis 400 Wörter mit mehreren Abschnitten\"), Choice(\"Ausführlich\", \"Etwa 600 Wörter oder mehr, mit Hintergrund und Details\")])\n```",
+    "reads": "Wie lang soll der Newsletter werden?\n\n1. Kurz (Etwa 100 bis 150 Wörter, nur das Wichtigste)\n2. Mittel (Etwa 300 bis 400 Wörter mit mehreren Abschnitten)\n3. Ausführlich (Etwa 600 Wörter oder mehr, mit Hintergrund und Details)"
+  },
+  {
+    "wrote": "```openui-lang\nroot = Choices(\"Wie lang soll der Newsletter werden?\", [Choice(\"Kurz\", \"Etwa 100 bis 150 Wörter, ein Thema, schnell gelesen\"), Choice(\"Mittel\", \"Etwa 300 bis 400 Wörter, mit Einleitung und zwei bis drei Abschnitten\"), Choice(\"Ausführlich\", \"Etwa 600 Wörter oder mehr, mit Hintergrund und mehreren Teilen\")])\n```",
+    "reads": "Wie lang soll der Newsletter werden?\n\n1. Kurz (Etwa 100 bis 150 Wörter, ein Thema, schnell gelesen)\n2. Mittel (Etwa 300 bis 400 Wörter, mit Einleitung und zwei bis drei Abschnitten)\n3. Ausführlich (Etwa 600 Wörter oder mehr, mit Hintergrund und mehreren Teilen)"
+  },
+  {
+    "wrote": "```openui-lang\nroot = Choices(\"Wie lang soll der Newsletter werden?\", [Choice(\"Kurz\", \"Wenige Absätze, schnell gelesen\"), Choice(\"Mittel\", \"Ein paar Abschnitte mit Zwischenüberschriften\"), Choice(\"Ausführlich\", \"Ausgearbeitet, mit Hintergrund und Details\")])\n```",
+    "reads": "Wie lang soll der Newsletter werden?\n\n1. Kurz (Wenige Absätze, schnell gelesen)\n2. Mittel (Ein paar Abschnitte mit Zwischenüberschriften)\n3. Ausführlich (Ausgearbeitet, mit Hintergrund und Details)"
+  },
+  {
+    "wrote": "```openui-lang\nroot = Choices(\"Wie lang soll der Newsletter werden?\", [Choice(\"Kurz\", \"etwa 150 Wörter, nur die Kernpunkte\"), Choice(\"Mittel\", \"etwa 400 Wörter, mit Einleitung und Abschluss\"), Choice(\"Ausführlich\", \"800 Wörter oder mehr, mit Hintergrund und Details\")])\n```",
+    "reads": "Wie lang soll der Newsletter werden?\n\n1. Kurz (etwa 150 Wörter, nur die Kernpunkte)\n2. Mittel (etwa 400 Wörter, mit Einleitung und Abschluss)\n3. Ausführlich (800 Wörter oder mehr, mit Hintergrund und Details)"
+  },
+  {
+    "wrote": "```openui-lang\nroot = Choices(\"Which slot should the workshop be in?\", [Choice(\"Tuesday 10:00\"), Choice(\"Wednesday 14:00\"), Choice(\"Friday 9:00\")])\n```",
+    "reads": "Which slot should the workshop be in?\n\n1. Tuesday 10:00\n2. Wednesday 14:00\n3. Friday 9:00"
+  },
+  {
+    "wrote": "```openui-lang\nroot = Form(\"About the birthday message\", [Field(\"Client's name\"), Field(\"Tone\", \"choice\", [\"Formal\", \"Warm but professional\", \"Casual and friendly\"], \"Warm but professional\"), Field(\"Where you'll send it\", \"choice\", [\"Email\", \"Text or WhatsApp\", \"Card\", \"LinkedIn\"], \"Email\"), Field(\"Language\", \"choice\", [\"English\", \"Arabic\", \"Both\"], \"English\"), Field(\"Anything personal to mention (optional)\", \"long\")])\n```",
+    "reads": "**About the birthday message**\n\n- Client's name\n- Tone (Formal, Warm but professional, Casual and friendly): Warm but professional\n- Where you'll send it (Email, Text or WhatsApp, Card, LinkedIn): Email\n- Language (English, Arabic, Both): English\n- Anything personal to mention (optional)"
+  },
+  {
+    "wrote": "```openui-lang\nroot = Form(\"Your new offer\", [Field(\"Client name and contact person\", \"text\"), Field(\"Your company name and what you do\", \"text\"), Field(\"What you're offering (scope, deliverables)\", \"long\"), Field(\"What the client needs or wants to achieve\", \"long\"), Field(\"Price and pricing model (fixed, hourly, monthly)\", \"text\"), Field(\"Timeline or start date\", \"text\")])\n```",
+    "reads": "**Your new offer**\n\n- Client name and contact person\n- Your company name and what you do\n- What you're offering (scope, deliverables)\n- What the client needs or wants to achieve\n- Price and pricing model (fixed, hourly, monthly)\n- Timeline or start date"
+  },
+  {
+    "wrote": "```openui-lang\nroot = Form(\"Birthday message for your client\", [Field(\"Client's name\"), Field(\"How formal?\", \"choice\", [\"Formal\", \"Warm and professional\", \"Casual and friendly\"], \"Warm and professional\"), Field(\"Message language\", \"choice\", [\"English\", \"Arabic\", \"Both\"], \"English\"), Field(\"Sending it by\", \"choice\", [\"Email\", \"WhatsApp or text\", \"Handwritten card\"], \"Email\"), Field(\"Your name, for the sign-off\"), Field(\"Personal touch (optional)\", \"long\")])\n```",
+    "reads": "**Birthday message for your client**\n\n- Client's name\n- How formal? (Formal, Warm and professional, Casual and friendly): Warm and professional\n- Message language (English, Arabic, Both): English\n- Sending it by (Email, WhatsApp or text, Handwritten card): Email\n- Your name, for the sign-off\n- Personal touch (optional)"
+  },
+  {
+    "wrote": "```openui-lang\nroot = Form(\"New client offer\", [Field(\"Client (company and contact person)\", \"text\"), Field(\"What the client needs and what you'll deliver\", \"long\"), Field(\"Price (amounts, fixed or hourly, currency)\", \"long\"), Field(\"Timeline (start, duration, deadlines)\", \"text\"), Field(\"Offer valid until\", \"date\", [], \"2027-01-31\"), Field(\"Language of the offer\", \"choice\", [\"English\", \"German\", \"Arabic\", \"Other\"], \"English\")])\n```",
+    "reads": "**New client offer**\n\n- Client (company and contact person)\n- What the client needs and what you'll deliver\n- Price (amounts, fixed or hourly, currency)\n- Timeline (start, duration, deadlines)\n- Offer valid until: 2027-01-31\n- Language of the offer (English, German, Arabic, Other): English"
+  },
+  {
+    "wrote": "```openui-lang\nroot = Form(\"بيانات عرض السعر\", [Field(\"اسم العميل أو الشركة\", \"text\"), Field(\"اسم شركتك أو اسمك كمقدّم العرض\", \"text\"), Field(\"الخدمات أو المنتجات، مع الكمية وسعر كل بند\", \"long\"), Field(\"العملة والضريبة (مثال: ريال سعودي، شاملة أو غير شاملة)\", \"text\"), Field(\"مدة صلاحية العرض\", \"choice\", [\"7 أيام\", \"14 يومًا\", \"30 يومًا\", \"60 يومًا\"], \"30 يومًا\"), Field(\"شروط الدفع ومدة التسليم\", \"long\")])\n```",
+    "reads": "**بيانات عرض السعر**\n\n- اسم العميل أو الشركة\n- اسم شركتك أو اسمك كمقدّم العرض\n- الخدمات أو المنتجات، مع الكمية وسعر كل بند\n- العملة والضريبة (مثال: ريال سعودي، شاملة أو غير شاملة)\n- مدة صلاحية العرض (7 أيام, 14 يومًا, 30 يومًا, 60 يومًا): 30 يومًا\n- شروط الدفع ومدة التسليم"
+  },
+  {
+    "wrote": "```openui-lang\nroot = Form(\"بيانات عرض السعر\", [Field(\"اسم العميل أو الشركة\", \"text\"), Field(\"المنتجات أو الخدمات المطلوبة (الوصف والكمية)\", \"long\"), Field(\"الأسعار والعملة (وهل تشمل الضريبة؟)\", \"long\"), Field(\"مدة صلاحية العرض\", \"text\", [], \"30 يومًا\"), Field(\"شروط الدفع والتسليم\", \"long\"), Field(\"ملاحظات إضافية (اسم شركتك، خصم، ضمان)\", \"long\")])\n```",
+    "reads": "**بيانات عرض السعر**\n\n- اسم العميل أو الشركة\n- المنتجات أو الخدمات المطلوبة (الوصف والكمية)\n- الأسعار والعملة (وهل تشمل الضريبة؟)\n- مدة صلاحية العرض: 30 يومًا\n- شروط الدفع والتسليم\n- ملاحظات إضافية (اسم شركتك، خصم، ضمان)"
+  },
+  {
+    "wrote": "```openui-lang\nroot = Choices(\"Wie lang soll der Newsletter werden?\", [Choice(\"Kurz\", \"Das Wichtigste auf einen Blick\"), Choice(\"Mittel\", \"Die Themen mit etwas Kontext\"), Choice(\"Ausführlich\", \"Die Themen mit Hintergründen und Details\")])\n```",
+    "reads": "Wie lang soll der Newsletter werden?\n\n1. Kurz (Das Wichtigste auf einen Blick)\n2. Mittel (Die Themen mit etwas Kontext)\n3. Ausführlich (Die Themen mit Hintergründen und Details)"
+  },
+  {
+    "wrote": "```openui-lang\nroot = Choices(\"Wie ausführlich soll der Newsletter werden?\", [Choice(\"Kurz, bitte\", \"Das Wichtigste in wenigen Sätzen\"), Choice(\"Mittellang, bitte\", \"Mehrere Abschnitte mit etwas Kontext\"), Choice(\"Ausführlich, bitte\", \"Alle Themen mit Hintergrund und Details\")])\n```",
+    "reads": "Wie ausführlich soll der Newsletter werden?\n\n1. Kurz, bitte (Das Wichtigste in wenigen Sätzen)\n2. Mittellang, bitte (Mehrere Abschnitte mit etwas Kontext)\n3. Ausführlich, bitte (Alle Themen mit Hintergrund und Details)"
+  }
+]

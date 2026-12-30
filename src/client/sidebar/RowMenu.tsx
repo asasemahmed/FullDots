@@ -15,6 +15,20 @@ export interface RowMenuItem {
   label: string;
   icon?: ReactNode;
   danger?: boolean;
+  /** Quiet text at the end: a time, a shortcut. */
+  hint?: string;
+  /** The one that is open now. */
+  current?: boolean;
+  unread?: boolean;
+  /** A line above it starts another part of the menu. */
+  divider?: boolean;
+  /** A switch at the end of the row that leaves the menu open. */
+  toggle?: {
+    on: boolean;
+    label: string;
+    icon: ReactNode;
+    onToggle: () => void;
+  };
   onSelect: () => void;
 }
 
@@ -26,11 +40,16 @@ export function RowMenu({
   label,
   items,
   className = '',
+  icon = <MoreHorizontal size={16} aria-hidden />,
+  beside = false,
   onOpenChange,
 }: {
   label: string;
   items: RowMenuItem[];
   className?: string;
+  icon?: ReactNode;
+  /** Opens at the right of its button instead of below it, as a rail needs. */
+  beside?: boolean;
   onOpenChange?: (open: boolean) => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -57,8 +76,17 @@ export function RowMenu({
     const { width, height } = menu.current.getBoundingClientRect();
     const left = Math.max(
       8,
-      Math.min(anchor.right - width, innerWidth - width - 8),
+      Math.min(
+        beside ? anchor.right + 8 : anchor.right - width,
+        innerWidth - width - 8,
+      ),
     );
+    if (beside) {
+      const top = Math.min(anchor.top, innerHeight - height - 8);
+      setPosition({ top: Math.max(8, top), left });
+      menu.current.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
+      return;
+    }
     const below = anchor.bottom + 4;
     const top =
       below + height > innerHeight - 8
@@ -74,7 +102,10 @@ export function RowMenu({
       if (!menu.current?.contains(target) && !trigger.current?.contains(target))
         change(false);
     };
-    const dismiss = () => change(false);
+    const dismiss = (event: Event) => {
+      // A long menu scrolls itself.
+      if (!menu.current?.contains(event.target as Node)) change(false);
+    };
     document.addEventListener('pointerdown', outside);
     window.addEventListener('resize', dismiss);
     window.addEventListener('scroll', dismiss, true);
@@ -86,7 +117,7 @@ export function RowMenu({
   }, [open, change]);
   const keys = (event: KeyboardEvent<HTMLDivElement>) => {
     const entries = [
-      ...(menu.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ??
+      ...(menu.current?.querySelectorAll<HTMLElement>('[role^="menuitem"]') ??
         []),
     ];
     const index = entries.indexOf(document.activeElement as HTMLElement);
@@ -122,7 +153,7 @@ export function RowMenu({
           }
         }}
       >
-        <MoreHorizontal size={16} aria-hidden />
+        {icon}
       </button>
       {open &&
         createPortal(
@@ -134,23 +165,53 @@ export function RowMenu({
             style={{ top: position.top, left: position.left }}
             onKeyDown={keys}
           >
-            {items.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                role="menuitem"
-                tabIndex={-1}
-                className={`sb-menu-item ${item.danger ? 'danger' : ''}`}
-                onClick={() => {
-                  // Back on the trigger first, so a dialog the item opens returns focus there.
-                  close(true);
-                  item.onSelect();
-                }}
-              >
-                {item.icon}
-                {item.label}
-              </button>
-            ))}
+            {items.map((item) => {
+              const row = (
+                <button
+                  key={item.id}
+                  type="button"
+                  role="menuitem"
+                  tabIndex={-1}
+                  className={`sb-menu-item ${item.danger ? 'danger' : ''} ${item.divider ? 'divided' : ''}`}
+                  aria-current={item.current || undefined}
+                  onClick={() => {
+                    // Back on the trigger first, so a dialog the item opens returns focus there.
+                    close(true);
+                    item.onSelect();
+                  }}
+                >
+                  {item.icon}
+                  <span className="sb-text">{item.label}</span>
+                  {item.unread && (
+                    <span
+                      className="sb-unread"
+                      role="img"
+                      aria-label="new reply"
+                    />
+                  )}
+                  {item.hint && <small>{item.hint}</small>}
+                </button>
+              );
+              return item.toggle ? (
+                <div key={item.id} role="none" className="sb-menu-row">
+                  {row}
+                  <button
+                    type="button"
+                    role="menuitemcheckbox"
+                    tabIndex={-1}
+                    className="sb-menu-toggle"
+                    aria-checked={item.toggle.on}
+                    aria-label={item.toggle.label}
+                    title={item.toggle.label}
+                    onClick={item.toggle.onToggle}
+                  >
+                    {item.toggle.icon}
+                  </button>
+                </div>
+              ) : (
+                row
+              );
+            })}
           </div>,
           document.body,
         )}

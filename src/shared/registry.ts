@@ -17,7 +17,7 @@ export interface RegistryServer {
     identifier?: string;
     /** The version the registry pins. Never "latest". */
     version?: string;
-    /** Names of the environment variables the package declares. Values are never sent. */
+    /** Names of the environment variables the package needs. Values are never sent. */
     envNames: string[];
   }[];
 }

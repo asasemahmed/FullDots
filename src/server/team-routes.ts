@@ -1,16 +1,29 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
+import { effectiveDelegates } from './team-service.js';
 import type { WorkspaceStore } from './workspace.js';
 
 /** Who each Dot may hand work to, and the hand-offs a conversation made. */
 export function teamRoutes(workspace: WorkspaceStore) {
   const app = new Hono();
+  const shown = (id: string) =>
+    workspace.team.delegates(id).filter((other) => workspace.dot(other));
   app.get('/dots/:id/team', (c) => {
     const id = c.req.param('id');
     if (!workspace.dot(id)) return c.json({ error: 'Dot not found.' }, 404);
+    // The other way round. A Dot with Full access may hand work to every Dot, and gains nothing by it.
+    const worksFor = workspace
+      .dots()
+      .filter(
+        (other) =>
+          !workspace.hasFullAccess(other.id) &&
+          effectiveDelegates(workspace, other.id).includes(id),
+      )
+      .map((other) => other.id);
     return c.json({
+      ...(worksFor.length ? { worksFor } : {}),
       // What the owner ticked; the PUT below replaces exactly this list.
-      delegateIds: workspace.team.delegates(id),
+      delegateIds: shown(id),
       // Dots it may also hand work to because it leads their team (not stored, not editable here).
       implied: [...workspace.teams.impliedDelegates(id)].map(
         ([dotId, teams]) => ({
@@ -39,7 +52,7 @@ export function teamRoutes(workspace: WorkspaceStore) {
     if (unknown)
       return c.json({ error: 'Choose other existing Dots as teammates.' }, 400);
     workspace.team.setDelegates(id, parsed.data.delegateIds);
-    return c.json({ delegateIds: workspace.team.delegates(id) });
+    return c.json({ delegateIds: shown(id) });
   });
   app.get('/conversations/:id/delegations', (c) => {
     try {

@@ -1,0 +1,264 @@
+/*
+ * The loader: a Dot in the middle of a moving ring, and two lines of text. Shared by the web app
+ * and the desktop boot screen, so it uses only tokens both define (--text, --line-1 with a
+ * fallback). `--loader-color` is the Dot's own colour. The four <i> are the ring's parts.
+ */
+@property --loader-fill {
+  syntax: '<angle>';
+  inherits: false;
+  initial-value: 0deg;
+}
+.loader {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 26px;
+  text-align: center;
+}
+.loader-figure {
+  position: relative;
+  width: 184px;
+  height: 184px;
+  display: grid;
+  place-items: center;
+  animation: loader-breathe 4s ease-in-out infinite;
+}
+.loader-dot {
+  width: 84px;
+  height: 84px;
+}
+.loader-figure i {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+}
+
+/* A thin circle cut out of whatever the part is filled with; --r is its radius. */
+.loader-figure:is([data-ring='arcs'], [data-ring='dial'], [data-ring='fill'])
+  i {
+  mask: radial-gradient(
+    closest-side,
+    transparent calc(var(--r) - 1%),
+    #000 var(--r),
+    #000 calc(var(--r) + var(--w)),
+    transparent calc(var(--r) + var(--w) + 1%)
+  );
+}
+
+/* ---- arcs: four arcs that turn at their own speeds, one of them backwards ---- */
+[data-ring='arcs'] i {
+  background: conic-gradient(transparent, var(--loader-color), transparent 60%);
+  animation: loader-turn 2.6s linear infinite;
+}
+[data-ring='arcs'] i:nth-of-type(1) {
+  --r: 62%;
+  --w: 4%;
+}
+[data-ring='arcs'] i:nth-of-type(2) {
+  --r: 73%;
+  --w: 1.5%;
+  opacity: 0.75;
+  animation-duration: 3.4s;
+}
+[data-ring='arcs'] i:nth-of-type(3) {
+  --r: 82%;
+  --w: 1.5%;
+  opacity: 0.5;
+  animation-duration: 4.2s;
+  animation-direction: reverse;
+}
+[data-ring='arcs'] i:nth-of-type(4) {
+  --r: 95%;
+  --w: 1%;
+  opacity: 0.4;
+  background: conic-gradient(transparent, var(--text), transparent 14%);
+  animation-duration: 3.6s;
+}
+
+/* ---- orbit: a small Dot of another colour on each of four paths ---- */
+[data-ring='orbit'] i {
+  inset: var(--in);
+  border: 1px solid color-mix(in srgb, var(--text) 9%, transparent);
+  animation: loader-turn 3s linear infinite;
+}
+[data-ring='orbit'] i::before {
+  content: '';
+  position: absolute;
+  top: -5px;
+  left: calc(50% - 5px);
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--c);
+}
+[data-ring='orbit'] i:nth-of-type(1) {
+  --in: 34px;
+  --c: #6e7ff3;
+}
+[data-ring='orbit'] i:nth-of-type(2) {
+  --in: 23px;
+  --c: #33c49f;
+  animation-duration: 4s;
+  animation-direction: reverse;
+}
+[data-ring='orbit'] i:nth-of-type(3) {
+  --in: 12px;
+  --c: #f2ab2e;
+  animation-duration: 5s;
+}
+[data-ring='orbit'] i:nth-of-type(4) {
+  --in: 1px;
+  --c: #a98bf3;
+  animation-duration: 6.4s;
+  animation-direction: reverse;
+}
+
+/* ---- ripple: rings that leave the Dot one after another ---- */
+[data-ring='ripple'] i {
+  border: 2px solid var(--loader-color);
+  opacity: 0;
+  animation: loader-ripple 3.2s ease-out infinite;
+}
+[data-ring='ripple'] i:nth-of-type(2) {
+  animation-delay: -0.8s;
+}
+[data-ring='ripple'] i:nth-of-type(3) {
+  animation-delay: -1.6s;
+}
+[data-ring='ripple'] i:nth-of-type(4) {
+  animation-delay: -2.4s;
+}
+
+/* ---- dial: a clock face of ticks with a light running round it ---- */
+[data-ring='dial'] i {
+  --r: 80%;
+  --w: 12%;
+  background: repeating-conic-gradient(
+    from -1.2deg,
+    color-mix(in srgb, var(--text) 16%, transparent) 0 2.4deg,
+    transparent 2.4deg 10deg
+  );
+}
+[data-ring='dial'] i:nth-of-type(2) {
+  background: conic-gradient(transparent 40%, var(--loader-color));
+  opacity: 0.5;
+  animation: loader-turn 2.4s linear infinite;
+}
+[data-ring='dial'] i:nth-of-type(3) {
+  --r: 66%;
+  --w: 3%;
+  background: conic-gradient(transparent 55%, var(--loader-color));
+  animation: loader-turn 3.2s linear infinite reverse;
+}
+[data-ring='dial'] i:nth-of-type(4) {
+  display: none;
+}
+
+/* ---- fill: a ring that fills up and empties, for updates ---- */
+[data-ring='fill'] i {
+  --r: 86%;
+  --w: 8%;
+  background: color-mix(in srgb, var(--text) 9%, transparent);
+}
+[data-ring='fill'] i:nth-of-type(2) {
+  background: conic-gradient(
+    var(--loader-color) var(--loader-fill),
+    transparent calc(var(--loader-fill) + 0.5deg)
+  );
+  animation:
+    loader-fill 2.8s cubic-bezier(0.6, 0, 0.3, 1) infinite,
+    loader-turn 2.8s linear infinite;
+}
+[data-ring='fill'] i:nth-of-type(3) {
+  --r: 70%;
+  --w: 2%;
+  background: conic-gradient(transparent 50%, var(--loader-color));
+  opacity: 0.6;
+  animation: loader-turn 3.6s linear infinite reverse;
+}
+[data-ring='fill'] i:nth-of-type(4) {
+  display: none;
+}
+
+.loader-title {
+  margin: 0;
+  color: var(--text);
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+  animation: loader-in 0.7s cubic-bezier(0.4, 0, 0.2, 1) both;
+}
+.loader-detail {
+  margin: 8px 0 0;
+  max-width: 320px;
+  color: var(--text-muted, var(--muted));
+  font-size: 13px;
+  line-height: 1.45;
+  animation: loader-in 0.7s cubic-bezier(0.4, 0, 0.2, 1) 0.12s both;
+}
+
+/* ---- The small one, inside a line of text or a notice ---- */
+.loader-ring {
+  flex-shrink: 0;
+  display: inline-block;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: conic-gradient(transparent 15%, var(--accent));
+  mask: radial-gradient(closest-side, transparent 70%, #000 74%);
+  animation: loader-turn 0.9s linear infinite;
+}
+
+@keyframes loader-turn {
+  to {
+    rotate: 360deg;
+  }
+}
+@keyframes loader-breathe {
+  50% {
+    scale: 1.02;
+  }
+}
+@keyframes loader-ripple {
+  from {
+    scale: 0.42;
+    opacity: 0.75;
+  }
+  to {
+    scale: 1;
+    opacity: 0;
+  }
+}
+@keyframes loader-fill {
+  0%,
+  100% {
+    --loader-fill: 12deg;
+  }
+  55%,
+  65% {
+    --loader-fill: 330deg;
+  }
+}
+@keyframes loader-in {
+  from {
+    opacity: 0;
+    translate: 0 10px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .loader-figure,
+  .loader-figure i,
+  .loader-title,
+  .loader-detail,
+  .loader-ring {
+    animation: none;
+  }
+  [data-ring='ripple'] i {
+    scale: 0.75;
+    opacity: 0.4;
+  }
+  [data-ring='fill'] i {
+    --loader-fill: 240deg;
+  }
+}

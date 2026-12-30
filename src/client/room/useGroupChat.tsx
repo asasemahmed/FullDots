@@ -20,6 +20,10 @@ import {
 interface Pending {
   text: string;
   targets: string[];
+  /** The owner message a retry sends again. */
+  retryOf?: string;
+  /** The reply that it answers by a click. */
+  pressed?: string;
 }
 
 export function useGroupChat({
@@ -92,12 +96,16 @@ export function useGroupChat({
     void refreshAuthors();
     return () => stopQueue.current?.abort();
   }, [threadId, refreshView, refreshAuthors]);
-  // Without the live feed, the strip and the busy state follow a slow poll.
+  // Without the live feed, or when the first question failed, a slow poll asks again.
+  const known = !!view;
   useEffect(() => {
-    if (live === 'open') return;
-    const timer = setInterval(() => void refreshView(), pollInterval(live));
+    if (live === 'open' && known) return;
+    const timer = setInterval(() => {
+      void refreshView();
+      void refreshAuthors();
+    }, pollInterval(live));
     return () => clearInterval(timer);
-  }, [live, refreshView]);
+  }, [live, known, refreshView, refreshAuthors]);
   useLiveEvent('workspace.changed', () => void refreshView());
   useLiveReset(() => {
     if (runs.current.clear()) syncRuns();
@@ -164,7 +172,7 @@ export function useGroupChat({
   };
 
   /** Each target takes its turn in this thread, one after another. */
-  const runQueue = async (text: string, targets: string[]) => {
+  const runQueue = async ({ text, targets, retryOf, pressed }: Pending) => {
     const controller = new AbortController();
     stopQueue.current = controller;
     setDispatching(true);
@@ -182,11 +190,16 @@ export function useGroupChat({
           await api(
             `/conversations/${encodeURIComponent(threadId)}/turns`,
             'POST',
-            { text, dotId },
+            {
+              text,
+              dotId,
+              ...(retryOf ? { retryOf } : {}),
+              ...(pressed ? { pressed } : {}),
+            },
           );
         } catch (e) {
           controller.abort();
-          setPending({ text, targets: targets.slice(index) });
+          setPending({ text, targets: targets.slice(index), retryOf, pressed });
           setError(
             e instanceof Error ? e.message : 'The message was not sent.',
           );
@@ -220,7 +233,7 @@ export function useGroupChat({
     if (!plan.targets.length) return 'host';
     for (const dotId of plan.toConfirm)
       if (!(await askToAdd(dotId))) return 'cancelled';
-    return runQueue(text, plan.targets);
+    return runQueue({ text, targets: plan.targets });
   };
 
   const remove = async (dotId: string) => {
@@ -237,21 +250,22 @@ export function useGroupChat({
     }
   };
 
-  /** Stops the turn running in this thread, whoever's it is. */
-  const stopThread = async () => {
+  /** Stops the turn running in this thread, whoever's it is, and those of the message that wait behind it. */
+  const stopThread = async (goOnLater = false) => {
+    stopQueue.current?.abort();
     await api(
       `/conversations/${encodeURIComponent(threadId)}/stop`,
       'POST',
-      {},
+      goOnLater ? { goOnLater } : {},
     );
   };
 
   const retry = () => {
-    if (pending) void runQueue(pending.text, pending.targets);
+    if (pending) void runQueue(pending);
   };
   const stopAndRetry = async () => {
     try {
-      await stopThread();
+      await stopThread(true);
       setError('');
       setTimeout(retry, 800);
     } catch (e) {
@@ -294,6 +308,8 @@ export function useGroupChat({
     mentionTrigger,
     /** A turn runs in this thread (any Dot's), as the live feed reports it. */
     threadBusy,
+    /** A turn ran here when the server was last asked, for example as this chat was opened. */
+    serverBusy: !!view?.running,
     dispatching,
     runningDotId,
     runningName: runningDotId ? byId.get(runningDotId)?.name : undefined,
@@ -301,6 +317,22 @@ export function useGroupChat({
     clearError: () => setError(''),
     hasPending: !!pending,
     send,
+    /** Asks the Dot an owner message was for once more. */
+    askAgain: (
+      text: string,
+      dotId: string,
+      retryOf: string,
+      pressed?: string,
+    ) => void runQueue({ text, targets: [dotId], retryOf, pressed }),
+    /** The Dot that wrote a reply: undefined while that is not known, null when it left the chat. */
+    writerOf: (messageId: string): string | null | undefined => {
+      if (!isGroup) return view && host.id;
+      const id = authors[messageId];
+      return !id || id === host.id || participantIds.includes(id) ? id : null;
+    },
+    /** Sends the owner's answer to the guest that asked. */
+    answer: (text: string, dotId: string, pressed: string) =>
+      runQueue({ text, targets: [dotId], pressed }),
     retry,
     stopAndRetry,
     stopThread,

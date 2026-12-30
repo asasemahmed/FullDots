@@ -264,6 +264,30 @@ describe('team tools in a turn', () => {
 });
 
 describe('team API', () => {
+  it('says which Dots may hand work to one', async () => {
+    const { store, workspace, lead, scout } = setup();
+    const platform = new Platform(store, workspace, config);
+    const app = createApp({
+      store,
+      runner: new Runner(store, { mode: 'sample', baseUrl: '' }),
+      config: { mode: 'sample', baseUrl: '' },
+      platform,
+    });
+    const worksFor = async () =>
+      (
+        (await (await app.request(`/api/dots/${scout.id}/team`)).json()) as {
+          worksFor?: string[];
+        }
+      ).worksFor;
+    workspace.team.setDelegates(lead.id, []);
+    expect(await worksFor()).toBeUndefined();
+    workspace.team.setDelegates(lead.id, [scout.id]);
+    expect(await worksFor()).toEqual([lead.id]);
+    // Full access reaches every Dot, so this says nothing about Scout.
+    workspace.setFullAccess(lead.id, true);
+    expect(await worksFor()).toBeUndefined();
+  });
+
   it('saves teammates, refuses unknown ones, and lists hand-offs', async () => {
     const { store, workspace, lead, scout } = setup();
     const platform = new Platform(store, workspace, config);

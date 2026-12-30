@@ -10,6 +10,9 @@ export const IPC = {
   updateInstall: 'update:install',
   /** Shell -> page: the update state changed. */
   updateChanged: 'update:changed',
+  choicesGet: 'choices:get',
+  choicesSet: 'choices:set',
+  openData: 'data:open',
   bootGet: 'boot:get',
   bootRetry: 'boot:retry',
   bootOpenLogs: 'boot:open-logs',
@@ -33,7 +36,11 @@ export interface WindowStateReport {
 
 /** What the boot screen shows while the workspace starts, and when it could not. */
 export type BootState =
-  { phase: 'starting' } | { phase: 'failed'; message: string; log: string };
+  /** `updatedTo`: this is the first start of a new version. */
+  | { phase: 'starting'; updatedTo?: string }
+  /** The app is about to close, install this version and open again. */
+  | { phase: 'updating'; version: string }
+  | { phase: 'failed'; message: string; log: string };
 
 /** The boot screen's own bridge; only that page's requests are answered. */
 export interface BootBridge {

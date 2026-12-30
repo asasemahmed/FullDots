@@ -1,0 +1,121 @@
+/* The choices of Settings > Appearance (look.ts), each a data attribute on <html>. The colours take the
+   place of the accent in tokens.css; tests/look.test.ts checks their contrast. */
+[data-accent='plum'] {
+  --accent: #7a3fb8;
+  --accent-soft: #7a3fb8;
+  --accent-solid: #7a3fb8;
+  --accent-solid-hover: #6a34a3;
+  --accent-soft-bg: #f3ecfb;
+  --focus-ring: #7a3fb8;
+  --ring-accent: color-mix(in srgb, #7a3fb8 20%, transparent);
+}
+[data-theme='dark'][data-accent='plum'] {
+  --accent: #d0adff;
+  --accent-soft: #d0adff;
+  --accent-solid: #7a3fb8;
+  --accent-solid-hover: #8a4fca;
+  --accent-soft-bg: #291a3b;
+  --focus-ring: #d0adff;
+  --ring-accent: color-mix(in srgb, #d0adff 30%, transparent);
+}
+[data-accent='rose'] {
+  --accent: #b8327a;
+  --accent-soft: #b8327a;
+  --accent-solid: #b8327a;
+  --accent-solid-hover: #9f2868;
+  --accent-soft-bg: #fdecf5;
+  --focus-ring: #b8327a;
+  --ring-accent: color-mix(in srgb, #b8327a 20%, transparent);
+}
+[data-theme='dark'][data-accent='rose'] {
+  --accent: #ff9ecb;
+  --accent-soft: #ff9ecb;
+  --accent-solid: #b8327a;
+  --accent-solid-hover: #c23f86;
+  --accent-soft-bg: #3a1529;
+  --focus-ring: #ff9ecb;
+  --ring-accent: color-mix(in srgb, #ff9ecb 30%, transparent);
+}
+[data-accent='teal'] {
+  --accent: #0f766e;
+  --accent-soft: #0f766e;
+  --accent-solid: #0f766e;
+  --accent-solid-hover: #115e59;
+  --accent-soft-bg: #e6f6f4;
+  --focus-ring: #0f766e;
+  --ring-accent: color-mix(in srgb, #0f766e 20%, transparent);
+}
+[data-theme='dark'][data-accent='teal'] {
+  --accent: #6fd8c8;
+  --accent-soft: #6fd8c8;
+  --accent-solid: #0f766e;
+  --accent-solid-hover: #127d75;
+  --accent-soft-bg: #12302d;
+  --focus-ring: #6fd8c8;
+  --ring-accent: color-mix(in srgb, #6fd8c8 30%, transparent);
+}
+[data-accent='green'] {
+  --accent: #2f7a3c;
+  --accent-soft: #2f7a3c;
+  --accent-solid: #2f7a3c;
+  --accent-solid-hover: #276732;
+  --accent-soft-bg: #e9f6eb;
+  --focus-ring: #2f7a3c;
+  --ring-accent: color-mix(in srgb, #2f7a3c 20%, transparent);
+}
+[data-theme='dark'][data-accent='green'] {
+  --accent: #8fd69b;
+  --accent-soft: #8fd69b;
+  --accent-solid: #2f7a3c;
+  --accent-solid-hover: #33803f;
+  --accent-soft-bg: #17301c;
+  --focus-ring: #8fd69b;
+  --ring-accent: color-mix(in srgb, #8fd69b 30%, transparent);
+}
+[data-accent='graphite'] {
+  --accent: #4a4f5c;
+  --accent-soft: #4a4f5c;
+  --accent-solid: #4a4f5c;
+  --accent-solid-hover: #3b3f4a;
+  --accent-soft-bg: #eef0f3;
+  --focus-ring: #4a4f5c;
+  --ring-accent: color-mix(in srgb, #4a4f5c 20%, transparent);
+}
+[data-theme='dark'][data-accent='graphite'] {
+  --accent: #c4c9d6;
+  --accent-soft: #c4c9d6;
+  --accent-solid: #4a4f5c;
+  --accent-solid-hover: #656b7b;
+  --accent-soft-bg: #282b33;
+  --focus-ring: #c4c9d6;
+  --ring-accent: color-mix(in srgb, #c4c9d6 30%, transparent);
+}
+
+:root {
+  --chat-text: 15px;
+}
+[data-chat-text='small'] {
+  --chat-text: 13.5px;
+}
+[data-chat-text='large'] {
+  --chat-text: 17px;
+}
+[data-chat-text='larger'] {
+  --chat-text: 19px;
+}
+[data-chat-width='wide'] .chat-column > * {
+  --chat-measure: 1080px;
+}
+
+/* Calm: what moves arrives at once. The same as the system's own setting for less motion. */
+[data-motion='calm'],
+[data-motion='calm'] *,
+[data-motion='calm'] *::before,
+[data-motion='calm'] *::after {
+  animation-duration: 0.01ms !important;
+  animation-delay: 0s !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  transition-delay: 0s !important;
+  scroll-behavior: auto !important;
+}

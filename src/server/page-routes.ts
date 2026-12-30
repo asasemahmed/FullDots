@@ -45,6 +45,7 @@ export function pageRoutes(platform: Platform) {
         draft,
         thread.id,
         toolCallId,
+        thread.dotId,
       ),
       201,
     );
@@ -58,6 +59,16 @@ export function pageRoutes(platform: Platform) {
         ? { id: page.id, spaceId: page.spaceId, title: page.title }
         : null,
     );
+  });
+  // shortcut: whole pages, so the client can search their text; page through them when a workspace
+  // holds thousands.
+  app.get('/library', (c) => {
+    const { pages, spaceFiles } = platform.workspace;
+    const spaces = platform.workspace.spaces();
+    return c.json({
+      pages: spaces.flatMap((space) => pages.list(space.id)),
+      files: spaces.flatMap((space) => spaceFiles.list(space.id)),
+    });
   });
   app.get('/spaces/:spaceId/pages', (c) =>
     c.json(platform.workspace.pages.list(c.req.param('spaceId'))),
@@ -97,6 +108,42 @@ export function pageRoutes(platform: Platform) {
       ),
     );
   });
+  app.get('/spaces/:spaceId/pages/:id/versions', (c) =>
+    c.json({
+      versions: platform.workspace.pages.versions(
+        c.req.param('spaceId'),
+        c.req.param('id'),
+      ),
+    }),
+  );
+  app.get('/spaces/:spaceId/pages/:id/versions/:versionId', (c) =>
+    c.json(
+      platform.workspace.pages.version(
+        c.req.param('spaceId'),
+        c.req.param('id'),
+        c.req.param('versionId'),
+      ),
+    ),
+  );
+  app.post(
+    '/spaces/:spaceId/pages/:id/versions/:versionId/restore',
+    async (c) => {
+      const data = z
+        .object({ expectedRevision: z.number().int().positive() })
+        .strict()
+        .safeParse(await c.req.json());
+      if (!data.success)
+        return c.json({ error: 'The expectedRevision is required.' }, 400);
+      return c.json(
+        platform.workspace.pages.restore(
+          c.req.param('spaceId'),
+          c.req.param('id'),
+          c.req.param('versionId'),
+          data.data.expectedRevision,
+        ),
+      );
+    },
+  );
   app.delete('/spaces/:spaceId/pages/:id', (c) => {
     const deleted = platform.workspace.pages.delete(
       c.req.param('spaceId'),
@@ -104,6 +151,7 @@ export function pageRoutes(platform: Platform) {
     );
     if (!deleted)
       return c.json({ error: 'Page not found in this Space.' }, 404);
+    platform.workspace.changes.forget('page', c.req.param('id'));
     return c.json({ ok: true });
   });
   app.post('/spaces/:spaceId/pages/:id/conversation', async (c) => {

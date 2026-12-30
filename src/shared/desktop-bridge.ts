@@ -11,7 +11,7 @@ export type DesktopUpdate =
   | { status: 'idle' }
   | { status: 'checking' }
   | { status: 'current' }
-  | { status: 'downloading' }
+  | { status: 'downloading'; percent?: number }
   | { status: 'ready'; version: string }
   | { status: 'available'; version: string; url: string }
   | { status: 'error'; message: string };
@@ -26,6 +26,13 @@ export const DESKTOP_UPDATE_STATUSES = [
   'error',
 ] as const satisfies readonly DesktopUpdate['status'][];
 
+/** What the desktop app does besides showing the page. `null`: this computer cannot do it. */
+export interface DesktopChoices {
+  openAtLogin: boolean | null;
+  keepRunning: boolean | null;
+  keepAwake: boolean;
+}
+
 export interface DesktopBridge {
   readonly platform: DesktopPlatform;
   /** The installed version, the same number as the web app's package.json. */
@@ -36,6 +43,11 @@ export interface DesktopBridge {
   installUpdate(): Promise<void>;
   /** Calls the listener on every change; returns the function that stops it. */
   onUpdate(listener: (update: DesktopUpdate) => void): () => void;
+  /** Not in a shell from before 2.6. */
+  getChoices?(): Promise<DesktopChoices>;
+  /** Saves these and answers with all of them. */
+  setChoices?(choices: Partial<DesktopChoices>): Promise<DesktopChoices>;
+  openDataFolder?(): Promise<void>;
 }
 
 /** The shell this page runs in, or undefined in a browser (and in tests without a window). */
@@ -59,8 +71,13 @@ export function asDesktopUpdate(value: unknown): DesktopUpdate | undefined {
     case 'idle':
     case 'checking':
     case 'current':
-    case 'downloading':
       return { status: record.status };
+    case 'downloading': {
+      const percent = record.percent;
+      return typeof percent === 'number' && percent >= 0 && percent <= 100
+        ? { status: 'downloading', percent }
+        : { status: 'downloading' };
+    }
     case 'ready':
       // The version can be unknown (an updater that names its release in words): still ready.
       return { status: 'ready', version: text('version') ?? '' };

@@ -57,6 +57,8 @@ describe('reduced motion everywhere', () => {
       'inbox/InboxView.tsx',
       'message-actions/useMessageActions.tsx',
     ])
-      expect(read(file)).toContain("behavior: still ? 'auto' : 'smooth'");
+      expect(read(file)).toContain(
+        "behavior: reducedMotion() ? 'auto' : 'smooth'",
+      );
   });
 });

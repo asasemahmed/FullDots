@@ -93,9 +93,9 @@ describe('provider retries on busy answers', () => {
     expect(fake.calls).toHaveLength(1);
   });
 
-  it('honours a sane Retry-After and caps a long one', () => {
+  it('honours a sane Retry-After and does not wait for a long one', () => {
     expect(retryDelay(busy({ 'retry-after': '2' }), 1500)).toBe(2000);
-    expect(retryDelay(busy({ 'retry-after': '600' }), 1500)).toBe(20_000);
+    expect(retryDelay(busy({ 'retry-after': '600' }), 1500)).toBeUndefined();
     expect(retryDelay(busy(), 1500)).toBe(1500);
     expect(retryDelay(busy({ 'retry-after': 'soon' }), 1500)).toBe(1500);
   });

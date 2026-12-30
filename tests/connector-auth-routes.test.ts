@@ -10,6 +10,7 @@ import { ConnectorRegistry } from '../src/server/connectors.js';
 import { createMcpFixture } from './fixtures/mcp-server.js';
 import { createOAuthFixture } from './fixtures/oauth-server.js';
 import type { OAuthTokens } from '@modelcontextprotocol/sdk/shared/auth.js';
+import type { FetchLike } from '@modelcontextprotocol/sdk/shared/transport.js';
 
 const PUBLIC_ORIGIN = 'http://localhost:5173';
 const CALLBACK = '/api/connectors/oauth/callback';
@@ -26,6 +27,7 @@ function setup(
     now?: () => number;
     presetId?: string;
     auth?: 'oauth' | 'none';
+    around?: (base: FetchLike) => FetchLike;
   } = {},
 ) {
   const fixture = createOAuthFixture({ dcr: options.dcr });
@@ -36,7 +38,7 @@ function setup(
   const oauth = new ConnectorOAuthService({
     store: authStore,
     publicOrigin: PUBLIC_ORIGIN,
-    baseFetch: fixture.fetch,
+    baseFetch: options.around?.(fixture.fetch) ?? fixture.fetch,
     serverUrlFor: (id) => store.get(id)?.url,
   });
   const registry = new ConnectorRegistry(store, {
@@ -164,23 +166,51 @@ describe('POST /connectors/:id/authorize', () => {
     expect(body.status.state).toBe(registry.view(connector.id)!.status.state);
   });
 
-  it('400 with a token hint when registration fails and the preset has a token', async () => {
-    const withHint = setup({ dcr: false, presetId: 'linear' });
-    const response = await withHint.post(
-      `/connectors/${withHint.connector.id}/authorize`,
-    );
-    expect(response.status).toBe(400);
-    const body = (await response.json()) as { error: string; hint?: string };
-    expect(body.error.length).toBeGreaterThan(0);
-    expect(body.error.length).toBeLessThanOrEqual(200);
-    expect(body.hint).toBe('token');
+  it('says in plain words that a service takes no sign-in, and names a token where one can work', async () => {
+    const answer = async (presetId?: string) => {
+      const t = setup({ dcr: false, presetId });
+      const response = await t.post(`/connectors/${t.connector.id}/authorize`);
+      expect(response.status).toBe(400);
+      return response.json();
+    };
+    const no =
+      'This service does not let FullDots sign in through the browser.';
+    // Nobody knows about a server without a preset, so a token is worth a try.
+    for (const presetId of ['linear', undefined])
+      expect(await answer(presetId)).toEqual({
+        error: `${no} Use a token instead.`,
+        hint: 'token',
+      });
+    expect(await answer('notion')).toEqual({ error: no });
+  });
 
-    const without = setup({ dcr: false });
-    const plain = await without.post(
-      `/connectors/${without.connector.id}/authorize`,
-    );
-    expect(plain.status).toBe(400);
-    expect(((await plain.json()) as { hint?: string }).hint).toBeUndefined();
+  it('says in plain words when a service has a problem or cannot be reached', async () => {
+    const answer = async (around: (base: FetchLike) => FetchLike) => {
+      const t = setup({ presetId: 'notion', around });
+      const response = await t.post(`/connectors/${t.connector.id}/authorize`);
+      expect(response.status).toBe(400);
+      return response.json();
+    };
+    const page = async () =>
+      new Response('<html><body>Bad gateway</body></html>', { status: 502 });
+    const down = {
+      error: 'The service has a problem right now (502). Try again later.',
+    };
+    expect(await answer(() => page)).toEqual(down);
+    expect(
+      await answer(
+        (base) => (url, init) =>
+          String(url).endsWith('/register') ? page() : base(url, init),
+      ),
+    ).toEqual(down);
+    expect(
+      await answer(() => async () => {
+        throw new TypeError('fetch failed');
+      }),
+    ).toEqual({
+      error:
+        'FullDots could not reach this service. Check its address and your internet connection.',
+    });
   });
 });
 

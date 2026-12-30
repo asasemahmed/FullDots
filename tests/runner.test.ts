@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { Store } from '../src/server/store.js';
 import { Runner } from '../src/server/runner.js';
+import { NO_TIME_LIMIT_MS } from '../src/server/limits.js';
 import { research, type Config } from '../src/server/research.js';
 const config: Config = {
   mode: 'live',
@@ -10,7 +11,36 @@ const config: Config = {
   browserSecret: 'test',
   baseUrl: 'https://model.example/v1',
 };
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
+it('lets a run without a limit go on for days, until it is stopped', async () => {
+  vi.useFakeTimers();
+  const store = new Store(':memory:');
+  const task = store.createTask('A very long job.');
+  let signal: AbortSignal | undefined;
+  const runner = new Runner(
+    store,
+    config,
+    (_claim, _memories, given) =>
+      new Promise((_resolve, reject) => {
+        signal = given;
+        given.addEventListener('abort', () => reject(given.reason));
+      }),
+    NO_TIME_LIMIT_MS,
+  );
+  const tick = runner.tick();
+  // Two days in one jump would run the ownership check nearly two million times.
+  vi.setSystemTime(Date.now() + 2 * NO_TIME_LIMIT_MS);
+  await vi.advanceTimersByTimeAsync(30_000);
+  expect(signal?.aborted).toBe(false);
+  expect(store.recoverExpired(Date.now(), new Set())).toEqual([]);
+  runner.abort(task.id);
+  await tick;
+  expect(signal?.aborted).toBe(true);
+  store.close();
+});
 it('aborts research when permissions are revoked outside the runner instance', async () => {
   const store = new Store(':memory:');
   const runner = new Runner(store, config);

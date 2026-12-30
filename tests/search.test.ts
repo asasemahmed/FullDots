@@ -129,6 +129,39 @@ it('lists title matches first, then content matches, newest first in each group'
   });
 });
 
+it('finds an exact title behind more newer mentions than the limit', async () => {
+  const { search, page, ws, dot } = fixture();
+  const at = (time: number) => vi.setSystemTime(time);
+  const createDot = (name: string, instructions: string) =>
+    ws.createDot(ws.spaces()[0]!.id, name, instructions, true, true);
+  const createPrompt = (title: string, body: string) =>
+    ws.prompts.create({
+      title,
+      body,
+      scope: 'dot',
+      dotId: dot.id,
+      teamId: null,
+    });
+  page('Budget', 'nothing', 1);
+  createDot('Budget keeper', 'Helps out.');
+  createPrompt('Budget check', 'Go.');
+  for (let index = 0; index < 5; index++) {
+    at(100 + index);
+    page(`Page ${index}`, 'the budget', 100 + index);
+    createDot(`Dot ${index}`, 'Watches the budget.');
+    createPrompt(`Prompt ${index}`, 'Look at the budget.');
+  }
+  for (const [type, title] of [
+    ['page', 'Budget'],
+    ['dot', 'Budget keeper'],
+    ['prompt', 'Budget check'],
+  ]) {
+    const { results } = await search('budget', `&types=${type}&limit=3`);
+    expect(results, type).toHaveLength(3);
+    expect(results![0].title).toBe(title);
+  }
+});
+
 it('caps the result count at the limit and at 50', async () => {
   const { search, page } = fixture();
   for (let index = 0; index < 60; index++) page(`Needle ${index}`, 'x', index);

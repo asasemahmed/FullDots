@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
   CircleAlert,
+  Filter,
   KeyRound,
   Radar,
   Trash2,
@@ -9,124 +10,129 @@ import {
 } from 'lucide-react';
 import { api } from './api';
 import { relative } from './TaskPresentation';
-import type { Conversation, Dot, DotUsage, Trigger } from '../shared/types';
+import { TriggerRules } from './TriggerRules';
+import { ruleText, type TriggerRule } from '../shared/trigger-rules';
+import type { Conversation, Dot, Trigger } from '../shared/types';
 import './automations.css';
 
 type ListedTrigger = Trigger & { url: string | null };
 
-const tokens = (value: number) =>
-  value >= 1_000_000
-    ? `${Number((value / 1_000_000).toFixed(value >= 10_000_000 ? 0 : 1))}M`
-    : value >= 1000
-      ? `${Math.round(value / 1000)}k`
-      : String(value);
-
-function BudgetEditor({
-  usage,
-  onSaved,
+/** The "Only if" rules of an existing trigger, edited in place. */
+function RulesEditor({
+  trigger,
+  onSave,
+  onClose,
 }: {
-  usage: DotUsage;
-  onSaved: (next: DotUsage) => void;
+  trigger: Trigger;
+  onSave: (rules: TriggerRule[]) => Promise<unknown>;
+  onClose: () => void;
 }) {
-  const [value, setValue] = useState(usage.budget ? String(usage.budget) : '');
+  const [rules, setRules] = useState(trigger.rules);
   const [error, setError] = useState('');
-  const save = (dailyTokens: number | null) =>
-    api<DotUsage>(`/usage/${usage.dotId}/budget`, 'PUT', { dailyTokens })
-      .then((next) => {
-        setError('');
-        onSaved(next);
-      })
-      .catch((e) => setError(e.message));
+  const [busy, setBusy] = useState(false);
   return (
     <form
-      className="usage-budget"
+      className="trigger-rules-form"
+      aria-label={`Rules of ${trigger.name}`}
       onSubmit={(e) => {
         e.preventDefault();
-        void save(value.trim() ? Number(value) : null);
+        setBusy(true);
+        setError('');
+        onSave(rules)
+          .then(onClose)
+          .catch((e) => {
+            setError(e.message);
+            setBusy(false);
+          });
       }}
     >
-      <label>
-        <span className="usage-vh">Daily token budget</span>
-        <input
-          type="number"
-          min={1000}
-          step={1000}
-          inputMode="numeric"
-          placeholder="No budget"
-          title="Daily token budget"
-          value={value}
-          onChange={(e) => setValue(e.target.value)}
-        />
-      </label>
-      <button type="submit" className="ghost-button">
-        Save
-      </button>
+      <TriggerRules rules={rules} onChange={setRules} />
       {error && (
         <span className="usage-error" role="alert">
           {error}
         </span>
       )}
+      <div className="trigger-rules-actions">
+        <button type="button" className="ghost-button" onClick={onClose}>
+          Cancel
+        </button>
+        <button type="submit" className="ghost-button" disabled={busy}>
+          Save rules
+        </button>
+      </div>
     </form>
   );
 }
 
-/** Triggers and token usage, shown above the task list in "Scheduled and activity". */
+/** The owner's triggers, or one of them inside its flow (FlowsPage.tsx). */
 export function AutomationsPanel({
   dots,
   conversations,
   version,
+  only,
+  onChanged,
   onOpenThread,
 }: {
   dots: Dot[];
   conversations: Conversation[];
   /** Bumped when a trigger was created elsewhere, to reload. */
   version: number;
+  /** Shows this trigger alone, without the heading. */
+  only?: string;
+  onChanged?: () => void;
   onOpenThread: (threadId: string) => void;
 }) {
   const [triggers, setTriggers] = useState<ListedTrigger[]>([]);
-  const [usage, setUsage] = useState<DotUsage[]>([]);
-  const [warnAt, setWarnAt] = useState(2_000_000);
   const [secret, setSecret] = useState<{ id: string; text: string }>();
-  const [error, setError] = useState('');
+  const [editing, setEditing] = useState<string>();
+  // Kept apart: a refresh runs every few seconds and must not hide why an action failed.
+  const [loadError, setLoadError] = useState('');
+  const [actionError, setActionError] = useState('');
 
   const load = useCallback(() => {
-    void Promise.all([
-      api<{ triggers: ListedTrigger[] }>('/triggers'),
-      api<{ warnAt: number; dots: DotUsage[] }>('/usage'),
-    ])
-      .then(([listed, used]) => {
-        setTriggers(listed.triggers);
-        setUsage(used.dots);
-        setWarnAt(used.warnAt);
+    void api<{ triggers: ListedTrigger[] }>('/triggers')
+      .then((listed) => {
+        setTriggers(
+          only
+            ? listed.triggers.filter((one) => one.id === only)
+            : listed.triggers,
+        );
+        setLoadError('');
       })
-      .catch((e) => setError(e.message));
-  }, []);
+      .catch((e) => setLoadError(e.message));
+  }, [only]);
   useEffect(() => {
     load();
     const timer = setInterval(load, 10_000);
     return () => clearInterval(timer);
   }, [load, version]);
 
-  const act = (promise: Promise<unknown>) =>
-    void promise.then(load).catch((e) => setError(e.message));
+  const act = (promise: Promise<unknown>) => {
+    setActionError('');
+    void promise
+      .then(() => {
+        load();
+        onChanged?.();
+      })
+      .catch((e) => setActionError(e.message));
+  };
   const threadTitle = (id: string) =>
     conversations.find((thread) => thread.id === id)?.title ?? 'Conversation';
   const dotName = (id: string) =>
     dots.find((dot) => dot.id === id)?.name ?? 'Dot';
-  const used = usage;
 
   return (
     <div className="automations">
-      {error && (
-        <p className="automations-error" role="alert">
+      {[...new Set([actionError, loadError])].filter(Boolean).map((error) => (
+        <p key={error} className="automations-error" role="alert">
           <CircleAlert size={15} aria-hidden="true" /> {error}
         </p>
-      )}
+      ))}
       <section
         className="automations-section"
         aria-labelledby="triggers-heading"
       >
-        <h2 id="triggers-heading">
+        <h2 id="triggers-heading" className={only ? 'sr-only' : undefined}>
           <Zap size={16} aria-hidden="true" /> Triggers
         </h2>
         {!triggers.length ? (
@@ -168,7 +174,14 @@ export function AutomationsPanel({
                     {trigger.lastFiredAt
                       ? `fired ${relative(trigger.lastFiredAt)} (${trigger.eventCount})`
                       : 'not fired yet'}
+                    {trigger.skippedCount > 0 &&
+                      ` · ${trigger.skippedCount} skipped`}
                   </span>
+                  {trigger.rules.length > 0 && editing !== trigger.id && (
+                    <span>
+                      Only if {trigger.rules.map(ruleText).join(' and ')}
+                    </span>
+                  )}
                   {trigger.lastError && (
                     <span className="trigger-error">{trigger.lastError}</span>
                   )}
@@ -178,6 +191,18 @@ export function AutomationsPanel({
                     </span>
                   )}
                 </div>
+                <button
+                  type="button"
+                  className="icon-button"
+                  aria-label={`Edit the rules of ${trigger.name}`}
+                  aria-expanded={editing === trigger.id}
+                  title="Only if…"
+                  onClick={() =>
+                    setEditing(editing === trigger.id ? undefined : trigger.id)
+                  }
+                >
+                  <Filter size={15} />
+                </button>
                 <label className="trigger-toggle">
                   <input
                     type="checkbox"
@@ -233,67 +258,21 @@ export function AutomationsPanel({
                 >
                   <Trash2 size={15} />
                 </button>
+                {editing === trigger.id && (
+                  <RulesEditor
+                    trigger={trigger}
+                    onClose={() => setEditing(undefined)}
+                    onSave={(rules) =>
+                      api(`/triggers/${trigger.id}`, 'PATCH', { rules }).then(
+                        load,
+                      )
+                    }
+                  />
+                )}
               </li>
             ))}
           </ul>
         )}
-      </section>
-      <section className="automations-section" aria-labelledby="usage-heading">
-        <h2 id="usage-heading">Token use (UTC days) and daily budgets</h2>
-        {!used.length ? (
-          <p className="automations-empty">
-            No model use recorded yet. Each Dot&apos;s tokens appear here after
-            its first turn.
-          </p>
-        ) : (
-          <ul className="usage-list">
-            {used.map((item) => {
-              const limit = item.budget ?? warnAt;
-              const share = Math.min(1, item.today / limit);
-              const unreported = item.days.some((day) => day.unreportedTurns);
-              return (
-                <li key={item.dotId} className="usage-row">
-                  <strong className="usage-name">{dotName(item.dotId)}</strong>
-                  <div
-                    className="usage-bar"
-                    role="meter"
-                    aria-label={`${dotName(item.dotId)} tokens today`}
-                    aria-valuemin={0}
-                    aria-valuemax={limit}
-                    aria-valuenow={item.today}
-                    data-over={item.today >= limit}
-                  >
-                    <span style={{ width: `${share * 100}%` }} />
-                  </div>
-                  <span className="usage-numbers">
-                    {tokens(item.today)} today · {tokens(item.month)} month
-                  </span>
-                  {unreported && (
-                    <span className="usage-note">
-                      Some turns used a provider that reports no usage; they are
-                      not counted.
-                    </span>
-                  )}
-                  <BudgetEditor
-                    usage={item}
-                    onSaved={(next) =>
-                      setUsage((list) =>
-                        list.map((entry) =>
-                          entry.dotId === next.dotId ? next : entry,
-                        ),
-                      )
-                    }
-                  />
-                </li>
-              );
-            })}
-          </ul>
-        )}
-        <p className="automations-hint">
-          The owner is warned once a day when a Dot passes {tokens(warnAt)}{' '}
-          tokens. Over its budget, a Dot&apos;s background work waits until
-          tomorrow; chat still works.
-        </p>
       </section>
     </div>
   );

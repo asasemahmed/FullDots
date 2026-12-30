@@ -12,10 +12,11 @@ import {
   Leftovers,
   RemoteCheckNote,
   RemoteSetupCard,
+  TestConnection,
 } from './computer-panel/RemoteServer';
+import { guide } from '../shared/links';
 
-const GUIDE_URL =
-  'https://github.com/asasemahmed/FullDots/blob/main/docs/REMOTE-COMPUTERS.md';
+const GUIDE_URL = guide('remote-computers');
 
 /**
  * Settings → Computers: where Dot computers run. "Your server" takes only the name of a Host from
@@ -165,6 +166,7 @@ export function ComputersSettings() {
               dash.
             </p>
           )}
+          <TestConnection alias={trimmed} disabled={saving} />
         </div>
       )}
       <div className="cp-actions">

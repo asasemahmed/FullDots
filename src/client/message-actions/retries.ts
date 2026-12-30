@@ -1,7 +1,7 @@
 // Pure helpers behind the message actions: retry metadata, folding earlier attempts, and where an
 // edit branches. Nothing here removes a message; folding only decides what is shown where.
 import type { Message } from '@ag-ui/core';
-import { turnSource } from '../chat-turns';
+import { pressedOn, turnSource } from '../chat-turns';
 
 /** The owner message a retry sends again, from its `retryOf` metadata. */
 export function retryOf(message: Message): string | undefined {
@@ -17,11 +17,15 @@ export function retryOf(message: Message): string | undefined {
 
 /** A new owner message that sends `original` again. A retry of a retry points at the first one. */
 export function retryMessage(original: Message, id: string): Message {
+  const pressed = pressedOn(original);
   return {
     id,
     role: 'user',
     content: typeof original.content === 'string' ? original.content : '',
-    metadata: { retryOf: retryOf(original) ?? original.id },
+    metadata: {
+      retryOf: retryOf(original) ?? original.id,
+      ...(pressed ? { pressed } : {}),
+    },
   };
 }
 

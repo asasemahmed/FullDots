@@ -30,30 +30,11 @@ export function invitation(now: Date): string {
 
 export function ChatWelcome({
   dotName,
-  configured,
-  onSettings,
   now = new Date(),
 }: {
   dotName: string;
-  /** Whether a model is connected; without one nothing can be sent yet. */
-  configured: boolean;
-  onSettings: () => void;
   now?: Date;
 }) {
-  if (!configured)
-    return (
-      <div className="start-hero">
-        <p className="start-hero-eyebrow">Welcome to FullDots</p>
-        <h1>Connect a model and {dotName} is ready.</h1>
-        <p className="start-hero-note">
-          Add a provider key, or a local model, and start your first
-          conversation.
-        </p>
-        <button type="button" className="primary" onClick={onSettings}>
-          Open Settings
-        </button>
-      </div>
-    );
   return (
     <div className="start-hero">
       <p className="start-hero-eyebrow">

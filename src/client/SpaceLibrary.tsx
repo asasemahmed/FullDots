@@ -4,13 +4,16 @@
 // who made it (you, or one of your Dots), or by name. Pictures are shown as pictures. Each item
 // carries the Dot that made it, because in FullDots that is usually the question: "which of them
 // wrote this?"
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
+  Download,
   FileText,
   Plus,
   Search,
+  Timer,
   LayoutGrid,
   List,
+  Lock,
   Upload,
   UserRound,
 } from 'lucide-react';
@@ -55,6 +58,8 @@ export const LIBRARY_TABS: readonly {
 const FILE_CATEGORY: Record<FileKind, LibraryCategory> = {
   image: 'image',
   pdf: 'document',
+  word: 'document',
+  sheet: 'data',
   markdown: 'document',
   text: 'document',
   html: 'document',
@@ -135,22 +140,36 @@ export function ageGroup(updatedAt: number, now: number): AgeGroup {
 const MAKER_ALL = 'all';
 const MAKER_YOU = 'you';
 
-/** A picture file, fetched only once its card is near the screen. */
-function Thumbnail({ file }: { file: SpaceFile }) {
+/** Text files above this are not fetched only to show how they begin. */
+const PREVIEW_BYTES = 100_000;
+const showsText = (file: SpaceFile) =>
+  ['markdown', 'text', 'csv', 'json'].includes(file.kind) &&
+  file.size <= PREVIEW_BYTES;
+
+/** What is in a file, a picture or its first lines, fetched only once its card is near the screen. */
+function FilePreview({ file }: { file: SpaceFile }) {
   const holder = useRef<HTMLSpanElement>(null);
   const [url, setUrl] = useState<string>();
+  const [text, setText] = useState('');
+  const picture = file.kind === 'image';
+  const fetched = picture || showsText(file);
   useEffect(() => {
     const element = holder.current;
-    if (!element) return;
+    if (!element || !fetched) return;
     const controller = new AbortController();
     let created: string | undefined;
     const load = () =>
       void fetchSpaceFile(file.spaceId, file.id, controller.signal)
-        .then((blob) => {
+        .then(async (blob) => {
+          if (!picture) {
+            const start = (await blob.text()).slice(0, 600);
+            if (!controller.signal.aborted) setText(start);
+            return;
+          }
           created = URL.createObjectURL(blob);
           setUrl(created);
         })
-        // The card keeps its icon when the picture cannot be read.
+        // The card keeps its icon when the file cannot be read.
         .catch(() => {});
     if (typeof IntersectionObserver !== 'function') {
       load();
@@ -170,14 +189,23 @@ function Thumbnail({ file }: { file: SpaceFile }) {
       controller.abort();
       if (created) URL.revokeObjectURL(created);
     };
-    // The picture changes only when the file's contents do.
-  }, [file.spaceId, file.id, file.sha256]);
+    // The preview changes only when the file's contents do.
+  }, [file.spaceId, file.id, file.sha256, picture, fetched]);
+  if (text.trim())
+    return (
+      <span
+        ref={holder}
+        className={`lib-preview${file.kind === 'markdown' ? '' : ' is-code'}`}
+      >
+        {file.kind === 'markdown' ? pageExcerpt(text) : text}
+      </span>
+    );
   return (
-    <span className="lib-thumb" ref={holder}>
+    <span className={picture ? 'lib-thumb' : 'lib-tile'} ref={holder}>
       {url ? (
         <img src={url} alt="" loading="lazy" />
       ) : (
-        <FileKindIcon kind="image" size={26} strokeWidth={1.4} />
+        <FileKindIcon kind={file.kind} size={26} strokeWidth={1.4} />
       )}
     </span>
   );
@@ -211,6 +239,7 @@ const shortDate = (time: number) =>
 
 export function SpaceLibrary({
   space,
+  children,
   pages,
   files,
   dots = [],
@@ -219,9 +248,15 @@ export function SpaceLibrary({
   onFile,
   onUpload,
   onNew,
+  onDownload,
+  onJobTimes,
+  onPrivateFiles,
   now = Date.now(),
 }: {
-  space: Space;
+  /** Nothing for the library of the whole workspace, where nothing can be added. */
+  space?: Space;
+  /** What is shown between the heading and the shelf. */
+  children?: ReactNode;
   pages: Page[];
   files: SpaceFile[];
   /** With the chats, these say which Dot made each item. */
@@ -229,8 +264,12 @@ export function SpaceLibrary({
   conversations?: Pick<ConversationSummary, 'id' | 'dotId'>[];
   onPage: (id: string) => void;
   onFile: (id: string) => void;
-  onUpload: (files: File[]) => void;
-  onNew: () => void;
+  onUpload?: (files: File[]) => void;
+  onNew?: () => void;
+  /** Saves every page of the Space as Markdown files in one ZIP. */
+  onDownload?: () => void;
+  onJobTimes?: () => void;
+  onPrivateFiles?: () => void;
   now?: number;
 }) {
   const picker = useRef<HTMLInputElement>(null);
@@ -310,9 +349,9 @@ export function SpaceLibrary({
   return (
     <section
       className={`space-library${dragging ? ' is-dragging' : ''}`}
-      aria-label={`${space.name} library`}
+      aria-label={space ? `${space.name} library` : 'Library'}
       onDragOver={(event) => {
-        if (event.dataTransfer.types.includes('Files')) {
+        if (onUpload && event.dataTransfer.types.includes('Files')) {
           event.preventDefault();
           setDragging(true);
         }
@@ -322,6 +361,7 @@ export function SpaceLibrary({
           setDragging(false);
       }}
       onDrop={(event) => {
+        if (!onUpload) return;
         event.preventDefault();
         setDragging(false);
         if (event.dataTransfer.files.length)
@@ -330,21 +370,63 @@ export function SpaceLibrary({
     >
       <header className="library-heading">
         <div>
-          <span className="library-eyebrow">SPACE</span>
-          <h1>{space.name}</h1>
-          {space.description && <p>{space.description}</p>}
+          <h1>{space?.name ?? 'Library'}</h1>
+          <p>
+            {space
+              ? space.description
+              : 'Everything you and your Dots made, from every Space.'}
+          </p>
         </div>
         <div className="library-actions">
-          <button
-            type="button"
-            className="document-secondary"
-            onClick={() => picker.current?.click()}
-          >
-            <Upload size={16} /> Upload files
-          </button>
-          <button className="document-primary" onClick={onNew}>
-            <Plus size={17} /> New page
-          </button>
+          {onJobTimes && (
+            <button
+              type="button"
+              className="document-secondary"
+              title="What your jobs were expected to take, and what they took"
+              onClick={onJobTimes}
+            >
+              <Timer size={16} /> Job times
+            </button>
+          )}
+          {space && onPrivateFiles && (
+            <button
+              type="button"
+              className="document-secondary"
+              title={
+                space.fileReader
+                  ? `Only ${space.fileReader.model} on your own computer reads the files here`
+                  : 'Let only a model on your own computer read the files here'
+              }
+              onClick={onPrivateFiles}
+            >
+              <Lock size={16} />{' '}
+              {space.fileReader ? 'Private files: on' : 'Private files'}
+            </button>
+          )}
+          {onDownload && pages.length > 0 && (
+            <button
+              type="button"
+              className="document-secondary"
+              title="Every page as a Markdown file, in one ZIP"
+              onClick={onDownload}
+            >
+              <Download size={16} /> Download pages
+            </button>
+          )}
+          {onUpload && (
+            <button
+              type="button"
+              className="document-secondary"
+              onClick={() => picker.current?.click()}
+            >
+              <Upload size={16} /> Upload files
+            </button>
+          )}
+          {onNew && (
+            <button className="document-primary" onClick={onNew}>
+              <Plus size={17} /> New page
+            </button>
+          )}
           <input
             ref={picker}
             type="file"
@@ -353,12 +435,13 @@ export function SpaceLibrary({
             aria-label="Choose files to upload"
             onChange={(event) => {
               if (event.target.files?.length)
-                onUpload(Array.from(event.target.files));
+                onUpload?.(Array.from(event.target.files));
               event.target.value = '';
             }}
           />
         </div>
       </header>
+      {children}
 
       <div className="library-tools">
         <label className="library-search">
@@ -479,20 +562,12 @@ export function SpaceLibrary({
                   className={`lib-item is-${item.category}`}
                   onClick={() => open(item)}
                 >
-                  {item.file?.kind === 'image' ? (
-                    <Thumbnail file={item.file} />
-                  ) : item.page ? (
-                    <span className="lib-preview">
-                      {pageExcerpt(item.page.content) ||
-                        'An empty page, ready to write.'}
-                    </span>
+                  {item.file ? (
+                    <FilePreview file={item.file} />
                   ) : (
-                    <span className="lib-tile">
-                      <FileKindIcon
-                        kind={item.file?.kind ?? 'download'}
-                        size={26}
-                        strokeWidth={1.4}
-                      />
+                    <span className="lib-preview">
+                      {pageExcerpt(item.page?.content ?? '') ||
+                        'An empty page, ready to write.'}
                     </span>
                   )}
                   <span className="lib-body">
@@ -524,7 +599,7 @@ export function SpaceLibrary({
               ? 'Try another word, kind or maker.'
               : 'Write a page, drop in a file, or ask a Dot to save its work to this Space.'}
           </p>
-          {!filtering && (
+          {!filtering && onNew && (
             <button className="document-primary" onClick={onNew}>
               <Plus size={16} /> New page
             </button>

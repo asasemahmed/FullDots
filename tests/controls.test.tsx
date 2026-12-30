@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it } from 'vitest';
 import { TaskActions } from '../src/client/TaskActions';
+import { taskSchedule } from '../src/client/TaskPresentation';
 import type { Settings, Task } from '../src/shared/types';
 const settings: Settings = {
   name: 'Dot',
@@ -13,6 +14,7 @@ const task: Task = {
   prompt: 'A recurring task',
   status: 'completed',
   intervalSeconds: 3600,
+  clock: null,
   nextRunAt: Date.now() + 3600000,
   createdAt: Date.now(),
   updatedAt: Date.now(),
@@ -25,6 +27,11 @@ const task: Task = {
   lastRunAt: null,
   triggerId: null,
   summary: null,
+  failures: 0,
+  holdOutgoing: false,
+  runLimit: null,
+  createdBy: null,
+  wroteAfter: null,
 };
 it('offers pause for a completed task waiting on its next scheduled run', () => {
   const html = renderToStaticMarkup(
@@ -64,4 +71,12 @@ it('labels an interrupted task for owner review before retry', () => {
   );
   expect(html).toContain('Retry after review');
   expect(html).not.toContain('Pause task');
+  // Its next run is planned.
+  expect(html).toContain('Pause schedule');
+  expect(taskSchedule({ ...task, status: 'interrupted' })).toContain(
+    'Next run',
+  );
+  expect(
+    taskSchedule({ ...task, status: 'interrupted', nextRunAt: null }),
+  ).toContain('Schedule off');
 });

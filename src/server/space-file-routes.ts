@@ -97,6 +97,7 @@ export function spaceFileRoutes(platform: Platform) {
   app.delete('/spaces/:spaceId/files/:id', (c) => {
     if (!files().delete(c.req.param('spaceId'), c.req.param('id')))
       return c.json({ error: 'File not found in this Space.' }, 404);
+    platform.workspace.changes.forget('file', c.req.param('id'));
     return c.json({ ok: true });
   });
 

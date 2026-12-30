@@ -43,3 +43,21 @@ it('handles "Thread already running" like the busy case and names the Dot', () =
   expect(busyKind(threadRunningMessage())).toBe('thread');
   expect(threadRunningMessage()).toMatch(/^Another Dot is answering/);
 });
+
+it('names the cause and the way out for what goes wrong most', () => {
+  expect(
+    turnErrorMessage('400 This model’s maximum context length is 8192 tokens.'),
+  ).toMatch(/^This chat is too long for the model/);
+  expect(turnErrorMessage('429 You exceeded your current quota.')).toMatch(
+    /^Your account at the AI provider has no credit left/,
+  );
+  expect(turnErrorMessage('429 Rate limit reached. Try again in 12m.')).toMatch(
+    /overloaded.*Try again in 12m/,
+  );
+  expect(turnErrorMessage('502 Bad gateway')).toMatch(/overloaded/);
+  expect(
+    turnErrorMessage(
+      'Chat Completions stream ended without a finish_reason or usage-only tail',
+    ),
+  ).toMatch(/broke off/);
+});

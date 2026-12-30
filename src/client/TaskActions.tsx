@@ -14,6 +14,7 @@ export function TaskActions({
   onSchedule: () => void;
 }) {
   const active = task.status === 'running' || task.status === 'queued';
+  const repeats = !!task.intervalSeconds || !!task.clock;
   return (
     <div className="task-controls">
       {active ? (
@@ -32,19 +33,26 @@ export function TaskActions({
             : task.status === 'failed'
               ? 'Retry task'
               : task.status === 'paused'
-                ? 'Resume task'
-                : 'Run again'}
+                ? task.clock
+                  ? 'Resume schedule'
+                  : 'Resume task'
+                : task.runCount
+                  ? 'Run again'
+                  : 'Run now'}
         </button>
       )}
-      {task.status === 'completed' && !!task.intervalSeconds && (
-        <button disabled={busy} onClick={() => onAction('pause')}>
-          <Pause size={14} />
-          Pause schedule
-        </button>
-      )}
+      {(task.status === 'completed' ||
+        ((task.status === 'failed' || task.status === 'interrupted') &&
+          !!task.nextRunAt)) &&
+        repeats && (
+          <button disabled={busy} onClick={() => onAction('pause')}>
+            <Pause size={14} />
+            Pause schedule
+          </button>
+        )}
       <button onClick={onSchedule}>
         <Clock3 size={14} />
-        {task.intervalSeconds ? 'Edit schedule' : 'Set a schedule'}
+        {repeats ? 'Edit schedule' : 'Set a schedule'}
       </button>
       {task.status !== 'cancelled' && (
         <button

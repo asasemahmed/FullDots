@@ -1,10 +1,18 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { z } from 'zod';
 import {
   pageReviewSchema,
   type PageReviewDraft,
 } from '../shared/page-review.js';
+import {
+  OWNER_AUTHOR,
+  PAGE_VERSIONS_MAX,
+  type PageAuthor,
+  type PageVersion,
+  type PageVersionText,
+} from '../shared/page-versions.js';
+import type { Shelf, Snapshot } from './take-back/shelf.js';
 export const pageInput = z
   .object({
     title: z.string().trim().min(1).max(160),
@@ -30,7 +38,16 @@ export interface Page {
   createdAt: number;
   updatedAt: number;
   sourceThreadId: string | null;
+  /** Who wrote the text the page has now. */
+  author: PageAuthor;
+  /** When `author` started the run of edits that led to it. */
+  editingSince: number;
 }
+/**
+ * The editor saves while the owner types. Saves within this time belong to one version, so the
+ * history holds steps worth going back to instead of single words.
+ */
+export const EDIT_RUN_MS = 10 * 60_000;
 export type ReviewedPage = Page & {
   reviewDraft: PageReviewDraft | null;
 };
@@ -42,10 +59,11 @@ export class PageError extends Error {
     super(message);
   }
 }
-export class Pages {
+export class Pages implements Shelf {
   constructor(
     private db: DatabaseSync,
     private spaceExists: (id: string) => boolean,
+    private now: () => number = Date.now,
   ) {
     db.exec(
       'CREATE TABLE IF NOT EXISTS page_reviews(threadId TEXT NOT NULL, toolCallId TEXT NOT NULL, pageId TEXT NOT NULL, spaceId TEXT NOT NULL, draft TEXT, PRIMARY KEY(threadId,toolCallId))',
@@ -68,6 +86,18 @@ export class Pages {
       db.exec(
         'ALTER TABLE page_threads ADD COLUMN leaseUntil INTEGER NOT NULL DEFAULT 0',
       );
+    const columns = db
+      .prepare('PRAGMA table_info(pages)')
+      .all()
+      .map((row) => row.name);
+    if (!columns.includes('author'))
+      db.exec('ALTER TABLE pages ADD COLUMN author TEXT');
+    if (!columns.includes('editingSince'))
+      db.exec(
+        'ALTER TABLE pages ADD COLUMN editingSince INTEGER NOT NULL DEFAULT 0',
+      );
+    db.exec(`CREATE TABLE IF NOT EXISTS page_versions(id TEXT PRIMARY KEY, pageId TEXT NOT NULL, revision INTEGER NOT NULL, title TEXT NOT NULL, content TEXT NOT NULL, author TEXT, savedAt INTEGER NOT NULL);
+ CREATE INDEX IF NOT EXISTS page_versions_page ON page_versions(pageId, revision);`);
   }
   requireSpace(spaceId: string) {
     if (!this.spaceExists(spaceId))
@@ -109,6 +139,7 @@ export class Pages {
     spaceId: string,
     input: z.input<typeof pageInput>,
     sourceThreadId: string | null = null,
+    author: PageAuthor = OWNER_AUTHOR,
   ): Page {
     this.requireSpace(spaceId);
     const parsed = pageInput.safeParse(input);
@@ -119,9 +150,11 @@ export class Pages {
     const data = parsed.data;
     this.parent(spaceId, data.parentId);
     const id = randomUUID(),
-      now = Date.now();
+      now = this.now();
     this.db
-      .prepare('INSERT INTO pages VALUES (?,?,?,?,?,1,?,?,?)')
+      .prepare(
+        'INSERT INTO pages(id,spaceId,parentId,title,content,revision,createdAt,updatedAt,sourceThreadId,author,editingSince) VALUES (?,?,?,?,?,1,?,?,?,?,?)',
+      )
       .run(
         id,
         spaceId,
@@ -131,6 +164,8 @@ export class Pages {
         now,
         now,
         sourceThreadId,
+        author,
+        now,
       );
     return this.get(spaceId, id);
   }
@@ -158,6 +193,8 @@ export class Pages {
     input: Pick<PageReviewDraft, 'title' | 'content'>,
     threadId: string,
     toolCallId: string,
+    /** The Dot whose draft the owner approved. */
+    author: PageAuthor = OWNER_AUTHOR,
   ): ReviewedPage {
     const draft = pageReviewSchema.parse({ ...input, spaceId });
     this.db.exec('BEGIN IMMEDIATE');
@@ -186,6 +223,7 @@ export class Pages {
         spaceId,
         { title: draft.title, content: draft.content },
         threadId,
+        author,
       );
       this.db
         .prepare(
@@ -199,7 +237,16 @@ export class Pages {
       throw error;
     }
   }
-  update(spaceId: string, id: string, input: z.input<typeof pagePatch>): Page {
+  /**
+   * Saves a change. The text it replaces is kept as a version, unless the owner is still in the
+   * same run of edits (see EDIT_RUN_MS) and no large part of the text goes away.
+   */
+  update(
+    spaceId: string,
+    id: string,
+    input: z.input<typeof pagePatch>,
+    author: PageAuthor = OWNER_AUTHOR,
+  ): Page {
     const parsed = pagePatch.safeParse(input);
     if (!parsed.success)
       throw new PageError(
@@ -217,18 +264,120 @@ export class Pages {
       const parent =
         data.parentId === undefined ? page.parentId : data.parentId;
       this.parent(spaceId, parent, id);
+      this.write(
+        page,
+        data.title ?? page.title,
+        data.content ?? page.content,
+        parent,
+        author,
+      );
+      this.db.exec('COMMIT');
+      return this.get(spaceId, id);
+    } catch (error) {
+      this.db.exec('ROLLBACK');
+      throw error;
+    }
+  }
+  /** Writes a page inside the caller's transaction, keeping the text it replaces when needed. */
+  private write(
+    page: Page,
+    title: string,
+    content: string,
+    parentId: string | null,
+    author: PageAuthor,
+    keep = false,
+  ) {
+    const now = this.now();
+    const changed = title !== page.title || content !== page.content;
+    const sameRun =
+      author === OWNER_AUTHOR &&
+      page.author === OWNER_AUTHOR &&
+      now - page.editingSince < EDIT_RUN_MS;
+    const removesMost =
+      page.content.length > 200 && content.length * 2 < page.content.length;
+    const newVersion = changed && (keep || !sameRun || removesMost);
+    // An empty page has nothing to go back to.
+    if (newVersion && page.content) {
       this.db
         .prepare(
-          'UPDATE pages SET title=?,content=?,parentId=?,revision=revision+1,updatedAt=? WHERE id=? AND revision=?',
+          'INSERT INTO page_versions(id,pageId,revision,title,content,author,savedAt) VALUES (?,?,?,?,?,?,?)',
         )
         .run(
-          data.title ?? page.title,
-          data.content ?? page.content,
-          parent,
-          Date.now(),
-          id,
-          data.expectedRevision,
+          randomUUID(),
+          page.id,
+          page.revision,
+          page.title,
+          page.content,
+          page.author,
+          page.updatedAt,
         );
+      this.db
+        .prepare(
+          'DELETE FROM page_versions WHERE pageId=? AND id NOT IN (SELECT id FROM page_versions WHERE pageId=? ORDER BY revision DESC LIMIT ?)',
+        )
+        .run(page.id, page.id, PAGE_VERSIONS_MAX);
+    }
+    this.db
+      .prepare(
+        'UPDATE pages SET title=?,content=?,parentId=?,revision=revision+1,updatedAt=?,author=?,editingSince=? WHERE id=? AND revision=?',
+      )
+      .run(
+        title,
+        content,
+        parentId,
+        now,
+        changed ? author : page.author,
+        newVersion ? now : page.editingSince,
+        page.id,
+        page.revision,
+      );
+  }
+  /** Earlier texts of a page, newest first. */
+  versions(spaceId: string, id: string): PageVersion[] {
+    this.get(spaceId, id);
+    return this.db
+      .prepare(
+        'SELECT id,pageId,revision,title,substr(content,1,400) AS preview,author,savedAt FROM page_versions WHERE pageId=? ORDER BY revision DESC',
+      )
+      .all(id)
+      .map((row) => ({
+        ...(row as unknown as PageVersion),
+        preview: String(row.preview).replace(/\s+/g, ' ').trim(),
+      }));
+  }
+  version(spaceId: string, id: string, versionId: string): PageVersionText {
+    this.get(spaceId, id);
+    const row = this.db
+      .prepare('SELECT * FROM page_versions WHERE id=? AND pageId=?')
+      .get(versionId, id) as unknown as
+      (Omit<PageVersionText, 'preview'> & { content: string }) | undefined;
+    if (!row)
+      throw new PageError('This version is no longer in the history.', 404);
+    return {
+      ...row,
+      preview: row.content.slice(0, 400).replace(/\s+/g, ' ').trim(),
+    };
+  }
+  /**
+   * Makes an earlier text the page again. The text it replaces becomes a version too, so a restore
+   * can be undone the same way. The page keeps its place in the tree.
+   */
+  restore(
+    spaceId: string,
+    id: string,
+    versionId: string,
+    expectedRevision: number,
+  ): Page {
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      const page = this.get(spaceId, id);
+      if (page.revision !== expectedRevision)
+        throw new PageError(
+          'This page changed. Reload the latest revision before restoring.',
+          409,
+        );
+      const { title, content, author } = this.version(spaceId, id, versionId);
+      this.write(page, title, content, page.parentId, author, true);
       this.db.exec('COMMIT');
       return this.get(spaceId, id);
     } catch (error) {
@@ -282,39 +431,103 @@ export class Pages {
       ? this.get(spaceId ?? String(row.spaceId), String(row.pageId))
       : undefined;
   }
+  snapshot(spaceId: string, id: string): Snapshot | undefined {
+    if (!this.exists(spaceId, id)) return undefined;
+    const { title, content, parentId, ...page } = this.get(spaceId, id);
+    return {
+      name: title,
+      parentId,
+      rest: {
+        author: page.author,
+        revision: page.revision,
+        createdAt: page.createdAt,
+        sourceThreadId: page.sourceThreadId,
+      },
+      data: Buffer.from(content, 'utf8'),
+    };
+  }
+  stamp(spaceId: string, id: string): string {
+    if (!this.exists(spaceId, id)) return '';
+    const { title, content, parentId } = this.get(spaceId, id);
+    return createHash('sha256')
+      .update(JSON.stringify([title, parentId, content]))
+      .digest('hex');
+  }
+  putBack(spaceId: string, id: string, to: Snapshot | null) {
+    if (!to) {
+      this.remove(spaceId, id);
+      return;
+    }
+    const page = this.exists(spaceId, id) ? this.get(spaceId, id) : undefined;
+    const content = Buffer.from(to.data).toString('utf8');
+    const author = to.rest.author as PageAuthor;
+    let { parentId } = to;
+    try {
+      this.parent(spaceId, parentId, id);
+    } catch {
+      // Its old place is gone, or is now somewhere under this page.
+      parentId = page?.parentId ?? null;
+    }
+    if (page) {
+      this.write(page, to.name, content, parentId, author, true);
+      return;
+    }
+    const now = this.now();
+    this.db
+      .prepare(
+        'INSERT INTO pages(id,spaceId,parentId,title,content,revision,createdAt,updatedAt,sourceThreadId,author,editingSince) VALUES (?,?,?,?,?,?,?,?,?,?,?)',
+      )
+      .run(
+        id,
+        spaceId,
+        parentId,
+        to.name,
+        content,
+        // An editor that still shows the old page must not save over this one.
+        Number(to.rest.revision) + 1,
+        to.rest.createdAt,
+        now,
+        to.rest.sourceThreadId,
+        author,
+        now,
+      );
+  }
   delete(spaceId: string, id: string): boolean {
     this.requireSpace(spaceId);
     this.db.exec('BEGIN IMMEDIATE');
     try {
-      const page = this.db
-        .prepare('SELECT parentId FROM pages WHERE id=? AND spaceId=?')
-        .get(id, spaceId) as { parentId: string | null } | undefined;
-      if (!page) {
-        this.db.exec('COMMIT');
-        return false;
-      }
-      const now = Date.now();
-      this.db
-        .prepare(
-          'UPDATE pages SET parentId=?, revision=revision+1, updatedAt=? WHERE spaceId=? AND parentId=?',
-        )
-        .run(page.parentId, now, spaceId, id);
-      // Files under the page move up with its subpages (space_files is created by SpaceFiles).
-      this.db
-        .prepare(
-          'UPDATE space_files SET parentId=?, updatedAt=? WHERE spaceId=? AND parentId=?',
-        )
-        .run(page.parentId, now, spaceId, id);
-      // page_reviews rows stay: a retried approval must not recreate this page.
-      this.db.prepare('DELETE FROM page_threads WHERE pageId=?').run(id);
-      this.db
-        .prepare('DELETE FROM pages WHERE id=? AND spaceId=?')
-        .run(id, spaceId);
+      const removed = this.remove(spaceId, id);
       this.db.exec('COMMIT');
-      return true;
+      return removed;
     } catch (error) {
       this.db.exec('ROLLBACK');
       throw error;
     }
+  }
+  /** Deletes a page inside the caller's transaction. What was under it moves up. */
+  private remove(spaceId: string, id: string): boolean {
+    const page = this.db
+      .prepare('SELECT parentId FROM pages WHERE id=? AND spaceId=?')
+      .get(id, spaceId) as { parentId: string | null } | undefined;
+    if (!page) return false;
+    const now = Date.now();
+    this.db
+      .prepare(
+        'UPDATE pages SET parentId=?, revision=revision+1, updatedAt=? WHERE spaceId=? AND parentId=?',
+      )
+      .run(page.parentId, now, spaceId, id);
+    // Files under the page move up with its subpages (space_files is created by SpaceFiles).
+    this.db
+      .prepare(
+        'UPDATE space_files SET parentId=?, updatedAt=? WHERE spaceId=? AND parentId=?',
+      )
+      .run(page.parentId, now, spaceId, id);
+    // page_reviews rows stay: a retried approval must not recreate this page.
+    this.db.prepare('DELETE FROM page_threads WHERE pageId=?').run(id);
+    this.db.prepare('DELETE FROM page_versions WHERE pageId=?').run(id);
+    this.db
+      .prepare('DELETE FROM pages WHERE id=? AND spaceId=?')
+      .run(id, spaceId);
+    return true;
   }
 }

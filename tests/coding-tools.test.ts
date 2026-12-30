@@ -92,7 +92,8 @@ it.each(['approve', 'deny'] as const)(
   async (decision) => {
     const f = fixture({ permission: true });
     f.store.codingSessions.configure(f.id, true);
-    const tools = await codingTools(f.deps);
+    const allowed = vi.fn();
+    const tools = await codingTools({ ...f.deps, allowed });
     expect(tools.map((tool) => tool.name)).toEqual([
       'delegate_to_coding_agent',
     ]);
@@ -113,6 +114,8 @@ it.each(['approve', 'deny'] as const)(
         optionId: decision === 'approve' ? 'once' : 'deny',
       },
     });
+    // What the owner has allowed can bring in text of others.
+    expect(allowed).toHaveBeenCalledTimes(decision === 'approve' ? 1 : 0);
     expect(f.workspace.resumes.all()).toEqual([]);
     expect(f.store.codingSessions.list(f.id)[0]).toMatchObject({
       status: 'completed',

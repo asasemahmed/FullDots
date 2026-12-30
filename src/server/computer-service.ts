@@ -190,6 +190,10 @@ export class ComputerService {
     this.setup = setup;
     remote?.setUsage(() => this.aliasesInUse());
   }
+  /** For a turn's own instance: the same servers, while the platform's instance looks after them. */
+  useRemote(remote: RemoteComputers | undefined) {
+    this.remote = remote;
+  }
   get remoteComputers() {
     return this.remote;
   }
@@ -554,6 +558,7 @@ export class ComputerService {
             }
           : { where: 'local', own: false },
       permissions: this.workspace.computers.permissions(id),
+      saved: this.workspace.computers.saved(id),
       audit: this.workspace.computers.audit(id),
       limits: this.inputLimits,
     };
@@ -723,7 +728,7 @@ export class ComputerService {
   async permissions(id: string, input: unknown) {
     const patch = computerPermissionsSchema.partial().parse(input);
     if (patch.kind !== undefined) {
-      const current = this.workspace.computers.permissions(id);
+      const current = this.workspace.computers.saved(id);
       if (patch.kind !== (current.kind ?? 'browser')) {
         const state = await this.existing(id);
         if (state && state.status === 'running')
@@ -742,6 +747,7 @@ export class ComputerService {
     await this.audited(id, 'start', 'owner', async () => {
       this.allowed(id, undefined, 'owner');
       const policy = this.workspace.computers.permissions(id);
+      this.workspace.computers.started(id);
       await this.endpoint(
         id,
         await this.supervisor(id, `/computers/${id}/ensure`, {
@@ -752,11 +758,15 @@ export class ComputerService {
     return this.status(id);
   }
   async stop(id: string) {
+    await this.halt(id);
+    return this.status(id);
+  }
+  /** Stops it without a look at it afterwards, for a Dot that is deleted by then. */
+  async halt(id: string) {
     await this.audited(id, 'stop', 'owner', async () => {
       this.requireConfigured(id);
       await this.supervisor(id, `/computers/${id}/stop`, {});
     });
-    return this.status(id);
   }
   async control(id: string, verb: 'take' | 'release') {
     await this.audited(id, verb, 'owner', async () => {

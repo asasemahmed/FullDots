@@ -7,8 +7,12 @@ import {
 } from '../src/server/limits.js';
 import { computerInputSchemas } from '../src/shared/computer-types.js';
 
-it('keeps the original limits when nothing is configured', () => {
+it('lets a Dot work without a limit when nothing is configured', () => {
   expect(readLimits({})).toEqual(defaultLimits);
+  expect(hasTimeLimit(defaultLimits.agentTurnMs)).toBe(false);
+  expect(hasTimeLimit(defaultLimits.taskTimeoutMs)).toBe(false);
+  expect(hasTimeLimit(defaultLimits.delegationTimeoutMs)).toBe(false);
+  expect(defaultLimits.agentMaxSteps).toBe(Infinity);
 });
 
 it('reads generous limits from the environment in seconds and characters', () => {
@@ -46,7 +50,7 @@ it('rejects values beyond what the OpenBot computer accepts, or malformed values
   expect(() => readLimits({ AGENT_TURN_TIMEOUT: '7201' })).toThrow();
   expect(() => readLimits({ TASK_TIMEOUT: '1.5' })).toThrow();
   expect(() => readLimits({ AGENT_MAX_STEPS: '1001' })).toThrow();
-  expect(() => readLimits({ AGENT_MAX_STEPS: '0' })).toThrow();
+  expect(readLimits({ AGENT_MAX_STEPS: '0' }).agentMaxSteps).toBe(Infinity);
   // A zero grace period would leave no time to summarize.
   expect(() => readLimits({ AGENT_TURN_GRACE: '0' })).toThrow();
 });
@@ -80,7 +84,6 @@ it('treats a zero turn or task timeout as no time limit', () => {
   expect(
     hasTimeLimit(readLimits({ AGENT_TURN_TIMEOUT: '7200' }).agentTurnMs),
   ).toBe(true);
-  expect(hasTimeLimit(defaultLimits.agentTurnMs)).toBe(true);
   // Other timeouts still have to be positive, and the shell and file caps are OpenBot's.
   expect(() => readLimits({ COMPUTER_EXEC_MAX_TIMEOUT: '0' })).toThrow();
   expect(() => readLimits({ COMPUTER_REQUEST_TIMEOUT: '0' })).toThrow();

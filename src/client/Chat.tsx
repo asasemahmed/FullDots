@@ -1,10 +1,17 @@
+import { useMessageTimes } from './chat-moments';
 import { z } from 'zod';
 import { PageReviewCard } from './PageReviewCard';
 import { pageReviewSchema, pageReviewTool } from '../shared/page-review';
 import { contextualMessage, type PageContext } from './page-context';
 import { api } from './api';
 import type { Page } from '../server/pages';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+} from 'react';
 import {
   CopilotChatToolCallsView,
   useRenderTool,
@@ -16,15 +23,14 @@ import { FilePlus, Clock3, Zap, Phone, PhoneOff } from 'lucide-react';
 import { ChatTranscript, isInternalVoiceReceipt } from './ChatTranscript';
 import { CodingProgress, useCodingProgress } from './CodingProgress';
 import {
-  ComputerAutoOpen,
+  addressedTo,
   approvalIds,
   handoffIds,
-  isActivityTool,
-  hasResultCard,
-  isComputerTool,
+  pressedOn,
   toolResults,
   type PaneItem,
 } from './chat-turns';
+import type { SetUpStart } from '../shared/managing';
 import type {
   Approval,
   CallReceipt,
@@ -32,8 +38,9 @@ import type {
   Dot,
   Handoff,
 } from '../shared/types';
-import { Mascot, dotLook } from './Mascot';
+import { Mascot, dotLook, dotPalette } from './Mascot';
 import { activityText, turnActivity } from './turn-activity';
+import { ChatSkeleton, WorkingLine } from './thinking/Thinking';
 import { useVoice } from './useVoice';
 import { CallView } from './CallView';
 import {
@@ -46,19 +53,50 @@ import { useTeamChat } from './teams/useTeamChat';
 import { Composer } from './composer/Composer';
 import { DotNotesButton } from './DotNotes';
 import { useAutoAttach } from './live-attach';
+import { useShown } from './pages/shown';
 import { pollInterval } from './live-refresh';
 import { useLiveEvent, useLiveStatus } from './useLiveEvents';
 import { takeOverHere } from './computer-panel/take-over';
 import type { Message } from '@ag-ui/core';
 import { useMessageActions } from './message-actions/useMessageActions';
-import { retryMessage } from './message-actions/retries';
-import { branchDraft } from './message-actions/branch-drafts';
+import { ownerText, retryMessage, retryOf } from './message-actions/retries';
+import {
+  chatDraft,
+  chatFiles,
+  forgetUnsent,
+  keepDraft,
+  keepFiles,
+  keepUnsent,
+  returnDraft,
+  returnUnsent,
+} from './chat-drafts';
+import { attachToMessage } from '../shared/attachments';
+import { useAttachments } from './attachments/useAttachments';
+import { queueMessage, type AnsweredReply } from './queue/queued-messages';
+import { useQueue } from './queue/useQueue';
+import { useBookmark } from './bookmark/useBookmark';
+import { ChatSummaryNote } from './summary/ChatSummaryNote';
+import { IMPORT_SOURCE_NAMES, importedFrom } from '../shared/chat-import';
+import { mentionPlan } from './room/mentions';
 import { LanesContext, useLanes } from './lanes/useLanes';
+import {
+  AssumptionsContext,
+  useAssumptions,
+} from './assumptions/useAssumptions';
+import { useReceipts } from './receipt/useReceipts';
 import { StopEverything } from './lanes/StopEverything';
+import { answerBody } from './ApprovalCard';
+import { TemporaryNote } from './dots/TemporaryNote';
 import { isOwnAgentError } from './lanes/lane-model';
-import { isLaneTool } from '../shared/lanes';
+import { answerTo, openReply, type Answering } from './reply-parts/answering';
+import { LiveComputer } from './live-computer/LiveComputer';
+import { laneWork, screenWork } from './live-computer/live-work';
 // These tools draw no UI of their own, so their arguments are not inspected.
 const anyArguments = z.looseObject({});
+/** How often a chat whose connection broke during a turn tries to come back. */
+const RECONNECT_MS = 3000;
+/** The code CopilotKit reports when a conversation could not be loaded. */
+const CONNECT_FAILED = 'agent_connect_failed';
 export function Chat({
   thread,
   dot,
@@ -72,8 +110,11 @@ export function Chat({
   onTrigger,
   onComputer,
   onOpenItem,
+  openerOf,
   dots,
   onOpenThread,
+  onShow,
+  onDeleteDot,
 }: {
   thread: Conversation;
   dot: Dot;
@@ -88,11 +129,17 @@ export function Chat({
   onSchedule: () => void;
   /** Adds a webhook or poll trigger that starts work in this conversation. */
   onTrigger?: () => void;
-  onComputer?: () => void;
+  /** Opens the computer page: this Dot's, or a teammate's with its own chat. */
+  onComputer?: (dotId?: string, threadId?: string) => void;
   /** Shows a file or page a Dot saved beside the chat. */
   onOpenItem?: (item: PaneItem) => void;
+  /** Opens a team or a Dot that was set up here; undefined once it is gone. */
+  openerOf?: (start: SetUpStart) => (() => void) | undefined;
   /** Opens another conversation: a branch made from this one. */
   onOpenThread?: (id: string) => void;
+  /** Brings this chat back from behind another page. */
+  onShow?: () => void;
+  onDeleteDot?: () => void;
 }) {
   const { agent, isReady } = useAgent({
     agentId: `chat-${thread.id}`,
@@ -142,8 +189,24 @@ export function Chat({
       active = false;
     };
   }, [thread.id, contextAttempt]);
-  // Edit and resend opens a branch with the edited text already in the composer.
-  const [draft, setDraft] = useState(() => branchDraft(thread.id) ?? '');
+  // Opening another chat or the inbox removes this component; the draft waits for it to come back.
+  const [draft, showDraft] = useState(() => chatDraft(thread.id));
+  const setDraft = (text: string) => {
+    keepDraft(thread.id, text);
+    showDraft(text);
+  };
+  const attachments = useAttachments({
+    dotId: dot.id,
+    initial: chatFiles(thread.id),
+    onChange: (files) => keepFiles(thread.id, files),
+  });
+  const open = useRef(true);
+  useEffect(() => {
+    open.current = true;
+    return () => {
+      open.current = false;
+    };
+  }, []);
   const [error, setError] = useState('');
   const [loaded, setLoaded] = useState(false);
   const [running, setRunning] = useState(false);
@@ -151,21 +214,48 @@ export function Chat({
   const sent = useRef(false);
   const bottom = useRef<HTMLDivElement>(null);
   const followOutput = useRef(true);
-  const autoOpen = useRef(new ComputerAutoOpen());
   // The reason a turn failed, as the server reported it (for example "401 API key expired.").
   const runError = useRef('');
+  /** The owner ended this turn, so a missing reply is not a problem to report. */
+  const stopped = useRef(false);
+  const stopTurn = () => {
+    stopped.current = true;
+    copilotkit.stopAgent({ agent });
+  };
+  const connection = useRef({ attempt: 0, failed: false });
+  /** A turn began here and has not said that it is over. */
+  const unfinishedRun = useRef(false);
+  /** The line to the server broke during a turn, which goes on there. */
+  const [cutOff, setCutOff] = useState(false);
   useEffect(() => {
     const subscription = copilotkit.subscribe({
       // Lanes connect agents of their own; their errors are not this chat's.
       onError: (event) => {
-        if (isOwnAgentError(event, agent.agentId))
-          setError(event.error.message);
+        if (!isOwnAgentError(event, agent.agentId)) return;
+        if (event.code === CONNECT_FAILED) connection.current.failed = true;
+        setError(
+          runError.current
+            ? turnErrorMessage(runError.current)
+            : /failed to fetch|networkerror/i.test(event.error.message)
+              ? 'FullDots cannot be reached. A reply that was being written goes on there.'
+              : event.error.message,
+        );
       },
     });
     const events = agent.subscribe({
+      // Connecting plays all stored turns again: an error counts only until a later turn begins.
+      onRunStartedEvent: () => {
+        runError.current = '';
+        unfinishedRun.current = true;
+        setError('');
+      },
+      onRunFinishedEvent: () => {
+        unfinishedRun.current = false;
+      },
       onRunErrorEvent: ({ event }) => {
+        unfinishedRun.current = false;
         runError.current = event.message;
-        setError(event.message);
+        setError(turnErrorMessage(event.message));
       },
     });
     return () => {
@@ -173,11 +263,32 @@ export function Chat({
       events.unsubscribe();
     };
   }, [agent, copilotkit]);
+  /**
+   * Loads the server's copy of the conversation. A failed connection does not reject, it only reports
+   * an error, so what was on screen is put back then. After a good one, a message whose turn failed
+   * and that the server never got goes back into the message box instead of disappearing.
+   */
+  const connect = async (shown: Message[] = []) => {
+    const attempt = ++connection.current.attempt;
+    connection.current.failed = false;
+    await copilotkit.connectAgent({ agent });
+    // A newer connection took over; it does the rest.
+    if (attempt !== connection.current.attempt) return;
+    if (connection.current.failed) {
+      if (!agent.messages.length) agent.setMessages(shown);
+      return;
+    }
+    const text = returnUnsent(thread.id, agent.messages);
+    if (text === undefined) return;
+    showDraft(text);
+    attachments.set(chatFiles(thread.id));
+    // The error was about that message, which is not in the transcript any more.
+    setError('');
+  };
   useEffect(() => {
     if (!isReady) return;
     let active = true;
-    void copilotkit
-      .connectAgent({ agent })
+    void connect()
       .then(() => {
         if (active) setLoaded(true);
       })
@@ -194,8 +305,9 @@ export function Chat({
   // Connecting replays the whole stored conversation, so start from an empty list
   // instead of appending the replayed text to the messages already on screen.
   const reconnect = () => {
+    const shown = agent.messages;
     agent.setMessages([]);
-    return copilotkit.connectAgent({ agent });
+    return connect(shown);
   };
   // A turn this page did not start (a resume, a schedule, another tab) streams in as it starts.
   const live = useLiveStatus();
@@ -206,21 +318,39 @@ export function Chat({
     running,
     reconnect,
   });
+  /** A message can go to the Dot right now. */
+  const idle =
+    loaded &&
+    contextReady &&
+    !paused &&
+    !running &&
+    !room.threadBusy &&
+    !room.dispatching;
   /** Runs the agent on the messages as they are: a new message, or the kept one after a refusal. */
   const runTurn = async () => {
+    queue.hold(false);
     setError('');
     runError.current = '';
+    stopped.current = false;
+    unfinishedRun.current = false;
     setRunning(true);
     followOutput.current = true;
-    autoOpen.current.beginTurn(agent.messages);
     attach.beginLocalRun();
+    const asked = agent.messages.findLast((message) => message.role === 'user');
     try {
       const result = await copilotkit.runAgent({ agent });
-      if (!result.newMessages.some((message) => message.role === 'assistant'))
+      if (
+        !(stopped.current && !runError.current) &&
+        !result.newMessages.some((message) => message.role === 'assistant')
+      )
         // Keep the server's reason when it sent one; it is more useful than a generic line.
         throw new Error(turnErrorMessage(runError.current));
+      forgetUnsent(thread.id);
       onSaved();
     } catch (e) {
+      // It may or may not have reached the server; the next connection tells.
+      if (typeof asked?.content === 'string')
+        keepUnsent(thread.id, { id: asked.id, text: ownerText(asked.content) });
       setError(
         e instanceof Error
           ? e.message
@@ -228,39 +358,106 @@ export function Chat({
       );
     } finally {
       attach.endLocalRun();
-      autoOpen.current.endTurn();
       setRunning(false);
+      if (unfinishedRun.current && !stopped.current) {
+        attach.forgetOwnRuns();
+        setError('');
+        setCutOff(true);
+      }
     }
   };
-  const send = async (text: string) => {
-    if (!text.trim() || running || !loaded || !contextReady || paused) return;
-    if (room.threadBusy || room.dispatching) return;
+  useEffect(() => {
+    if (!cutOff) return;
+    let timer: ReturnType<typeof setTimeout>;
+    const again = async () => {
+      await reconnect().catch(() => (connection.current.failed = true));
+      if (!connection.current.failed) return setCutOff(false);
+      timer = setTimeout(again, RECONNECT_MS);
+    };
+    timer = setTimeout(again, 500);
+    return () => clearTimeout(timer);
+  }, [cutOff]);
+  /**
+   * `typed` is the message box, `first` the first message of a new chat, which never was in it, and
+   * `queued` text that waited for a turn to end: the files in the box now are not part of that.
+   * `reply` is the one that it answers by a click.
+   */
+  const send = async (
+    text: string,
+    from: 'typed' | 'first' | 'queued' = 'typed',
+    reply?: AnsweredReply,
+  ) => {
+    const giveBackText = () => showDraft(returnDraft(thread.id, text));
+    let files = from === 'queued' ? [] : attachments.files;
+    if (!text.trim() && !files.length) return;
+    if (!idle || attachments.uploading) {
+      if (from === 'queued') giveBackText();
+      return;
+    }
+    if (from === 'typed') setDraft('');
+    let message = text;
+    if (files.length) {
+      const stored = await attachments.upload(thread.id);
+      // Refused, or the owner went to another chat meanwhile: the message waits in its box.
+      if (!stored || !open.current) {
+        giveBackText();
+        return;
+      }
+      files = chatFiles(thread.id);
+      message = attachToMessage(text, stored);
+      attachments.set([]);
+    }
+    const giveBack = () => {
+      giveBackText();
+      if (files.length) attachments.set(files);
+    };
+    if (reply) {
+      // Something was written after the question while this answer waited.
+      if (reply.id !== asking) return giveBackText();
+      // It goes to the Dot that asked. A name with an @ in it is the Dot's word and calls nobody.
+      const content = contextualMessage(text, pageContext);
+      if (!reply.dotId) return ask(content, { pressed: reply.id });
+      setAnswered({ to: reply.id, text });
+      if ((await room.answer(content, reply.dotId, reply.id)) === 'failed')
+        setAnswered(undefined);
+      return;
+    }
     // A Direct team chat sends the message to every member instead of the lead.
     if (teamChat.direct) {
-      setDraft('');
-      if (!(await teamChat.dispatch(text))) setDraft(text);
+      if (!(await teamChat.dispatch(message))) giveBack();
       return;
     }
     // A message that mentions other Dots goes to them, one turn each, after the owner's confirm.
-    setDraft('');
-    const routed = await room.send(text, contextualMessage(text, pageContext));
-    if (routed === 'cancelled') setDraft(text);
+    const content = contextualMessage(message, pageContext);
+    const routed = await room.send(text, content);
+    if (routed === 'cancelled') giveBack();
     if (routed !== 'host') return;
+    await ask(content);
+  };
+  /** Adds the owner's message for the Dot of this chat and runs its turn. */
+  const ask = async (content: string, metadata?: { pressed: string }) => {
+    const id = crypto.randomUUID();
+    stamp(id);
     agent.addMessage({
-      id: crypto.randomUUID(),
+      id,
       role: 'user',
-      content: contextualMessage(text, pageContext),
+      content,
+      ...(metadata ? { metadata } : {}),
     });
-    setDraft('');
     await runTurn();
   };
+  /** An answer on its way to a guest of this chat, until the server has it. */
+  const [answered, setAnswered] = useState<{ to: string; text: string }>();
   useEffect(() => {
-    if (loaded && contextReady && !paused && initialPrompt && !sent.current) {
+    // Also wait for a turn already running here: send() would drop the message.
+    if (!idle) return;
+    // Empty when the first message is only files, which wait in this chat's message box.
+    if (initialPrompt !== undefined && !sent.current) {
       sent.current = true;
       onConsumed();
-      void send(initialPrompt);
+      void send(initialPrompt, 'first');
     }
-  }, [loaded, contextReady, paused, initialPrompt]);
+  }, [idle, initialPrompt]);
   useEffect(() => {
     followOutput.current = true;
     bottom.current?.scrollIntoView({ behavior: 'instant', block: 'end' });
@@ -272,24 +469,21 @@ export function Chat({
   const growth = `${lastMessage?.id}:${
     typeof lastMessage?.content === 'string' ? lastMessage.content.length : 0
   }:${lastMessage?.role === 'assistant' ? (lastMessage.toolCalls?.length ?? 0) : 0}:${agent.messages.length}`;
-  useEffect(() => {
-    if (followOutput.current)
-      bottom.current?.scrollIntoView({ behavior: 'instant', block: 'end' });
-  }, [growth]);
-  // Open the computer panel the first time a turn starts using the computer.
-  const computerCallCount = agent.messages.reduce(
-    (total, message) =>
-      total +
-      (message.role === 'assistant'
-        ? (message.toolCalls?.filter((call) =>
-            isComputerTool(call.function.name),
-          ).length ?? 0)
-        : 0),
-    0,
+  // What the turn did comes after its reply, and makes the chat longer once more.
+  const receipts = useReceipts(
+    thread.id,
+    running
+      ? ''
+      : (agent.messages.findLast((message) => message.role === 'assistant')
+          ?.id ?? ''),
   );
-  useEffect(() => {
-    if (onComputer && autoOpen.current.shouldOpen(agent.messages)) onComputer();
-  }, [computerCallCount, running, agent, onComputer]);
+  // Behind another page nothing scrolls: what was written meanwhile is caught up with here.
+  const shown = useShown();
+  const follow = () => {
+    if (shown && followOutput.current)
+      bottom.current?.scrollIntoView({ behavior: 'instant', block: 'end' });
+  };
+  useEffect(follow, [growth, shown, receipts]);
   useEffect(() => {
     if (paused && voice.status !== 'idle') void voice.end();
   }, [paused]);
@@ -298,6 +492,8 @@ export function Chat({
   const [approvals, setApprovals] = useState<Map<string, Approval>>(
     () => new Map(),
   );
+  // A card gets its fields and buttons only with its approval, which makes the chat longer.
+  useEffect(follow, [approvals.size]);
   const askedIds = approvalIds(toolResults(agent.messages));
   const idsKey = askedIds.join(',');
   const refreshApprovals = useCallback(async () => {
@@ -323,6 +519,20 @@ export function Chat({
     );
     return () => clearInterval(timer);
   }, [idsKey, waitingOnOwner, refreshApprovals, live]);
+  // The owner's answers to the guesses shown under finished work.
+  const assumptions = useAssumptions(
+    thread.id,
+    agent.messages
+      .flatMap((message) =>
+        message.role === 'assistant' ? (message.toolCalls ?? []) : [],
+      )
+      .filter((call) => call.function.name === 'list_assumptions')
+      .map((call) => call.id)
+      .join(),
+    dot.id,
+    (id) => dots?.find((item) => item.id === id)?.name,
+  );
+  const [times, stamp] = useMessageTimes(thread.id);
   useLiveEvent('approval.changed', (event) => {
     if (idsKey && event.threadId === thread.id) void refreshApprovals();
   });
@@ -330,12 +540,14 @@ export function Chat({
     id: string,
     decision: 'approve' | 'deny',
     note?: string,
+    leaveOut?: readonly string[],
   ) => {
     try {
-      await api(`/approvals/${id}`, 'POST', {
-        decision,
-        ...(note ? { note } : {}),
-      });
+      await api(
+        `/approvals/${id}`,
+        'POST',
+        answerBody(decision, note, leaveOut),
+      );
       // The server resumes the Dot in this conversation; reconnecting streams that turn live.
       // With the live feed open, its turn.started attaches instead.
       if (live !== 'open') {
@@ -396,12 +608,55 @@ export function Chat({
   });
   const busy = busyKind(error);
   const busyWithOther = !!busy;
+  /** Ends the turn in this chat, also one that another page or a schedule started. */
+  const stop = async () => {
+    if (running) stopTurn();
+    else
+      try {
+        await room.stopThread();
+      } catch (e) {
+        setError(e instanceof Error ? e.message : 'Could not stop the turn.');
+      }
+  };
+  // What the owner writes while a turn runs waits here and is sent when it ends.
+  const queue = useQueue({
+    threadId: thread.id,
+    dotName: room.runningName || dot.name,
+    // A chat opened during a turn finishes connecting when that turn ends.
+    working: running || !!attach.remoteRunId || room.threadBusy || !loaded,
+    free:
+      idle &&
+      !attach.remoteRunId &&
+      !attachments.uploading &&
+      // The first message of a new chat goes first, and a question about adding a Dot is open.
+      (initialPrompt === undefined || sent.current) &&
+      !room.dialog,
+    paused,
+    failed: !!error || !!room.error,
+    waitingOnOwner,
+    resuming: [...approvals.values()].some(
+      (row) => row.decidedAt !== null && Date.now() - row.decidedAt < 10_000,
+    ),
+    mentions: (text) =>
+      mentionPlan(text, dots ?? [], dot.id, []).targets.length > 0,
+    deliver: (text, reply) => send(text, 'queued', reply),
+    stop,
+    onEdit: (text) => showDraft(returnDraft(thread.id, text)),
+    focusBox: () => actions.composerRef.current?.focus(),
+  });
+  /** Not now, but the message can wait for the turn to end. Files cannot: they stay in the box. */
+  const canQueue =
+    !idle &&
+    !paused &&
+    !contextError &&
+    !queue.full &&
+    !attachments.files.length;
   // Stops the other turn, then sends the kept message once the Dot is free.
   const stopBackground = async () => {
     try {
       // In a group chat the other turn may be another Dot's, in this very chat.
-      if (busy === 'thread') await room.stopThread();
-      else await api(`/dots/${dot.id}/turn/stop`, 'POST', {});
+      if (busy === 'thread') await room.stopThread(true);
+      else await api(`/dots/${dot.id}/turn/stop`, 'POST', { goOnLater: true });
       setError('');
       setTimeout(() => void runTurn(), 800);
     } catch (e) {
@@ -436,34 +691,77 @@ export function Chat({
     { name: 'request_handoff', parameters: anyArguments, render: () => null },
     [],
   );
-  // This page's own turn, or one it attached to.
-  const working = running || !!attach.remoteRunId;
-  // A turn this page streams shows what it is doing; one it only attached to reads as thinking.
-  const activity = running
-    ? turnActivity(agent.messages)
-    : { kind: 'thinking' as const };
+  // This page's own turn, one it attached to, or the one that ran when the chat was opened: the first
+  // connection ends with that turn.
+  const working =
+    running || !!attach.remoteRunId || (!loaded && room.serverBusy);
+  const activity = turnActivity(agent.messages);
+  // The small window of a screen: this turn's own, else a teammate's.
+  const [hiddenScreen, setHiddenScreen] = useState<string>();
+  const shownLane = useRef<string>(undefined);
+  const teammateScreen = laneWork(lanes.value.lanes, shownLane.current);
+  shownLane.current = teammateScreen?.key;
+  const screen =
+    (working
+      ? screenWork(agent.messages, room.runningDotId ?? dot.id)
+      : undefined) ?? teammateScreen;
   const workingName = (!running && room.runningName) || dot.name;
+  const importSource = agent.messages
+    .map((message) => importedFrom(message.id))
+    .find(Boolean);
   const visible = agent.messages.filter(
     (message) =>
       !isInternalVoiceReceipt(message) &&
-      ['user', 'assistant'].includes(message.role) &&
+      ['user', 'assistant', 'reasoning'].includes(message.role) &&
       ((typeof message.content === 'string' && message.content.trim()) ||
-        (message.role === 'assistant' &&
-          message.toolCalls?.some(
-            (call) =>
-              isActivityTool(call.function.name) ||
-              isLaneTool(call.function.name) ||
-              call.function.name === 'request_approval' ||
-              call.function.name === 'request_handoff' ||
-              hasResultCard(call.function.name) ||
-              call.function.name === pageReviewTool.name,
-          ))),
+        (message.role === 'assistant' && !!message.toolCalls?.length)),
   );
   // Retry sends the owner's message again as a new turn; the earlier answer stays (folded).
   const retry = (message: Message) => {
     if (working || !loaded || !contextReady || paused) return;
-    agent.addMessage(retryMessage(message, crypto.randomUUID()));
+    // In a group chat it was for one Dot, which may not be the host of the chat.
+    const to = addressedTo(message);
+    if (to && typeof message.content === 'string')
+      return room.askAgain(
+        message.content,
+        to,
+        retryOf(message) ?? message.id,
+        pressedOn(message),
+      );
+    const id = crypto.randomUUID();
+    stamp(id);
+    agent.addMessage(retryMessage(message, id));
     void runTurn();
+  };
+  // A question in a reply is answered by a click while nothing was written after it.
+  const asking = openReply(visible);
+  const answering = (messageId: string, reply: string): Answering => {
+    const answer =
+      queue.items.find((item) => item.reply?.id === messageId)?.text ??
+      answerTo(agent.messages, messageId) ??
+      (answered?.to === messageId ? answered.text : undefined);
+    const writer = room.writerOf(messageId);
+    return {
+      messageId,
+      reply,
+      // A Direct team chat has no single Dot that takes an answer.
+      state:
+        messageId !== asking || teamChat.direct || writer === null
+          ? 'past'
+          : working || !loaded || !writer
+            ? 'soon'
+            : 'open',
+      ...(answer === undefined ? {} : { answer }),
+      send: (text) => {
+        const to = {
+          id: messageId,
+          ...(writer && writer !== dot.id ? { dotId: writer } : {}),
+        };
+        if (!idle || attachments.uploading) return queue.enqueue(text, to);
+        void send(text, 'queued', to);
+        return true;
+      },
+    };
   };
   const actions = useMessageActions({
     threadId: thread.id,
@@ -481,8 +779,18 @@ export function Chat({
     onOpenThread,
     onError: setError,
   });
-  return (
-    <div className="live-chat">
+  const bookmark = useBookmark({
+    threadId: thread.id,
+    dotName: dot.name,
+    hasMessages: visible.length > 0,
+    onError: setError,
+    focusBox: () => actions.composerRef.current?.focus(),
+  });
+  const chat = (
+    <div
+      className="live-chat"
+      style={{ '--chat-tint': dotPalette(dot).dark } as CSSProperties}
+    >
       <header className="chat-persona">
         <Mascot
           identity={dot.id}
@@ -504,7 +812,9 @@ export function Chat({
           <span>
             {paused
               ? dot.paused
-                ? 'Paused. Resume it from its menu in the sidebar.'
+                ? dot.temporary?.endedAt
+                  ? 'Its job is over'
+                  : 'Paused. Resume it from its menu in the sidebar.'
                 : 'Paused'
               : working
                 ? activityText(activity)
@@ -548,6 +858,7 @@ export function Chat({
           >
             <Clock3 size={18} />
           </button>
+          {bookmark.button}
           <DotNotesButton dot={dot} />
           {onTrigger && (
             <button
@@ -583,6 +894,12 @@ export function Chat({
         </div>
       </header>
       {teamChat.banner}
+      {importSource && (
+        <p className="imported-note">
+          Imported from {IMPORT_SOURCE_NAMES[importSource]}. {dot.name} did not
+          write the earlier replies and takes them as a record.
+        </p>
+      )}
       {pageContext && (
         <div className="page-chat-context">
           Working on{' '}
@@ -592,6 +909,8 @@ export function Chat({
         </div>
       )}
       {actions.pinnedBar}
+      {bookmark.bar}
+      <ChatSummaryNote threadId={thread.id} dotName={dot.name} />
       <div
         className="chat-transcript"
         onScroll={(event) => {
@@ -601,7 +920,11 @@ export function Chat({
             160;
         }}
       >
-        {!visible.length && (
+        {!visible.length &&
+          !loaded &&
+          !error &&
+          initialPrompt === undefined && <ChatSkeleton />}
+        {!visible.length && (loaded || initialPrompt !== undefined) && (
           <div className="chat-welcome">
             <span className="eyebrow">A LITTLE SPACE TO THINK</span>
             <h1>What’s on your mind?</h1>
@@ -611,47 +934,74 @@ export function Chat({
             </p>
           </div>
         )}
+        {dot.temporary?.endedAt && (
+          <TemporaryNote dot={dot} onDelete={onDeleteDot} onChanged={onSaved} />
+        )}
+        {paused &&
+          (initialPrompt || attachments.files.length > 0) &&
+          initialPrompt !== undefined && (
+            <p className="notice" role="status">
+              Paused. Your message is waiting and will be sent from this chat
+              once work resumes{initialPrompt ? `: “${initialPrompt}”` : '.'}
+            </p>
+          )}
         <LanesContext.Provider value={lanes.value}>
-          <ChatTranscript
-            messages={visible}
-            calls={calls}
-            allMessages={agent.messages}
-            running={running}
-            dotName={dot.name}
-            onViewComputer={onComputer}
-            onOpenItem={onOpenItem}
-            onTakeOver={
-              onComputer
-                ? () => takeOverHere({ dotId: dot.id, open: onComputer })
-                : undefined
-            }
-            approvals={approvals}
-            onDecide={decide}
-            group={room.group}
-            bubbleActions={actions.bubbleActions}
-            renderTools={(message) => (
-              <CopilotChatToolCallsView
-                message={message}
-                messages={agent.messages}
-              />
-            )}
-          />
+          <AssumptionsContext.Provider value={assumptions}>
+            <ChatTranscript
+              messages={visible}
+              calls={calls}
+              receipts={receipts}
+              times={times}
+              allMessages={agent.messages}
+              running={working}
+              dotName={dot.name}
+              onViewComputer={
+                onComputer &&
+                (() =>
+                  screen && screen.key === hiddenScreen
+                    ? setHiddenScreen(undefined)
+                    : onComputer())
+              }
+              onOpenItem={onOpenItem}
+              openerOf={openerOf}
+              onGrow={follow}
+              onTakeOver={
+                onComputer
+                  ? () =>
+                      takeOverHere({ dotId: dot.id, open: () => onComputer() })
+                  : undefined
+              }
+              approvals={approvals}
+              onDecide={decide}
+              onTry={(text) => queueMessage(thread.id, text)}
+              answering={answering}
+              group={room.group}
+              bubbleActions={actions.bubbleActions}
+              renderTools={(message) => (
+                <CopilotChatToolCallsView
+                  message={message}
+                  messages={agent.messages}
+                />
+              )}
+            />
+          </AssumptionsContext.Provider>
           <CodingProgress progress={codingProgress} />
         </LanesContext.Provider>
-        {lanes.announcer}
-        {working && (
-          <div className="thinking">
-            <span />
-            <span />
-            <span />
-            <span>{workingName} is thinking</span>
-          </div>
+        {working && activity.kind !== 'typing' && (
+          <WorkingLine
+            label={
+              activity.kind === 'using-tool'
+                ? activityText(activity)
+                : `${workingName} is thinking`
+            }
+          />
         )}
+        {lanes.announcer}
         <div ref={bottom} />
       </div>
       {contextError && (
         <div className="chat-error" role="alert">
-          {contextError}
+          <span>{contextError}</span>
           <button onClick={() => setContextAttempt((value) => value + 1)}>
             Retry context
           </button>
@@ -659,9 +1009,11 @@ export function Chat({
       )}
       {(error || voice.error) && (
         <div className="chat-error" role="alert">
-          {busy === 'thread'
-            ? threadRunningMessage(room.runningName)
-            : error || voice.error}
+          <span>
+            {busy === 'thread'
+              ? threadRunningMessage(room.runningName)
+              : error || voice.error}
+          </span>
           {error && busyWithOther && (
             <>
               <button onClick={() => void runTurn()} disabled={running}>
@@ -688,9 +1040,11 @@ export function Chat({
       )}
       {room.error && (
         <div className="chat-error" role="alert">
-          {busyKind(room.error) === 'thread'
-            ? threadRunningMessage(room.runningName)
-            : room.error}
+          <span>
+            {busyKind(room.error) === 'thread'
+              ? threadRunningMessage(room.runningName)
+              : room.error}
+          </span>
           {room.hasPending && (
             <>
               <button onClick={room.retry} disabled={room.dispatching}>
@@ -714,34 +1068,64 @@ export function Chat({
         key={voice.status === 'idle' ? 'idle' : 'call'}
         dot={dot}
         voice={voice}
+        onShow={onShow}
       />
+      {queue.list}
       <Composer
         mode="chat"
         label="Message your Dot"
         placeholder={teamChat.placeholder ?? `Message ${dot.name}…`}
         value={draft}
         onChange={setDraft}
-        onSubmit={(text) => void send(text)}
-        canSubmit={
-          !running &&
-          loaded &&
-          contextReady &&
-          !paused &&
-          !room.threadBusy &&
-          !room.dispatching
-        }
+        onSubmit={(text) => {
+          if (idle) void send(text);
+          else if (queue.enqueue(text)) setDraft('');
+        }}
+        canSubmit={idle || canQueue}
         triggers={[room.mentionTrigger]}
-        submitLabel="Send message"
-        running={running}
-        onStop={() => copilotkit.stopAgent({ agent })}
+        submitLabel={idle ? 'Send message' : 'Queue message'}
+        running={working}
+        onStop={() => {
+          queue.hold(true);
+          void stop();
+        }}
         textareaRef={actions.composerRef}
+        attachments={attachments}
         sourceLink
         note={
-          voiceReady
-            ? 'Text and voice, one conversation.'
-            : 'Text is ready. Voice needs separate server configuration.'
+          !idle && !paused && attachments.files.length > 0
+            ? 'Files can be sent when the reply is finished.'
+            : voiceReady
+              ? 'Text and voice, one conversation.'
+              : 'Text is ready. Voice needs separate server configuration.'
         }
       />
+    </div>
+  );
+  // A page's own chat has no computer page to open, and no room for a window.
+  if (!onComputer) return chat;
+  return (
+    <div className="chat-with-screen">
+      {chat}
+      {shown && (
+        <LiveComputer
+          work={screen}
+          dots={dots ?? [dot]}
+          hidden={hiddenScreen}
+          onHide={setHiddenScreen}
+          onOpen={(work) => onComputer(work.dotId, work.threadId)}
+          onTakeOver={(work) =>
+            void takeOverHere({
+              dotId: work.dotId,
+              open: () => onComputer(work.dotId, work.threadId),
+            }).catch((e) =>
+              setError(
+                e instanceof Error ? e.message : 'Could not take control.',
+              ),
+            )
+          }
+        />
+      )}
     </div>
   );
 }

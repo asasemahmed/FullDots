@@ -53,15 +53,26 @@ describe('Update notice', () => {
   });
 
   it('stays out of the way until there is something to do', async () => {
-    for (const status of [
-      'idle',
-      'checking',
-      'current',
-      'downloading',
-    ] as const)
+    for (const status of ['idle', 'checking', 'current'] as const)
       expect((await render(fakeBridge({ status }).bridge)).toJSON()).toBeNull();
     const failed = fakeBridge({ status: 'error', message: 'offline' });
     expect((await render(failed.bridge)).toJSON()).toBeNull();
+  });
+
+  it('shows a download in progress with nothing to press but Hide', async () => {
+    const { bridge, push } = fakeBridge({ status: 'downloading' });
+    const renderer = await render(bridge);
+    expect(text(renderer)).toContain('Downloading an update');
+    await act(async () => push({ status: 'downloading', percent: 34 }));
+    expect(text(renderer)).toContain('Downloading an update: 34%');
+    expect(renderer.root.findAllByProps({ className: 'primary' })).toEqual([]);
+    await act(async () =>
+      renderer.root.findByProps({ 'aria-label': 'Hide' }).props.onClick(),
+    );
+    expect(renderer.toJSON()).toBeNull();
+    // Hiding the download does not hide the restart that follows it.
+    await act(async () => push({ status: 'ready', version: '2.1.0' }));
+    expect(text(renderer)).toContain('FullDots 2.1.0 is ready');
   });
 
   it('offers a restart when an update has been downloaded', async () => {
@@ -119,7 +130,7 @@ describe('Desktop bridge contract', () => {
       idle: { status: 'idle' },
       checking: { status: 'checking' },
       current: { status: 'current' },
-      downloading: { status: 'downloading' },
+      downloading: { status: 'downloading', percent: 34 },
       ready: { status: 'ready', version: '2.1.0' },
       available: {
         status: 'available',

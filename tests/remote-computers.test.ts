@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { EventEmitter } from 'node:events';
 import { PassThrough } from 'node:stream';
 import { DatabaseSync } from 'node:sqlite';
@@ -12,6 +12,8 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { Platform } from '../src/server/platform.js';
+import { Store } from '../src/server/store.js';
 import { WorkspaceStore } from '../src/server/workspace.js';
 import { ComputerService } from '../src/server/computer-service.js';
 import { ComputerError } from '../src/server/computer-errors.js';
@@ -27,9 +29,13 @@ import {
 } from '../src/server/remote-computers.js';
 import { TunnelError, type RemoteTunnel } from '../src/server/remote-tunnel.js';
 import type { SshChild, SshSpawner } from '../src/server/remote-ssh.js';
+import { completion } from './fixtures/model-stream.js';
 import { RemoteSetup, contextTar } from '../src/server/remote-setup.js';
+import { testConnection } from '../src/server/remote-connection.js';
+import { createApp } from '../src/server/app.js';
+import { Runner } from '../src/server/runner.js';
 
-const stores: WorkspaceStore[] = [];
+const stores: { close(): void }[] = [];
 afterEach(() => {
   for (const store of stores.splice(0)) store.close();
 });
@@ -551,6 +557,115 @@ function remoteFixture(options: { local?: boolean } = {}) {
   };
 }
 
+describe('a whole turn of a Dot whose computer is on the owner’s server', () => {
+  afterEach(() => void vi.restoreAllMocks());
+
+  /** Runs one turn in which the model opens a page, and returns every request that was made. */
+  async function turn(options: { local?: boolean; alias?: string | null }) {
+    const f = remoteFixture();
+    const store = new Store(':memory:');
+    stores.push(store);
+    const requests: string[] = [];
+    const prompts: { tools: string[]; text: string }[] = [];
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = new URL(input instanceof Request ? input.url : String(input));
+      if (url.hostname === 'model.invalid') {
+        const body = JSON.parse(
+          input instanceof Request ? await input.text() : String(init?.body),
+        ) as {
+          messages: unknown[];
+          tools?: { function: { name: string } }[];
+        };
+        prompts.push({
+          tools: (body.tools ?? []).map((tool) => tool.function.name),
+          text: JSON.stringify(body.messages),
+        });
+        return prompts.length === 1 &&
+          prompts[0]!.tools.includes('computer_navigate')
+          ? completion(
+              {
+                tool_calls: [
+                  {
+                    index: 0,
+                    id: 'call',
+                    type: 'function',
+                    function: {
+                      name: 'computer_navigate',
+                      arguments: '{"url":"https://example.com/"}',
+                    },
+                  },
+                ],
+              },
+              'tool_calls',
+            )
+          : completion({ role: 'assistant', content: 'Done.' });
+      }
+      requests.push(`${url.port} ${url.pathname}`);
+      if (url.pathname === '/computers')
+        return Response.json({ computers: f.running() });
+      return Response.json({ url: 'https://example.com/', title: 'Example' });
+    });
+    const platform = new Platform(store, f.workspace, {
+      apiKey: 'fixture',
+      model: 'custom-model',
+      baseUrl: 'https://model.invalid/v1',
+      voiceName: 'marin',
+      webSearchProvider: 'disabled',
+      ...(options.local
+        ? {
+            computerSupervisorUrl: 'http://127.0.0.1:4312',
+            computerSupervisorToken: 'local-supervisor-secret',
+            computerToken: 'local-master-secret',
+          }
+        : {}),
+    });
+    platform.computers.setRemote(f.remote);
+    if (options.alias === null) f.store.setDefaults('remote', undefined);
+    else {
+      f.workspace.computers.setServer(f.id, 'my-vps');
+      const tunnel = f.fake('my-vps');
+      readyServer(tunnel, f.store);
+      tunnel.answers.set(`inspect opendots-computer-${f.id}`, {
+        facts: computerFacts(f.id),
+      });
+    }
+    f.workspace.bindThread('thread', f.id, 'Chat');
+    try {
+      await platform.turn(
+        'thread',
+        'Open example.com on your computer.',
+        AbortSignal.timeout(10_000),
+      );
+    } finally {
+      platform.runner.close();
+    }
+    return { f, requests, prompts };
+  }
+
+  it.each([false, true])(
+    'uses the server and never this machine (local supervisor: %s)',
+    async (local) => {
+      const { f, requests, prompts } = await turn({ local });
+      expect(prompts[0]!.tools).toContain('computer_navigate');
+      expect(prompts[0]!.text).toContain('Computer tools are configured,');
+      const bridged = [...f.fake('my-vps').ports.keys()].map(String);
+      expect(requests.some((line) => line.endsWith('/navigate'))).toBe(true);
+      expect(
+        requests.filter((line) => !bridged.includes(line.split(' ')[0]!)),
+      ).toEqual([]);
+    },
+  );
+
+  it('does not fall back to this machine while no server is set', async () => {
+    const { requests, prompts } = await turn({ local: true, alias: null });
+    expect(prompts[0]!.text).toContain('Computer tools are not configured.');
+    expect(
+      prompts[0]!.tools.filter((name) => name.startsWith('computer_')),
+    ).toEqual([]);
+    expect(requests).toEqual([]);
+  });
+});
+
 describe('computers on the owner’s server', () => {
   it('reports the first failing check, in order', async () => {
     const f = remoteFixture();
@@ -873,6 +988,135 @@ describe('computers on the owner’s server', () => {
   });
 });
 
+describe('test connection', () => {
+  /** ssh that prints `config` for -G and, for the login, `stderr` before it ends with `code`. */
+  const ssh = (code: number, stderr = '', config = 'connecttimeout none\n') =>
+    spawner((child, args) => {
+      if (args.includes('-G')) {
+        child.stdout.write(config);
+        child.exit(0);
+        return;
+      }
+      child.stderr.write(stderr);
+      child.exit(code);
+    });
+
+  it('logs in once with the fixed options and runs only true', async () => {
+    const { spawn, calls } = ssh(0);
+    expect(await testConnection('my-vps', {}, spawn)).toEqual({
+      alias: 'my-vps',
+      ok: true,
+      message: 'ssh to my-vps works.',
+    });
+    expect(calls).toHaveLength(2);
+    const { file, args } = calls[1]!;
+    expect(file).toBe('ssh');
+    expect(args.slice(-3)).toEqual(['--', 'my-vps', 'true']);
+    for (const option of [
+      'BatchMode=yes',
+      'StrictHostKeyChecking=yes',
+      'ClearAllForwardings=yes',
+      'ConnectTimeout=10',
+    ])
+      expect(args).toContain(option);
+  });
+
+  it.each([
+    [
+      'ssh: Could not resolve hostname my-vps: Name or service not known',
+      'could not be found',
+    ],
+    [
+      'ssh: connect to host 203.0.113.7 port 22: Connection refused',
+      'nothing accepts ssh on that port',
+    ],
+    [
+      'ssh: connect to host 203.0.113.7 port 22: Connection timed out',
+      'did not answer over ssh',
+    ],
+    [
+      'dots@203.0.113.7: Permission denied (publickey).',
+      'refused the ssh login',
+    ],
+    ['Host key verification failed.', 'does not know the host key'],
+    ['something else', 'ssh to my-vps failed'],
+  ])('says what went wrong: %s', async (stderr, message) => {
+    const result = await testConnection('my-vps', {}, ssh(255, stderr).spawn);
+    expect(result).toMatchObject({ ok: false, command: 'ssh my-vps true' });
+    expect(result.message).toContain(message);
+  });
+
+  it('says so when ssh cannot start', async () => {
+    const result = await testConnection('my-vps', {}, () => {
+      throw new Error('spawn ssh ENOENT');
+    });
+    expect(result.ok).toBe(false);
+    expect(result.message).toContain('could not start ssh');
+  });
+
+  it('stops ssh that never answers', async () => {
+    const { spawn, calls } = spawner((child, args) => {
+      if (args.includes('-G')) child.exit(0);
+    });
+    const result = await testConnection('my-vps', {}, spawn, 20);
+    expect(result.message).toContain('did not answer over ssh');
+    expect(calls[1]!.child.exitCode).not.toBeNull();
+  });
+
+  it('does not log in when the alias forwards ports', async () => {
+    const { spawn, calls } = ssh(0, '', 'localforward 8080 [localhost]:80\n');
+    const result = await testConnection('my-vps', {}, spawn);
+    expect(result.ok).toBe(false);
+    expect(result.message).toContain('forwards ports');
+    expect(calls).toHaveLength(1);
+  });
+
+  it('never starts ssh for a name that could read as an option', async () => {
+    const { spawn, calls } = ssh(0);
+    await expect(testConnection('-oProxyCommand=x', {}, spawn)).rejects.toThrow(
+      'ssh config',
+    );
+    expect(calls).toHaveLength(0);
+  });
+
+  it('tests an alias that is not saved, and saves nothing', async () => {
+    const app = new Store(':memory:');
+    const workspace = new WorkspaceStore(':memory:', 'owner');
+    stores.push(app, workspace);
+    const config = { mode: 'live' as const, baseUrl: 'https://example.com' };
+    const platform = new Platform(app, workspace, {
+      baseUrl: config.baseUrl,
+      voiceName: 'voice',
+    });
+    const store = new RemoteStore(
+      new DatabaseSync(':memory:'),
+      randomBytes(32),
+    );
+    const { spawn, calls } = ssh(0);
+    platform.computers.setRemote(
+      new RemoteComputers({ store, computers: workspace.computers, spawn }),
+    );
+    const server = createApp({
+      store: app,
+      runner: new Runner(app, config),
+      config,
+      platform,
+    });
+    const post = (alias: string) =>
+      server.request('/api/computers/remote/test', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ alias }),
+      });
+    expect(await (await post('new-vps')).json()).toMatchObject({ ok: true });
+    expect(store.servers()).toEqual([]);
+    expect(store.defaults()).toEqual({ where: 'local' });
+    const before = calls.length;
+    expect((await post('-oProxyCommand=x')).status).toBe(400);
+    expect(calls).toHaveLength(before);
+  });
+});
+
 describe('server setup', () => {
   function setupFixture(
     onRun: (args: readonly string[], stdin: string, child: FakeChild) => void,
@@ -1143,9 +1387,9 @@ describe('server setup', () => {
 });
 
 describe('pinned images', () => {
-  it('builds the same tags and OpenBot revision as compose.computers.yml', async () => {
+  it('builds the same tags and OpenBot revision as deployment/computers/compose.yml', async () => {
     const { readFileSync } = await import('node:fs');
-    const compose = readFileSync('compose.computers.yml', 'utf8');
+    const compose = readFileSync('deployment/computers/compose.yml', 'utf8');
     for (const tag of Object.values(REMOTE_IMAGES))
       expect(compose).toContain(tag);
     const { OPENBOT_CONTEXT } =

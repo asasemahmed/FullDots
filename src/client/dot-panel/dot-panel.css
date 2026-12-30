@@ -1,0 +1,289 @@
+/* Everything about the open Dot, beside its chat. */
+.template-app .chat-workspace.split > .result-pane.dot-panel {
+  width: 384px;
+}
+.dot-panel .pane-header {
+  position: sticky;
+  z-index: 2;
+  top: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.dot-panel .pane-header strong {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 13.5px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dot-panel-tools {
+  display: flex;
+  gap: 2px;
+}
+.dot-panel-body {
+  padding: 4px 16px 24px;
+  color: var(--text);
+  font-size: 14px;
+}
+.dot-panel-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 12px 0 8px;
+}
+.dot-panel button.dot-panel-face {
+  position: relative;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.dot-panel button.dot-panel-face:hover:not(:disabled) {
+  background: none;
+}
+.dot-panel-face .mascot {
+  width: 104px;
+  height: 104px;
+}
+.dot-panel-brush {
+  position: absolute;
+  right: 0;
+  bottom: 4px;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--line-1);
+  border-radius: 50%;
+  background: var(--surface-0);
+  color: var(--text-muted);
+}
+.dot-panel-face:hover .dot-panel-brush {
+  color: var(--text);
+}
+.dot-panel-name {
+  width: 100%;
+  padding: 4px 8px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  font-size: 19px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  text-align: center;
+}
+.dot-panel-name:hover {
+  border-color: var(--line-1);
+}
+.dot-panel :is(.dot-panel-name, .dot-panel-role):focus {
+  border-color: var(--text);
+  background: var(--surface-0);
+  outline: none;
+}
+.dot-panel-state {
+  color: var(--text-muted);
+  font-size: 13px;
+  line-height: 20px;
+}
+.dot-panel-state.busy {
+  color: var(--accent);
+}
+.dot-panel-state.needs {
+  color: var(--amber-ink);
+}
+.dot-panel-quick {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  width: 100%;
+  margin-top: 12px;
+}
+.dot-panel-quick button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 12px 4px 8px;
+  border: 1px solid var(--surface-6);
+  border-radius: 12px;
+  background: var(--surface-0);
+  color: var(--text);
+  font-size: 13px;
+  line-height: 20px;
+}
+.dot-panel-quick button:hover {
+  background: var(--surface-3);
+}
+.dot-panel-look {
+  display: grid;
+  gap: 16px;
+  margin-top: 16px;
+}
+.dot-panel .dot-panel-look .dot-look-picker .dlg-label {
+  margin: 0;
+}
+/* The face above shows the choice already. */
+.dot-panel-look .dcp-preview {
+  display: none;
+}
+.dot-panel-group {
+  margin-top: 24px;
+}
+.dot-panel-group h3 {
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0;
+  line-height: 20px;
+}
+.dot-panel-role {
+  display: block;
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--surface-6);
+  border-radius: 12px;
+  background: var(--surface-0);
+  color: var(--text);
+  font: inherit;
+  line-height: 1.5;
+  resize: vertical;
+}
+.dot-panel-hint {
+  display: flex;
+  justify-content: space-between;
+  margin: 4px 0 0;
+  color: var(--text-muted);
+  font-size: 13px;
+  line-height: 20px;
+}
+.dot-panel .is-problem {
+  color: var(--danger);
+}
+.dot-panel-body > .dot-list {
+  margin-top: 16px;
+}
+.dot-panel-body .dot-row {
+  gap: 12px;
+}
+.dot-panel-body .dot-row > .dot-row-title {
+  flex: none;
+}
+.dot-panel-body .dot-row > .dot-select {
+  margin-left: auto;
+}
+.dot-panel button.dot-panel-row {
+  justify-content: flex-start;
+  width: 100%;
+  border-width: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+}
+.dot-panel button.dot-panel-row:first-child {
+  border-radius: 11px 11px 0 0;
+}
+.dot-panel button.dot-panel-row:last-child {
+  border-radius: 0 0 11px 11px;
+}
+.dot-panel button.dot-panel-row:hover {
+  background: var(--surface-1);
+}
+.dot-panel button.dot-panel-row:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: -2px;
+}
+.dot-panel-row > small {
+  flex: 1;
+  min-width: 0;
+  text-align: right;
+}
+.dot-panel-row > svg {
+  flex: none;
+  margin: 0 -4px 0 auto;
+  color: var(--text-faint);
+}
+/* The picker is the value of its row, and its list is as wide as the row. */
+.dot-panel-model {
+  position: relative;
+}
+.dot-panel-model .mp-picker {
+  position: static;
+  flex: 1;
+}
+.dot-panel-model .mp-picker .mp-trigger {
+  gap: 12px;
+  justify-content: flex-end;
+  width: auto;
+  max-width: calc(100% + 8px);
+  height: 32px;
+  margin: 0 -8px 0 auto;
+  padding: 0 4px 0 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+.dot-panel-model .mp-picker .mp-trigger:hover:not(:disabled) {
+  background: var(--surface-3);
+  color: var(--text);
+}
+.dot-panel-model .mp-picker .mp-trigger[aria-expanded='true'] {
+  box-shadow: none;
+}
+.dot-panel-model .mp-picker .mp-trigger:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: 0;
+  box-shadow: none;
+}
+.dot-panel-model .mp-picker .mp-chevron {
+  color: var(--text-faint);
+}
+.dot-panel-model .mp-pop {
+  left: 0;
+}
+/* A warning about the model stands under the name and the value, as in the form. */
+.dot-panel-model:has(.mp-stale) {
+  flex-wrap: wrap;
+  row-gap: 0;
+}
+.dot-panel-model:has(.mp-stale) .mp-picker {
+  display: contents;
+}
+.dot-panel-model:has(.mp-stale) .mp-picker .mp-trigger {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.dot-panel-model .mp-stale {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: 13px;
+  line-height: 20px;
+}
+@media (max-width: 700px) {
+  .template-app .chat-workspace.split > .result-pane.dot-panel {
+    width: 100%;
+  }
+  .dot-panel :is(input, textarea, select) {
+    font-size: 16px;
+  }
+  .dot-panel-body .dot-row {
+    min-height: 48px;
+    padding-block: 4px;
+  }
+  .dot-panel-model .mp-picker .mp-trigger {
+    height: 40px;
+  }
+}
+/* An iPhone zooms in on a field with smaller letters. */
+@supports (-webkit-touch-callout: none) {
+  @media (max-width: 700px) {
+    .dot-panel select.dot-select.dot-select {
+      font-size: 16px;
+    }
+  }
+}

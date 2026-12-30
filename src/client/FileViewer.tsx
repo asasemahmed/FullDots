@@ -14,7 +14,16 @@ import {
   Trash2,
 } from 'lucide-react';
 import { api } from './api';
-import { CSV_ROW_LIMIT, parseCsv, sortRows } from './csv';
+import {
+  CSV_ROW_LIMIT,
+  delimiterOf,
+  isNumber,
+  parseCsv,
+  sortRows,
+  type ParsedCsv,
+} from './csv';
+import { readWorkbook } from './office/sheet';
+import { readWord } from './office/WordPage';
 import { fetchSpaceFile, fileHash, saveBlob } from './space-files-api';
 import { TEXT_KINDS, formatBytes, type SpaceFile } from '../shared/space-files';
 
@@ -72,30 +81,61 @@ function useObjectUrl(blob: Blob | undefined): string | undefined {
   return url;
 }
 
-function CsvTable({ text, tab }: { text: string; tab: boolean }) {
-  const parsed = useMemo(() => parseCsv(text, tab ? '\t' : ','), [text, tab]);
+/** Rows as a table: click a column to sort it, type to keep only the rows that hold the words. */
+function DataTable({ rows, omitted }: ParsedCsv) {
   const [sort, setSort] = useState<{
     column: number;
     direction: 'asc' | 'desc';
   }>();
-  const [header = [], ...body] = useMemo(() => {
-    const [first = [], ...rest] = parsed.rows;
-    return [
-      first,
-      ...(sort ? sortRows(rest, sort.column, sort.direction) : rest),
-    ];
-  }, [parsed, sort]);
-  if (!parsed.rows.length)
-    return <p className="file-empty">This file is empty.</p>;
+  const [query, setQuery] = useState('');
+  const [header = [], ...all] = rows;
+  const body = useMemo(() => {
+    const [, ...rest] = rows;
+    const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+    const found = words.length
+      ? rest.filter((line) => {
+          const text = line.join(' ').toLowerCase();
+          return words.every((word) => text.includes(word));
+        })
+      : rest;
+    return sort ? sortRows(found, sort.column, sort.direction) : found;
+  }, [rows, sort, query]);
+  const numeric = useMemo(
+    () =>
+      header.map((_, column) => {
+        const filled = all
+          .slice(0, 200)
+          .map((line) => line[column]!)
+          .filter((value) => value.trim());
+        return filled.length > 0 && filled.every(isNumber);
+      }),
+    // The header and the lines come from these rows.
+    [rows],
+  );
+  if (!rows.length) return <p className="file-empty">This file is empty.</p>;
   return (
     <>
-      <div className="file-table-wrap">
+      <input
+        type="search"
+        className="file-filter"
+        aria-label="Find rows"
+        placeholder="Find rows…"
+        value={query}
+        onChange={(event) => setQuery(event.target.value)}
+      />
+      <div
+        className="file-table-wrap"
+        tabIndex={0}
+        role="region"
+        aria-label="Table"
+      >
         <table className="file-table">
           <thead>
             <tr>
               {header.map((cell, column) => (
                 <th
                   key={column}
+                  className={numeric[column] ? 'is-number' : undefined}
                   aria-sort={
                     sort?.column === column
                       ? sort.direction === 'asc'
@@ -125,62 +165,203 @@ function CsvTable({ text, tab }: { text: string; tab: boolean }) {
             {body.map((line, index) => (
               <tr key={index}>
                 {line.map((cell, column) => (
-                  <td key={column}>{cell}</td>
+                  <td
+                    key={column}
+                    className={numeric[column] ? 'is-number' : undefined}
+                  >
+                    {cell}
+                  </td>
                 ))}
               </tr>
             ))}
           </tbody>
         </table>
       </div>
-      <p className="file-note">
-        {body.length.toLocaleString()} {body.length === 1 ? 'row' : 'rows'}
-        {parsed.omitted > 0 &&
-          `, and ${parsed.omitted.toLocaleString()} more not shown (the first ${CSV_ROW_LIMIT.toLocaleString()} are). Download the file to see them all.`}
+      <p className="file-note" role="status">
+        {query.trim() ? `${body.length.toLocaleString()} of ` : ''}
+        {all.length.toLocaleString()} {all.length === 1 ? 'row' : 'rows'}
+        {omitted > 0 &&
+          `, and ${omitted.toLocaleString()} more not shown (the first ${CSV_ROW_LIMIT.toLocaleString()} are). Download the file to see them all.`}
       </p>
     </>
   );
 }
 
+function CsvTable({ text, tab }: { text: string; tab: boolean }) {
+  const parsed = useMemo(
+    () => parseCsv(text, tab ? '\t' : delimiterOf(text)),
+    [text, tab],
+  );
+  return <DataTable {...parsed} />;
+}
+
+/** A small row of choices above a preview. */
+function Choices({
+  label,
+  options,
+  value,
+  onChange,
+}: {
+  label: string;
+  options: readonly string[];
+  value: number;
+  onChange: (index: number) => void;
+}) {
+  return (
+    <div className="file-tabs" role="group" aria-label={label}>
+      {options.map((option, index) => (
+        <button
+          key={index}
+          type="button"
+          aria-pressed={index === value}
+          onClick={() => onChange(index)}
+        >
+          {option}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 /**
- * A stored HTML page, shown in a frame that has every sandbox restriction on: no scripts, no forms,
- * no popups and no access to FullDots, its token or its data. The app's own security policy also
- * blocks anything the page tries to load from the network, so it shows as a static page.
+ * A stored HTML page, running live. The server sends it to a sandboxed frame with an origin of its
+ * own (file-previews.ts): its scripts work, but they cannot reach FullDots, its token or its data.
+ * What the page loads from the web stays off until the owner turns it on.
  */
 function HtmlPreview({ file, text }: { file: SpaceFile; text: string }) {
-  const [source, setSource] = useState(false);
-  const page = useMemo(() => new Blob([text], { type: 'text/html' }), [text]);
-  const url = useObjectUrl(source ? undefined : page);
+  const [source, setSource] = useState(0);
+  const [web, setWeb] = useState(false);
+  const [page, setPage] = useState<{ url?: string; error?: string }>({});
+  useEffect(() => {
+    const controller = new AbortController();
+    api<{ url: string }>(
+      `/spaces/${file.spaceId}/files/${file.id}/preview`,
+      'POST',
+      { web },
+      controller.signal,
+    ).then(setPage, (error: unknown) => {
+      if (!controller.signal.aborted)
+        setPage({
+          error:
+            error instanceof Error ? error.message : 'Could not show the page.',
+        });
+    });
+    return () => controller.abort();
+  }, [file.spaceId, file.id, file.sha256, web]);
+  const outside =
+    /(?:src|href)\s*=\s*["']?(?:https:)?\/\/|url\(["']?https:/i.test(text);
   return (
     <>
-      <div className="file-tabs" role="group" aria-label="HTML view">
-        <button
-          type="button"
-          aria-pressed={!source}
-          onClick={() => setSource(false)}
-        >
-          Preview
-        </button>
-        <button
-          type="button"
-          aria-pressed={source}
-          onClick={() => setSource(true)}
-        >
-          Source
-        </button>
+      <div className="file-bar">
+        <Choices
+          label="HTML view"
+          options={['Page', 'Source']}
+          value={source}
+          onChange={setSource}
+        />
+        {outside && !source && (
+          <label className="file-check">
+            <input
+              type="checkbox"
+              checked={web}
+              onChange={(event) => setWeb(event.target.checked)}
+            />
+            Load styles, scripts and pictures from the web
+          </label>
+        )}
       </div>
       {source ? (
         <pre className="file-text">{text}</pre>
-      ) : url ? (
+      ) : page.error ? (
+        <div className="file-state" role="alert">
+          {page.error}
+        </div>
+      ) : (
         <iframe
+          key={page.url}
           className="file-html"
-          sandbox=""
-          src={url}
+          sandbox="allow-scripts"
+          src={page.url}
           title={`${file.name} (preview)`}
         />
-      ) : null}
+      )}
       <p className="file-note">
-        Scripts and outside resources are blocked in the preview.
+        The page runs on its own. It cannot see your chats, files or sign-ins.
       </p>
+    </>
+  );
+}
+
+/** Word and Excel files are read in the browser; nothing is sent anywhere. */
+function useOffice<T>(
+  blob: Blob | undefined,
+  read: (bytes: Uint8Array<ArrayBuffer>) => Promise<T>,
+) {
+  const [result, setResult] = useState<{ value?: T; error?: string }>({});
+  useEffect(() => {
+    if (!blob) return;
+    let active = true;
+    setResult({});
+    blob
+      .arrayBuffer()
+      .then((buffer) => read(new Uint8Array(buffer)))
+      .then(
+        (value) => active && setResult({ value }),
+        (error: unknown) =>
+          active &&
+          setResult({
+            error:
+              error instanceof Error
+                ? error.message
+                : 'Could not read the file.',
+          }),
+      );
+    return () => {
+      active = false;
+    };
+  }, [blob, read]);
+  return result;
+}
+
+function OfficeState({ error }: { error?: string }) {
+  return (
+    <div className="file-state" role={error ? 'alert' : 'status'}>
+      {error ?? 'Opening…'}
+    </div>
+  );
+}
+
+function WordPreview({ blob }: { blob?: Blob }) {
+  const { value, error } = useOffice(blob, readWord);
+  if (value === undefined) return <OfficeState error={error} />;
+  return (
+    <>
+      <article className="file-word">{value}</article>
+      <p className="file-note">
+        Shown without headers, footers and page breaks. Download the file to see
+        it in Word.
+      </p>
+    </>
+  );
+}
+
+function SheetPreview({ blob }: { blob?: Blob }) {
+  const { value: sheets, error } = useOffice(blob, readWorkbook);
+  const [index, setIndex] = useState(0);
+  if (!sheets) return <OfficeState error={error} />;
+  const sheet = sheets[Math.min(index, sheets.length - 1)];
+  if (!sheet) return <p className="file-empty">This file is empty.</p>;
+  return (
+    <>
+      {sheets.length > 1 && (
+        <Choices
+          label="Sheets"
+          options={sheets.map(({ name }) => name)}
+          value={index}
+          onChange={setIndex}
+        />
+      )}
+      <DataTable key={index} rows={sheet.rows} omitted={sheet.omitted} />
     </>
   );
 }
@@ -259,6 +440,10 @@ function Preview({ file, loaded }: { file: SpaceFile; loaded: Loaded }) {
           <img src={url} alt={file.name} />
         </div>
       ) : null;
+    case 'word':
+      return <WordPreview blob={blob} />;
+    case 'sheet':
+      return <SheetPreview blob={blob} />;
     case 'pdf':
       return url ? (
         <iframe className="file-pdf" src={url} title={file.name} />
@@ -273,9 +458,9 @@ function Preview({ file, loaded }: { file: SpaceFile; loaded: Loaded }) {
 }
 
 /**
- * One file of a Space, shown by what it is: a table for CSV, rendered Markdown, text, an image or a
- * PDF. Anything else is a download. The bytes are fetched with the owner token and shown from a
- * blob, so nothing in a stored file ever runs.
+ * One file of a Space, shown by what it is: a table for CSV and Excel, a page for Word, Markdown and
+ * HTML, text, an image or a PDF. Anything else is a download. The bytes are fetched with the owner
+ * token and shown from a blob, so nothing but an HTML page, in its own sandbox, ever runs.
  */
 export function FileViewer({
   file,

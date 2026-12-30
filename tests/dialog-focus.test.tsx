@@ -16,7 +16,7 @@ import {
 import { WorkspaceDialog, type Dialog } from '../src/client/WorkspaceDialog';
 import { TriggerDialog } from '../src/client/TriggerDialog';
 import { TeamBuilder } from '../src/client/teams/TeamBuilder';
-import { DotNotesSheet } from '../src/client/DotNotes';
+import { DotNotesSheet, DotNotesView } from '../src/client/DotNotes';
 import { CommandPalette } from '../src/client/palette/CommandPalette';
 import { AddDotDialog } from '../src/client/room/AddDotDialog';
 import type { Dot, State, WorkspaceState } from '../src/shared/types';
@@ -320,7 +320,7 @@ async function checkDialog(
   const root = await open(render(onClose));
   expect(focusedName(), `${name} starts on`).toBe(expected.start);
   // Walk to the end with Tab, then once more: back to the first control.
-  for (let step = 0; step < 60 && focusedName() !== expected.last; step++)
+  for (let step = 0; step < 90 && focusedName() !== expected.last; step++)
     await press('Tab');
   expect(focusedName(), `${name} last control`).toBe(expected.last);
   await press('Tab');
@@ -366,7 +366,122 @@ describe('each dialog keeps focus inside and gives it back', () => {
     );
   });
 
-  it('Settings, whose hidden tabs stay in the page after the one showing', async () => {
+  describe('the pages of the Dot form', () => {
+    const openDot = async (section?: string) => {
+      const onClose = vi.fn();
+      const root = await open(
+        <WorkspaceDialog
+          dialog={
+            {
+              type: 'dot',
+              dot,
+              spaceId: 's1',
+              ...(section ? { section } : {}),
+            } as Dialog
+          }
+          state={state}
+          workspace={{ ...workspace, dots: [dot] }}
+          onClose={onClose}
+          mutate={async () => true}
+        />,
+      );
+      const click = (id: string) =>
+        act(async () => {
+          const el = doc.getElementById(id)!;
+          el.focus();
+          (el.props.onClick as () => void)();
+        });
+      return { onClose, root, click };
+    };
+
+    it('move the focus to the way back, and back to the row', async () => {
+      const { click } = await openDot();
+      expect(doc.activeElement.id).toBe('entity-name');
+      await click('dot-row-advanced');
+      expect(focusedName()).toBe('Back to Scout');
+      await click('dot-row-agent');
+      expect(focusedName()).toBe('Back to Advanced');
+      await act(async () => (doc.activeElement.props.onClick as () => void)());
+      expect(doc.activeElement.id).toBe('dot-row-agent');
+      await press('Escape');
+      expect(doc.activeElement.id).toBe('dot-row-advanced');
+    });
+
+    it('take Escape one page at a time, and close from the first one', async () => {
+      const { onClose, click } = await openDot();
+      await click('dot-row-asks');
+      await click('dot-row-rules');
+      const event = await press('Escape');
+      expect(event.defaultPrevented).toBe(true);
+      expect(doc.activeElement.id).toBe('dot-row-rules');
+      await press('Escape');
+      expect(doc.activeElement.id).toBe('dot-row-asks');
+      expect(onClose).not.toHaveBeenCalled();
+      await press('Escape');
+      expect(onClose).toHaveBeenCalledTimes(1);
+    });
+
+    it('leave Escape to a list that is open', async () => {
+      const { onClose, click } = await openDot('fallback');
+      expect(focusedName()).toBe('Back to Scout');
+      const isOpen = () =>
+        doc.getElementById('dot-fallback-model')!.props['aria-expanded'];
+      await click('dot-fallback-model');
+      expect(isOpen()).toBe(true);
+      await press('Escape');
+      expect(isOpen()).toBe(false);
+      // Still on the page with the list.
+      expect(doc.getElementById('dot-row-agent')!.focusable).toBe(true);
+      await press('Escape');
+      expect(doc.activeElement.id).toBe('dot-row-advanced');
+      expect(onClose).not.toHaveBeenCalled();
+    });
+
+    it('take Escape as no to the question before Full access', async () => {
+      const { onClose, root, click } = await openDot();
+      await click('dot-row-asks');
+      const full = root.root.find(
+        (node) => node.type === 'input' && node.props.value === 'full',
+      );
+      await act(async () => full.props.onChange({ target: {} }));
+      expect(doc.activeElement.getAttribute('class')).toBe('dp-confirm');
+      await press('Escape');
+      expect(root.root.findAllByProps({ className: 'dp-confirm' })).toEqual([]);
+      expect(doc.activeElement.props.value).toBe('sensitive');
+      // Still on the page with the choices, and the next Escape leaves it.
+      await press('Escape');
+      expect(doc.activeElement.id).toBe('dot-row-asks');
+      expect(onClose).not.toHaveBeenCalled();
+    });
+
+    it('say where more models come from in the open list', async () => {
+      const { onClose, root, click } = await openDot();
+      const says = () =>
+        JSON.stringify(root.toJSON()).includes('Add more in Settings → Models');
+      expect(says()).toBe(false);
+      await click('dot-model');
+      expect(says()).toBe(true);
+      await press('Escape');
+      expect(says()).toBe(false);
+      expect(onClose).not.toHaveBeenCalled();
+    });
+
+    it('keep Tab inside the page in view', async () => {
+      const { click } = await openDot();
+      await click('dot-row-memory');
+      const seen = new Set<string | null | undefined>();
+      for (let step = 0; step < 40; step++) {
+        await press('Tab');
+        seen.add(
+          doc.activeElement.closest('[data-page]')?.getAttribute('data-page'),
+        );
+      }
+      // The header and the footer are on no page.
+      expect([...seen].sort()).toEqual(['memory', undefined]);
+    });
+  });
+
+  it('Settings is a page: it takes no focus and leaves the keys alone', async () => {
     const onClose = vi.fn();
     await open(
       <WorkspaceDialog
@@ -377,18 +492,10 @@ describe('each dialog keeps focus inside and gives it back', () => {
         mutate={async () => true}
       />,
     );
-    // Channels is still loading, so its own tab is the last control showing; the About panel
-    // after it is hidden but its links are still in the page. Tab must not fall into them.
-    const tab = roots[0]!.root.find(
-      (node) => node.props.id === 'settings-tab-channels',
-    );
-    dom.el(tab).focus();
-    await press('Tab');
-    expect(focusedName()).toBe('Close dialog');
-    await press('Tab', true);
-    expect(doc.activeElement.id).toBe('settings-tab-channels');
+    // Still on what opened it.
+    expect(focusedName()).toBe('button');
     await press('Escape');
-    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(onClose).not.toHaveBeenCalled();
   });
 
   it('the trigger dialog', async () => {
@@ -445,6 +552,37 @@ describe('each dialog keeps focus inside and gives it back', () => {
       (onClose) => <DotNotesSheet dot={dot} onClose={onClose} />,
       { start: 'Close notes', first: 'Close notes', last: 'input' },
     );
+  });
+
+  it('the question before a note is cleared takes Escape for itself', async () => {
+    const onClose = vi.fn();
+    const keep = vi.fn();
+    const noop = () => {};
+    await open(
+      <Harness onClose={onClose}>
+        <DotNotesView
+          dot={dot}
+          loaded
+          confirming
+          draft="Lives in Cairo."
+          dirty={false}
+          versions={[]}
+          proposals={false}
+          onDraft={noop}
+          onAskClear={noop}
+          onCancelClear={keep}
+          onClear={noop}
+          onRestore={noop}
+          onProposals={noop}
+        />
+      </Harness>,
+    );
+    doc.activeElement = doc.body
+      .querySelectorAll()
+      .find((el) => el.getAttribute('class') === 'dot-notes-confirm')!;
+    await press('Escape');
+    expect(keep).toHaveBeenCalledOnce();
+    expect(onClose).not.toHaveBeenCalled();
   });
 
   it('the command palette', async () => {

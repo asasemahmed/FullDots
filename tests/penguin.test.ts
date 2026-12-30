@@ -11,6 +11,7 @@ import {
   type PenguinLook,
   type PenguinState,
 } from '../src/client/penguin/engine';
+import { gazeTowards } from '../src/client/penguin/live';
 import { DOT_GEAR, DOT_SPECIES } from '../src/shared/types';
 
 const look = (over: Partial<PenguinLook> = {}): PenguinLook => ({
@@ -152,6 +153,15 @@ describe('penguin states', () => {
       gy: 1,
     });
     expect(poseAt('needs-input', 1, { gaze: [-3, 0] }).gx).toBeGreaterThan(0);
+  });
+
+  it('looks towards the pointer, at the same strength from any distance', () => {
+    expect(gazeTowards(0, 0, 25)).toEqual([0, 0]);
+    expect(gazeTowards(900, 0, 25)).toEqual([3.4, 0]);
+    expect(gazeTowards(0, -900, 25)).toEqual([0, -2.8]);
+    // Far away and mostly to the side stays mostly to the side.
+    expect(gazeTowards(-900, 90, 25)[1]).toBeLessThan(0.3);
+    expect(gazeTowards(5, 0, 25)[0]).toBeCloseTo(0.68);
   });
 
   it('blends a change of state from the frame on screen', () => {

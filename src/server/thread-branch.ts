@@ -31,7 +31,10 @@ export const LEFT_IN_SOURCE = JSON.stringify({
   note: 'This request belongs to the chat this branch was made from. It is not answered here.',
 });
 
-/** An approval request or hand-off tool result becomes LEFT_IN_SOURCE; anything else is kept. */
+/** What asks the owner for something: an approval, a hand-off, or a card to choose a connector on. */
+const ASKS = ['pending_approval', 'handoff', 'choose'];
+
+/** The tool result of such a request becomes LEFT_IN_SOURCE; anything else is kept. */
 export function withoutOwnerRequest(content: unknown): unknown {
   if (typeof content !== 'string' || !content.includes('"status"'))
     return content;
@@ -41,7 +44,7 @@ export function withoutOwnerRequest(content: unknown): unknown {
       data &&
       typeof data === 'object' &&
       'status' in data &&
-      (data.status === 'pending_approval' || data.status === 'handoff')
+      ASKS.includes(data.status as string)
     )
       return LEFT_IN_SOURCE;
   } catch {

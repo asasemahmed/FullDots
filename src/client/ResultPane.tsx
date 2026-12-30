@@ -5,75 +5,52 @@ import {
   BookOpen,
   ExternalLink,
   FileText,
-  Monitor,
   X,
 } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import type { Dot, Result, Status } from '../shared/types';
-import { Mascot, dotLook } from './Mascot';
-import { ComputerPanel } from './ComputerPanel';
+import type { Result } from '../shared/types';
 import { FilePane } from './FilePane';
 import { PagePane } from './PagePane';
 import type { PaneItem } from './chat-turns';
+
+/** What stands beside the chat: a file or page opened from it, or what the Dot last read for it. */
 export function ResultPane({
   latest,
-  status,
-  dotState,
-  onClose,
-  dots,
-  defaultDotId,
-  threadId,
   item,
+  onClose,
 }: {
-  dots: Dot[];
-  defaultDotId: string;
-  /** The open conversation, for the computer's Replay tab. */
-  threadId?: string;
-  /** A file or page the owner opened from the chat; it gets its own tab and is shown first. */
+  /** A file or page the owner opened from the chat; it is shown first. */
   item?: PaneItem;
   latest?: Result | null;
-  status?: Status;
-  dotState: string;
   onClose: () => void;
 }) {
-  const [resultTab, setResultTab] = useState<'Brief' | 'Computer' | 'Item'>(
-    item ? 'Item' : 'Computer',
-  );
+  const [tab, setTab] = useState<'Item' | 'Brief'>(item ? 'Item' : 'Brief');
   // Opening another file or page from the chat brings its tab forward.
   useEffect(() => {
-    if (item) setResultTab('Item');
-  }, [item?.type, item?.spaceId, item?.id]);
-  const [computerDotId, setComputerDotId] = useState(defaultDotId);
-  const computerDot =
-    dots.find((dot) => dot.id === computerDotId) ??
-    dots.find((dot) => dot.id === defaultDotId) ??
-    dots[0];
+    if (item) setTab('Item');
+  }, [item]);
   return (
     <aside className="result-pane">
       <div className="pane-header">
         <div className="pane-tabs">
-          <button
-            className={resultTab === 'Brief' ? 'selected' : ''}
-            onClick={() => setResultTab('Brief')}
-          >
-            <BookOpen size={15} />
-            Brief
-          </button>
           {item && (
             <button
-              className={resultTab === 'Item' ? 'selected' : ''}
-              onClick={() => setResultTab('Item')}
+              className={tab === 'Item' ? 'selected' : ''}
+              onClick={() => setTab('Item')}
             >
               <FileText size={15} /> {item.type === 'page' ? 'Page' : 'File'}
             </button>
           )}
-          <button
-            className={resultTab === 'Computer' ? 'selected' : ''}
-            onClick={() => setResultTab('Computer')}
-          >
-            <Monitor size={15} /> {computerDot?.name ?? 'Dot'}’s computer
-          </button>
+          {latest && (
+            <button
+              className={tab === 'Brief' ? 'selected' : ''}
+              onClick={() => setTab('Brief')}
+            >
+              <BookOpen size={15} />
+              Brief
+            </button>
+          )}
         </div>
         <button
           className="icon-button"
@@ -83,28 +60,12 @@ export function ResultPane({
           <X size={16} />
         </button>
       </div>
-      {resultTab === 'Item' && item ? (
+      {tab === 'Item' && item ? (
         item.type === 'page' ? (
           <PagePane spaceId={item.spaceId} pageId={item.id} />
         ) : (
           <FilePane spaceId={item.spaceId} fileId={item.id} />
         )
-      ) : resultTab === 'Computer' ? (
-        <>
-          {computerDot ? (
-            <ComputerPanel
-              key={computerDot.id}
-              dot={computerDot}
-              dots={dots}
-              onSelectDot={setComputerDotId}
-              threadId={threadId}
-            />
-          ) : (
-            <p className="computer-panel">
-              Create a Dot to give it a computer.
-            </p>
-          )}
-        </>
       ) : latest ? (
         <div className="result-content">
           <div className="result-meta">
@@ -197,23 +158,7 @@ export function ResultPane({
             )}
           </section>
         </div>
-      ) : (
-        <div className="pane-empty">
-          <Mascot
-            hero
-            identity={defaultDotId}
-            {...dotLook(dots.find((dot) => dot.id === defaultDotId))}
-            name={dots.find((dot) => dot.id === defaultDotId)?.name}
-            state={dotState}
-          />
-          <h3>A little space for your findings.</h3>
-          <p>
-            {status === 'failed'
-              ? 'Resolve the error and retry to create a research brief.'
-              : 'Your brief and sources will appear here after a successful run.'}
-          </p>
-        </div>
-      )}
+      ) : null}
     </aside>
   );
 }

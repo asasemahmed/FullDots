@@ -79,15 +79,19 @@ export function describeComposioAction(tool: string): string | undefined {
   return `${action} in ${app}`;
 }
 
-function mask(value: unknown, depth = 0): unknown {
+/** The same value with secrets replaced, by their name or by how they look. */
+export function maskComposio(value: unknown, depth = 0): unknown {
   if (depth > 8) return '[truncated]';
   if (typeof value === 'string' && SECRET_VALUE.test(value.trim()))
     return '[hidden]';
-  if (Array.isArray(value)) return value.map((item) => mask(item, depth + 1));
+  if (Array.isArray(value))
+    return value.map((item) => maskComposio(item, depth + 1));
   if (value && typeof value === 'object') {
     const out: Record<string, unknown> = {};
     for (const [key, item] of Object.entries(value))
-      out[key] = SECRET_KEY.test(key) ? '[hidden]' : mask(item, depth + 1);
+      out[key] = SECRET_KEY.test(key)
+        ? '[hidden]'
+        : maskComposio(item, depth + 1);
     return out;
   }
   return value;
@@ -100,5 +104,5 @@ export function composioExact(
 ): string | undefined {
   if (!isComposioTool(tool)) return undefined;
   const { app, action } = composioParts(composioSlug(tool));
-  return `${app} · ${action}\n${JSON.stringify(mask(args))}`;
+  return `${app} · ${action}\n${JSON.stringify(maskComposio(args))}`;
 }

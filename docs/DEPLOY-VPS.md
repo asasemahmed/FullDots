@@ -1,5 +1,7 @@
 # Deploy FullDots on a Linux VPS
 
+[Read this on the website](https://fulldots.asemahmed.com/docs/deploy-vps/)
+
 This guide walks through deploying FullDots for a single owner on a plain Linux virtual private server (VPS) with Docker and Caddy for HTTPS. No platform manager or PaaS is required.
 
 This moves all of FullDots to the server. To keep FullDots on your own machine and move only the Dot computers to a server, see [Dot computers on your own server](REMOTE-COMPUTERS.md).
@@ -204,7 +206,7 @@ docker compose -f compose.yml --profile browser up -d --build
 ### (b) App with Dot computers and SearXNG
 
 ```sh
-docker compose -f compose.yml -f compose.computers.yml -f compose.computers-app.yml --profile search --profile browser --profile build-computers up -d --build
+docker compose -f compose.yml -f deployment/computers/compose.yml -f deployment/computers/compose.app.yml --profile search --profile browser --profile build-computers up -d --build
 ```
 
 The initial build takes several minutes to compile TypeScript, build the client bundle, and download container images.
@@ -214,22 +216,22 @@ The initial build takes several minutes to compile TypeScript, build the client 
 Releases publish the app and page reader images to GitHub Container Registry for `linux/amd64` and `linux/arm64` (see [Use the published images](SETUP.md#use-the-published-images)). To skip building those two, add to `.env`, with the tag you checked out:
 
 ```env
-FULLDOTS_IMAGE=ghcr.io/asasemahmed/fulldots:2.1.0
-FULLDOTS_BROWSER_IMAGE=ghcr.io/asasemahmed/fulldots-browser:2.1.0
+FULLDOTS_IMAGE=ghcr.io/asasemahmed/fulldots:2.16.0
+FULLDOTS_BROWSER_IMAGE=ghcr.io/asasemahmed/fulldots-browser:2.16.0
 ```
 
 For (a), run `docker compose -f compose.yml --profile browser pull`, then the command from (a) without `--build`. For (b), the Dot computer images are not published and are still built here, so pull the two images and build only the computer services:
 
 ```sh
-docker compose -f compose.yml -f compose.computers.yml -f compose.computers-app.yml --profile search --profile browser --profile build-computers pull app browser searxng
+docker compose -f compose.yml -f deployment/computers/compose.yml -f deployment/computers/compose.app.yml --profile search --profile browser --profile build-computers pull app browser searxng
 ```
 
 ```sh
-docker compose -f compose.yml -f compose.computers.yml -f compose.computers-app.yml --profile search --profile browser --profile build-computers build computer-image computer-desktop-image computer-supervisor
+docker compose -f compose.yml -f deployment/computers/compose.yml -f deployment/computers/compose.app.yml --profile search --profile browser --profile build-computers build computer-image computer-desktop-image computer-supervisor
 ```
 
 ```sh
-docker compose -f compose.yml -f compose.computers.yml -f compose.computers-app.yml --profile search --profile browser --profile build-computers up -d
+docker compose -f compose.yml -f deployment/computers/compose.yml -f deployment/computers/compose.app.yml --profile search --profile browser --profile build-computers up -d
 ```
 
 Do not add `--build` to these commands: it would rebuild the app from the checkout under the published name.
@@ -324,8 +326,10 @@ docker compose down
 ```
 
 ```sh
-docker run --rm -v fulldots_opendots-data:/data -v "$HOME/backups":/backup alpine tar xzf /backup/fulldots-YYYY-MM-DD.tgz -C /data
+docker run --rm -v fulldots_opendots-data:/data -v "$HOME/backups":/backup alpine sh -c 'tar tzf "$1" >/dev/null && rm -f /data/opendots.sqlite /data/opendots.sqlite-wal /data/opendots.sqlite-shm && tar xzf "$1" -C /data' restore /backup/fulldots-YYYY-MM-DD.tgz
 ```
+
+This checks the archive first, then removes the current database with its `-wal` and `-shm` files. Left in place, those files could bring newer changes back into the restored database.
 
 ```sh
 docker compose -f compose.yml up -d
@@ -365,12 +369,12 @@ git fetch origin --tags
 git checkout <new-tag>
 ```
 
-Check [CHANGELOG.md](../CHANGELOG.md) under the release's **Upgrading** section for migration instructions.
+Check [CHANGELOG.md](CHANGELOG.md) under the release's **Upgrading** section for migration instructions.
 
 ### 3. Rebuild and restart
 
 ```sh
-docker compose -f compose.yml -f compose.computers.yml -f compose.computers-app.yml --profile search --profile browser --profile build-computers up -d --build
+docker compose -f compose.yml -f deployment/computers/compose.yml -f deployment/computers/compose.app.yml --profile search --profile browser --profile build-computers up -d --build
 ```
 
 With the published images, change the tag in `FULLDOTS_IMAGE` and `FULLDOTS_BROWSER_IMAGE` to the new release and run the commands from [(c)](#c-use-the-published-images-instead-of-building) instead.
@@ -394,74 +398,4 @@ The Dot's browser profile volume (`opendots-profile-<dot-id>`) and workspace vol
 
 ## 10. Troubleshooting
 
-### 1. App container exits immediately on startup
-
-Check container logs:
-
-```sh
-docker compose logs app
-```
-
-If logs show `Set a 24+ character OWNER_TOKEN in .env`, set `OWNER_TOKEN` in `.env` to at least 24 random characters. Also check that `BROWSER_SECRET` is set when you use the page reader (`--profile browser`); `compose.yml` does not stop on a missing one, but the app and the page reader must share the same value.
-
-### 2. 502 Bad Gateway from Caddy
-
-Verify Caddy service status:
-
-```sh
-sudo systemctl status caddy
-```
-
-Check that the FullDots app is listening on loopback port 4310:
-
-```sh
-curl -I http://127.0.0.1:4310/
-```
-
-If connection is refused, verify the container is running:
-
-```sh
-docker compose ps app
-```
-
-### 3. "Enter your owner access token" rejected
-
-Verify the value in `.env`:
-
-```sh
-grep OWNER_TOKEN .env
-```
-
-Ensure the token has no trailing spaces or surrounding quotes. If you modified `.env`, restart the container:
-
-```sh
-docker compose restart app
-```
-
-### 4. Dot computers show "unavailable" or will not start
-
-Inspect supervisor logs:
-
-```sh
-docker compose -f compose.yml -f compose.computers.yml -f compose.computers-app.yml logs computer-supervisor
-```
-
-Common causes:
-
-- The supervisor cannot access `/var/run/docker.sock`.
-- `COMPUTER_SUPERVISOR_TOKEN` or `COMPUTER_TOKEN` is missing or mismatched.
-- The `computer-image` was not built. Rebuild with `--profile build-computers`.
-
-### 5. "DuckDuckGo is blocking searches from this server's IP address"
-
-DuckDuckGo routinely blocks search requests from commercial VPS IP ranges. Check SearXNG container status:
-
-```sh
-docker compose logs searxng
-```
-
-Verify that `.env` includes `COMPOSE_PROFILES=search` and `WEB_SEARCH_PROVIDER=searxng`. SearXNG is not published on a host port, so test it from inside the app container, which reaches it as `searxng`:
-
-```sh
-docker compose exec app node -e "fetch('http://searxng:8080/search?q=test&format=json').then((r) => r.text()).then((t) => console.log(t.slice(0, 200)))"
-```
+See [Problems and fixes](PROBLEMS.md#on-a-server): the container stops, 502 Bad Gateway, the owner access token, [Dot computers](PROBLEMS.md#dot-computers) and [web search](PROBLEMS.md#web-search).

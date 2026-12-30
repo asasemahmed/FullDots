@@ -5,6 +5,7 @@ services:
     image: ${FULLDOTS_IMAGE:-fulldots:local}
     build:
       context: .
+      dockerfile: deployment/Dockerfile
       target: app
     ports:
       - '127.0.0.1:4310:4310'
@@ -38,11 +39,14 @@ services:
       BACKGROUND_CONCURRENCY: ${BACKGROUND_CONCURRENCY:-}
       DOT_DAILY_TOKEN_WARN: ${DOT_DAILY_TOKEN_WARN:-}
       TEAM_MAX_DEPTH: ${TEAM_MAX_DEPTH:-}
+      TEAM_RELAY_MAX: ${TEAM_RELAY_MAX:-}
+      TEAM_MESSAGES_MAX: ${TEAM_MESSAGES_MAX:-}
       # Work limits (empty uses the built-in defaults).
       AGENT_TURN_TIMEOUT: ${AGENT_TURN_TIMEOUT:-}
       AGENT_TURN_GRACE: ${AGENT_TURN_GRACE:-}
       AGENT_MAX_STEPS: ${AGENT_MAX_STEPS:-}
       AGENT_MAX_TOKENS: ${AGENT_MAX_TOKENS:-}
+      CHAT_HISTORY_MAX_TOKENS: ${CHAT_HISTORY_MAX_TOKENS:-}
       TASK_TIMEOUT: ${TASK_TIMEOUT:-}
       COMPUTER_EXEC_MAX_TIMEOUT: ${COMPUTER_EXEC_MAX_TIMEOUT:-}
       COMPUTER_COMMAND_MAX_CHARS: ${COMPUTER_COMMAND_MAX_CHARS:-}
@@ -99,6 +103,7 @@ services:
     image: ${FULLDOTS_BROWSER_IMAGE:-fulldots-browser:local}
     build:
       context: .
+      dockerfile: deployment/Dockerfile
       target: browser
     environment:
       BROWSER_SECRET: ${BROWSER_SECRET:-}

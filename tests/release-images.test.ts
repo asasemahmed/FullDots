@@ -119,12 +119,14 @@ describe('Compose images', () => {
       const app = block(services(file), 'app', 2);
       const browser = block(services(file), 'browser', 2);
       expect(app).toContain('    image: ${FULLDOTS_IMAGE:-fulldots:local}');
-      expect(app).toMatch(/ {4}build:\n {6}context: \.\n {6}target: app\n/);
+      expect(app).toMatch(
+        / {4}build:\n {6}context: \.\n {6}dockerfile: deployment\/Dockerfile\n {6}target: app\n/,
+      );
       expect(browser).toContain(
         '    image: ${FULLDOTS_BROWSER_IMAGE:-fulldots-browser:local}',
       );
       expect(browser).toMatch(
-        / {4}build:\n {6}context: \.\n {6}target: browser\n/,
+        / {4}build:\n {6}context: \.\n {6}dockerfile: deployment\/Dockerfile\n {6}target: browser\n/,
       );
     });
   }

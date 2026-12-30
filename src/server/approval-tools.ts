@@ -37,7 +37,6 @@ export const requestApprovalInput = z
       ),
   })
   .strict();
-export type RequestApprovalInput = z.infer<typeof requestApprovalInput>;
 
 export const requestHandoffInput = z
   .object({
@@ -51,7 +50,6 @@ export const requestHandoffInput = z
       ),
   })
   .strict();
-export type RequestHandoffInput = z.infer<typeof requestHandoffInput>;
 
 /** What the placeholder executors return; the gate answers these tools before they run. */
 const HANDLED_BY_GATE = {
@@ -79,7 +77,7 @@ export function requestHandoffTool() {
 }
 
 /** The text the orchestrator adds to the Dot's system prompt for its approval mode. */
-export const approvalPrompt = (mode: ApprovalMode): string =>
+export const approvalPrompt = (mode: ApprovalMode, full = false): string =>
   mode === 'off'
-    ? "Most actions run without asking the owner first. Paying, deleting and actions the owner's rules cover still wait for the owner: when a result says an action waits for approval, stop using tools and summarize. Passwords, verification codes and human checks still need the owner: use `request_handoff({ reason })` when a page needs one in a field that is not clearly labelled, and never ask the owner to paste a secret into the chat or try to solve a verification challenge."
+    ? `Most actions run without asking the owner first. Paying, deleting${full ? ', sending something out after you have read text from outside,' : ''} and actions the owner's rules cover still wait for the owner: when a result says an action waits for approval, stop using tools and summarize. Passwords, verification codes and human checks still need the owner: use \`request_handoff({ reason })\` when a page needs one in a field that is not clearly labelled, and never ask the owner to paste a secret into the chat or try to solve a verification challenge.`
     : "Some actions (sending, publishing, paying, deleting, destructive shell commands, connector tools that change data) pause for the owner's approval. When a tool returns `pending_approval`, stop using tools and summarize; you will be resumed when the owner decides. Use `request_approval({ summary, intent })` before an action the owner should confirm that the system might not catch; use `request_handoff({ reason })` when a page needs a password, a code or a human check in a field that is not clearly labelled. Never ask the owner to paste passwords or codes into the chat and never try to solve a verification challenge.";

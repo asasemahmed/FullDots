@@ -30,6 +30,28 @@ it('waits for Channels and HTTP shutdown and handles repeated signals once', asy
   expect(closeServer).toHaveBeenCalledTimes(1);
   expect(exit).toHaveBeenCalledWith(0);
 });
+it('closes the databases last, also when something else failed', async () => {
+  const steps: string[] = [];
+  const shutdown = createShutdown({
+    stopRunner: () => void steps.push('runner'),
+    stopPlatform: async () => {
+      steps.push('platform');
+      throw new Error('stuck');
+    },
+    closeServer: async () => {
+      await Promise.resolve();
+      steps.push('server');
+    },
+    closeStores: () => {
+      steps.push('stores');
+      throw new Error('already closed');
+    },
+    exit: (code) => void steps.push(`exit ${code}`),
+    report: () => {},
+  });
+  await shutdown();
+  expect(steps).toEqual(['runner', 'platform', 'server', 'stores', 'exit 1']);
+});
 it('bounds a stuck shutdown and reports operation failures without stopping other cleanup', async () => {
   vi.useFakeTimers();
   const exit = vi.fn(),

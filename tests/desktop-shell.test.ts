@@ -14,6 +14,7 @@ import {
 } from '../desktop/src/main/server-env';
 import {
   isNewerVersion,
+  needsSignature,
   newerRelease,
   versionInName,
 } from '../desktop/src/main/update-feed';
@@ -267,6 +268,18 @@ describe('Which release is newer', () => {
         '2.0.0',
       )?.url,
     ).toBe('https://github.com/asasemahmed/FullDots/releases/latest');
+  });
+
+  it('knows a copy that macOS does not let update itself', () => {
+    for (const message of [
+      'Code signature at URL file:///tmp/update/FullDots.app/ did not pass validation: code failed to satisfy specified code requirement(s)',
+      'Could not get code signature for running application',
+    ])
+      expect(needsSignature(new Error(message))).toBe(true);
+    expect(needsSignature(new Error('The network connection was lost.'))).toBe(
+      false,
+    );
+    expect(needsSignature(undefined)).toBe(false);
   });
 
   it('finds the version in an updater’s release name', () => {

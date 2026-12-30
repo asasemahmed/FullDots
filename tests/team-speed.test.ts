@@ -357,7 +357,7 @@ describe('hand-off bookkeeping', () => {
 });
 
 describe('delegation time limit', () => {
-  it('gives delegation runs their own timeout and lease', async () => {
+  it('gives delegation runs their own timeout, and renews the lease while they run', async () => {
     const store = new Store(':memory:');
     cleanups.push(() => store.close());
     const delegation = store.createTask('Hand-off.', { kind: 'delegation' });
@@ -384,11 +384,9 @@ describe('delegation time limit', () => {
     );
     const now = Date.now();
     const tick = runner.tick();
-    expect(store.task(delegation.id)!.leaseUntil).toBe(
-      now + 300_000 + DELEGATION_RUN_MARGIN_MS + 90_000,
-    );
-    expect(store.task(once.id)!.leaseUntil).toBe(now + 90_000 + 90_000);
+    expect(store.task(delegation.id)!.leaseUntil).toBe(now + 180_000);
     await vi.advanceTimersByTimeAsync(110_000);
+    expect(store.task(delegation.id)!.leaseUntil).toBe(now + 90_000 + 180_000);
     expect(signals.get(once.id)!.aborted).toBe(true);
     expect(signals.get(delegation.id)!.aborted).toBe(false);
     await vi.advanceTimersByTimeAsync(205_001);
@@ -428,7 +426,12 @@ describe('delegation time limit', () => {
           ),
         ),
     );
-    const agent = new DotAgent(store, workspace, config, dot.id);
+    const agent = new DotAgent(
+      store,
+      workspace,
+      { ...config, limits: { ...defaultLimits, agentTurnMs: 90_000 } },
+      dot.id,
+    );
     const input: RunAgentInput = {
       threadId: 'child',
       runId: 'run',

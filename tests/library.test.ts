@@ -33,6 +33,8 @@ const page = (id: string, title: string, extra: Partial<Page> = {}): Page => ({
   createdAt: NOW - 30 * 24 * HOUR,
   updatedAt: NOW - 30 * 24 * HOUR,
   sourceThreadId: null,
+  author: null,
+  editingSince: 0,
   ...extra,
 });
 const file = (
@@ -172,6 +174,25 @@ describe('Space library shelf', () => {
     expect(html.indexOf('>Today<')).toBeGreaterThan(-1);
     expect(html.indexOf('>Earlier<')).toBeGreaterThan(html.indexOf('>Today<'));
     expect(html).not.toContain('>This week<');
+  });
+
+  it('offers the download only when there are pages', () => {
+    const shelf = (pages: Page[]) =>
+      renderToStaticMarkup(
+        createElement(SpaceLibrary, {
+          space,
+          pages,
+          files: [file('f1', 'fresh.png', 'image')],
+          onPage: () => {},
+          onFile: () => {},
+          onUpload: () => {},
+          onNew: () => {},
+          onDownload: () => {},
+          now: NOW,
+        }),
+      );
+    expect(shelf([page('p1', 'Plan')])).toContain('Download pages');
+    expect(shelf([])).not.toContain('Download pages');
   });
 
   it('invites a first page or file when the Space is empty', () => {

@@ -2,7 +2,12 @@ export function completion(
   delta: Record<string, unknown>,
   finishReason = 'stop',
   /** The final usage chunk OpenAI-compatible providers send with `stream_options.include_usage`. */
-  usage?: { prompt_tokens: number; completion_tokens: number; cost?: number },
+  usage?: {
+    prompt_tokens: number;
+    completion_tokens: number;
+    prompt_tokens_details?: { cached_tokens: number };
+    cost?: number;
+  },
 ) {
   const chunks: Record<string, unknown>[] = [
     {

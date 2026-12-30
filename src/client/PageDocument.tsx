@@ -17,10 +17,14 @@ import {
 import type { Page } from '../server/pages';
 import type { WorkspaceState } from '../shared/types';
 import { api } from './api';
+import { mayUseSpace } from './dot-access';
 import { usePageAutosave } from './editor/use-page-autosave';
 import { inspectMarkdown } from './editor/markdown';
 import { DocumentMenu } from './editor/DocumentMenu';
 import { PageConversation } from './PageConversation';
+import { PageHistory } from './PageHistory';
+import { PracticePanel } from './PracticePanel';
+import { LessonSheet } from './lessons/LessonSheet';
 const RichEditor = lazy(() => import('./editor/RichEditor'));
 export function PageDocument({
   page,
@@ -29,6 +33,7 @@ export function PageDocument({
   paused,
   onHome,
   onOutline,
+  onPage,
   onSubpage,
   onDirty,
   onSaved,
@@ -45,6 +50,8 @@ export function PageDocument({
   paused: boolean;
   onHome: () => void;
   onOutline: () => void;
+  /** Opens another page of this Space. */
+  onPage: (id: string) => void;
   onSubpage: () => void;
   onDirty: (value: boolean) => void;
   onSaved: (page: Page) => void;
@@ -60,6 +67,9 @@ export function PageDocument({
   const [source, setSource] = useState(false);
   const [move, setMove] = useState(false);
   const [notice, setNotice] = useState('');
+  const [history, setHistory] = useState(false);
+  const [practice, setPractice] = useState(false);
+  const [lesson, setLesson] = useState(false);
   const open = useRef(true);
   useEffect(() => {
     open.current = true;
@@ -201,6 +211,15 @@ export function PageDocument({
               },
               { label: 'Move page', action: () => setMove(!move) },
               { label: 'New subpage', action: onSubpage },
+              { label: 'Page history', action: () => setHistory(true) },
+              { label: 'Practise this job', action: () => setPractice(true) },
+              {
+                label: 'Learn from my changes',
+                action: async () => {
+                  // The Dot compares its draft with what is saved.
+                  if (await controller.flush(true)) setLesson(true);
+                },
+              },
               { label: 'Download Markdown', action: download },
               ...(page.sourceThreadId
                 ? [
@@ -347,6 +366,34 @@ export function PageDocument({
           </article>
         </div>
       </div>
+      {history && (
+        <PageHistory
+          page={page}
+          dots={workspace.dots}
+          beforeRestore={async () =>
+            (await controller.flush(true))
+              ? controller.getSnapshot().page?.revision
+              : undefined
+          }
+          onRestored={(next) => {
+            controller.receive(next);
+            onSaved(next);
+            setNotice('Restored. The text it replaced is in Page history.');
+          }}
+          onClose={() => setHistory(false)}
+        />
+      )}
+      {lesson && <LessonSheet page={page} onClose={() => setLesson(false)} />}
+      {practice && (
+        <PracticePanel
+          page={{ ...page, title: draft.title, content: draft.content }}
+          pages={pages}
+          dots={workspace.dots.filter((dot) => mayUseSpace(dot, page.spaceId))}
+          beforeStart={() => controller.flush(true)}
+          onPage={(next) => onPage(next.id)}
+          onClose={() => setPractice(false)}
+        />
+      )}
       <div className={`document-assistant ${chatOpen ? 'open' : ''}`}>
         <PageConversation
           page={page}

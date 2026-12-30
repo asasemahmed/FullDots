@@ -6,7 +6,11 @@ import type {
 } from '../shared/computer-types.js';
 import type { ActionAuditEntry } from '../shared/types.js';
 export class ComputerStore {
-  constructor(private db: DatabaseSync) {
+  constructor(
+    private db: DatabaseSync,
+    /** Whether the Dot has Full access. */
+    private full: (dotId: string) => boolean = () => false,
+  ) {
     db.exec(`CREATE TABLE IF NOT EXISTS computer_permissions(dotId TEXT PRIMARY KEY,value TEXT NOT NULL,kind TEXT NOT NULL DEFAULT 'browser');
       CREATE TABLE IF NOT EXISTS computer_audit(id TEXT PRIMARY KEY,dotId TEXT NOT NULL,action TEXT NOT NULL,actor TEXT NOT NULL,outcome TEXT NOT NULL,createdAt INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS action_audit(id TEXT PRIMARY KEY,dotId TEXT NOT NULL,threadId TEXT,tool TEXT NOT NULL,actor TEXT NOT NULL,outcome TEXT NOT NULL,createdAt INTEGER NOT NULL);
@@ -33,7 +37,28 @@ export class ComputerStore {
         `INSERT INTO action_audit(id,dotId,threadId,tool,actor,outcome,createdAt) SELECT id,dotId,NULL,action,actor,outcome,createdAt FROM computer_audit`,
       );
   }
+  /** True once the owner has set up a computer for this Dot, also when it is off now. */
+  has(id: string): boolean {
+    return !!this.db
+      .prepare('SELECT 1 FROM computer_permissions WHERE dotId=?')
+      .get(id);
+  }
+  /** What the Dot may do on its computer now. Never save this: the owner's own choice is in `saved`. */
   permissions(id: string): ComputerPermissions {
+    const saved = this.saved(id);
+    return this.full(id)
+      ? {
+          ...saved,
+          enabled: true,
+          browser: true,
+          files: true,
+          shell: true,
+          desktop: saved.kind === 'desktop',
+        }
+      : saved;
+  }
+  /** What the owner chose for this Dot. */
+  saved(id: string): ComputerPermissions {
     const row = this.db
       .prepare('SELECT value, kind FROM computer_permissions WHERE dotId=?')
       .get(id) as { value: string; kind?: string } | undefined;
@@ -62,8 +87,12 @@ export class ComputerStore {
       ...(parsed.replay !== undefined ? { replay: parsed.replay } : {}),
     };
   }
+  /** With Full access a Dot can start a computer that nobody set up for it. From then on it has one. */
+  started(id: string) {
+    if (!this.has(id)) this.patch(id, {});
+  }
   patch(id: string, patch: Partial<ComputerPermissions>) {
-    const current = this.permissions(id);
+    const current = this.saved(id);
     const value: ComputerPermissions = {
       ...current,
       ...patch,
@@ -89,7 +118,7 @@ export class ComputerStore {
       : undefined;
   }
   setServer(id: string, alias: string | undefined) {
-    const value = this.permissions(id);
+    const value = this.saved(id);
     this.db
       .prepare(
         `INSERT INTO computer_permissions(dotId, value, kind, server) VALUES (?,?,?,?)

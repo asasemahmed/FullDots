@@ -183,5 +183,7 @@ export function useAutoAttach({
     localActive.current = false;
     endedAt.current = Date.now();
   }, []);
-  return { beginLocalRun, endLocalRun, remoteRunId };
+  /** The stream of an own turn broke: what the server says about that turn is news again. */
+  const forgetOwnRuns = useCallback(() => own.current.clear(), []);
+  return { beginLocalRun, endLocalRun, forgetOwnRuns, remoteRunId };
 }

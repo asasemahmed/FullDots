@@ -60,6 +60,7 @@ const lane = (
   extra: Partial<LaneProgress> = {},
 ): LaneProgress => ({
   id,
+  origin: 'dot',
   parentThreadId: 'chat',
   parentDotId: 'lead',
   childThreadId: `child-${id}`,

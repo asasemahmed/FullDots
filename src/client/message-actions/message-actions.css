@@ -4,9 +4,13 @@
 .chat-bubble {
   position: relative;
 }
+/* The toolbar follows the text, so the last paragraph is not the last child. */
+.template-app .chat-bubble > :has(+ .msg-actions) {
+  margin-bottom: 0;
+}
 .msg-actions {
   position: absolute;
-  top: -18px;
+  top: calc(100% - 2px);
   z-index: 2;
   display: flex;
   gap: 2px;
@@ -23,7 +27,7 @@
     transform var(--dur-fast) var(--ease-out);
 }
 .msg-actions.is-owner {
-  right: 6px;
+  right: 0;
 }
 .msg-actions.is-dot {
   left: 0;
@@ -34,6 +38,26 @@
   opacity: 1;
   pointer-events: auto;
   transform: none;
+}
+/* The newest reply keeps its toolbar in sight, as a plain row under the text. */
+.chat-bubble.is-latest > .msg-actions {
+  position: static;
+  width: max-content;
+  margin: 8px 0 0 -6px;
+  padding: 0;
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+  opacity: 1;
+  pointer-events: auto;
+  transform: none;
+  animation: msg-actions-in var(--dur-med) var(--ease-out);
+}
+@keyframes msg-actions-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
 }
 .msg-action {
   display: inline-grid;
@@ -211,6 +235,9 @@
   .msg-actions {
     transition: none;
     transform: none;
+  }
+  .chat-bubble.is-latest > .msg-actions {
+    animation: none;
   }
   .chat-bubble.is-flash {
     animation: none;

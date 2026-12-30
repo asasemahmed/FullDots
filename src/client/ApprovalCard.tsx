@@ -1,4 +1,11 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import {
+  useContext,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import {
   Clock,
   Hand,
@@ -6,6 +13,7 @@ import {
   KeyRound,
   LoaderCircle,
   MonitorSmartphone,
+  SearchX,
   ShieldAlert,
   ShieldCheck,
   ShieldX,
@@ -17,12 +25,25 @@ import type {
   HandoffKind,
   HandoffResult,
   PendingApprovalResult,
+  UnseenFact,
 } from '../shared/types';
+import { prettyName } from '../shared/connector-presets';
+import { keptParts, type ProposedChange } from '../shared/managing';
+import { TAKE_BACK_TOOLS } from '../shared/take-back';
 import type { ApprovalToolResult } from './chat-turns';
 import { api } from './api';
 import { ConnectorLogo } from './connector-logos';
+import { ChangeCard, type LeaveOut } from './managing/ChangeCard';
+import { RunNote } from './managing/ConnectCard';
+import { afterApproval, ConnectingContext } from './managing/connecting';
+import { KeyField } from './managing/KeyField';
+import { setLeftOut, useLeftOut } from './managing/left-out';
+import { OutsideNote } from './outside-text/OutsideNote';
+import { escapePreviewText } from './visible-text';
+import { WhatsNew } from './whats-new/WhatsNew';
 import './approvals.css';
 
+export { escapePreviewText };
 export const NOTE_LIMIT = 1000;
 export const EXACT_PREVIEW = 600;
 
@@ -34,7 +55,20 @@ export type DecideApproval = (
   id: string,
   decision: 'approve' | 'deny',
   note?: string,
+  /** The pieces of a change that the owner unticked. */
+  leaveOut?: readonly string[],
 ) => Promise<void>;
+
+/** An answer as the server takes it. */
+export const answerBody = (
+  decision: 'approve' | 'deny',
+  note?: string,
+  leaveOut: readonly string[] = [],
+) => ({
+  decision,
+  ...(note ? { note } : {}),
+  ...(decision === 'approve' && leaveOut.length ? { leaveOut } : {}),
+});
 
 const STATUS_LABELS: Record<Exclude<ApprovalStatus, 'pending'>, string> = {
   approved: 'Approved',
@@ -102,14 +136,51 @@ export function ApprovalTile({
   );
 }
 
+/** Addresses and links the Dot never read: it may have made them up. The owner decides. */
+export function UnseenFacts({ facts }: { facts?: UnseenFact[] }) {
+  if (!facts?.length) return null;
+  return (
+    <div className="approval-unseen" role="note">
+      <strong>
+        <SearchX size={14} aria-hidden="true" />
+        Not in anything your Dot read
+      </strong>
+      <ul>
+        {facts.map((fact) => (
+          <li key={fact.text}>
+            <code>{fact.text}</code>
+            {fact.closest && (
+              <span>
+                Closest match: <code>{fact.closest}</code>
+              </span>
+            )}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/** True for an action whose effect is outside the Spaces, where nothing can be put back. */
+const isFinal = (tool: string | undefined) =>
+  !!tool && tool !== 'request_approval' && !TAKE_BACK_TOOLS.has(tool);
+
 /** The two labelled parts every approval shows: what the Dot says, and what will run. */
 export function ApprovalParts({
   summary,
   exact,
   tool,
+  change,
+  approval,
+  leaveOut,
 }: {
   summary: string;
   exact: string;
+  /** What the action changes in FullDots itself: shown as before and after. */
+  change?: ProposedChange;
+  approval?: Approval;
+  /** Lets the owner untick pieces of the change. */
+  leaveOut?: LeaveOut;
   /** The gated tool name; MCP connector tools get a logo line above the exact action. */
   tool?: string;
 }) {
@@ -117,6 +188,15 @@ export function ApprovalParts({
   const long = exact.length > EXACT_PREVIEW;
   const shown = long && !more ? `${exact.slice(0, EXACT_PREVIEW)}…` : exact;
   const connector = parseConnectorTool(tool);
+  if (change)
+    return (
+      <ChangeCard
+        summary={summary}
+        change={change}
+        approval={approval}
+        leaveOut={leaveOut}
+      />
+    );
   return (
     <dl className="approval-parts">
       <div>
@@ -159,6 +239,11 @@ export function ApprovalParts({
               {more ? 'Show less' : 'Show more'}
             </button>
           )}
+          {isFinal(tool) && (
+            <p className="approval-final">
+              Once it is done, FullDots cannot take it back.
+            </p>
+          )}
         </dd>
       </div>
     </dl>
@@ -172,18 +257,29 @@ export function ApprovalDecision({
   idPrefix = 'approval',
   leading,
   defaultNoteOpen = false,
+  change,
+  leaveOut = [],
+  dotId,
 }: {
   id: string;
   onDecide: DecideApproval;
+  /** The Dot that asked. A connector is connected with the same click when it is known. */
+  dotId?: string;
   idPrefix?: string;
   /** Extra content at the start of the button row (for example "Open conversation"). */
   leading?: ReactNode;
   defaultNoteOpen?: boolean;
+  /** A change with pieces, and the ones the owner unticked. */
+  change?: ProposedChange;
+  leaveOut?: readonly string[];
 }) {
   const [note, setNote] = useState('');
   const [noteOpen, setNoteOpen] = useState(defaultNoteOpen);
   const [busy, setBusy] = useState<'approve' | 'deny'>();
   const [error, setError] = useState('');
+  const [key, setKey] = useState('');
+  const connecting = useContext(ConnectingContext);
+  const offer = connecting && dotId ? change?.connect : undefined;
   const uid = useId();
   // "Add a note" disappears when pressed: the field it opens takes the focus.
   const noteField = useRef<HTMLTextAreaElement>(null);
@@ -193,11 +289,35 @@ export function ApprovalDecision({
     focusNote.current = false;
     noteField.current?.focus();
   }, [noteOpen]);
+  const answer = (decision: 'approve' | 'deny') =>
+    onDecide(
+      id,
+      decision,
+      note.trim() || undefined,
+      leaveOut.length ? leaveOut : undefined,
+    );
+  /** The yes and what comes after it, in one click. It goes on when this card has lost its buttons. */
+  const connect = () => {
+    if (!offer || !connecting || !dotId) return;
+    setBusy('approve');
+    setError('');
+    const find = async () => {
+      try {
+        await answer('approve');
+      } finally {
+        setBusy(undefined);
+      }
+      return afterApproval(dotId, id);
+    };
+    if (offer.signIn === 'browser') connecting.signIn(id, find);
+    else connecting.connect(id, find, key.trim() || undefined);
+    setKey('');
+  };
   const decide = async (decision: 'approve' | 'deny') => {
     setBusy(decision);
     setError('');
     try {
-      await onDecide(id, decision, note.trim() || undefined);
+      await answer(decision);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not save your answer.');
     } finally {
@@ -205,8 +325,27 @@ export function ApprovalDecision({
     }
   };
   const field = `${idPrefix}-note-${id}-${uid}`;
+  const parts = change?.parts ?? [];
+  const kept = keptParts(parts, leaveOut).size;
+  const some = kept < parts.length;
+  const yes = offer
+    ? offer.signIn === 'browser'
+      ? `Sign in${offer.presetId ? ` to ${prettyName(offer.presetId)}` : ''}`
+      : 'Connect'
+    : some && kept
+      ? `Approve ${kept} of ${parts.length}`
+      : 'Approve';
   return (
     <div className="approval-decision" aria-busy={!!busy}>
+      {offer?.key && (
+        <KeyField
+          keyOf={offer.key}
+          host={offer.host}
+          value={key}
+          disabled={!!busy}
+          onChange={setKey}
+        />
+      )}
       {noteOpen && (
         <div className="approval-note-field">
           <label htmlFor={field} className="approval-note-label">
@@ -219,7 +358,7 @@ export function ApprovalDecision({
             maxLength={NOTE_LIMIT}
             value={note}
             disabled={!!busy}
-            placeholder="Tell the Dot why, or what to do differently"
+            placeholder="Tell the Dot why, or what to do next"
             onChange={(event) => setNote(event.target.value)}
           />
           <span className="approval-counter">
@@ -244,6 +383,16 @@ export function ApprovalDecision({
               Add a note
             </button>
           )}
+          {offer?.key && (
+            <button
+              type="button"
+              className="approval-link"
+              disabled={!!busy}
+              onClick={() => void decide('approve')}
+            >
+              Add it, paste the key later
+            </button>
+          )}
         </div>
         <div className="approval-buttons">
           <button
@@ -264,8 +413,10 @@ export function ApprovalDecision({
           <button
             type="button"
             className="approval-btn is-primary"
-            disabled={!!busy}
-            onClick={() => void decide('approve')}
+            disabled={
+              !!busy || (some && !kept) || (!!offer?.key && !key.trim())
+            }
+            onClick={() => (offer ? connect() : void decide('approve'))}
           >
             {busy === 'approve' && (
               <LoaderCircle
@@ -274,7 +425,7 @@ export function ApprovalDecision({
                 aria-hidden="true"
               />
             )}
-            {busy === 'approve' ? 'Approving…' : 'Approve'}
+            {busy === 'approve' ? (offer ? 'Connecting…' : 'Approving…') : yes}
           </button>
         </div>
       </div>
@@ -538,31 +689,7 @@ function HandoffCard({
   );
 }
 
-const CONTROL_OR_FORMAT_RE = /[\p{Cc}\p{Cf}\p{Bidi_Control}]/gu;
-
-/**
- * Escapes control characters (C0 and C1 excluding LF and TAB) as literal \uXXXX,
- * and escapes bidi/format control characters so they cannot hide or reorder commands.
- */
-export function escapePreviewText(text: string): string {
-  return text.replace(CONTROL_OR_FORMAT_RE, (ch) => {
-    if (ch === '\n' || ch === '\t') return ch;
-    const code = ch.codePointAt(0);
-    if (code !== undefined && code <= 0xffff) {
-      return `\\u${code.toString(16).toUpperCase().padStart(4, '0')}`;
-    }
-    let out = '';
-    for (let i = 0; i < ch.length; i++) {
-      out += `\\u${ch.charCodeAt(i).toString(16).toUpperCase().padStart(4, '0')}`;
-    }
-    return out;
-  });
-}
-
 export function formatPreviewCount(totalLength: number): string {
-  if (totalLength > 2000) {
-    return `first 2,000 of ${totalLength.toLocaleString('en-US')} characters`;
-  }
   return `${totalLength.toLocaleString('en-US')} characters`;
 }
 
@@ -737,8 +864,7 @@ export function DesktopTypePreview({
     return null;
   }
 
-  const clipped = previewText.slice(0, 2000);
-  const escaped = escapePreviewText(clipped);
+  const escaped = escapePreviewText(previewText);
   const countLabel = formatPreviewCount(previewText.length);
 
   return (
@@ -770,6 +896,17 @@ export function ApprovalCard({
 }) {
   const status: ApprovalStatus =
     result.status === 'handoff' ? 'pending' : (approval?.status ?? 'pending');
+  const approvalId = result.status === 'handoff' ? '' : result.approvalId;
+  const leftOut = useLeftOut(approvalId);
+  const connecting = useContext(ConnectingContext);
+  // Until the Dot has made the connector; then the card under its reply tells how it goes on.
+  const run =
+    approvalId && connecting?.run?.ref === approvalId
+      ? connecting.run
+      : undefined;
+  useEffect(() => {
+    if (status !== 'pending') setLeftOut(approvalId, []);
+  }, [status, approvalId]);
   const card = useRef<HTMLElement>(null);
   const answered = useRef(status !== 'pending');
   useEffect(() => {
@@ -794,6 +931,8 @@ export function ApprovalCard({
     );
   const asked: PendingApprovalResult = result;
   const advisory = asked.advisory === true || approval?.argsHash === null;
+  // The result holds only the start of a long action. Nobody decides before all of it is here.
+  const loading = asked.partial === true && !approval;
   return (
     <section
       ref={card}
@@ -809,18 +948,59 @@ export function ApprovalCard({
         </div>
         <ApprovalBadge status={status} />
       </header>
+      {status === 'pending' && <WhatsNew facts={approval?.whatsNew} />}
       <ApprovalParts
         summary={approval?.summary || asked.summary}
         exact={approval?.argsRedacted || asked.exact}
         tool={approval?.tool}
+        change={approval?.change}
+        approval={approval}
+        {...(status === 'pending' && onDecide
+          ? {
+              leaveOut: {
+                ids: leftOut,
+                set: (ids) => setLeftOut(approvalId, ids),
+              },
+            }
+          : {})}
       />
+      {status === 'pending' && approval && (
+        <>
+          <OutsideNote
+            sources={approval.outside}
+            dotId={approval.dotId}
+            canTrust={!approval.change}
+          />
+          <UnseenFacts facts={approval.unseen} />
+        </>
+      )}
       <DesktopTypePreview approval={approval} />
       {advisory && <p className="approval-hint">{ADVISORY_NOTE}</p>}
       {approval?.note && status !== 'pending' && (
         <p className="approval-note">Your note: {approval.note}</p>
       )}
-      {status === 'pending' && onDecide && asked.approvalId && (
-        <ApprovalDecision id={asked.approvalId} onDecide={onDecide} />
+      {loading && (
+        <p className="approval-hint" role="status">
+          Loading the whole action…
+        </p>
+      )}
+      {status === 'pending' && onDecide && asked.approvalId && !loading && (
+        <ApprovalDecision
+          id={asked.approvalId}
+          onDecide={onDecide}
+          change={approval?.change}
+          leaveOut={leftOut}
+          dotId={approval?.dotId}
+        />
+      )}
+      {run && !run.connectorId && (
+        // The yes is given, so only the sign-in can be left.
+        <RunNote
+          run={run}
+          onCancel={
+            run.phase === 'waiting' ? () => connecting?.cancel() : undefined
+          }
+        />
       )}
     </section>
   );

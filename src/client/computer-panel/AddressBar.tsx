@@ -1,15 +1,19 @@
 import { useState } from 'react';
 import { ArrowRight, Globe } from 'lucide-react';
-import { normalizeUrl } from './model';
+import { displayUrl, normalizeUrl } from './model';
+import type { PagePosition } from './ScreenStage';
 
-/** A quiet field for sending the browser somewhere. Enter goes. */
+/** The top of the screen's frame: where the browser is, and a field to send it elsewhere. */
 export function AddressBar({
   disabled,
   placeholder,
+  page,
   onOpen,
 }: {
   disabled: boolean;
   placeholder: string;
+  /** The page on the screen, shown until something is typed. */
+  page?: PagePosition;
   /** Resolves true once the page was opened, so the field can be cleared. */
   onOpen: (url: string) => Promise<boolean>;
 }) {
@@ -43,7 +47,9 @@ export function AddressBar({
         spellCheck={false}
         aria-label="Open a web address"
         aria-invalid={invalid}
-        placeholder={placeholder}
+        placeholder={page?.url ? displayUrl(page.url) : placeholder}
+        title={page?.url || undefined}
+        data-at={page?.url ? 'page' : undefined}
         value={value}
         disabled={disabled}
         onChange={(event) => {
@@ -51,6 +57,9 @@ export function AddressBar({
           setInvalid(false);
         }}
       />
+      {page?.title && !value && (
+        <span className="cp-address-title">{page.title}</span>
+      )}
       <button
         type="submit"
         className="cp-icon-btn"

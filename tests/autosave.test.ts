@@ -11,6 +11,8 @@ const page: Page = {
   createdAt: 0,
   updatedAt: 0,
   sourceThreadId: null,
+  author: null,
+  editingSince: 0,
 };
 function deferred<T>() {
   let resolve!: (value: T) => void;

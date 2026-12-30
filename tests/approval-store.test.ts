@@ -236,4 +236,20 @@ describe('expire and pendingThreadIds', () => {
     store.expire();
     expect(store.pendingThreadIds()).toEqual(['a', 'b']);
   });
+  it('leaves out a change of FullDots and what a deleted Dot asked', () => {
+    store.create(
+      input({
+        threadId: 'change',
+        change: { what: 'create a routine', rows: [], undo: true },
+      }),
+    );
+    store.create(input({ threadId: 'theirs', dotId: 'gone' }));
+    store.create(input({ threadId: 'mine' }));
+    expect(store.pendingThreadIds()).toEqual(['mine', 'theirs']);
+    db.exec(`CREATE TABLE dots(id TEXT PRIMARY KEY, deletedAt INTEGER);
+      INSERT INTO dots VALUES('d1', NULL), ('gone', 1);`);
+    expect(store.pendingThreadIds()).toEqual(['mine']);
+    // The card itself is there as before.
+    expect(store.list({ status: 'pending' })).toHaveLength(3);
+  });
 });

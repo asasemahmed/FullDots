@@ -206,6 +206,29 @@ it.each(['slack', 'telegram'] as const)(
   },
 );
 it.each(['slack', 'telegram'] as const)(
+  'starts a new conversation when the one of a %s chat was deleted',
+  async (provider) => {
+    const f = fixture();
+    await f.enable(provider);
+    await f.receive(provider);
+    const [first] = f.workspace.conversations();
+    f.platform.runner.deleteThread(first.id);
+    f.workspace.deleteThread(first.id);
+    await f.receive(provider);
+    await f.receive(provider);
+    expect(f.fake.chats()).toHaveLength(3);
+    const [second, ...others] = f.workspace.conversations();
+    expect(others).toEqual([]);
+    expect(second.id).not.toBe(first.id);
+    // Every message got its answer in the chat it came from.
+    expect(
+      f.transport.posts.filter((post) =>
+        JSON.stringify(post.nodes).includes('ok'),
+      ),
+    ).toHaveLength(3);
+  },
+);
+it.each(['slack', 'telegram'] as const)(
   'ignores strangers and bots on %s without logging their text',
   async (provider) => {
     const f = fixture();
@@ -369,6 +392,84 @@ it.each(['denied', 'changed-intent', 'expired'] as const)(
     expect(decide).not.toHaveBeenCalled();
   },
 );
+it('sends no buttons for an action that is too long to read in the chat', async () => {
+  const f = fixture();
+  await f.enable('slack');
+  await f.receive('slack');
+  const [thread] = f.workspace.conversations();
+  f.transport.posts.length = 0;
+  f.platform.approvals.request({
+    dotId: f.dotId,
+    threadId: thread.id,
+    toolCallId: 'long',
+    tool: 'computer_exec',
+    argsHash: 'exact-intent',
+    summary: 'Run a long command',
+    argsRedacted: `echo ${'x'.repeat(9000)}`,
+  });
+  await f.platform.channels.tick();
+  await f.platform.channels.tick();
+  expect(f.transport.posts.flatMap((post) => buttonIds(post.nodes))).toEqual(
+    [],
+  );
+  const sent = JSON.stringify(f.transport.posts);
+  expect(sent.split('9,005 characters long')).toHaveLength(2);
+  expect(sent).toContain('Open FullDots to read it');
+  expect(sent).not.toContain('xxxx');
+});
+it('sends no buttons for a change of FullDots, which shows before and after only in the app', async () => {
+  const f = fixture();
+  await f.enable('slack');
+  await f.receive('slack');
+  const [thread] = f.workspace.conversations();
+  f.transport.posts.length = 0;
+  f.platform.approvals.request({
+    dotId: f.dotId,
+    threadId: thread.id,
+    toolCallId: 'change',
+    tool: 'change_routine',
+    argsHash: 'exact-intent',
+    summary: 'Dot wants to delete the routine “Morning news”',
+    argsRedacted: 'What to do: Morning news',
+    change: { what: 'delete the routine', rows: [], undo: true },
+  });
+  await f.platform.channels.tick();
+  expect(f.transport.posts.flatMap((post) => buttonIds(post.nodes))).toEqual(
+    [],
+  );
+  const sent = JSON.stringify(f.transport.posts);
+  expect(sent).toContain('wants to delete the routine');
+  expect(sent).toContain('Open FullDots to see what is there now');
+});
+it('says in the chat what is new in a request', async () => {
+  const f = fixture();
+  await f.enable('slack');
+  await f.receive('slack');
+  const [thread] = f.workspace.conversations();
+  const ask = (toolCallId: string, to: string) =>
+    f.platform.approvals.request({
+      dotId: f.dotId,
+      threadId: thread.id,
+      toolCallId,
+      tool: 'mcp__mail__send',
+      argsHash: to,
+      summary: 'Send an email',
+      argsRedacted: to,
+      facts: [{ kind: 'recipient', text: to }],
+    });
+  f.workspace.approvals.decide(ask('first', 'anna@a.com').id, 'approve');
+  ask('second', 'bo@b.com');
+  ask('third', 'anna@a.com');
+  f.transport.posts.length = 0;
+  await f.platform.channels.tick();
+  await f.platform.channels.tick();
+  const sent = JSON.stringify(f.transport.posts);
+  expect(sent).toContain(
+    'New compared with what you approved before: recipient: bo@b.com',
+  );
+  expect(sent.split('New compared')).toHaveLength(2);
+  expect(sent.split('Send an email').length).toBeGreaterThan(2);
+});
 it('does not resolve approvals from a text yes', async () => {
   const f = fixture();
   await f.enable();
@@ -462,7 +563,8 @@ it('adds a FullDots link when a Dot saves a file during the channel turn', async
 it('uses the shared stop control only for an authorized owner', async () => {
   const f = fixture();
   await f.enable();
-  const stop = vi.spyOn(f.platform.turns, 'stop');
+  // The Stop of the owner, after which the same turn does not start again by itself.
+  const stop = vi.spyOn(f.platform, 'stopTurn');
   const frame = channelTurn();
   await f.transport.sinks
     .get('slack')!
@@ -511,6 +613,92 @@ it('aborts active channel work when the owner disables the channel', async () =>
   await f.platform.channels.configure('slack', { ...f.input, enabled: false });
   await work;
   expect(active!.aborted).toBe(true);
+});
+it('connects again for a Dot that is back, not before the old connection is closed', async () => {
+  const f = fixture();
+  await f.enable('telegram');
+  const { channels, deleting } = f.platform;
+  const other = f.workspace.createDot(
+    f.workspace.spaces()[0]!.id,
+    'Scout',
+    'Finds things.',
+    true,
+    true,
+  );
+  await channels.configure('telegram', {
+    ...f.input,
+    dotId: other.id,
+    ownerUserIds: ['111'],
+  });
+  const status = () =>
+    channels.settings().find(({ provider }) => provider === 'telegram')!.status;
+  await vi.waitFor(() => expect(status()).toBe('connected'));
+  let closed = () => {};
+  f.transport.stop.mockImplementationOnce(
+    () => new Promise<void>((resolve) => (closed = resolve)),
+  );
+  deleting.delete(other.id);
+  expect(deleting.restore(other.id)).toEqual({ stillOff: [] });
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(status()).toBe('disabled');
+  closed();
+  await vi.waitFor(() => expect(status()).toBe('connected'));
+  await f.receive('telegram');
+  expect(f.workspace.conversations()).toMatchObject([{ dotId: other.id }]);
+});
+it('opens one connection when a Dot is deleted and restored twice meanwhile', async () => {
+  const f = fixture();
+  await f.enable('telegram');
+  const { channels, deleting } = f.platform;
+  f.workspace.createDot(
+    f.workspace.spaces()[0]!.id,
+    'Scout',
+    'Finds things.',
+    true,
+    true,
+  );
+  const made = vi.fn(f.transport.factory);
+  Object.assign(channels, { factory: made });
+  let closed = () => {};
+  f.transport.stop.mockImplementationOnce(
+    () => new Promise<void>((resolve) => (closed = resolve)),
+  );
+  for (let time = 0; time < 2; time++) {
+    deleting.delete(f.dotId);
+    expect(deleting.restore(f.dotId)).toEqual({ stillOff: [] });
+  }
+  closed();
+  await vi.waitFor(() =>
+    expect(
+      channels.settings().find(({ provider }) => provider === 'telegram')!
+        .status,
+    ).toBe('connected'),
+  );
+  expect(made).toHaveBeenCalledOnce();
+});
+it('is on again without a network, and says what is wrong in its settings', async () => {
+  const f = fixture();
+  await f.enable('telegram');
+  const { channels, deleting } = f.platform;
+  f.workspace.createDot(
+    f.workspace.spaces()[0]!.id,
+    'Scout',
+    'Finds things.',
+    true,
+    true,
+  );
+  deleting.delete(f.dotId);
+  Object.assign(channels, {
+    factory: async () => {
+      throw new Error('offline');
+    },
+  });
+  expect(deleting.restore(f.dotId)).toEqual({ stillOff: [] });
+  await vi.waitFor(() =>
+    expect(
+      channels.settings().find(({ provider }) => provider === 'telegram'),
+    ).toMatchObject({ enabled: true, dotId: f.dotId, status: 'failed' }),
+  );
 });
 it.each(['global', 'dot'] as const)(
   'blocks turns while %s pause is active',

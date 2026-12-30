@@ -154,6 +154,69 @@ describe('pausing one Dot', () => {
     queue.stop();
   });
 
+  it.each(['the workspace', 'the Dot'] as const)(
+    'keeps an approval given while %s is paused, and uses it when the pause ends',
+    async (what) => {
+      const { app, workspace, platform, dot } = setup();
+      workspace.bindThread('thread', dot.id, 'Chat');
+      const turn = vi.spyOn(platform, 'turnAs').mockResolvedValue('done');
+      const pause = (paused: boolean) =>
+        what === 'the Dot'
+          ? app.request(`/api/dots/${dot.id}/pause`, json('POST', { paused }))
+          : app.request('/api/settings', json('PATCH', { paused }));
+      const approval = platform.approvals.request({
+        dotId: dot.id,
+        threadId: 'thread',
+        toolCallId: 'call',
+        tool: 'computer_exec',
+        argsHash: 'hash',
+        summary: 'Dot wants to run a shell command',
+        argsRedacted: 'npm test',
+      });
+      expect((await pause(true)).status).toBe(200);
+      const decided = await app.request(
+        `/api/approvals/${approval.id}`,
+        json('POST', { decision: 'approve' }),
+      );
+      expect(decided.status).toBe(200);
+      // More tries than a failing resume gets before it is given up.
+      for (let i = 0; i < 12; i++) {
+        const [marker] = workspace.resumes.all();
+        expect(await platform.resumes.attempt(marker!.id)).toBe('deferred');
+      }
+      expect(turn).not.toHaveBeenCalled();
+      expect(workspace.resumes.all()).toMatchObject([{ attempts: 0 }]);
+      expect(workspace.approvals.get(approval.id)!.status).toBe('approved');
+
+      // No sweep runs in this test: the end of the pause itself starts the turn.
+      expect((await pause(false)).status).toBe(200);
+      await vi.waitFor(() => expect(workspace.resumes.all()).toEqual([]));
+      expect(turn).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it('holds polls back while the workspace is paused', async () => {
+    const { store, workspace, platform, dot } = setup();
+    workspace.bindThread('thread', dot.id, 'Chat');
+    const call = vi.spyOn(platform.connectors, 'call');
+    platform.triggers.create({
+      dotId: dot.id,
+      threadId: 'thread',
+      kind: 'poll',
+      name: 'Poll',
+      prompt: 'Check.',
+      connectorId: 'c',
+      tool: 'list',
+    });
+    const before = workspace.triggers.duePolls(1_000);
+    expect(before).toHaveLength(1);
+    store.updateSettings({ paused: true });
+    await platform.triggers.pollDue(1_000);
+    expect(call).not.toHaveBeenCalled();
+    // Still due as before: the skipped poll was not counted as a failed one.
+    expect(workspace.triggers.duePolls(1_000)).toEqual(before);
+  });
+
   it('skips polls of a paused Dot', async () => {
     const call = vi.fn();
     const triggers = new TriggerService({

@@ -6,6 +6,7 @@ import { Platform } from '../src/server/platform.js';
 import { Store } from '../src/server/store.js';
 import { WorkspaceStore } from '../src/server/workspace.js';
 import type { LiveEvent } from '../src/shared/live-events.js';
+import { used } from './fixtures/usage.js';
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -158,7 +159,7 @@ describe('store hooks', () => {
       ttlMs: 60_000,
     });
     workspace.approvals.decide(approval.id, 'approve');
-    platform.recordUsage(dot.id, { input: 1, output: 2 });
+    platform.recordUsage(dot.id, used(1, 2));
     workspace.usage.setBudget(dot.id, 1000);
 
     expect(events.map((event) => [event.type, event.data])).toEqual([

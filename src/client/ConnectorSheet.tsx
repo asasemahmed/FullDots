@@ -37,16 +37,23 @@ import {
   STDIO_OFF_NOTE,
   StatusPill,
   connectorSubtitle,
-  connectorTitle,
   isPresetBlocked,
   knownEnv,
-  prettyName,
 } from './ConnectorGallery';
 import { ConnectorLogo } from './connector-logos';
+import { threadHash } from './app-hash';
 import { draftCommandLine } from './registry-connector';
 import type { ConnectorAuthController } from './useConnectorAuth';
-import { SECRET_NAME, looksLikeCredential } from '../shared/connector-config';
-import type { ConnectorPreset } from '../shared/connector-presets';
+import {
+  SECRET_NAME,
+  keyTarget,
+  looksLikeCredential,
+} from '../shared/connector-config';
+import {
+  connectorTitle,
+  prettyName,
+  type ConnectorPreset,
+} from '../shared/connector-presets';
 import type {
   ConnectorAuth,
   ConnectorConfig,
@@ -56,24 +63,33 @@ import type {
   ConnectorValue,
   ConnectorValueView,
   ConnectorView,
+  Dot,
 } from '../shared/types';
+import { ConnectorDots } from './ConnectorDots';
 
 export { STDIO_OFF_NOTE };
 
 /** Same wording the server uses for a literal under a secret-looking name. */
 export const secretNameMessage = (name: string) =>
-  `${name} must reference an environment variable (env:VAR_NAME); secrets are never stored.`;
+  `${name} holds a secret: paste it as a key, or name a variable of .env.`;
 
 const ENV_NAME = /^[A-Z_][A-Z0-9_]{0,99}$/;
 
 // ---- Drafts (the form's model) ------------------------------------------------
 
-export type ValueKind = 'env' | 'literal';
+export type ValueKind = 'key' | 'env' | 'literal';
 export interface ValueRow {
   name: string;
   kind: ValueKind;
-  /** The variable NAME for kind 'env'; the literal text for kind 'literal'. */
+  /**
+   * The variable NAME for kind 'env'; the literal text for kind 'literal'; for kind 'key' what the
+   * owner has just typed, which is empty for a key that is saved already.
+   */
   value: string;
+  /** Kind 'key': the name it is stored under. Without one it comes from the row's name. */
+  variable?: string;
+  /** A key that the server holds for this row. */
+  saved?: { last4?: string; lost?: true };
   /** Form-only: this row is the token header the "Token" fields edit. Never sent. */
   token?: boolean;
 }
@@ -92,6 +108,8 @@ export interface ConnectorDraft {
   auth?: ConnectorAuth;
   /** True when an existing connector had a cwd (so clearing it is sent). */
   hadCwd?: boolean;
+  /** What the saved keys are for (`keyTarget`). For anything else they are asked for again. */
+  savedFor?: string;
 }
 
 export const emptyDraft = (): ConnectorDraft => ({
@@ -109,7 +127,15 @@ function recordToRows(
 ): ValueRow[] {
   return Object.entries(record ?? {}).map(([name, value]): ValueRow =>
     'env' in value
-      ? { name, kind: 'env', value: value.env }
+      ? 'pasted' in value && value.pasted
+        ? {
+            name,
+            kind: 'key',
+            value: '',
+            variable: value.env,
+            saved: value.pasted,
+          }
+        : { name, kind: 'env', value: value.env }
       : {
           name,
           kind: 'literal',
@@ -136,7 +162,7 @@ export function presetToDraft(preset: ConnectorPreset): ConnectorDraft {
 }
 
 export function connectorToDraft(connector: ConnectorView): ConnectorDraft {
-  return {
+  const draft: ConnectorDraft = {
     id: connector.id,
     presetId: connector.presetId,
     name: connector.name,
@@ -151,15 +177,46 @@ export function connectorToDraft(connector: ConnectorView): ConnectorDraft {
       connector.transport === 'http' ? connector.headers : connector.env,
     ),
   };
+  return { ...draft, savedFor: draftTarget(draft) };
 }
 
 const isAuthorizationRow = (row: ValueRow) =>
   row.name.trim().toLowerCase() === 'authorization';
 
-/**
- * The draft for "use a token instead": `auth: 'token'` and the preset's token
- * header pointing at its environment variable.
- */
+/** The name a pasted key is stored under. It looks like a variable, but nothing has to be in `.env`. */
+const keyVariable = (row: ValueRow) =>
+  row.variable ??
+  `KEY_${row.name
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-Z0-9]+/g, '_')}`.slice(0, 100);
+
+/** The same row with its value given in another way. What was typed as one kind never becomes another. */
+export function rowAs(row: ValueRow, kind: ValueKind): ValueRow {
+  if (row.kind === kind) return row;
+  const { name, token, saved } = row;
+  const typed = row.value.trim();
+  const variable =
+    row.kind !== 'env'
+      ? row.variable
+      : // The secret itself can have been typed where the name belongs.
+        ENV_NAME.test(typed) && !looksLikeCredential(typed)
+        ? typed
+        : undefined;
+  return {
+    name,
+    kind,
+    value:
+      kind === 'env' && variable && !variable.startsWith('KEY_')
+        ? variable
+        : '',
+    ...(token && { token }),
+    ...(saved && { saved }),
+    ...(variable && { variable }),
+  };
+}
+
+/** The draft for "use a token instead": `auth: 'token'` and a place to paste it in the preset's header. */
 export function tokenDraft(
   base: ConnectorDraft,
   tokenEnv: NonNullable<ConnectorPreset['tokenEnv']>,
@@ -172,9 +229,33 @@ export function tokenDraft(
       ...base.rows.filter(
         (row) => row.name.trim().toLowerCase() !== header.toLowerCase(),
       ),
-      { name: header, kind: 'env', value: tokenEnv.name },
+      { name: header, kind: 'key', value: '', variable: tokenEnv.name },
     ],
   };
+}
+
+const argLines = (args: string) =>
+  args
+    .split('\n')
+    .map((line) => line.trim())
+    .filter(Boolean);
+
+const draftTarget = (draft: ConnectorDraft) =>
+  keyTarget({
+    transport: draft.transport,
+    url: draft.url.trim(),
+    command: draft.command.trim(),
+    args: argLines(draft.args),
+    cwd: draft.cwd.trim(),
+  });
+
+/** The key the server holds for a row: lost when the draft now leads to another address or program. */
+export function savedKey(
+  draft: ConnectorDraft,
+  row: ValueRow | undefined,
+): ValueRow['saved'] {
+  if (!row?.saved || draft.savedFor === undefined) return row?.saved;
+  return draftTarget(draft) === draft.savedFor ? row.saved : { lost: true };
 }
 
 /** Client-side checks that mirror the server's secret rules. */
@@ -204,12 +285,16 @@ export function validateDraft(draft: ConnectorDraft): string[] {
     }
     if (row.kind === 'literal') {
       if (SECRET_NAME.test(name)) errors.push(secretNameMessage(name));
+    } else if (row.kind === 'key') {
+      const saved = savedKey(draft, row);
+      if (!row.value.trim() && (!saved || saved.lost))
+        errors.push(`${name}: paste the key${saved ? ' again' : ''}.`);
     } else {
       const value = row.value.trim();
       if (!ENV_NAME.test(value))
         errors.push(
           looksLikeCredential(value)
-            ? `${name}: enter the NAME of an environment variable, never the secret itself.`
+            ? `${name}: that is the secret itself. Choose Key to paste it, or enter the NAME of a variable.`
             : `${name}: environment variable names use capital letters, digits and underscores (for example GITHUB_TOKEN).`,
         );
     }
@@ -223,14 +308,33 @@ function rowsToRecord(rows: ValueRow[]): Record<string, ConnectorValue> {
     const name = row.name.trim();
     if (!name) continue;
     record[name] =
-      row.kind === 'env' ? { env: row.value.trim() } : { literal: row.value };
+      row.kind === 'env'
+        ? { env: row.value.trim() }
+        : row.kind === 'key'
+          ? { env: keyVariable(row) }
+          : { literal: row.value };
   }
   return record;
 }
 
+/** Pasted keys to store, and saved ones to forget because `.env` takes over (null). */
+function rowsToKeys(rows: ValueRow[]): Record<string, string | null> {
+  const keys: Record<string, string | null> = {};
+  for (const row of rows) {
+    if (!row.name.trim()) continue;
+    const value = row.value.trim();
+    if (row.kind === 'key' && value) keys[keyVariable(row)] = value;
+    if (row.kind === 'env' && row.saved && value === row.variable)
+      keys[value] = null;
+  }
+  return keys;
+}
+
 /** The request body the form sends: POST for a new connector, PATCH when editing. */
-export function draftToBody(draft: ConnectorDraft): Partial<ConnectorConfig> {
-  const body: Partial<ConnectorConfig> = {
+export function draftToBody(
+  draft: ConnectorDraft,
+): Partial<ConnectorConfig> & { keys?: Record<string, string | null> } {
+  const body: ReturnType<typeof draftToBody> = {
     name: draft.name.trim(),
     transport: draft.transport,
   };
@@ -240,16 +344,37 @@ export function draftToBody(draft: ConnectorDraft): Partial<ConnectorConfig> {
     if (draft.auth) body.auth = draft.auth;
   } else {
     body.command = draft.command.trim();
-    body.args = draft.args
-      .split('\n')
-      .map((line) => line.trim())
-      .filter(Boolean);
+    body.args = argLines(draft.args);
     const cwd = draft.cwd.trim();
     if (cwd || draft.hadCwd) body.cwd = cwd;
     body.env = rowsToRecord(draft.rows);
   }
   if (draft.presetId && !draft.id) body.presetId = draft.presetId;
+  const keys = rowsToKeys(draft.rows);
+  if (Object.keys(keys).length) body.keys = keys;
   return body;
+}
+
+const LOSES_KEY = 'This deletes the saved key. Continue?';
+/** Whether the server forgets a pasted key when this is saved: it keeps only those that are still used. */
+export function losesKey(
+  { headers, env }: Pick<ConnectorView, 'headers' | 'env'>,
+  next: Pick<Partial<ConnectorConfig>, 'headers' | 'env'>,
+): boolean {
+  const valuesOf = (from: typeof next) => [
+    ...Object.values(from.headers ?? headers),
+    ...Object.values(from.env ?? env),
+  ];
+  const used = valuesOf(next).flatMap((value) =>
+    'env' in value ? value.env : [],
+  );
+  return [...Object.values(headers), ...Object.values(env)].some(
+    (value) =>
+      'env' in value &&
+      !!value.pasted &&
+      !value.pasted.lost &&
+      !used.includes(value.env),
+  );
 }
 
 // ---- Requests -------------------------------------------------------------------
@@ -514,13 +639,13 @@ export function nameFromUrl(url: string): string {
     .slice(0, 40);
 }
 
-/** The row the "Token" fields edit: the flagged one, else Authorization, else the first variable. */
+/** The row the "Token" fields edit: the flagged one, else Authorization, else the first secret. */
 function tokenRowIndex(rows: ValueRow[]): number {
   const flagged = rows.findIndex((row) => row.token);
   if (flagged >= 0) return flagged;
   const authorization = rows.findIndex(isAuthorizationRow);
   if (authorization >= 0) return authorization;
-  return rows.findIndex((row) => row.kind === 'env');
+  return rows.findIndex((row) => row.kind !== 'literal');
 }
 
 function Collapsible({
@@ -688,6 +813,77 @@ function PageFooter({
   );
 }
 
+/** What the server holds, in words; empty when it holds nothing. */
+const savedText = (saved: ValueRow['saved']) =>
+  !saved
+    ? ''
+    : saved.lost
+      ? 'The saved key cannot be used here. Paste it again.'
+      : `Saved${saved.last4 ? `, ends in ${saved.last4}` : ''}.`;
+
+/** Where a secret is pasted. A saved one is never shown: typing replaces it. */
+function KeyInput({
+  id,
+  label,
+  row,
+  saved,
+  className = '',
+  describedBy,
+  onChange,
+}: {
+  id?: string;
+  label?: string;
+  row: ValueRow | undefined;
+  saved: ValueRow['saved'];
+  className?: string;
+  describedBy?: string;
+  onChange: (value: string) => void;
+}) {
+  const state = savedText(saved);
+  return (
+    <input
+      id={id}
+      type="password"
+      className={`cs-input ${className}`.trim()}
+      aria-label={label && (state ? `${label}. ${state}` : label)}
+      aria-describedby={describedBy}
+      value={row?.kind === 'key' ? row.value : ''}
+      placeholder={
+        saved?.lost
+          ? 'Paste it again'
+          : saved
+            ? `${state} Paste to replace`
+            : 'Paste it here'
+      }
+      spellCheck={false}
+      // It is no password of this site, so nothing should fill it in or offer to save it.
+      autoComplete="off"
+      data-1p-ignore
+      data-lpignore="true"
+      onChange={(event) => onChange(event.target.value)}
+    />
+  );
+}
+
+/** Who gets a pasted key. */
+function KeyNote({ url, saved }: { url: string; saved: ValueRow['saved'] }) {
+  let host = '';
+  try {
+    host = new URL(url).host;
+  } catch {
+    // Not a full address yet.
+  }
+  return (
+    <>
+      {saved?.lost
+        ? 'The saved key was for another address, or FullDots can no longer read it. Paste it again. '
+        : saved && <span className="sr-only">{`${savedText(saved)} `}</span>}
+      FullDots encrypts it, never shows it again, and sends it only to{' '}
+      {host ? <strong>{host}</strong> : 'this server'}.
+    </>
+  );
+}
+
 export function ValueRowsEditor({
   draft,
   onChange,
@@ -711,9 +907,10 @@ export function ValueRowsEditor({
   return (
     <div className="cs-rows">
       <p className="cs-hint">
-        Secrets are never stored here. Point to a variable set on the server
-        (for example <code>GITHUB_TOKEN</code>), or use a value for things that
-        are not secret.
+        <strong>Key</strong> is for a secret: FullDots encrypts it and never
+        shows it again. <strong>Variable</strong> reads it from{' '}
+        <code>.env</code> on the server. <strong>Value</strong> is for what is
+        not secret.
       </p>
       {draft.rows.map((row, index) =>
         index === hideIndex ? null : (
@@ -730,6 +927,7 @@ export function ValueRowsEditor({
             <div className="cs-kind" role="radiogroup" aria-label="Kind">
               {(
                 [
+                  ['key', 'Key'],
                   ['env', 'Variable'],
                   ['literal', 'Value'],
                 ] as const
@@ -740,25 +938,43 @@ export function ValueRowsEditor({
                     name={`${uid}-kind-${index}`}
                     value={kind}
                     checked={row.kind === kind}
-                    onChange={() => setRow(index, { kind, value: '' })}
+                    onChange={() =>
+                      set({
+                        rows: draft.rows.map((item, i) =>
+                          i === index ? rowAs(item, kind) : item,
+                        ),
+                      })
+                    }
                   />
                   <span>{text}</span>
                 </label>
               ))}
             </div>
-            <input
-              className="cs-input cs-row-value"
-              aria-label={
-                row.kind === 'env'
-                  ? 'Environment variable name'
-                  : 'Literal value'
-              }
-              placeholder={row.kind === 'env' ? 'GITHUB_TOKEN' : 'value'}
-              value={row.value}
-              spellCheck={false}
-              autoComplete="off"
-              onChange={(event) => setRow(index, { value: event.target.value })}
-            />
+            {row.kind === 'key' ? (
+              <KeyInput
+                className="cs-row-value"
+                label="Key"
+                row={row}
+                saved={savedKey(draft, row)}
+                onChange={(value) => setRow(index, { value })}
+              />
+            ) : (
+              <input
+                className="cs-input cs-row-value"
+                aria-label={
+                  row.kind === 'env'
+                    ? 'Environment variable name'
+                    : 'Literal value'
+                }
+                placeholder={row.kind === 'env' ? 'GITHUB_TOKEN' : 'value'}
+                value={row.value}
+                spellCheck={false}
+                autoComplete="off"
+                onChange={(event) =>
+                  setRow(index, { value: event.target.value })
+                }
+              />
+            )}
             <button
               type="button"
               className="cs-icon-btn cs-row-remove"
@@ -777,7 +993,7 @@ export function ValueRowsEditor({
         className="cs-btn cs-btn-ghost cs-add"
         onClick={() =>
           set({
-            rows: [...draft.rows, { name: '', kind: 'env', value: '' }],
+            rows: [...draft.rows, { name: '', kind: 'key', value: '' }],
           })
         }
       >
@@ -798,7 +1014,7 @@ const AUTH_CHOICES: Choice<ConnectorAuth>[] = [
   {
     id: 'token',
     label: 'Token',
-    hint: 'A token from the server’s .env',
+    hint: 'Paste one from the service',
     icon: KeyRound,
   },
   { id: 'none', label: 'None', hint: 'No credentials', icon: Unlock },
@@ -857,14 +1073,14 @@ export function ConnectorForm({
     if (next === 'oauth') rows = rows.filter((row) => !isAuthorizationRow(row));
     // Leaving the token option drops its row when nothing was typed into it.
     if (next !== 'token')
-      rows = rows.filter((row) => !(row.token && !row.value.trim()));
+      rows = rows.filter((row) => !row.token || row.saved || row.value.trim());
     if (
       next === 'token' &&
-      !rows.some((row) => row.token || isAuthorizationRow(row))
+      !rows.some((row) => row.token || row.saved || isAuthorizationRow(row))
     )
       rows = [
         ...rows,
-        { name: 'Authorization', kind: 'env', value: '', token: true },
+        { name: 'Authorization', kind: 'key', value: '', token: true },
       ];
     set({ auth: next, rows });
   };
@@ -881,7 +1097,7 @@ export function ConnectorForm({
           ...draft.rows,
           {
             name: 'Authorization',
-            kind: 'env',
+            kind: 'key',
             value: '',
             token: true,
             ...patch,
@@ -891,7 +1107,8 @@ export function ConnectorForm({
   };
 
   const tokenRow = tokenIdx >= 0 ? draft.rows[tokenIdx] : undefined;
-  const tokenEnv = tokenRow?.value.trim() ?? '';
+  const pasting = tokenRow?.kind !== 'env';
+  const tokenEnv = pasting ? '' : (tokenRow?.value.trim() ?? '');
   const tokenSet = tokenEnv ? envStatus?.get(tokenEnv) : undefined;
   const urlError =
     http && (urlBlurred || problems.length > 0) ? urlProblem(draft.url) : '';
@@ -1039,55 +1256,101 @@ export function ConnectorForm({
           />
           {auth === 'token' && (
             <div className="cs-token">
-              <h5 className="cs-sec-title">Token</h5>
-              <Field
-                id="cn-token-env"
-                label="Environment variable"
-                hint={
-                  <>
-                    Add <code>{tokenEnv || 'VARIABLE'}=</code> followed by the
-                    token to <code>.env</code> on the server, then restart it.
-                    If the server expects a scheme, include it in the value, for
-                    example <code>Bearer …</code>.
-                  </>
-                }
-              >
-                <div className="cs-with-pill">
-                  <input
-                    id="cn-token-env"
-                    className="cs-input"
-                    value={tokenRow?.value ?? ''}
-                    placeholder="GITHUB_TOKEN"
-                    spellCheck={false}
-                    autoComplete="off"
-                    autoCapitalize="characters"
-                    aria-describedby="cn-token-env-msg"
-                    onChange={(event) =>
-                      setTokenRow({
-                        kind: 'env',
-                        value: event.target.value
-                          .toUpperCase()
-                          .replace(/\s/g, ''),
-                      })
-                    }
+              {pasting ? (
+                <Field
+                  id="cn-token"
+                  label="Token"
+                  hint={
+                    <KeyNote
+                      url={draft.url}
+                      saved={savedKey(draft, tokenRow)}
+                    />
+                  }
+                >
+                  <KeyInput
+                    id="cn-token"
+                    row={tokenRow}
+                    saved={savedKey(draft, tokenRow)}
+                    describedBy="cn-token-msg"
+                    onChange={(value) => setTokenRow({ kind: 'key', value })}
                   />
-                  {tokenEnv &&
-                    (tokenSet === undefined ? (
-                      <span className="cn-pill cn-pill-neutral">
-                        Checked after you save
-                      </span>
-                    ) : tokenSet ? (
-                      <span className="cn-pill cn-pill-ok cn-set">
-                        <Check size={12} strokeWidth={2.4} aria-hidden="true" />{' '}
-                        Set
-                      </span>
-                    ) : (
-                      <span className="cn-pill cn-pill-warn cn-unset">
-                        Not set
-                      </span>
-                    ))}
-                </div>
-              </Field>
+                </Field>
+              ) : (
+                <Field
+                  id="cn-token-env"
+                  label="Environment variable"
+                  hint={
+                    <>
+                      Add <code>{tokenEnv || 'VARIABLE'}=</code> followed by the
+                      token to <code>.env</code> on the server, then restart it.
+                      If the server expects a scheme, include it in the value,
+                      for example <code>Bearer …</code>.
+                    </>
+                  }
+                >
+                  <div className="cs-with-pill">
+                    <input
+                      id="cn-token-env"
+                      className="cs-input"
+                      value={tokenRow?.value ?? ''}
+                      placeholder="GITHUB_TOKEN"
+                      spellCheck={false}
+                      autoComplete="off"
+                      autoCapitalize="characters"
+                      aria-describedby="cn-token-env-msg"
+                      onChange={(event) =>
+                        setTokenRow({
+                          kind: 'env',
+                          value: event.target.value
+                            .toUpperCase()
+                            .replace(/\s/g, ''),
+                        })
+                      }
+                    />
+                    {tokenEnv &&
+                      (tokenSet === undefined ? (
+                        <span className="cn-pill cn-pill-neutral">
+                          Checked after you save
+                        </span>
+                      ) : tokenSet ? (
+                        <span className="cn-pill cn-pill-ok cn-set">
+                          <Check
+                            size={12}
+                            strokeWidth={2.4}
+                            aria-hidden="true"
+                          />{' '}
+                          Set
+                        </span>
+                      ) : (
+                        <span className="cn-pill cn-pill-warn cn-unset">
+                          Not set
+                        </span>
+                      ))}
+                  </div>
+                </Field>
+              )}
+              <p className="cs-header-line">
+                <button
+                  type="button"
+                  className="cs-linkbtn"
+                  onClick={() =>
+                    setTokenRow(
+                      rowAs(
+                        tokenRow ?? {
+                          name: 'Authorization',
+                          kind: 'key',
+                          value: '',
+                        },
+                        pasting ? 'env' : 'key',
+                      ),
+                    )
+                  }
+                >
+                  {pasting
+                    ? 'Use a variable from .env instead'
+                    : 'Paste the token instead'}
+                </button>
+              </p>
               <p className="cs-header-line">
                 <span>
                   Sent in the{' '}
@@ -1188,6 +1451,7 @@ export interface ConnectorSheetProps {
   presets: ConnectorPreset[];
   allowStdio: boolean;
   auth: ConnectorAuthController;
+  dots?: Dot[];
   onClose: () => void;
   /** A connector was created or changed; the container merges it and, for a new one, retargets the sheet. */
   onSaved: (view: ConnectorView) => void;
@@ -1314,7 +1578,7 @@ export function ConnectorSheet(props: ConnectorSheetProps) {
             registryDraft?.transport ??
             'http'
           }
-          size={56}
+          size={48}
         />
         <div className="cs-head-id">
           <div className="cs-title-row">
@@ -1355,12 +1619,14 @@ export function ConnectorSheet(props: ConnectorSheetProps) {
         <PresetPanel preset={preset} view={view} setView={setView} {...props} />
       ) : connector && view === 'edit' ? (
         <EditPanel
+          key={connector.id}
           connector={connector}
           {...props}
           onDone={() => setView('main')}
         />
       ) : connector ? (
         <ConnectorPanel
+          key={connector.id}
           connector={connector}
           preset={preset}
           view={view}
@@ -1459,6 +1725,7 @@ type PanelProps = Pick<
   | 'presets'
   | 'allowStdio'
   | 'auth'
+  | 'dots'
   | 'onClose'
   | 'onSaved'
   | 'onDeleted'
@@ -1673,8 +1940,33 @@ function ConnectorPanel({
   setView: (view: SheetView) => void;
 }) {
   const mode = view === 'token' || view === 'oauth' ? view : connector.auth;
+  const { state, error } = connector.status;
   return (
     <>
+      {/* The sign-in panels say it themselves. */}
+      {mode === 'none' && state === 'error' && error && (
+        <Banner tone="bad" icon={<CircleAlert size={18} />} role="alert">
+          {error}
+          {connector.transport === 'http' && (
+            <div className="cs-actions">
+              <button
+                type="button"
+                className="cs-btn cs-btn-sm"
+                onClick={() => setView('oauth')}
+              >
+                Sign in with the browser
+              </button>
+              <button
+                type="button"
+                className="cs-btn cs-btn-sm"
+                onClick={() => setView('token')}
+              >
+                Use a token
+              </button>
+            </div>
+          )}
+        </Banner>
+      )}
       {mode === 'token' ? (
         <TokenPanel
           connector={connector}
@@ -1691,6 +1983,9 @@ function ConnectorPanel({
           {...rest}
         />
       ) : null}
+      {state === 'connected' && !!rest.dots?.length && (
+        <ConnectorDots connector={connector} dots={rest.dots} />
+      )}
       <ManageSection
         connector={connector}
         preset={preset}
@@ -1717,13 +2012,15 @@ function EditPanel({
     setProblems(local);
     setWarnings([]);
     if (local.length) return;
+    const body = draftToBody(draft);
+    if (losesKey(connector, body) && !window.confirm(LOSES_KEY)) return;
     setSaving(true);
     try {
       onSaved(
         await connectorRequest<ConnectorView>(
           `/connectors/${connector.id}`,
           'PATCH',
-          draftToBody(draft),
+          body,
         ),
       );
       onDone();
@@ -1751,6 +2048,41 @@ function EditPanel({
   );
 }
 
+// ---- After it is connected ----------------------------------------------------------------
+
+/** The Dot that waited for this connector while its page was open. */
+function useWaitedDot(connector: ConnectorView | undefined) {
+  const [waited, setWaited] = useState<ConnectorView['waitingDot']>();
+  const waiting = connector?.waitingDot;
+  useEffect(() => {
+    if (waiting) setWaited(waiting);
+  }, [waiting?.dotId, waiting?.threadId]);
+  // On a later visit it is old news.
+  useEffect(() => () => setWaited(undefined), []);
+  return waited;
+}
+
+/** What comes next: the Dot that asked goes on by itself, and any other one has to be turned on. */
+function WhatNext({
+  waited,
+  dots,
+}: {
+  waited: ConnectorView['waitingDot'];
+  dots: Dot[] | undefined;
+}) {
+  const dot = dots?.find(({ id }) => id === waited?.dotId);
+  if (waited && dot)
+    return (
+      <>
+        {dot.name} goes on in the chat{dot.paused ? ' once you resume it' : ''}.{' '}
+        <a className="cs-link" href={threadHash(dot.id, waited.threadId)}>
+          Open the chat
+        </a>
+      </>
+    );
+  return dots?.length ? 'Choose below which Dots may use it.' : null;
+}
+
 // ---- Browser sign-in ----------------------------------------------------------------------
 
 function OAuthPanel({
@@ -1758,6 +2090,7 @@ function OAuthPanel({
   preset,
   setView,
   auth,
+  dots,
   onSaved,
 }: PanelProps & {
   connector?: ConnectorView;
@@ -1774,46 +2107,57 @@ function OAuthPanel({
       : 'this service';
   const state = auth.state;
   const status = connector?.status;
+  // Until it says which connector it is for, it is the one on this page.
   const mine =
     state.phase !== 'idle' &&
-    (connector ? state.connectorId === connector.id : !state.connectorId);
+    (!state.connectorId || state.connectorId === connector?.id);
   const running = ['starting', 'waiting', 'finishing'].includes(state.phase);
   const otherRunning = running && !mine;
-  const connected = status?.state === 'connected';
+  const works = status?.state === 'connected';
+  // One that works with a key can still change to the sign-in.
+  const withKey = works && connector?.auth === 'token';
+  const connected = works && !withKey;
   const reconnect = !!status?.authorizedAt;
-  const tokenEnv = preset?.tokenEnv;
+  // Nobody knows what a server without a preset takes. Of the others, some take no token.
+  const takesToken = !preset || !!preset.tokenEnv;
+  const waited = useWaitedDot(connector);
   const [advancedOpen, setAdvancedOpen] = useState(false);
 
-  const connect = () =>
+  const connect = () => {
+    // The sign-in sets the Authorization header itself. The other ones stay.
+    const headers = Object.fromEntries(
+      Object.entries(connector?.headers ?? {})
+        .filter(([name]) => name.toLowerCase() !== 'authorization')
+        .map(([name, value]): [string, ConnectorValue] => [
+          name,
+          'env' in value ? { env: value.env } : { literal: value.literal },
+        ]),
+    );
+    // Asked first: the sign-in window would open in front of the question.
+    if (
+      connector &&
+      connector.auth !== 'oauth' &&
+      losesKey(connector, { headers }) &&
+      !window.confirm(LOSES_KEY)
+    )
+      return;
     auth.start(async () => {
       if (!connector) {
         const view = await createFrom({ ...draft, auth: 'oauth' });
         onSaved(view);
         return view.id;
       }
-      if (connector.auth !== 'oauth') {
-        // Switching from a token: drop the Authorization header, keep the rest.
-        const view = await connectorRequest<ConnectorView>(
-          `/connectors/${connector.id}`,
-          'PATCH',
-          {
-            auth: 'oauth',
-            headers: Object.fromEntries(
-              Object.entries(connector.headers)
-                .filter(([name]) => name.toLowerCase() !== 'authorization')
-                .map(([name, value]): [string, ConnectorValue] => [
-                  name,
-                  'env' in value
-                    ? { env: value.env }
-                    : { literal: value.literal },
-                ]),
-            ),
-          },
+      if (connector.auth !== 'oauth')
+        onSaved(
+          await connectorRequest<ConnectorView>(
+            `/connectors/${connector.id}`,
+            'PATCH',
+            { auth: 'oauth', headers },
+          ),
         );
-        onSaved(view);
-      }
       return connector.id;
     });
+  };
 
   const waiting = state.phase === 'waiting' && mine;
   const failedHere = state.phase === 'failed' && mine;
@@ -1838,8 +2182,7 @@ function OAuthPanel({
             <span> since {formatDate(status.authorizedAt)}</span>
           )}
           <p>
-            {title} is ready. Your Dots can use it once you give them access in
-            their settings.
+            {title} is ready. <WhatNext waited={waited} dots={dots} />
           </p>
         </Banner>
       )}
@@ -1913,6 +2256,8 @@ function OAuthPanel({
       )}
       {!connected && !waiting && !failedHere && (
         <p className="cs-muted">
+          {withKey &&
+            'It works with a key now. The sign-in takes the place of that key. '}
           You sign in on {title}’s own page. FullDots never sees your password,
           and the access it receives stays on this computer.
         </p>
@@ -1946,7 +2291,7 @@ function OAuthPanel({
             </>
           ) : (
             <>
-              {tokenEnv && !running && (
+              {takesToken && !running && (
                 <button
                   type="button"
                   className="cs-btn cs-btn-ghost cs-footer-alt"
@@ -2001,6 +2346,7 @@ function TokenPanel({
   view,
   setView,
   connectors,
+  dots,
   onSaved,
 }: PanelProps & {
   connector?: ConnectorView;
@@ -2016,9 +2362,32 @@ function TokenPanel({
       : preset
         ? presetToDraft(preset)
         : emptyDraft();
-    if (preset?.tokenEnv && (base.auth !== 'token' || view === 'token'))
-      return tokenDraft(base, preset.tokenEnv);
-    return { ...base, auth: 'token' };
+    const next =
+      preset?.tokenEnv && (base.auth !== 'token' || view === 'token')
+        ? tokenDraft(base, preset.tokenEnv)
+        : { ...base, auth: 'token' as const };
+    // A place to paste it, unless .env has it already.
+    const index = tokenRowIndex(next.rows);
+    const row = next.rows[index];
+    if (!row)
+      return {
+        ...next,
+        rows: [
+          ...next.rows,
+          { name: 'Authorization', kind: 'key', value: '', token: true },
+        ],
+      };
+    const inEnv =
+      !row.saved &&
+      known.get((row.kind === 'env' && row.value) || row.variable || '');
+    return {
+      ...next,
+      rows: next.rows.map((item, i) =>
+        i === index
+          ? { ...rowAs(item, inEnv ? 'env' : 'key'), token: true }
+          : item,
+      ),
+    };
   });
   const action = useAction();
   const [headersOpen, setHeadersOpen] = useState(false);
@@ -2028,37 +2397,62 @@ function TokenPanel({
     : preset
       ? prettyName(preset.id)
       : 'the service';
-  const envName = reference?.name ?? preset?.requiredEnv[0]?.name ?? 'TOKEN';
-  const isSet = reference?.set ?? known.get(envName);
-  const scheme = preset?.tokenEnv?.scheme;
+  const tokenIdx = tokenRowIndex(draft.rows);
+  const row = draft.rows[tokenIdx];
+  const saved = savedKey(draft, row);
+  const pasting = row?.kind !== 'env';
+  const envName =
+    (!pasting && row?.value) ||
+    reference?.name ||
+    preset?.requiredEnv[0]?.name ||
+    'TOKEN';
+  const isSet = known.get(envName);
   const label = preset?.tokenEnv?.label ?? preset?.requiredEnv[0]?.label;
+  const setRow = (next: (row: ValueRow) => ValueRow) =>
+    setDraft({
+      ...draft,
+      rows: draft.rows.map((item, i) => (i === tokenIdx ? next(item) : item)),
+    });
 
   const saveAndTest = () =>
     action.run(async () => {
       const local = validateDraft(draft);
       if (local.length) throw new Error(local.join(' '));
-      const saved = draft.id
+      const stored = draft.id
         ? await connectorRequest<ConnectorView>(
             `/connectors/${draft.id}`,
             'PATCH',
             draftToBody(draft),
           )
         : await createFrom(draft);
-      onSaved(saved);
+      // From here on it is saved: the field shows that, not what was typed.
+      const next = connectorToDraft(stored);
+      setDraft({
+        ...next,
+        auth: 'token',
+        rows: next.rows.map((item) =>
+          item.name === row?.name.trim() ? { ...item, token: true } : item,
+        ),
+      });
+      onSaved(stored);
       const status = await api<ConnectorStatus>(
-        `/connectors/${saved.id}/test`,
+        `/connectors/${stored.id}/test`,
         'POST',
         {},
       );
-      onSaved({ ...saved, status });
+      onSaved({ ...stored, status });
       return status.state === 'connected'
         ? `Connected. ${status.tools.length} ${status.tools.length === 1 ? 'tool' : 'tools'} found.`
         : status.state === 'missing_env'
-          ? `Not connected yet: set ${(status.missing ?? []).join(', ')} on the server and restart it.`
+          ? status.pasteAgain
+            ? 'Not connected yet: paste the key again.'
+            : `Not connected yet: paste the key, or set ${(status.missing ?? []).join(', ')} in .env and restart the server.`
           : (status.error ?? 'The connector did not connect.');
     });
 
   const connected = connector?.status.state === 'connected';
+  const waited = useWaitedDot(connector);
+  const { keysUrl, hint } = preset?.tokenEnv ?? {};
   const setup = (
     <>
       <section className="cs-sec" aria-label="Set up a token">
@@ -2072,14 +2466,17 @@ function TokenPanel({
               <strong>Create a token</strong>
               <p>
                 {label ? `${label}. ` : ''}
+                {hint ? `${hint} ` : ''}
                 {preset ? (
                   <a
                     className="cs-link"
-                    href={preset.docsUrl}
+                    href={keysUrl ?? preset.docsUrl}
                     target="_blank"
                     rel="noreferrer noopener"
                   >
-                    Open the {title} docs{' '}
+                    {keysUrl
+                      ? `Get it from ${title}`
+                      : `Open the ${title} docs`}{' '}
                     <ExternalLink size={12} aria-hidden="true" />
                   </a>
                 ) : (
@@ -2088,56 +2485,93 @@ function TokenPanel({
               </p>
             </div>
           </li>
-          <li>
-            <div className="cs-step-n" aria-hidden="true">
-              2
-            </div>
-            <div className="cs-step-body">
-              <strong>
-                Add this line to <code>.env</code> on the server
-              </strong>
-              <CopyLine
-                text={`${envName}=`}
-                label={`${envName} line for .env`}
-              />
-              <p>
-                Paste the token after the equals sign, then restart the server.
-                {scheme && (
-                  <>
-                    {' '}
-                    The value must start with <code>{scheme}</code>, for example{' '}
-                    <code>
-                      {envName}={scheme} …
-                    </code>
-                    .
-                  </>
-                )}
-              </p>
-            </div>
-          </li>
-          <li>
-            <div className="cs-step-n" aria-hidden="true">
-              3
-            </div>
-            <div className="cs-step-body">
-              <strong>Check it</strong>
-              <p className="cs-check-row">
-                <code>{envName}</code>
-                {isSet === undefined ? (
-                  <span className="cn-pill cn-pill-neutral">
-                    Checked after you save
-                  </span>
-                ) : isSet ? (
-                  <span className="cn-pill cn-pill-ok cn-set">
-                    <Check size={12} strokeWidth={2.4} aria-hidden="true" /> Set
-                  </span>
-                ) : (
-                  <span className="cn-pill cn-pill-warn cn-unset">Not set</span>
-                )}
-              </p>
-            </div>
-          </li>
+          {pasting ? (
+            <li>
+              <div className="cs-step-n" aria-hidden="true">
+                2
+              </div>
+              <div className="cs-step-body">
+                <label htmlFor="cs-token">
+                  <strong>Paste it here</strong>
+                </label>
+                <KeyInput
+                  id="cs-token"
+                  row={row}
+                  saved={saved}
+                  describedBy="cs-token-msg"
+                  onChange={(value) => setRow((item) => ({ ...item, value }))}
+                />
+                <p id="cs-token-msg">
+                  <KeyNote url={draft.url} saved={saved} />
+                </p>
+              </div>
+            </li>
+          ) : (
+            <>
+              <li>
+                <div className="cs-step-n" aria-hidden="true">
+                  2
+                </div>
+                <div className="cs-step-body">
+                  <strong>
+                    Add this line to <code>.env</code> on the server
+                  </strong>
+                  <CopyLine
+                    text={`${envName}=`}
+                    label={`${envName} line for .env`}
+                  />
+                  <p>
+                    Paste the token after the equals sign, then restart the
+                    server.
+                  </p>
+                </div>
+              </li>
+              <li>
+                <div className="cs-step-n" aria-hidden="true">
+                  3
+                </div>
+                <div className="cs-step-body">
+                  <strong>Check it</strong>
+                  <p className="cs-check-row">
+                    <code>{envName}</code>
+                    {isSet === undefined ? (
+                      <span className="cn-pill cn-pill-neutral">
+                        Checked after you save
+                      </span>
+                    ) : isSet ? (
+                      <span className="cn-pill cn-pill-ok cn-set">
+                        <Check size={12} strokeWidth={2.4} aria-hidden="true" />{' '}
+                        Set
+                      </span>
+                    ) : (
+                      <span className="cn-pill cn-pill-warn cn-unset">
+                        Not set
+                      </span>
+                    )}
+                  </p>
+                </div>
+              </li>
+            </>
+          )}
         </ol>
+        <p>
+          <button
+            type="button"
+            className="cs-linkbtn"
+            onClick={() =>
+              setRow((item) => {
+                const next = rowAs(item, pasting ? 'env' : 'key');
+                return pasting && !next.value
+                  ? { ...next, value: preset?.tokenEnv?.name ?? '' }
+                  : next;
+              })
+            }
+          >
+            {pasting
+              ? 'Use a variable from .env instead'
+              : 'Paste the token here instead'}
+          </button>
+        </p>
       </section>
       <Collapsible
         title="Advanced"
@@ -2145,7 +2579,11 @@ function TokenPanel({
         open={headersOpen}
         onToggle={() => setHeadersOpen(!headersOpen)}
       >
-        <ValueRowsEditor draft={draft} onChange={setDraft} />
+        <ValueRowsEditor
+          draft={draft}
+          onChange={setDraft}
+          hideIndex={pasting ? tokenIdx : undefined}
+        />
       </Collapsible>
       <PageFooter
         inline={connected}
@@ -2160,7 +2598,7 @@ function TokenPanel({
           </>
         }
       >
-        {preset?.auth === 'oauth' && (
+        {draft.transport === 'http' && (!preset || preset.auth === 'oauth') && (
           <button
             type="button"
             className="cs-btn cs-btn-ghost cs-footer-alt"
@@ -2198,10 +2636,22 @@ function TokenPanel({
       {preset?.description && !connector && (
         <p className="cs-lead">{preset.description}</p>
       )}
+      {connector?.status.state === 'error' && connector.status.error && (
+        <Banner tone="bad" icon={<CircleAlert size={18} />} role="alert">
+          {connector.status.error}
+        </Banner>
+      )}
       {connected && (
         <Banner tone="ok" icon={<CircleCheck size={18} />} role="status">
           <strong>Connected</strong>
-          <span> with a token from the server’s environment.</span>
+          <span>
+            {pasting
+              ? ' with the token you pasted.'
+              : ' with a token from the server’s environment.'}
+          </span>
+          <p>
+            {title} is ready. <WhatNext waited={waited} dots={dots} />
+          </p>
         </Banner>
       )}
       {connected ? (

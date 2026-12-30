@@ -671,12 +671,12 @@ describe('the team space', () => {
     const chat = await p.call(`/teams/${teamId}/conversations`, 'POST', {});
     const threadId = String(chat.body.id);
     expect(
-      pageAccess(p.workspace, p.lead.spaceId, threadId, () => {}).destination,
+      pageAccess(p.workspace, p.lead, threadId, () => {}).destination,
     ).toBe(p.lead.spaceId);
     const space = await p.call(`/teams/${teamId}/space`, 'POST', {});
     expect(space.status).toBe(201);
     const spaceId = String(space.body.spaceId);
-    const access = pageAccess(p.workspace, p.lead.spaceId, threadId, () => {});
+    const access = pageAccess(p.workspace, p.lead, threadId, () => {});
     expect(access.destination).toBe(spaceId);
     const page = access.create({ title: 'Plan', content: 'Steps.' });
     expect(page.spaceId).toBe(spaceId);
@@ -685,9 +685,9 @@ describe('the team space', () => {
     expect(again.body.spaceId).toBe(spaceId);
     // An ordinary chat of the lead still saves to its own default.
     p.workspace.bindThread('plain', p.lead.id, 'Plain');
-    expect(
-      pageAccess(p.workspace, p.lead.spaceId, 'plain', () => {}).destination,
-    ).toBe(p.lead.spaceId);
+    expect(pageAccess(p.workspace, p.lead, 'plain', () => {}).destination).toBe(
+      p.lead.spaceId,
+    );
   });
 });
 

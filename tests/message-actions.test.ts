@@ -390,6 +390,78 @@ describe('routes', () => {
     return { platform, workspace, call, dot: workspace.dots()[0] };
   }
 
+  it('copies a whole chat, says when it was written, and changes part of a Dot', async () => {
+    const { platform, workspace, call, dot } = app();
+    workspace.bindThread('chat', dot.id, 'Chat');
+    const started = Date.now();
+    for (const prompt of ['Hi', 'And then?'])
+      await runThreadTurn(
+        platform.runner,
+        new ReplyAgent(dot.id, 'Hello'),
+        'chat',
+        prompt,
+        new AbortController().signal,
+      );
+    const messages = platform.runner.getThreadMessages('chat');
+    const { times } = (await call('GET', '/conversations/chat/times')).body;
+    expect(Object.keys(times).sort()).toEqual(
+      messages
+        .filter((message) => message.role === 'user')
+        .map((message) => message.id)
+        .sort(),
+    );
+    for (const time of Object.values(times))
+      expect(time).toBeGreaterThanOrEqual(started);
+    expect((await call('GET', '/conversations/none/times')).status).toBe(404);
+
+    const copy = await call('POST', '/conversations/chat/branch', {
+      whole: true,
+    });
+    expect(copy.status).toBe(201);
+    expect(text(platform.runner.getThreadMessages(copy.body.id))).toEqual(
+      text(messages),
+    );
+
+    // What a change leaves out stays.
+    expect((await call('PUT', `/dots/${dot.id}`, { name: 'Pip' })).status).toBe(
+      200,
+    );
+    expect(workspace.dot(dot.id)).toMatchObject({
+      name: 'Pip',
+      instructions: dot.instructions,
+      memoryAllowed: dot.memoryAllowed,
+    });
+    expect((await call('PUT', `/dots/${dot.id}`, { name: 5 })).status).toBe(
+      400,
+    );
+  });
+
+  it('copies no chat during its first answer, since nothing is stored yet', async () => {
+    const { platform, workspace, call, dot } = app();
+    workspace.bindThread('chat', dot.id, 'Chat');
+    const running = vi
+      .spyOn(platform.runner, 'isRunning')
+      .mockResolvedValue(true);
+    const early = await call('POST', '/conversations/chat/branch', {
+      whole: true,
+    });
+    expect(early.status).toBe(409);
+    expect(early.body.error).toContain('being answered');
+    // Later on, the copy holds what was said before the turn that runs.
+    await runThreadTurn(
+      platform.runner,
+      new ReplyAgent(dot.id, 'Hello'),
+      'chat',
+      'Hi',
+      new AbortController().signal,
+    );
+    expect(
+      (await call('POST', '/conversations/chat/branch', { whole: true }))
+        .status,
+    ).toBe(201);
+    running.mockRestore();
+  });
+
   it('pins: add, list, remove; only stored messages; a pinned chat is linked', async () => {
     const { platform, workspace, call, dot } = app();
     workspace.bindThread('chat', dot.id, 'Chat');

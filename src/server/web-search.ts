@@ -149,7 +149,10 @@ function decodeHtml(value: string) {
 }
 
 // A result link a Dot may open: http(s) without credentials.
-function safeUrl(target: string, blockedHost?: string): string | undefined {
+export function safeUrl(
+  target: string,
+  blockedHost?: string,
+): string | undefined {
   try {
     const url = new URL(target);
     if (
@@ -260,17 +263,20 @@ export function parseSearxngResults(data: unknown, limit = 8): SearchResult[] {
 }
 
 const searchTimeoutMs = 15000;
+export const BROWSER_USER_AGENT =
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36';
 /** Search answers larger than this are refused instead of read into memory. */
 export const maxSearchResponseBytes = 2_000_000;
 
-function searchSignal(signal?: AbortSignal) {
+export function searchSignal(signal?: AbortSignal) {
   const timeout = AbortSignal.timeout(searchTimeoutMs);
   return signal ? AbortSignal.any([signal, timeout]) : timeout;
 }
 
 class ResponseTooLarge extends Error {}
 
-async function readLimited(response: Response, source: string) {
+/** The bytes of an answer, refused when there are too many. */
+export async function readLimitedBytes(response: Response, source: string) {
   const tooLarge = () =>
     new ResponseTooLarge(
       `${source} sent more than ${maxSearchResponseBytes / 1_000_000} MB; the search was stopped.`,
@@ -279,7 +285,7 @@ async function readLimited(response: Response, source: string) {
     await response.body?.cancel();
     throw tooLarge();
   }
-  if (!response.body) return '';
+  if (!response.body) return new Uint8Array();
   const reader = response.body.getReader();
   const chunks: Uint8Array[] = [];
   let size = 0;
@@ -293,7 +299,10 @@ async function readLimited(response: Response, source: string) {
     }
     chunks.push(value);
   }
-  return Buffer.concat(chunks).toString('utf8');
+  return new Uint8Array(Buffer.concat(chunks));
+}
+export async function readLimited(response: Response, source: string) {
+  return new TextDecoder().decode(await readLimitedBytes(response, source));
 }
 
 const searxngHint =
@@ -308,8 +317,7 @@ async function searchDuckDuckGo(
     method: 'POST',
     headers: {
       'Content-Type': 'application/x-www-form-urlencoded',
-      'User-Agent':
-        'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36',
+      'User-Agent': BROWSER_USER_AGENT,
       Accept: 'text/html',
     },
     body: new URLSearchParams({ q: query }).toString(),

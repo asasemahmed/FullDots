@@ -1,0 +1,127 @@
+/* Voice messages in the Inbox. Cards, buttons and links come from approvals.css and inbox.css. */
+
+.voice-intro {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-md);
+  line-height: 1.5;
+}
+.voice-items {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.voice-item {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface-0);
+}
+.voice-kind {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px var(--space-2);
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-md);
+}
+.voice-kind svg {
+  color: var(--dot-lilac-dark);
+}
+.voice-kind strong {
+  color: var(--ink);
+  font-weight: 650;
+}
+.voice-kind time {
+  font-variant-numeric: tabular-nums;
+}
+.voice-title {
+  margin: 0;
+  font-size: var(--text-lg);
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+.voice-text {
+  margin: 0;
+  color: var(--ink);
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.voice-said {
+  margin: 0;
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.voice-buttons {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+/* ---- Everything that was said -------------------------------------------- */
+
+.voice-transcript summary {
+  width: fit-content;
+  padding: 4px 0;
+  color: var(--muted);
+  font-size: var(--text-md);
+  font-weight: 600;
+  cursor: pointer;
+}
+.voice-transcript > p {
+  margin: var(--space-2) 0 0;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+/* ---- Changing a text ------------------------------------------------------ */
+
+.voice-form {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.voice-form label {
+  color: var(--muted);
+  font-size: var(--text-sm);
+  font-weight: 500;
+}
+.voice-form input,
+.voice-form textarea {
+  width: 100%;
+  min-height: 40px;
+  margin-bottom: var(--space-2);
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface-0);
+  color: var(--ink);
+  font: inherit;
+  /* A phone zooms into a smaller field. */
+  font-size: 16px;
+  line-height: 1.5;
+}
+.voice-form textarea {
+  resize: vertical;
+}
+.voice-form > .approval-btn,
+.voice-form .approval-buttons {
+  justify-self: end;
+}
+
+@media (max-width: 640px) {
+  .voice-buttons .approval-btn {
+    flex: 1 1 40%;
+  }
+}

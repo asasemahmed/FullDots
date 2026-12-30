@@ -76,77 +76,13 @@ body {
   text-align: center;
 }
 
-.mark {
-  width: 88px;
-  height: 88px;
-  animation: bob 2.6s ease-in-out infinite;
+.loader-dot {
+  overflow: visible;
 }
-.mark .eyes {
-  transform-origin: 64px 66px;
-  animation: blink 4.2s infinite;
-}
-.boot[data-phase='failed'] .mark {
-  animation: none;
-  width: 64px;
-  height: 64px;
-  filter: saturate(0.5);
-}
-.boot[data-phase='failed'] .mark .eyes {
-  animation: none;
-}
-
-.word {
-  margin: 14px 0 0;
-  font-size: 26px;
-  font-weight: 650;
-  letter-spacing: -0.04em;
-}
-.word span {
-  color: var(--muted);
-}
-.boot[data-phase='failed'] .word {
-  display: none;
-}
-
-/* Five dots, in the five Dot colours, filling up one after another. */
-.starting {
-  margin-top: 26px;
-}
-.dots {
-  display: flex;
-  justify-content: center;
-  gap: 9px;
-}
-.dots i {
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  background: var(--line);
-  animation: fill 1.9s ease-in-out infinite;
-}
-.dots i:nth-child(1) {
-  --dot: #6e7ff3;
-}
-.dots i:nth-child(2) {
-  --dot: #33c49f;
-  animation-delay: 0.16s;
-}
-.dots i:nth-child(3) {
-  --dot: #f5bc58;
-  animation-delay: 0.32s;
-}
-.dots i:nth-child(4) {
-  --dot: #ff8a66;
-  animation-delay: 0.48s;
-}
-.dots i:nth-child(5) {
-  --dot: #a98bf3;
-  animation-delay: 0.64s;
-}
-#status {
-  margin: 18px 0 0;
-  color: var(--muted);
-  font-size: 13px;
+.failed-dot {
+  width: 72px;
+  height: 72px;
+  overflow: visible;
 }
 
 .failed {
@@ -232,42 +168,4 @@ pre {
 
 [hidden] {
   display: none !important;
-}
-
-@keyframes bob {
-  50% {
-    transform: translateY(-6px);
-  }
-}
-@keyframes blink {
-  0%,
-  92%,
-  100% {
-    transform: scaleY(1);
-  }
-  95% {
-    transform: scaleY(0.1);
-  }
-}
-@keyframes fill {
-  0%,
-  100% {
-    background: var(--line);
-    transform: scale(1);
-  }
-  35%,
-  60% {
-    background: var(--dot);
-    transform: scale(1.25);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .mark,
-  .mark .eyes,
-  .dots i {
-    animation: none;
-  }
-  .dots i {
-    background: var(--dot);
-  }
 }

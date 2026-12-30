@@ -30,8 +30,7 @@ const SAVED_NOTE_MS = 2500;
 type Outcome = { ok: true; result: unknown } | { ok: false };
 
 /**
- * A Dot's computer: the live screen first, one control for who is driving, and the rest a click
- * away. This component owns the polling and every request; what is drawn lives in `computer-panel/`.
+ * A Dot's computer: the live screen first, one control for who is driving, and the tools beside it. This component owns the polling and every request; what is drawn lives in `computer-panel/`.
  *
  * `dots` and `onSelectDot` let the settings offer a switch between Dots, and `onClose` adds a close
  * button. Without them the panel is just this one Dot's. `threadId` is the open conversation, whose
@@ -43,12 +42,15 @@ export function ComputerPanel({
   onSelectDot,
   onClose,
   threadId,
+  autoStart = false,
 }: {
   dot: Dot;
   dots?: readonly Dot[];
   onSelectDot?: (id: string) => void;
   onClose?: () => void;
   threadId?: string;
+  /** The owner asked for this computer: it starts by itself when it may be used and is off. */
+  autoStart?: boolean;
 }) {
   const [status, setStatus] = useState<ComputerStatus>();
   // When the status was fetched, so "a moment ago" can be judged without reading the clock in render.
@@ -272,6 +274,13 @@ export function ComputerPanel({
       if (lifecycle.current.active) setWorking(undefined);
     }
   };
+  const asked = useRef(false);
+  useEffect(() => {
+    if (!autoStart || !status || asked.current) return;
+    asked.current = true;
+    if (status.state === 'stopped' && status.permissions.enabled)
+      void doing('start', () => run('/start'));
+  }, [autoStart, status]);
   const act = async (action: ComputerAction, input: unknown) => {
     const outcome = await run('/actions', { action, input });
     return outcome.ok ? (outcome.result ?? null) : undefined;

@@ -91,9 +91,49 @@ const destructive: [string, boolean][] = [
   ["ls | xargs sh -c 'rm $0'", true],
   ['ls | xargs', false],
   ['', false],
+  // Inside shell control flow.
+  ['if [ -d build ]; then rm -rf build; fi', true],
+  ['if [ -d build ]; then ls build; else rm x; fi', true],
+  ['for d in a b; do rm -rf "$d"; done', true],
+  ['while read f; do rm "$f"; done < list.txt', true],
+  ['! rm x', true],
+  ['if [ -d build ]; then ls build; fi', false],
+  ['for d in a b; do echo "$d"; done', false],
+  // Run by another program, with that program's options.
+  ['timeout 60 rm -rf build', true],
+  ['timeout -k 5 --signal=TERM 1.5m rm x', true],
+  ['/usr/bin/timeout 60 rm x', true],
+  ['nice -n 5 rm x', true],
+  ['env -u HOME A=1 rm x', true],
+  ['timeout 60 npm test', false],
+  ['nice -n 5 ls', false],
+  // Options before the git and npm command.
+  ['git -C repo push origin main', true],
+  ['git -c user.name=x --no-pager push', true],
+  ['git --git-dir repo/.git clean -fdx', true],
+  ['git -C repo status', false],
+  ['git log --grep push', false],
+  ['npm --prefix lib publish', true],
+  ['npm run build', false],
+  // Comments, joined lines and quotes that never close.
+  ["# don't keep it\nrm -rf build\n# it's rebuilt below\nnpm run build", true],
+  ["cat <<EOF\ndon't\nEOF\nrm -rf build", true],
+  ['ls && \\\nrm x', true],
+  ["# don't run anything else\nls", false],
+  ['echo a#b', false],
+  ['/usr//local/bin/rm x', true],
 ];
 
 describe('isDestructiveCommand', () => {
+  it('reads any command in a short time, however it is written', () => {
+    const started = performance.now();
+    isDestructiveCommand(`${'/'.repeat(30)} x`);
+    isDestructiveCommand(`git${' -C'.repeat(60)} status`);
+    isDestructiveCommand("# don't\n".repeat(3000));
+    expect(isDestructiveCommand('eval '.repeat(3000) + 'ls')).toBe(true);
+    expect(performance.now() - started).toBeLessThan(2000);
+  });
+
   it.each(destructive)('%j -> %s', (command, expected) => {
     expect(isDestructiveCommand(command)).toBe(expected);
   });
@@ -559,15 +599,19 @@ describe('redactArgs', () => {
     for (const secret of ['ghp_secretvalue', 'Bearer abc', '"pw"'])
       expect(text).not.toContain(secret);
   });
-  it('clips to 2000 characters', () => {
-    const long = redactArgs('computer_files_write', {
-      path: 'a',
-      contents: 'x'.repeat(5000),
-    });
-    expect(Array.from(long)).toHaveLength(2000);
-    expect(long.endsWith('…')).toBe(true);
-    expect(
-      Array.from(redactArgs('computer_exec', { command: 'y'.repeat(9000) })),
-    ).toHaveLength(2000);
+  it('shows a long action in full', () => {
+    const command = `echo ${'y'.repeat(50_000)}; ls`;
+    expect(redactArgs('computer_exec', { command })).toBe(command);
+  });
+  it('says how much is missing from the middle of a very long action', () => {
+    const contents = `first${'x'.repeat(150_000)}last`;
+    const text = redactArgs('computer_files_write', { path: 'a', contents });
+    expect(text).toContain('first');
+    expect(text).toContain('last');
+    expect(text.length).toBeLessThan(100_100);
+    const missing = /\[… ([\d,]+) characters are not shown here …\]/.exec(text);
+    const shown = text.replace(`\n${missing?.[0]}\n`, '').length;
+    const whole = `computer_files_write ${JSON.stringify({ contents, path: 'a' })}`;
+    expect(Number(missing?.[1].replaceAll(',', '')) + shown).toBe(whole.length);
   });
 });

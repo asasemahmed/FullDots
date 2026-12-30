@@ -130,6 +130,8 @@
   padding: 4px 6px 8px;
   border-top: 1px solid var(--surface-4);
   max-height: 264px;
+  /* Holds the label for screen readers of each step, which would stretch the chat around it. */
+  position: relative;
   overflow: auto;
   scrollbar-width: thin;
   scrollbar-color: var(--line-1) transparent;
@@ -269,7 +271,7 @@
 .chat-bubble td {
   border: 1px solid var(--line, var(--surface-6));
   padding: 6px 10px;
-  text-align: left;
+  text-align: start;
   vertical-align: top;
 }
 .chat-bubble th {
@@ -302,4 +304,62 @@
   font-weight: 600;
   letter-spacing: 0.06em;
   text-transform: uppercase;
+}
+
+/* A reply while it is written: each new block fades in, and a caret marks the end of the text. */
+.chat-bubble.is-streaming > * {
+  animation: chat-block-in 0.32s ease-out;
+}
+.chat-bubble.is-streaming
+  > :last-child:not(ul, ol, .code-block, table, .drawing)::after,
+.chat-bubble.is-streaming > :is(ul, ol):last-child > li:last-child::after,
+.chat-bubble.is-streaming > .code-block:last-child code::after {
+  content: '';
+  display: inline-block;
+  width: 2px;
+  height: 1.05em;
+  margin-left: 3px;
+  border-radius: 1px;
+  background: var(--accent);
+  vertical-align: text-bottom;
+  animation: chat-caret 0.9s ease-in-out infinite;
+}
+@keyframes chat-block-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes chat-caret {
+  50% {
+    opacity: 0.15;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .chat-bubble.is-streaming > *,
+  .chat-bubble.is-streaming ::after {
+    animation: none;
+  }
+}
+
+/* Code in messages. */
+.chat-bubble code {
+  padding: 2px 5px;
+  border-radius: 5px;
+  background: var(--hover-veil);
+  font-family: var(--font-mono);
+  font-size: 0.88em;
+}
+.template-app .chat-bubble pre {
+  margin: 12px 0;
+  padding: 12px 14px;
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface-2);
+  line-height: 1.6;
+  white-space: pre;
+}
+.chat-bubble pre code {
+  padding: 0;
+  background: none;
 }

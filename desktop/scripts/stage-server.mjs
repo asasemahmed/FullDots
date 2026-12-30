@@ -77,15 +77,9 @@ for (const name of ['playwright', 'playwright-core'])
   );
 
 // What the guided Docker setup for Dot computers needs (desktop/src/main/computer-kit.ts).
-const kit = path.join(stage, 'computer-kit');
-mkdirSync(kit, { recursive: true });
-copyFileSync(
-  path.join(root, 'compose.computers.yml'),
-  path.join(kit, 'compose.computers.yml'),
-);
 cpSync(
   path.join(root, 'deployment', 'computers'),
-  path.join(kit, 'deployment', 'computers'),
+  path.join(stage, 'computer-kit', 'deployment', 'computers'),
   { recursive: true },
 );
 

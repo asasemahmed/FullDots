@@ -1,5 +1,15 @@
 import { pageRoutes } from './page-routes.js';
 import { spaceFileRoutes } from './space-file-routes.js';
+import { practiceRoutes } from './practice-routes.js';
+import { lessonRoutes } from './lessons/routes.js';
+import { workTimeRoutes } from './work-time-routes.js';
+import { fileReaderRoutes } from './local-reader/routes.js';
+import { onOwnNetwork, type ModelListResult } from './model-providers.js';
+import { takeBackRoutes } from './take-back/routes.js';
+import { managingRoutes } from './managing/routes.js';
+import { MANAGE_AREAS, changeToolsOf } from '../shared/managing.js';
+import { isRoutineKind } from '../shared/routine.js';
+import { deleteTask } from './routines/routines.js';
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { Platform } from './platform.js';
@@ -15,10 +25,26 @@ import {
   DOT_GEAR,
   DOT_SPECIES,
   type ConversationSummary,
+  type DotModels,
 } from '../shared/types.js';
+import { reasoningEfforts } from '../shared/reasoning-effort.js';
 import { MAX_COMPOSIO_TOOLKITS } from '../shared/composio.js';
 import { prepareAgentEndpoint } from './agent-endpoint.js';
 import { applyComposioFields } from './composio-store.js';
+const modelId = z
+  .string()
+  .trim()
+  .max(200)
+  .regex(/^[\w.:/@+-]*$/, 'Use a model identifier such as vendor/model.')
+  .transform((value) => value || null)
+  .nullable()
+  .optional();
+const providerId = z
+  .string()
+  .max(100)
+  .transform((value) => value.trim() || null)
+  .nullable()
+  .optional();
 const dotSchema = z
   .object({
     name: z.string().trim().min(1).max(40),
@@ -30,20 +56,13 @@ const dotSchema = z
     skillDeliveryEnabled: z.unknown().optional(),
     spaceIds: z.array(z.string().min(1)).min(1).max(100).optional(),
     spaceId: z.string().min(1).optional(),
-    model: z
-      .string()
-      .trim()
-      .max(200)
-      .regex(/^[\w.:/@+-]*$/, 'Use a model identifier such as vendor/model.')
-      .transform((value) => value || null)
-      .nullable()
-      .optional(),
-    modelProviderId: z
-      .string()
-      .max(100)
-      .transform((value) => value.trim() || null)
-      .nullable()
-      .optional(),
+    model: modelId,
+    modelProviderId: providerId,
+    // The model that answers when the first one is down. Both or none.
+    fallbackModel: modelId,
+    fallbackProviderId: providerId,
+    // null leaves it to the model.
+    reasoningEffort: z.enum(reasoningEfforts).nullable().optional(),
     approvalMode: z.enum(['sensitive', 'writes', 'off']).optional(),
     // null clears the colour: the palette then follows the Dot's id again.
     color: z.enum(DOT_COLORS).nullable().optional(),
@@ -52,6 +71,15 @@ const dotSchema = z
     gear: z.enum(DOT_GEAR).nullable().optional(),
     // Lets the Dot propose lines for its note; they wait in the inbox. Off until the owner says so.
     notesProposals: z.boolean().optional(),
+    // Lets the Dot search its own earlier chats. Off until the owner says so.
+    historySearch: z.boolean().optional(),
+    // The list of guesses under finished work. On until the owner says otherwise.
+    showGuesses: z.boolean().optional(),
+    // Tables, charts and forms in replies. null leaves it to the model.
+    richReplies: z.boolean().nullable().optional(),
+    manages: z.array(z.enum(MANAGE_AREAS)).optional(),
+    // Everything the owner has, at once. The other settings here stay as they are saved.
+    fullAccess: z.boolean().optional(),
     composioAllowed: z.boolean().optional(),
     composioToolkits: z
       .array(z.string().regex(/^[a-z0-9_]{1,64}$/))
@@ -96,6 +124,8 @@ function ownedConversation(platform: Platform, id: string) {
     return undefined;
   }
 }
+/** Chats of all Dots that come with their last line; reading more would slow the first load. */
+const PREVIEWS = 40;
 /** Conversations plus the activity facts the sidebar needs to order and tidy them. */
 async function conversationSummaries(
   platform: Platform,
@@ -108,26 +138,40 @@ async function conversationSummaries(
   const linked = platform.workspace.linkedThreadIds();
   const participants = platform.workspace.participants.byThread();
   const handedBy = platform.workspace.team.parents();
-  return Promise.all(
-    platform.workspace.conversations().map(async (conversation) => {
-      const updatedAt = activity.get(conversation.id) ?? null;
-      const running = await platform.runner.isRunning({
-        threadId: conversation.id,
-      });
-      // A reply that is still streaming is not stored until it finishes.
-      const empty =
-        updatedAt === null && !linked.has(conversation.id) && !running;
-      const parent = handedBy.get(conversation.id);
-      return {
-        ...conversation,
-        updatedAt,
-        empty,
-        participantIds: participants.get(conversation.id) ?? [],
-        running,
-        ...(parent ? { handedBy: parent } : {}),
-      };
-    }),
+  const summaries = await Promise.all(
+    platform.workspace
+      .conversations()
+      .map(async (conversation): Promise<ConversationSummary> => {
+        const updatedAt = activity.get(conversation.id) ?? null;
+        const running = await platform.runner.isRunning({
+          threadId: conversation.id,
+        });
+        // A reply that is still streaming is not stored until it finishes.
+        const empty =
+          updatedAt === null && !linked.has(conversation.id) && !running;
+        const parent = handedBy.get(conversation.id);
+        return {
+          ...conversation,
+          updatedAt,
+          empty,
+          participantIds: participants.get(conversation.id) ?? [],
+          running,
+          ...(parent ? { handedBy: parent } : {}),
+        };
+      }),
   );
+  // The newest chat of each Dot shows its last line, and so do the newest chats of all in Threads.
+  const newest = new Map<string, ConversationSummary>();
+  for (const chat of summaries)
+    if ((chat.updatedAt ?? 0) > (newest.get(chat.dotId)?.updatedAt ?? 0))
+      newest.set(chat.dotId, chat);
+  const listed = summaries
+    .filter((chat) => chat.updatedAt)
+    .sort((a, b) => b.updatedAt! - a.updatedAt!)
+    .slice(0, PREVIEWS);
+  for (const chat of new Set([...newest.values(), ...listed]))
+    chat.preview = platform.runner.preview(chat.id, chat.updatedAt!);
+  return summaries;
 }
 function messageText(content: unknown): string {
   if (typeof content === 'string') return content;
@@ -174,26 +218,68 @@ export async function titleFromFirstMessage(
 }
 /** How long GET /api/models waits for one provider's list; a slow one is simply left out. */
 const MODEL_LIST_WAIT_MS = 5000;
-async function listWithin<T>(list: Promise<T[]>, ms: number): Promise<T[]> {
+async function listWithin(
+  list: Promise<ModelListResult>,
+  ms: number,
+): Promise<Pick<ModelListResult, 'models' | 'error'>> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     return await Promise.race([
       list,
-      new Promise<T[]>((resolve) => {
-        timer = setTimeout(() => resolve([]), ms);
+      new Promise<{ models: []; error: string }>((resolve) => {
+        timer = setTimeout(
+          () =>
+            resolve({ models: [], error: 'The list takes long. Refresh it.' }),
+          ms,
+        );
       }),
     ]);
   } catch {
-    return [];
+    return { models: [] };
   } finally {
     clearTimeout(timer);
   }
 }
 const UNKNOWN_PROVIDER = 'Unknown model provider.';
+/** Why the models chosen for a Dot cannot be saved. */
+function modelProblem(
+  platform: Platform,
+  { modelProviderId, fallbackModel, fallbackProviderId }: DotModels,
+): string | undefined {
+  if (
+    [modelProviderId, fallbackProviderId].some(
+      (id) => id && !platform.models.get(id),
+    )
+  )
+    return UNKNOWN_PROVIDER;
+  return !fallbackModel === !fallbackProviderId
+    ? undefined
+    : 'Choose a provider and a model for the fallback, or neither.';
+}
+function saveFallback(
+  platform: Platform,
+  dotId: string,
+  { fallbackModel, fallbackProviderId }: DotModels,
+) {
+  // Left out: the current choice stays.
+  if (fallbackModel === undefined) return;
+  platform.workspace.setFallbackModel(
+    dotId,
+    fallbackModel && fallbackProviderId
+      ? { model: fallbackModel, providerId: fallbackProviderId }
+      : null,
+  );
+}
 export function workspaceRoutes(platform: Platform, voice: VoiceService) {
   const app = new Hono();
   app.route('/', pageRoutes(platform));
   app.route('/', spaceFileRoutes(platform));
+  app.route('/', practiceRoutes(platform));
+  app.route('/', lessonRoutes(platform));
+  app.route('/', workTimeRoutes(platform.workspace));
+  app.route('/', fileReaderRoutes(platform.workspace, platform.models));
+  app.route('/', takeBackRoutes(platform.workspace));
+  app.route('/', managingRoutes(platform.managing));
   app.get('/workspace', async (c) =>
     c.json({
       spaces: platform.workspace.spaces(),
@@ -214,15 +300,18 @@ export function workspaceRoutes(platform: Platform, voice: VoiceService) {
         .list()
         .filter((provider) => provider.enabled)
         .map(async (provider) => {
-          const models = await listWithin(
-            registry.models(provider.id).then((result) => result.models),
+          const { models, error } = await listWithin(
+            registry.models(provider.id),
             MODEL_LIST_WAIT_MS,
           );
           return {
             id: provider.id,
             name: provider.name,
             presetId: provider.presetId,
+            local: onOwnNetwork(provider.baseUrl),
             models,
+            // Why the list is empty.
+            ...(error && !models.length ? { error } : {}),
           };
         }),
     );
@@ -232,6 +321,7 @@ export function workspaceRoutes(platform: Platform, voice: VoiceService) {
     );
     return c.json({
       default: registry.defaultLabel() ?? platform.config.model ?? null,
+      defaultProviderId: defaultModel?.providerId ?? null,
       models: [
         ...new Set((defaults?.models ?? []).map((model) => model.id)),
       ].sort(),
@@ -270,11 +360,8 @@ export function workspaceRoutes(platform: Platform, voice: VoiceService) {
         },
         400,
       );
-    if (
-      data.data.modelProviderId &&
-      !platform.models.get(data.data.modelProviderId)
-    )
-      return c.json({ error: UNKNOWN_PROVIDER }, 400);
+    const modelError = modelProblem(platform, data.data);
+    if (modelError) return c.json({ error: modelError }, 400);
     const endpointError = prepareAgentEndpoint(
       null,
       data.data,
@@ -299,6 +386,22 @@ export function workspaceRoutes(platform: Platform, voice: VoiceService) {
       },
     );
     applyComposioFields(platform.workspace.composio, created.id, data.data);
+    saveFallback(platform, created.id, data.data);
+    if (data.data.reasoningEffort)
+      platform.workspace.setReasoningEffort(
+        created.id,
+        data.data.reasoningEffort,
+      );
+    if (data.data.historySearch)
+      platform.workspace.setHistorySearch(created.id, true);
+    if (data.data.showGuesses === false)
+      platform.workspace.setShowGuesses(created.id, false);
+    if (data.data.richReplies !== undefined)
+      platform.workspace.setRichReplies(created.id, data.data.richReplies);
+    if (data.data.manages)
+      platform.workspace.setManages(created.id, data.data.manages);
+    if (data.data.fullAccess)
+      platform.workspace.setFullAccess(created.id, true);
     if (!('unchanged' in endpointError))
       platform.workspace.setAgentEndpoint(
         created.id,
@@ -308,16 +411,26 @@ export function workspaceRoutes(platform: Platform, voice: VoiceService) {
     return c.json(platform.workspace.dot(created.id), 201);
   });
   app.put('/dots/:id', async (c) => {
-    const data = dotSchema.safeParse(await c.req.json().catch(() => null));
-    if (!data.success)
-      return c.json({ error: 'Invalid specialist settings.' }, 400);
+    const body: unknown = await c.req.json().catch(() => null);
+    // Read after the body arrived: another change may have been saved meanwhile.
     const current = platform.workspace.dot(c.req.param('id'));
     if (!current) return c.json({ error: 'Dot not found.' }, 404);
-    if (
-      data.data.modelProviderId &&
-      !platform.models.get(data.data.modelProviderId)
-    )
-      return c.json({ error: UNKNOWN_PROVIDER }, 400);
+    // What a change leaves out stays as it is, so two quick changes never undo each other.
+    const data = dotSchema.safeParse(
+      body && typeof body === 'object'
+        ? {
+            name: current.name,
+            instructions: current.instructions,
+            researchAllowed: current.researchAllowed,
+            memoryAllowed: current.memoryAllowed,
+            ...body,
+          }
+        : body,
+    );
+    if (!data.success)
+      return c.json({ error: 'Invalid specialist settings.' }, 400);
+    const modelError = modelProblem(platform, data.data);
+    if (modelError) return c.json({ error: modelError }, 400);
     const {
       learningContainerId,
       skillDeliveryEnabled,
@@ -326,18 +439,52 @@ export function workspaceRoutes(platform: Platform, voice: VoiceService) {
       agentEndpoint,
       agentAuth,
       agentAuthSet,
+      historySearch,
+      showGuesses,
+      richReplies,
+      manages,
+      fullAccess,
+      fallbackModel,
+      fallbackProviderId,
+      reasoningEffort,
       ...patch
     } = data.data;
     // Accepted from older clients and ignored. Stripped so updateDot stays exact.
     void learningContainerId;
     void skillDeliveryEnabled;
     void agentAuthSet;
+    const { workspace } = platform;
+    const hadFullAccess = workspace.hasFullAccess(current.id);
+    const managed = workspace.actingDot(current.id)?.manages ?? [];
     const endpointError = applyAgentEndpoint(platform, current.id, {
       agentEndpoint,
       agentAuth,
     });
     if (endpointError) return c.json({ error: endpointError }, 400);
     const updated = platform.workspace.updateDot(c.req.param('id'), patch);
+    saveFallback(platform, updated.id, { fallbackModel, fallbackProviderId });
+    // Left out: the current choice stays.
+    if (reasoningEffort !== undefined)
+      platform.workspace.setReasoningEffort(updated.id, reasoningEffort);
+    if (historySearch !== undefined)
+      platform.workspace.setHistorySearch(updated.id, historySearch);
+    if (showGuesses !== undefined)
+      platform.workspace.setShowGuesses(updated.id, showGuesses);
+    if (richReplies !== undefined)
+      platform.workspace.setRichReplies(updated.id, richReplies);
+    if (manages !== undefined) workspace.setManages(updated.id, manages);
+    if (fullAccess !== undefined)
+      workspace.setFullAccess(updated.id, fullAccess);
+    // What still waits for a yes in a part that it may no longer change cannot be done. With Full access it
+    // may change them all, whatever is ticked.
+    const manageable = workspace.actingDot(updated.id)?.manages ?? [];
+    workspace.approvals.withdraw(
+      updated.id,
+      changeToolsOf(managed.filter((area) => !manageable.includes(area))),
+    );
+    if (hadFullAccess && !workspace.hasFullAccess(updated.id))
+      for (const { id } of platform.team.outOfReach(updated.id))
+        platform.lanes.stop(id, 'Cancelled: Full access was switched off.');
     applyComposioFields(platform.workspace.composio, updated.id, {
       composioAllowed,
       composioToolkits,
@@ -400,8 +547,21 @@ export function workspaceRoutes(platform: Platform, voice: VoiceService) {
     }
     // Hand-offs this conversation started have no one to report to any more.
     platform.team.cancelFrom(id);
+    // A hand-off this conversation was made for ends; the Dot that asked hears about it.
+    platform.team.chatDeleted(id);
+    // Its routines have nowhere to run any more. A hand-off ended above.
+    for (const taskId of platform.workspace.threadTasks(id)) {
+      const kind = platform.store.task(taskId)?.kind;
+      if (kind && isRoutineKind(kind)) deleteTask(platform, taskId);
+    }
     platform.workspace.deleteThread(id);
     return c.json({ deleted: id });
+  });
+  app.get('/conversations/:id/summary', (c) => {
+    const id = c.req.param('id');
+    if (!ownedConversation(platform, id))
+      return c.json({ error: 'Conversation not found.' }, 404);
+    return c.json({ summary: platform.summaries.get(id) });
   });
   app.get('/conversations/:id/capture', (c) =>
     c.json(platform.workspace.capture(c.req.param('id'))),

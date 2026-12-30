@@ -1,7 +1,7 @@
 // Pure keyboard and trigger logic for the Composer, kept apart so it can be tested without a DOM.
 import { shouldSubmitComposerOnKeyDown } from '../chat-composer';
 
-export const COMPOSER_LIMIT = 4000;
+export const COMPOSER_LIMIT = 12_000;
 /** The character count shows from here on. */
 export const COMPOSER_COUNT_FROM = COMPOSER_LIMIT - 400;
 

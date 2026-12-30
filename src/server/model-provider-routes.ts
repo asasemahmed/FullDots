@@ -32,6 +32,8 @@ export interface ModelProviderRoutesDeps {
     | 'redact'
     | 'setModelImages'
     | 'allModelImages'
+    | 'nearby'
+    | 'planUsage'
   >;
   store: Pick<ModelProviderStore, 'create' | 'update' | 'delete'>;
   /**
@@ -39,6 +41,10 @@ export interface ModelProviderRoutesDeps {
    * when the saved default model points at it. Empty when nothing uses it.
    */
   usage: (providerId: string) => string[];
+  /** Names of the Dots under Deleted Dots that would use this provider again once they are restored. */
+  deletedUsage?: (providerId: string) => string[];
+  /** Ends the sign-in of a provider that is about to be deleted or to get a key. */
+  onForget?: (providerId: string) => Promise<void>;
   now?: () => number;
 }
 
@@ -137,6 +143,9 @@ const invalidMessage = (error: z.ZodError) =>
     })
     .join('; ')}`.slice(0, 400);
 
+const onlySignIn = (preset: ModelPreset) =>
+  `${preset.name} has no API key. Sign in to connect it.`;
+
 type Status = 200 | 201 | 400 | 404 | 409 | 429 | 503;
 
 export function modelProviderRoutes(deps: ModelProviderRoutesDeps) {
@@ -227,6 +236,10 @@ export function modelProviderRoutes(deps: ModelProviderRoutesDeps) {
     ),
   );
 
+  app.get('/model-providers/nearby', async (c) =>
+    send(c, { nearby: await registry.nearby() }, 200),
+  );
+
   app.get('/model-providers/images', (c) =>
     send(c, { modelImages: registry.allModelImages() }, 200),
   );
@@ -251,6 +264,7 @@ export function modelProviderRoutes(deps: ModelProviderRoutesDeps) {
     const body = createBody.parse(await readBody(c));
     const preset = modelPreset(body.presetId);
     if (!preset) return fail(c, 400, 'Unknown provider preset.');
+    if (preset.signIn === 'only') return fail(c, 400, onlySignIn(preset));
     const rawUrl = body.baseUrl ?? preset.baseUrl;
     if (!rawUrl) return fail(c, 400, 'A custom provider needs a base URL.');
     const baseUrl = baseUrlOf(preset, rawUrl);
@@ -287,6 +301,8 @@ export function modelProviderRoutes(deps: ModelProviderRoutesDeps) {
     const body = patchBody.parse(await readBody(c));
     const preset = modelPreset(found.view.presetId);
     if (!preset) return fail(c, 400, 'Unknown provider preset.');
+    if (preset.signIn === 'only' && (body.key || body.baseUrl !== undefined))
+      return fail(c, 400, onlySignIn(preset));
     const changes: ModelProviderPatch = {};
     if (body.name !== undefined) {
       if (nameTaken(body.name, id)) return nameConflict(c);
@@ -300,29 +316,36 @@ export function modelProviderRoutes(deps: ModelProviderRoutesDeps) {
       changes.extra = body.extra;
     }
     if (body.enabled !== undefined) changes.enabled = body.enabled;
+    // A key in the place of a sign-in: nobody can end that one later.
+    if (changes.key) await deps.onForget?.(id);
     if (Object.keys(changes).length) store.update(id, changes);
     const view = registry.get(id);
     return view ? send(c, view, 200) : fail(c, 404, 'Provider not found.');
   });
 
-  app.delete('/model-providers/:id', (c) => {
+  app.delete('/model-providers/:id', async (c) => {
     const id = c.req.param('id');
     const found = editable(c, id);
     if (!found.view) return found.response;
     const dots = usage(id);
-    if (dots.length)
-      return send(
-        c,
-        {
-          error:
-            `${found.view.name} is still in use by ${dots.join(', ')}. Switch them to another provider first.`.slice(
-              0,
-              400,
-            ),
-          dots,
-        },
-        409,
-      );
+    const deleted = deps.deletedUsage?.(id) ?? [];
+    const { name } = found.view;
+    const problems = [
+      ...(dots.length
+        ? [
+            `${name} is still in use by ${dots.join(', ')}. Switch them to another provider first.`,
+          ]
+        : []),
+      // Without it, one that is restored would send its chats to another provider.
+      ...(deleted.length
+        ? [
+            `${name} is still needed by ${deleted.join(', ')} in Settings under Deleted Dots. Choose Delete now there, or Restore and pick another provider for them.`,
+          ]
+        : []),
+    ];
+    if (problems.length)
+      return send(c, { error: problems.join(' ').slice(0, 400), dots }, 409);
+    await deps.onForget?.(id);
     store.delete(id);
     return c.body(null, 204);
   });
@@ -336,6 +359,12 @@ export function modelProviderRoutes(deps: ModelProviderRoutesDeps) {
       return fail(c, 429, 'Wait a moment before testing this provider again.');
     lastTest.set(id, at);
     return send(c, await registry.test(id), 200);
+  });
+
+  app.get('/model-providers/:id/plan', async (c) => {
+    const id = c.req.param('id');
+    if (!registry.get(id)) return fail(c, 404, 'Provider not found.');
+    return send(c, await registry.planUsage(id), 200);
   });
 
   app.get('/model-providers/:id/models', async (c) => {

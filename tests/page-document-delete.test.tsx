@@ -5,7 +5,7 @@ const api = vi.hoisted(() => vi.fn());
 const menu = vi.hoisted(() => ({
   items: [] as { label: string; action: () => unknown }[],
 }));
-vi.mock('../src/client/api', () => ({ api }));
+vi.mock('../src/client/api', () => ({ api, authHeaders: () => ({}) }));
 vi.mock('../src/client/editor/DocumentMenu', () => ({
   DocumentMenu: ({ items }: { items: typeof menu.items }) => {
     menu.items = items;
@@ -28,6 +28,8 @@ const page = {
   createdAt: 0,
   updatedAt: 0,
   sourceThreadId: null,
+  author: null,
+  editingSince: 0,
 };
 const props = () => ({
   page,
@@ -36,6 +38,7 @@ const props = () => ({
   paused: false,
   onHome: vi.fn(),
   onOutline: vi.fn(),
+  onPage: vi.fn(),
   onSubpage: vi.fn(),
   onDirty: vi.fn(),
   onSaved: vi.fn(),

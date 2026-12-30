@@ -58,7 +58,10 @@ export interface ComputerControl {
 export interface ComputerStatus {
   configured: boolean;
   state: 'not_configured' | 'stopped' | 'running' | 'unavailable';
+  /** What the Dot may do on it now. */
   permissions: ComputerPermissions;
+  /** What the owner chose for this Dot. With Full access it may do more. */
+  saved?: ComputerPermissions;
   audit: ComputerAudit[];
   control?: ComputerControl;
   error?: string;
@@ -111,7 +114,6 @@ export const defaultComputerInputLimits: ComputerInputLimits = {
 };
 export const DESKTOP_WIDTH = 1280;
 export const DESKTOP_HEIGHT = 800;
-export const DESKTOP_SCALE = 1;
 
 const desktopCoordX = z
   .number()

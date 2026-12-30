@@ -1,11 +1,15 @@
 import {
   CheckCheck,
   ChevronRight,
+  Clock3,
   LoaderCircle,
   MessageCircle,
 } from 'lucide-react';
-import type { Approval, Handoff, Task } from '../shared/types';
+import { messageIn } from '../shared/writing';
+import type { Approval, Handoff, ListedTask, Task } from '../shared/types';
+import { repeatText as repeatTextIn } from '../shared/routine';
 import { Mascot } from './Mascot';
+import { localTimeZone, whenText } from './schedule/ScheduleFields';
 export const relative = (value: number) => {
   const minutes = Math.floor((Date.now() - value) / 60000);
   return minutes < 1
@@ -23,19 +27,18 @@ export const statusLabel = (task: Task) =>
       ? 'Scheduled'
       : task.status.charAt(0).toUpperCase() + task.status.slice(1);
 
-const every = (seconds: number) =>
-  seconds < 3600
-    ? `${Math.round(seconds / 60)} min`
-    : seconds < 86_400
-      ? `${Math.round(seconds / 3600)} hr`
-      : `${Math.round(seconds / 86_400)} day${seconds >= 172_800 ? 's' : ''}`;
+/** "weekdays at 08:00" or "every 3 hr", on the owner's own clock. */
+export const repeatText = (task: Pick<Task, 'clock' | 'intervalSeconds'>) =>
+  repeatTextIn(task, localTimeZone());
 
 /** The line a task is listed by: an event task's prompt starts with its trigger's instructions. */
 export const taskTitle = (task: Task) =>
   task.kind === 'event'
     ? task.prompt.split('\n')[0]
     : task.kind === 'delegation'
-      ? (task.prompt.match(/^Brief: (.*)$/m)?.[1] ?? task.prompt)
+      ? (messageIn(task.prompt)?.message ??
+        task.prompt.match(/^Brief: (.*)$/m)?.[1] ??
+        task.prompt)
       : task.prompt;
 
 /** What kind of work this is and how far it got, for the task list. */
@@ -44,15 +47,28 @@ export function taskSchedule(task: Task): string {
     ? ` · ${task.runCount} ${task.runCount === 1 ? 'run' : 'runs'}`
     : '';
   const limit = task.maxRuns ? ` of ${task.maxRuns}` : '';
+  const cutShort = task.status === 'failed' || task.status === 'interrupted';
+  const next =
+    (task.status === 'completed' || cutShort) && task.nextRunAt
+      ? ` · Next run ${whenText(task.nextRunAt)}`
+      : cutShort
+        ? ' · Schedule off'
+        : '';
+  const when = repeatText(task);
   if (task.kind === 'goal')
     return task.summary
       ? `Goal achieved${runs}`
-      : `Goal · checks every ${every(task.intervalSeconds ?? 3600)}${runs}${limit}`;
+      : `Goal · checks ${when || 'on request'}${runs}${limit}${next}`;
+  if (task.kind === 'check')
+    return `Check · looks ${when || 'on request'}${runs}${limit}${next}`;
   if (task.kind === 'event') return 'From a trigger';
+  const written =
+    task.kind === 'delegation' ? messageIn(task.prompt) : undefined;
+  if (written) return `Message from ${written.from}`;
   if (task.kind === 'delegation')
     return `Handed over by ${task.prompt.split(' handed you this work.')[0]}`;
-  if (task.intervalSeconds)
-    return `Repeats every ${every(task.intervalSeconds)}${runs}${limit}`;
+  if (when)
+    return `${task.clock ? 'Runs' : 'Repeats'} ${when}${runs}${limit}${next}`;
   return '';
 }
 export function Status({ task }: { task: Task }) {
@@ -64,19 +80,21 @@ export function Status({ task }: { task: Task }) {
   );
 }
 
-/** A task as the server lists it: `threadId` is the conversation it runs in, when it has one. */
-export type ListedTask = Task & { threadId?: string | null };
-
-/** What the owner has to do before this task's conversation can go on. */
+/**
+ * What the owner has to do before this task's conversation can go on. A change of FullDots that a Dot
+ * asked for holds up no task.
+ */
 export function taskWaits(
-  task: ListedTask,
+  task: Pick<ListedTask, 'threadId'>,
   approvals: Approval[],
   handoffs: Handoff[],
 ): string[] {
   const threadId = task.threadId;
   if (!threadId) return [];
   return [
-    ...(approvals.some((a) => a.threadId === threadId && a.status === 'pending')
+    ...(approvals.some(
+      (a) => a.threadId === threadId && a.status === 'pending' && !a.change,
+    )
       ? ['Waiting for your approval']
       : []),
     ...(handoffs.some((h) => h.threadId === threadId && h.status === 'waiting')
@@ -91,7 +109,7 @@ export function TaskRow({
   waits = [],
   onWaitingClick,
 }: {
-  task: Task;
+  task: ListedTask;
   onClick: () => void;
   waits?: string[];
   onWaitingClick?: () => void;
@@ -99,7 +117,9 @@ export function TaskRow({
   return (
     <button className="task-row" onClick={onClick}>
       <span className="task-row-icon">
-        {task.status === 'completed' ? (
+        {task.status === 'completed' && !task.runCount && task.nextRunAt ? (
+          <Clock3 size={19} />
+        ) : task.status === 'completed' ? (
           <CheckCheck size={19} />
         ) : task.status === 'running' ? (
           <LoaderCircle className="spin" size={19} />
@@ -112,6 +132,7 @@ export function TaskRow({
         <span>
           {taskSchedule(task) ? `${taskSchedule(task)} · ` : ''}
           {relative(task.updatedAt)}
+          {task.byHeart ? ' · Knows this by heart' : ''}
         </span>
         {task.kind === 'goal' && task.summary && (
           <span className="task-summary">{task.summary}</span>

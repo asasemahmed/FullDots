@@ -12,7 +12,9 @@ const branchBody = z
     /** The last message the branch keeps; null starts an empty branch (editing the first message). */
     atMessageId: z.string().min(1).max(MESSAGE_ID_MAX).nullable(),
   })
-  .strict();
+  .strict()
+  // Or the whole chat as it stands.
+  .or(z.object({ whole: z.literal(true) }).strict());
 
 /** Mounted under /api, behind the owner and origin checks like every other route. */
 export function messageActionRoutes(deps: {
@@ -29,6 +31,11 @@ export function messageActionRoutes(deps: {
     }
   };
   const notFound = { error: 'Conversation not found.' };
+  app.get('/conversations/:id/times', (c) => {
+    const id = c.req.param('id');
+    if (!owned(id)) return c.json(notFound, 404);
+    return c.json({ times: runner.messageTimes(id) });
+  });
   app.get('/conversations/:id/pins', (c) => {
     const id = c.req.param('id');
     if (!owned(id)) return c.json(notFound, 404);
@@ -60,8 +67,25 @@ export function messageActionRoutes(deps: {
         { error: 'Name the message to branch from (atMessageId).' },
         400,
       );
+    // A turn is stored when it ends: during the first one there is nothing to copy yet.
+    if (
+      'whole' in body.data &&
+      !runner.getThreadMessages(id).length &&
+      (await runner.isRunning({ threadId: id }))
+    )
+      return c.json(
+        {
+          error:
+            'This chat is being answered. Copy it when the reply is finished.',
+        },
+        409,
+      );
     try {
-      return c.json(branchConversation(deps, id, body.data.atMessageId), 201);
+      const at =
+        'whole' in body.data
+          ? (runner.getThreadMessages(id).at(-1)?.id ?? null)
+          : body.data.atMessageId;
+      return c.json(branchConversation(deps, id, at), 201);
     } catch (error) {
       if (error instanceof BranchPointError)
         return c.json({ error: error.message }, 400);

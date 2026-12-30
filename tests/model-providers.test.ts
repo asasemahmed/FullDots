@@ -72,7 +72,8 @@ describe('virtual env provider', () => {
     ['https://openrouter.ai/api/v1', 'openrouter'],
     ['https://api.openai.com/v1', 'openai'],
     ['https://llm.example.test/v1', 'custom'],
-    ['http://localhost:1234/v1', 'custom'],
+    ['http://localhost:1234/v1', 'lmstudio'],
+    ['http://localhost:8000/v1', 'custom'],
   ])('infers the preset of %s as %s', (baseUrl, presetId) => {
     const { registry } = setup({ env: { baseUrl } });
     const [env] = registry.list();
@@ -387,7 +388,7 @@ describe('providerFetch and adapterFor', () => {
   it('streams a chat turn through the OpenAI adapter with key, headers and max tokens', async () => {
     const { registry, fake } = setup({ provider: { keys: [ENV_KEY] } });
     const resolved = registry.resolve({});
-    const adapter = registry.adapterFor(resolved, 0);
+    const adapter = registry.adapterFor(resolved);
     const stream = chat({
       adapter,
       threadId: 'provider-stream-contract',
@@ -422,7 +423,7 @@ describe('providerFetch and adapterFor', () => {
       model: 'llama3.2',
     });
     const stream = chat({
-      adapter: registry.adapterFor(resolved, 0),
+      adapter: registry.adapterFor(resolved),
       threadId: 'keyless-provider-contract',
       messages: [{ role: 'user', content: 'hi' }],
       modelOptions: { [resolved.maxTokensKey]: 50 },
@@ -783,7 +784,7 @@ describe('models', () => {
       expect(await registry.models(keyless.id)).toMatchObject({
         models: [],
         stale: true,
-        error: 'The provider has no API key.',
+        error: 'The provider “Groq” has no API key.',
       });
       expect(fake.requests).toHaveLength(0);
     });
@@ -878,7 +879,7 @@ describe('test()', () => {
     const groq = addGroq({ key: { kind: 'env', envName: 'UNSET_KEY_NAME' } });
     expect(await registry.test(groq.id)).toMatchObject({
       ok: false,
-      error: 'The provider has no API key.',
+      error: 'The provider “Groq” has no API key.',
     });
     expect(fake.requests).toHaveLength(0);
   });
@@ -935,10 +936,13 @@ describe('secrets and redact', () => {
 describe('presets', () => {
   it('defines every provider with a documented endpoint', () => {
     expect(modelPresets.map((preset) => preset.id)).toEqual([
+      'chatgpt',
       'openai',
       'anthropic',
       'gemini',
       'openrouter',
+      'opencode-go',
+      'opencode',
       'groq',
       'mistral',
       'deepseek',
@@ -959,7 +963,7 @@ describe('presets', () => {
           checkProviderBaseUrl(preset, preset.baseUrl!, { allowLan: false }),
         ).toBeUndefined();
       }
-      if (!preset.local && preset.id !== 'custom')
+      if (!preset.local && preset.id !== 'custom' && preset.signIn !== 'only')
         expect(preset.keysUrl).toMatch(/^https:\/\//);
       expect(preset.models.path.startsWith('/')).toBe(true);
     }
@@ -983,7 +987,7 @@ describe('presets', () => {
       modelPresets
         .filter((preset) => preset.maxTokensKey === 'max_completion_tokens')
         .map((preset) => preset.id),
-    ).toEqual(['openai', 'openrouter', 'groq', 'cerebras']);
+    ).toEqual(['chatgpt', 'openai', 'openrouter', 'groq', 'cerebras']);
   });
 });
 

@@ -1,6 +1,6 @@
 // A new chat's start screen: one inviting line above the message box.
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { ChatWelcome, greeting, invitation } from '../src/client/ChatWelcome';
 
 const at = (hour: number, day = 10) => new Date(2026, 10, day, hour, 30);
@@ -21,24 +21,10 @@ describe('Start screen', () => {
 
   it('shows only a greeting and an invitation once a model is connected', () => {
     const html = renderToStaticMarkup(
-      <ChatWelcome
-        dotName="Dot"
-        configured
-        onSettings={() => {}}
-        now={at(21)}
-      />,
+      <ChatWelcome dotName="Dot" now={at(21)} />,
     );
     expect(html).toContain('Good evening. Dot is here.');
     expect(html).toContain(`<h1>${invitation(at(21))}</h1>`);
     expect(html).not.toContain('<button');
-  });
-
-  it('points to Settings while no model is connected', () => {
-    const onSettings = vi.fn();
-    const html = renderToStaticMarkup(
-      <ChatWelcome dotName="Dot" configured={false} onSettings={onSettings} />,
-    );
-    expect(html).toContain('Connect a model and Dot is ready.');
-    expect(html).toContain('Open Settings');
   });
 });

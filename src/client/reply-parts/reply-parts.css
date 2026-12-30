@@ -1,0 +1,515 @@
+/* What a Dot draws inside a reply. The colours of a chart were chosen together: neighbours stay apart
+   for colour-blind readers too, in both themes. */
+.drawing {
+  --chart-1: #5867e0;
+  --chart-2: #f47230;
+  --chart-3: #00b894;
+  --chart-4: #f2a600;
+  --chart-5: #ee7fac;
+  --chart-6: #008a17;
+
+  margin: 14px 0;
+  color: var(--text);
+  font-size: 13.5px;
+  line-height: 1.45;
+}
+[data-theme='dark'] .drawing {
+  --chart-1: #7f8cf5;
+  --chart-2: #e76624;
+  --chart-3: #00a888;
+  --chart-4: #d28e05;
+  --chart-5: #e24d8b;
+  --chart-6: #0aac23;
+}
+.drawing .drawing {
+  margin: 0;
+}
+/* A message is as wide as its text; these need the room. */
+.chat-bubble:has(> :is(.drawing-chart, .drawing-figures, form.drawing-ask)) {
+  width: 100%;
+}
+.drawing figcaption {
+  margin-bottom: 8px;
+  font-weight: 600;
+}
+.drawing figcaption small {
+  margin-inline-start: 8px;
+  color: var(--text-muted);
+  font-size: 12.5px;
+  font-weight: 400;
+}
+.drawing-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+/* Tables and comparisons. */
+.drawing-scroll {
+  max-height: 460px;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+}
+.drawing :is(.drawing-table, .drawing-compare, .drawing-bars) {
+  display: table;
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: inherit;
+}
+.drawing :is(.drawing-table, .drawing-compare) :is(th, td) {
+  padding: 8px 14px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+  text-align: start;
+  vertical-align: top;
+  overflow-wrap: break-word;
+}
+.drawing :is(.drawing-table, .drawing-compare) tbody tr:last-child :is(th, td) {
+  border-bottom: 0;
+}
+.drawing .drawing-table td {
+  min-width: 72px;
+  max-width: 360px;
+}
+.drawing .drawing-table .is-short {
+  white-space: nowrap;
+}
+.drawing :is(.drawing-table, .drawing-bars) .is-number {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.drawing .drawing-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  color: var(--text-muted);
+  font-size: 12.5px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.drawing-table th button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.drawing-table th button:hover,
+.drawing-table th button.is-sorted {
+  color: var(--text);
+}
+.drawing-table th button svg {
+  opacity: 0;
+}
+.drawing-table th button:is(:hover, :focus-visible) svg {
+  opacity: 0.5;
+}
+.drawing-table th button.is-sorted svg {
+  opacity: 1;
+}
+/* The arrow of a number stands on its other side, so that the name ends above the digits. */
+.drawing-table .is-number button {
+  flex-direction: row-reverse;
+}
+
+.drawing .drawing-compare :is(th, td) {
+  min-width: 118px;
+}
+.drawing .drawing-compare thead :is(th, td) {
+  padding-block: 12px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.drawing-compare thead small {
+  display: block;
+  margin-top: 3px;
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+.drawing .drawing-compare tr > :first-child {
+  position: sticky;
+  inset-inline-start: 0;
+  z-index: 1;
+  min-width: 96px;
+  max-width: 200px;
+  color: var(--text-muted);
+  font-weight: 400;
+}
+.drawing .drawing-compare .is-best {
+  background: var(--accent-soft-bg);
+}
+.drawing-best {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 3px;
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+/* On a phone the edge of the next option shows that there is more to the side. */
+@media (max-width: 480px) {
+  .drawing :is(.drawing-table, .drawing-compare) :is(th, td) {
+    padding-inline: 10px;
+  }
+  .drawing .drawing-compare :is(th, td) {
+    min-width: 108px;
+  }
+  .drawing-bars th span {
+    max-width: 104px;
+  }
+  .drawing .drawing-compare tr > :first-child {
+    min-width: 76px;
+    max-width: 104px;
+  }
+}
+
+/* Key numbers. */
+.drawing-figures {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(132px, 1fr));
+  gap: 1px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--line);
+}
+.drawing-figures > div {
+  padding: 12px 14px 13px;
+  background: var(--surface);
+}
+.drawing-figures dt {
+  color: var(--text-muted);
+  font-size: 12.5px;
+}
+.drawing-figures dd {
+  display: grid;
+  gap: 1px;
+  margin: 2px 0 0;
+}
+.drawing-figures strong {
+  font-size: 21px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+.drawing-figures dd span {
+  color: var(--text-muted);
+  font-size: 12.5px;
+}
+
+/* Charts. */
+.drawing-chart {
+  padding: 14px 16px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+}
+.chat-bubble .drawing .drawing-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 6px 0 0;
+  padding: 0;
+  color: var(--text-muted);
+  font-size: 12.5px;
+  font-weight: 400;
+  list-style: none;
+}
+.drawing-legend li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+}
+.drawing-legend i {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+}
+.drawing-legend i.is-line {
+  width: 14px;
+  height: 3px;
+  border-radius: 2px;
+}
+.drawing .drawing-bars :is(th, td) {
+  padding: 1px 0;
+  border: 0;
+  background: none;
+  vertical-align: middle;
+}
+.drawing .drawing-bars .is-first :is(th, td) {
+  padding-top: 7px;
+}
+.drawing .drawing-bars .is-first:first-child :is(th, td) {
+  padding-top: 1px;
+}
+/* The bars take what is left: without a width of its own a name would break after each word. */
+.drawing-bars th span {
+  display: block;
+  width: max-content;
+  max-width: 200px;
+}
+.drawing .drawing-bars th {
+  padding-inline-end: 12px;
+  color: var(--text-soft);
+  font-weight: 400;
+  text-align: start;
+  overflow-wrap: break-word;
+}
+.drawing .drawing-bars .is-number {
+  padding-inline-start: 12px;
+}
+.drawing .drawing-track {
+  position: relative;
+  width: 100%;
+  min-width: 80px;
+  height: 22px;
+}
+.drawing-track i {
+  position: absolute;
+  top: 50%;
+  height: 14px;
+  translate: 0 -50%;
+  min-width: 2px;
+  border-start-end-radius: 4px;
+  border-end-end-radius: 4px;
+}
+/* These rows have more room above. */
+.is-first:not(:first-child) .drawing-track i {
+  top: calc(50% + 3px);
+}
+.drawing-track i.is-below {
+  border-radius: 0;
+  border-start-start-radius: 4px;
+  border-end-start-radius: 4px;
+}
+.drawing-more {
+  display: block;
+  margin: 8px 0 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.drawing-more:hover {
+  color: var(--text);
+  text-decoration: underline;
+}
+
+.drawing-plot {
+  position: relative;
+}
+.drawing-plot svg {
+  display: block;
+  overflow: visible;
+  border-radius: 6px;
+  touch-action: pan-y;
+}
+.drawing-plot text {
+  fill: var(--text-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.drawing-plot .is-end {
+  fill: var(--text);
+  font-weight: 600;
+}
+.drawing-plot line {
+  stroke: var(--line);
+}
+.drawing-plot .is-zero {
+  stroke: var(--line-4);
+}
+.drawing-plot .is-pointer {
+  stroke: var(--faint-2);
+}
+.drawing-plot path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.drawing-plot circle {
+  fill: currentColor;
+  stroke: var(--surface);
+  stroke-width: 2;
+}
+.drawing-tip {
+  position: absolute;
+  bottom: calc(100% - 6px);
+  z-index: 2;
+  display: grid;
+  gap: 2px;
+  padding: 7px 11px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  box-shadow: var(--shadow-lg);
+  color: var(--text-muted);
+  font-size: 12px;
+  white-space: nowrap;
+  pointer-events: none;
+  transform: translateX(-50%);
+}
+.drawing-tip span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.drawing-tip i {
+  width: 12px;
+  height: 3px;
+  border-radius: 2px;
+}
+.drawing-tip strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.chat-bubble .drawing-wait {
+  padding: 22px 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  color: var(--text-muted);
+}
+.drawing-failed summary {
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.drawing-failed pre {
+  max-height: 260px;
+  overflow: auto;
+}
+
+/* Questions that are answered with a click, and forms. */
+.drawing-ask > p {
+  margin: 0 0 8px;
+  font-weight: 600;
+}
+.drawing.drawing-ask ul.drawing-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.drawing-choices li {
+  display: inline-flex;
+  max-width: 100%;
+  margin: 0;
+}
+.drawing-choices button,
+.drawing-choices li:not(:has(button)) {
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  max-width: 100%;
+  padding: 8px 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+.drawing-choices button {
+  cursor: pointer;
+}
+.drawing-choices button:hover:not([aria-disabled='true']) {
+  border-color: var(--accent);
+}
+.drawing-choices button[aria-disabled='true'] {
+  cursor: default;
+  opacity: 0.6;
+}
+.drawing-choices li:not(:has(button)) {
+  border-color: var(--line);
+  color: var(--text-muted);
+}
+.drawing-choices li.is-chosen {
+  border-color: var(--accent);
+  color: var(--text);
+}
+.drawing-choices small {
+  display: block;
+  margin-top: 2px;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+.drawing-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 12px;
+}
+.drawing-fields label {
+  display: grid;
+  align-content: start;
+  gap: 5px;
+  min-width: 0;
+}
+.drawing-fields .is-long {
+  grid-column: 1 / -1;
+}
+.drawing-fields label > span {
+  color: var(--text-muted);
+  font-size: 12.5px;
+}
+.drawing-fields :is(input, select, textarea) {
+  border-color: var(--line-strong);
+  width: 100%;
+  min-height: 40px;
+  margin: 0;
+}
+.drawing .drawing-send {
+  margin-top: 12px;
+}
+.drawing .drawing-asked {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin: 0;
+  color: var(--text-muted);
+  font-weight: 400;
+}
+.drawing-asked span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.drawing-problem {
+  margin: 8px 0 0;
+  color: var(--danger);
+  font-size: 12.5px;
+}
+@media (max-width: 520px) {
+  .drawing-choices li {
+    width: 100%;
+  }
+  .drawing-choices button {
+    width: 100%;
+  }
+}

@@ -71,7 +71,9 @@ describe('the dependency audit gate', () => {
   });
 
   it('allows only the known zod advisory, with a reason and a review date', () => {
-    const file = JSON.parse(readFileSync('audit-allowlist.json', 'utf8'));
+    const file = JSON.parse(
+      readFileSync('scripts/audit-allowlist.json', 'utf8'),
+    );
     expect(file.allow.map((entry: { id: string }) => entry.id)).toEqual([
       'GHSA-mrhx-c7xc-m3w5',
     ]);

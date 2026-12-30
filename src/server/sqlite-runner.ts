@@ -1,7 +1,9 @@
 // Local, durable replacement for the CopilotKit Intelligence thread store.
 // Adapted from @copilotkit/sqlite-runner (MIT) to use node:sqlite and to serve
 // the runtime's local thread endpoints (thread list, messages, events, state).
+import { chatPreview } from './chat-preview.js';
 import { DatabaseSync } from 'node:sqlite';
+import { randomUUID } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { ReplaySubject, type Observable } from 'rxjs';
@@ -341,6 +343,35 @@ export class SqliteAgentRunner extends AgentRunner {
     return row ? (JSON.parse(String(row.messages)) as Message[]) : [];
   }
 
+  private readonly previews = new Map<string, { at: number; text: string }>();
+
+  /** The last line of a chat. Read again only when the chat changed, since the sidebar asks often. */
+  preview(threadId: string, updatedAt: number): string {
+    const known = this.previews.get(threadId);
+    if (known?.at === updatedAt) return known.text;
+    const text = chatPreview(this.getThreadMessages(threadId));
+    this.previews.set(threadId, { at: updatedAt, text });
+    return text;
+  }
+
+  /**
+   * When the message that started each turn was answered, by message id.
+   * shortcut: the newest 500 turns of a chat, keep the times in a table when longer chats need theirs.
+   */
+  messageTimes(threadId: string): Record<string, number> {
+    return Object.fromEntries(
+      this.db
+        .prepare(
+          `SELECT json_extract(message.value, '$.id') AS id, run.createdAt AS at
+           FROM (SELECT events, createdAt FROM chat_runs WHERE threadId=? ORDER BY id DESC LIMIT 500) run,
+                json_each(run.events, '$[0].input.messages') message
+           WHERE json_extract(message.value, '$.role') = 'user'`,
+        )
+        .all(threadId)
+        .map((row) => [String(row.id), Number(row.at)]),
+    );
+  }
+
   getThreadEvents(threadId: string): BaseEvent[] {
     return compactEvents(this.historicEvents(threadId));
   }
@@ -380,6 +411,53 @@ export class SqliteAgentRunner extends AgentRunner {
   branchRuns(from: string, to: string, atMessageId: string | null): number {
     if (this.active.has(to)) throw new ThreadRunningError();
     return copyHistoryPrefix(this.db, from, to, atMessageId);
+  }
+
+  /**
+   * Stores a chat that happened elsewhere, with its own dates. It is one finished run that only
+   * brings messages in, so nothing was produced by a Dot and nobody is told that a turn ended.
+   */
+  importThread(
+    threadId: string,
+    agentId: string,
+    messages: Message[],
+    { createdAt, updatedAt }: { createdAt: number; updatedAt: number },
+  ) {
+    const runId = randomUUID();
+    const events = [
+      {
+        type: EventType.RUN_STARTED,
+        threadId,
+        runId,
+        input: {
+          threadId,
+          runId,
+          messages,
+          tools: [],
+          context: [],
+          state: {},
+          forwardedProps: {},
+        },
+      },
+      { type: EventType.RUN_FINISHED, threadId, runId },
+    ];
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      this.db
+        .prepare(
+          'INSERT INTO chat_runs(threadId, runId, agentId, events, createdAt) VALUES (?, ?, ?, ?, ?)',
+        )
+        .run(threadId, runId, agentId, JSON.stringify(events), updatedAt);
+      this.db
+        .prepare(
+          'INSERT INTO chat_threads(threadId, agentId, messages, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?)',
+        )
+        .run(threadId, agentId, JSON.stringify(messages), createdAt, updatedAt);
+      this.db.exec('COMMIT');
+    } catch (error) {
+      this.db.exec('ROLLBACK');
+      throw error;
+    }
   }
 
   clearThreads() {

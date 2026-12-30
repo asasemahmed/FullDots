@@ -1,5 +1,5 @@
-// Draws the brand files from the same penguin the app uses: the mark and favicon in public/,
-// the logos, characters and their PNG copies in docs/brand/, and the app icons in public/icons/.
+// Draws the brand files from the same penguin the app uses: the mark, favicon and app
+// icons in src/client/public/, and the logos, characters and their PNG copies in docs/brand/.
 // Run `npm run brand` after changing src/client/penguin/engine.ts or the palettes, and commit what it writes.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -16,7 +16,8 @@ import {
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const brand = join(root, 'docs', 'brand');
-const iconsDir = join(root, 'public', 'icons');
+const publicDir = join(root, 'src', 'client', 'public');
+const iconsDir = join(publicDir, 'icons');
 const manifestBg = '#f8f7f4';
 const mark: PenguinLook = {
   palette: DOT_PALETTES.indigo,
@@ -63,11 +64,11 @@ const logo = (file: string, title: string) =>
 
 const files: { path: string; svg: string; png?: [number, number] }[] = [
   {
-    path: join(root, 'public', 'logo.svg'),
+    path: join(publicDir, 'logo.svg'),
     svg: penguinSvg(mark, 'idle', 'icon', { size: 64, title: 'FullDots' }),
   },
   {
-    path: join(root, 'public', 'favicon.svg'),
+    path: join(publicDir, 'favicon.svg'),
     svg: penguinSvg(mark, 'idle', 'icon', { size: 64, title: 'FullDots' }),
   },
   {

@@ -1,5 +1,7 @@
 # Dot computers on your own server
 
+[Read this on the website](https://fulldots.asemahmed.com/docs/remote-computers/)
+
 FullDots can run its Dots' computers on a Linux server you own (a VPS) while FullDots itself keeps running where it is, for example on your PC. The supervisor and every computer run on the server. Nothing on the server is reachable except ssh: FullDots reaches the supervisor, each computer, the live screen, take-over, replay pictures and the coding bridge through one ssh connection that it opens, watches and closes itself.
 
 This is not the same as [running all of FullDots on a VPS](DEPLOY-VPS.md). There, the app, its database and the computers all move to the server and you open FullDots in a browser over HTTPS. Here, only the computers move; the app, its database and your keys stay on your machine.
@@ -78,7 +80,7 @@ If you need forwarding for something else, limit it instead with `PermitOpen 127
 
 ## 5. Set it up from FullDots
 
-1. Open **Settings → Computers**, choose **Your server (SSH)**, type the alias and press **Save**.
+1. Open **Settings → Computers**, choose **Your server (SSH)**, type the alias and press **Test connection**. FullDots logs in once with ssh, runs `true` and says what it found: the name is unknown, nothing accepts ssh on that port, the server does not answer, or the login was refused. It stores nothing. Then press **Save**.
 2. Under **Set up my-vps**, run the steps in order. Each step first shows the exact commands; nothing runs on the server until you press **Allow and run**, and the server side refuses commands that differ from what you saw.
    - **Check the alias** runs `true` over ssh.
    - **Check Docker on the server** asks Docker for its version.
@@ -86,7 +88,7 @@ If you need forwarding for something else, limit it instead with `PermitOpen 127
    - **Start the supervisor** first reads which FullDots server record started the supervisor that is there (a `fulldots.server-id` label), and stops if another alias of yours already set up this server. Then it replaces the supervisor container (Dot computers and their files stay) and starts it with `-p 127.0.0.1:4312:4300`, all capabilities dropped, `no-new-privileges`, a memory and process limit and that label. Its two tokens are sent on standard input and never appear in the command or its output. If the stored tokens no longer decrypt (the connector key changed), this step makes new ones and says so.
 3. Press **Check the server**. Then turn a Dot's computer on from its Computer panel as usual.
 
-A Dot can also use its own server: in the Computer panel's settings, type an alias under **Server (ssh alias)**. Blank means the default from Settings → Computers.
+A Dot can also use its own server: in the Computer panel's settings, type an alias under **Server (ssh alias)**. **Test connection** works there too, before you save. Blank means the default from Settings → Computers.
 
 ### Set it up by hand
 
@@ -100,20 +102,8 @@ A supervisor started by hand must carry the `fulldots.server-id` label from that
 
 ## What the status messages mean
 
-The Computer panel and **Check the server** report the first check that fails, in this order. Each message names the step that fixes it.
-
-| Status                  | What it means                                                                                   | What to do                                                                                     |
-| ----------------------- | ----------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| Alias not set           | "Your server" is chosen but no alias is saved.                                                  | Type the alias in Settings → Computers.                                                        |
-| ssh refused or host key | ssh could not log in: unknown or changed host key, key refused, alias not found, no answer.     | Run `ssh my-vps true` in a terminal and fix what it says.                                      |
-| Docker not reachable    | Docker is missing or stopped, or the ssh user is not in the docker group.                       | `sudo usermod -aG docker $USER`, log in again; or start Docker.                                |
-| Images missing          | One of the three image tags is not on the server.                                               | Run **Build the images**.                                                                      |
-| Supervisor not running  | The supervisor container is missing or stopped, or it is not the one FullDots starts.           | Run **Start the supervisor**; `ssh my-vps docker logs fulldots-computer-supervisor` shows why. |
-| Computer stopped        | This Dot's computer exists but is not running, or does not exist yet.                           | Press **Start**.                                                                               |
-| Computer unsafe         | The container publishes a port on a public address, runs another image, or lacks the hardening. | FullDots refuses it and never repairs it. Remove it by hand (below) and start it again.        |
-| Not ready               | The browser or desktop inside has not answered yet.                                             | Wait a moment; if it stays, Stop and Start the computer.                                       |
-
-A turn that needs the computer fails with the same clear message when the server cannot be reached. It never falls back to this machine's Docker.
+Each message names the first check that fails and the step that fixes it. The list is in
+[Problems and fixes](PROBLEMS.md#computers-on-your-own-server).
 
 ## Safety checks before every use
 
@@ -165,15 +155,5 @@ Its files and browser profile stay in the `opendots-workspace-<dot id>` and `ope
 
 ## Troubleshooting
 
-Work in the order the app checks:
-
-1. **The alias works by hand:** `ssh my-vps true` returns without a prompt. A password prompt means the key or agent is not set up; a host key question means step 2 has not been done.
-2. **Docker answers:** `ssh my-vps docker info`. "permission denied ... docker.sock" means the user is not in the docker group; log out and in again after adding it.
-3. **The images are there:** `ssh my-vps docker images` lists `opendots-supervisor:b6932d3-desktop1`, `opendots-computer:b6932d3-acp5` and `opendots-computer-desktop:b6932d3-desk1`.
-4. **The supervisor runs on loopback:** `ssh my-vps docker ps` shows `fulldots-computer-supervisor` with `127.0.0.1:4312->4300/tcp`.
-5. **Nothing public is listening:** `ssh my-vps ss -ltn` shows only ssh on a public address; the supervisor and computers are on `127.0.0.1`.
-6. **The computer:** `ssh my-vps docker ps -a --filter label=openbot.supervisor=true` shows each Dot's computer with a `127.0.0.1:` port.
-
-If FullDots says your alias forwards ports (`LocalForward`, `RemoteForward`, `DynamicForward`), add a second `Host` without them for FullDots.
-
-If **Check the server** says ssh could not start, install OpenSSH or set `COMPUTER_SSH_COMMAND` to the ssh program.
+See [Computers on your own server](PROBLEMS.md#computers-on-your-own-server) for the checks in the
+order the app makes them.

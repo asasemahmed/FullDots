@@ -11,6 +11,7 @@ import type { PlatformConfig } from '../src/server/platform-config.js';
 import type { LaneProgressResponse } from '../src/shared/lanes.js';
 import { previewLines } from '../src/shared/lanes.js';
 import type { ConversationSummary, Delegation } from '../src/shared/types.js';
+import { used } from './fixtures/usage.js';
 
 const TOKEN = 'lanes-test-owner-token-0123456789';
 const config: PlatformConfig = {
@@ -37,6 +38,8 @@ function setup() {
   workspace.team.setDelegates(lead.id, [scout.id, writer.id]);
   workspace.bindThread('lead-thread', lead.id, 'Launch');
   const platform = new Platform(store, workspace, config);
+  // What a lane hands back must not start a real turn here: it would outlive the test's database.
+  platform.resumes.stop();
   closers.push({ close: () => platform.runner.close() });
   const runner = new Runner(store, { mode: 'sample', baseUrl: '' });
   const aborted: string[] = [];
@@ -78,6 +81,18 @@ function setup() {
     writer,
     aborted,
   };
+}
+
+/** The teammate's run ended while its work waits for the owner. */
+function runEnded(store: Store, taskId: string) {
+  const others = store.tasks().filter((task) => task.id !== taskId);
+  const claim = store.claim(
+    Date.now(),
+    60_000,
+    others.map((task) => task.id),
+  )!;
+  expect(claim.id).toBe(taskId);
+  store.finish(claim, { text: 'Waiting.', sources: [], sample: false });
 }
 
 const progress = async (
@@ -184,7 +199,7 @@ describe('lane progress', () => {
       () => {},
     );
     workspace.usage.setBudget(writer.id, 10);
-    workspace.usage.record(writer.id, { input: 50, output: 0 });
+    workspace.usage.record(writer.id, used(50, 0));
     let lanes = (await progress(request)).lanes;
     expect(lanes[0]).toMatchObject({
       status: 'waiting',
@@ -201,7 +216,7 @@ describe('lane progress', () => {
     workspace.setDotPaused(scout.id, false);
 
     // The teammate ran and stopped for an approval: the lane holds and points at it.
-    store.action(first.taskId, 'cancel');
+    runEnded(store, first.taskId);
     const approval = workspace.approvals.create({
       threadId: first.childThreadId,
       dotId: scout.id,
@@ -397,7 +412,9 @@ describe('trying again', () => {
     expect(() => lanes.retry(current.id)).toThrow('Scout is paused');
     workspace.setDotPaused(scout.id, false);
     workspace.rules.set(lead.id, { hand_off_work: 'never' });
-    expect(() => lanes.retry(current.id)).toThrow('never hands work over');
+    expect(() => lanes.retry(current.id)).toThrow(
+      'never hands work over. Change that first in its settings, under When it asks you',
+    );
     workspace.rules.set(lead.id, { hand_off_work: 'inherit' });
     for (let attempt = 1; attempt < MAX_ATTEMPTS; attempt++) {
       current = lanes.retry(current.id);
@@ -412,7 +429,7 @@ describe('teammates that wait for the owner', () => {
     const { platform, workspace, hand, scout } = setup();
     const first = hand('Scout');
     // The teammate's run ended while it waited for an approval: the run is over, the work is not.
-    platform.store.action(first.taskId, 'cancel');
+    runEnded(platform.store, first.taskId);
     platform.team.resumed(first.childThreadId, 'Still waiting.', true);
     expect(workspace.team.get(first.id)!.status).toBe('running');
     platform.team.resumed(first.childThreadId, 'Done after approval.', false);

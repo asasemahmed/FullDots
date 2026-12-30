@@ -9,6 +9,7 @@ import {
   formatPayload,
   pollKey,
 } from '../src/server/trigger-service.js';
+import { hookRoutes } from '../src/server/trigger-routes.js';
 import { Platform } from '../src/server/platform.js';
 import { Store } from '../src/server/store.js';
 import { WorkspaceStore } from '../src/server/workspace.js';
@@ -179,6 +180,39 @@ describe('webhook triggers', () => {
     expect(tasks).toHaveLength(3);
   });
 
+  it('knows a retry of the same body whatever the clock says', () => {
+    const { triggers, tasks, store } = service();
+    const { trigger, secret } = triggers.create({
+      ...webhook,
+      kind: 'webhook',
+    });
+    const auth = { authorization: `Bearer ${secret}` };
+    const at = (time: string, value: unknown = { a: 1 }) =>
+      triggers.receive(
+        trigger.id,
+        request(body(value), auth),
+        Date.parse(`2026-01-05T${time}Z`),
+      ).status;
+    expect(at('12:09:59')).toBe(202);
+    // Two seconds later, on the other side of a ten-minute mark.
+    expect(at('12:10:01')).toBe(200);
+    expect(at('12:10:02', { a: 2 })).toBe(202);
+    // Ten minutes after the call that ran, the same body is a new event.
+    expect(at('12:19:58')).toBe(200);
+    expect(at('12:20:00')).toBe(202);
+    expect(tasks).toHaveLength(3);
+    // Another trigger with the same body is not a retry of this one.
+    const other = triggers.create({ ...webhook, kind: 'webhook' });
+    expect(
+      triggers.receive(
+        other.trigger.id,
+        request(body({ a: 1 }), { authorization: `Bearer ${other.secret}` }),
+        Date.parse('2026-01-05T12:20:01Z'),
+      ).status,
+    ).toBe(202);
+    expect(store.get(trigger.id)!.eventCount).toBe(3);
+  });
+
   it('answers 404 for unknown, disabled and poll triggers', () => {
     const { triggers } = service();
     const { trigger, secret } = triggers.create({
@@ -244,6 +278,62 @@ describe('webhook triggers', () => {
         now + 63_000,
       ).status,
     ).toBe(400);
+  });
+
+  it('stops reading a body at the limit when no length was declared', async () => {
+    const { triggers } = service();
+    const { trigger, secret } = triggers.create({
+      ...webhook,
+      kind: 'webhook',
+    });
+    const app = hookRoutes({ triggers, ownerToken: 'owner' });
+    const send = (size: number) => {
+      let sent = 0;
+      const chunk = 64 * 1024;
+      const stream = new ReadableStream<Uint8Array>({
+        pull(controller) {
+          if (sent >= size) return controller.close();
+          const bytes = new Uint8Array(Math.min(chunk, size - sent)).fill(65);
+          sent += bytes.byteLength;
+          controller.enqueue(bytes);
+        },
+      });
+      const response = app.request(`/hooks/${trigger.id}`, {
+        method: 'POST',
+        headers: {
+          authorization: `Bearer ${secret}`,
+          'content-type': 'text/plain',
+        },
+        body: stream,
+        duplex: 'half',
+      } as RequestInit);
+      return Promise.resolve(response).then((result) => ({ result, sent }));
+    };
+    const large = await send(16 * 1024 * 1024);
+    expect(large.result.status).toBe(413);
+    expect(large.sent).toBeLessThan(1024 * 1024);
+    expect((await send(200 * 1024)).result.status).toBe(202);
+  });
+
+  it('keeps accepting 30 calls a minute from a sender that is a little too fast', () => {
+    const { triggers } = service();
+    const { trigger, secret } = triggers.create({
+      ...webhook,
+      kind: 'webhook',
+    });
+    const auth = { authorization: `Bearer ${secret}` };
+    // 40 different calls a minute, evenly spread over five minutes.
+    const accepted = [0, 0, 0, 0, 0];
+    for (let i = 0; i < 200; i++) {
+      const { status } = triggers.receive(
+        trigger.id,
+        request(body({ i }), auth),
+        5_000_000 + i * 1500,
+      );
+      if (status === 202) accepted[Math.floor(i / 40)]++;
+      else expect(status).toBe(429);
+    }
+    expect(accepted).toEqual([30, 30, 30, 30, 30]);
   });
 
   it('stops accepting the old secret after a rotation', () => {

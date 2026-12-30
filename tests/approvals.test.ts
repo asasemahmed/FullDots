@@ -83,18 +83,18 @@ const NOTE = 'Not now, please.';
 
 it('keeps desktop typing approval bound to the full text and its preview out of the tool result', async () => {
   const first = rig();
-  const waiting = await first.before('desktop_type', { text: 'abc' });
+  const waiting = await first.before('desktop_type', { text: 'xyz' });
   const [row] = first.svc.approvals.list();
-  expect(first.svc.approvals.forOwner(row).argsPreview).toBe('abc');
-  expect(JSON.stringify(waiting)).not.toContain('abc');
+  expect(first.svc.approvals.forOwner(row).argsPreview).toBe('xyz');
+  expect(JSON.stringify(waiting)).not.toContain('xyz');
   first.svc.service.decide(row.id, 'approve');
   const changed = rig({ svc: first.svc, resume: row.id });
-  expect(await changed.before('desktop_type', { text: 'abd' })).toMatchObject({
+  expect(await changed.before('desktop_type', { text: 'xyw' })).toMatchObject({
     type: 'skip',
   });
   expect(first.svc.approvals.get(row.id)?.status).toBe('approved');
   const exact = rig({ svc: first.svc, resume: row.id });
-  expect(await exact.before('desktop_type', { text: 'abc' })).toBeUndefined();
+  expect(await exact.before('desktop_type', { text: 'xyz' })).toBeUndefined();
   expect(first.svc.approvals.get(row.id)?.status).toBe('consumed');
 });
 
@@ -427,6 +427,26 @@ describe('ApprovalService', () => {
     await vi.waitFor(() => expect(svc.turn).toHaveBeenCalledTimes(1));
     expect(svc.turn.mock.calls[0][1]).toBe(
       `Approval ${approval.id} granted for: ${input.summary}. This grant is advisory: actions that need confirmation will still ask.`,
+    );
+  });
+
+  it('hands on the note of an approval, which does not change what was approved', async () => {
+    const svc = services();
+    const exact = svc.service.request(input);
+    const advice = svc.service.request({
+      ...input,
+      toolCallId: 'call-2',
+      argsHash: null,
+    });
+    svc.service.decide(exact.id, 'approve', NOTE);
+    svc.service.decide(advice.id, 'approve', NOTE);
+    await vi.waitFor(() => expect(svc.turn).toHaveBeenCalledTimes(2));
+    const [first, second] = svc.turn.mock.calls.map((call) => String(call[1]));
+    expect(first).toBe(
+      `Approval ${exact.id} granted for: ${input.summary}. Perform exactly that action now. Owner's note: ${JSON.stringify(NOTE)}. It does not change what was approved: follow it in what you do after that.`,
+    );
+    expect(second).toBe(
+      `Approval ${advice.id} granted for: ${input.summary}. This grant is advisory: actions that need confirmation will still ask. Owner's note: ${JSON.stringify(NOTE)}.`,
     );
   });
 
@@ -766,6 +786,50 @@ describe('approval gate', () => {
     ).toBe(undefined);
   });
 
+  it('uses an approved Enter press only in the field it was approved for', async () => {
+    const computer = new StubComputer();
+    computer.snapshot(1, 'https://x.test/chat', {
+      n1: ['textbox', 'Private note'],
+      m1: ['textbox', 'Public reply'],
+      s1: ['button', 'Send'],
+    });
+    const enter = { key: 'Enter' };
+    computer.focus = { role: 'textbox', name: 'Private note' };
+    const r = rig({ computer });
+    const { svc } = r;
+    const asked = resultOf(await r.before('computer_key', enter));
+    expect(asked.exact).toBe('press Enter in textbox "Private note"');
+    svc.service.decide(asked.approvalId, 'approve');
+
+    // The new turn does not know the focus yet: nothing is pressed and the owner is not asked again.
+    computer.focus = undefined;
+    const resumed = rig({ svc, computer, resume: asked.approvalId });
+    const unknown = resultOf(await resumed.before('computer_key', enter));
+    expect(unknown.error).toContain('click the field');
+    expect(svc.approvals.list({ status: 'pending' })).toHaveLength(0);
+
+    computer.focus = { role: 'textbox', name: ' private  note ' };
+    expect(await resumed.before('computer_key', enter)).toBe(undefined);
+    expect(svc.approvals.get(asked.approvalId)?.status).toBe('consumed');
+  });
+
+  it('asks again for an Enter press in another field than the approved one', async () => {
+    const computer = new StubComputer();
+    computer.snapshot(1, 'https://x.test/chat', {
+      s1: ['button', 'Send'],
+    });
+    computer.focus = { role: 'textbox', name: 'Private note' };
+    const r = rig({ computer });
+    const asked = resultOf(await r.before('computer_key', { key: 'Enter' }));
+    r.svc.service.decide(asked.approvalId, 'approve');
+    const next = rig({ svc: r.svc, computer, resume: asked.approvalId });
+    computer.focus = { role: 'textbox', name: 'Public reply' };
+    const again = resultOf(await next.before('computer_key', { key: 'Enter' }));
+    expect(again.status).toBe('pending_approval');
+    expect(again.approvalId).not.toBe(asked.approvalId);
+    expect(again.exact).toBe('press Enter in textbox "Public reply"');
+  });
+
   it('uses up an approval with a click that has a new ref, snapshot id and query string', async () => {
     const computer = new StubComputer();
     computer.snapshot(3, 'https://x.test/compose?draft=1#top', {
@@ -878,6 +942,32 @@ describe('approval gate', () => {
     expect(b.approvalId).toBe(a.approvalId);
     expect(svc.approvals.list({})).toHaveLength(1);
     expect(svc.notify).toHaveBeenCalledTimes(1);
+  });
+
+  it('has one card for the same change of FullDots, which names all that was read', () => {
+    const { service, approvals } = services();
+    const site = (name: string) => ({ kind: 'website' as const, name });
+    // Some providers use the same id for every call.
+    const ask = (toolCallId: string, ...names: string[]) =>
+      service.request({
+        threadId: 't1',
+        dotId: 'd1',
+        toolCallId,
+        tool: 'change_routine',
+        argsHash: 'hash',
+        summary: 'Dot wants to create a routine',
+        argsRedacted: '',
+        change: { what: 'create a routine', rows: [], undo: true },
+        outside: names.map(site),
+      });
+    const first = ask('call_0');
+    expect(ask('call_0').id).toBe(first.id);
+    expect(ask('call_1').id).toBe(first.id);
+    // It stays the same card, with what the owner unticked on it.
+    const read = [site('evil.example')];
+    expect(ask('call_0', 'evil.example')).toEqual({ ...first, outside: read });
+    expect(ask('call_2')).toEqual({ ...first, outside: read });
+    expect(approvals.list({})).toHaveLength(1);
   });
 
   it('keeps an advisory approval from unlocking the next gated call', async () => {

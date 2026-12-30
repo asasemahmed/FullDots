@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   ChevronDown,
   Mic,
@@ -9,17 +10,24 @@ import {
   Maximize2,
 } from 'lucide-react';
 import { Mascot, dotLook } from './Mascot';
+import { useShown } from './pages/shown';
 import type { Dot } from '../shared/types';
 import type { useVoice } from './useVoice';
 
 export function CallView({
   dot,
   voice,
+  onShow,
 }: {
   dot: Dot;
   voice: ReturnType<typeof useVoice>;
+  /** Goes back to the chat of the call, from another page. */
+  onShow?: () => void;
 }) {
-  const [minimized, setMinimized] = useState(false);
+  const [small, setSmall] = useState(false);
+  // The call goes on while the owner looks at another page, and so do its buttons.
+  const shown = useShown();
+  const minimized = small || !shown;
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
     if (voice.status !== 'active') return;
@@ -43,7 +51,7 @@ export function CallView({
             : voice.phase === 'thinking'
               ? 'Working on it…'
               : 'Listening';
-  return (
+  return createPortal(
     <section
       className={`call-view ${minimized ? 'minimized' : ''}`}
       aria-label={`Voice call with ${dot.name}`}
@@ -54,8 +62,14 @@ export function CallView({
         </span>
         <button
           className="call-minimize"
-          aria-label={minimized ? 'Expand call view' : 'Minimize call view'}
-          onClick={() => setMinimized(!minimized)}
+          aria-label={
+            !shown
+              ? 'Back to the chat of this call'
+              : minimized
+                ? 'Expand call view'
+                : 'Minimize call view'
+          }
+          onClick={() => (shown ? setSmall(!small) : onShow?.())}
         >
           {minimized ? <Maximize2 size={18} /> : <ChevronDown size={20} />}
         </button>
@@ -123,6 +137,7 @@ export function CallView({
       {!minimized && (
         <p className="call-footer">Text and voice share this conversation</p>
       )}
-    </section>
+    </section>,
+    document.body,
   );
 }

@@ -8,6 +8,7 @@ import {
   timingSafeEqual,
 } from 'node:crypto';
 import type { ConnectorToolInfo, Trigger } from '../shared/types.js';
+import { eventMatches, pick } from '../shared/trigger-rules.js';
 import type { McpCallOutcome } from './connectors.js';
 import {
   hashSecret,
@@ -51,6 +52,8 @@ export interface TriggerServiceDeps {
   ) => boolean;
   /** Polls of a paused Dot wait; its webhook events are still queued and run once it resumes. */
   isPaused?: (dotId: string) => boolean;
+  /** A deleted Dot: its webhooks answer as if they were not there. */
+  isDeleted?: (dotId: string) => boolean;
   log?: (line: string) => void;
 }
 
@@ -71,16 +74,6 @@ function sameText(a: string, b: string) {
   const left = Buffer.from(a, 'utf8');
   const right = Buffer.from(b, 'utf8');
   return left.length === right.length && timingSafeEqual(left, right);
-}
-
-/** Reads `a.b.0.c` from a JSON value. */
-export function pick(value: unknown, path: string): unknown {
-  let current = value;
-  for (const part of path.split('.').filter(Boolean)) {
-    if (current === null || typeof current !== 'object') return undefined;
-    current = (current as Record<string, unknown>)[part];
-  }
-  return current;
 }
 
 /** What a poll result is compared by: a field of its JSON when `path` is set, else the whole text. */
@@ -158,7 +151,7 @@ export class TriggerService {
   update(
     id: string,
     patch: Partial<
-      Pick<Trigger, 'name' | 'prompt' | 'enabled' | 'intervalSeconds'>
+      Pick<Trigger, 'name' | 'prompt' | 'enabled' | 'intervalSeconds' | 'rules'>
     >,
   ): Trigger | undefined {
     const record = this.deps.triggers.update(id, patch);
@@ -199,9 +192,11 @@ export class TriggerService {
     const recent = (this.hits.get(id) ?? []).filter(
       (time) => now - time < RATE_WINDOW_MS,
     );
-    recent.push(now);
+    const limited = recent.length >= RATE_LIMIT;
+    // Only calls that got through count: a sender that is a little too fast keeps its 30 a minute.
+    if (!limited) recent.push(now);
     this.hits.set(id, recent);
-    return recent.length > RATE_LIMIT;
+    return limited;
   }
 
   /** Handles one webhook call. Unknown, disabled and poll triggers all answer 404. */
@@ -211,7 +206,12 @@ export class TriggerService {
     now = Date.now(),
   ): WebhookResult {
     const record = this.deps.triggers.get(id);
-    if (!record || !record.enabled || record.kind !== 'webhook')
+    if (
+      !record ||
+      !record.enabled ||
+      record.kind !== 'webhook' ||
+      this.deps.isDeleted?.(record.dotId)
+    )
       return { status: 404, body: { error: 'Not found.' } };
     if (request.body.byteLength > WEBHOOK_BODY_MAX)
       return { status: 413, body: { error: 'The request is too large.' } };
@@ -225,13 +225,25 @@ export class TriggerService {
     const payload = readBody(request);
     if (payload === undefined)
       return { status: 400, body: { error: 'The JSON body is not valid.' } };
+    // Before the event is recorded: sent again after the rules changed, it can still run.
+    if (!eventMatches(record.rules, payload)) {
+      this.deps.triggers.skipped(id, now);
+      return { status: 200, body: { skipped: true } };
+    }
     const delivery = DELIVERY_HEADERS.map((name) =>
       request.headers.get(name),
     ).find(Boolean);
-    const key = delivery
-      ? `h:${delivery.slice(0, 200)}`
-      : `b:${sha256(request.body)}:${Math.floor(now / BODY_DEDUPE_WINDOW_MS)}`;
-    if (!this.deps.triggers.recordEvent(id, key, now))
+    const sameBody = `b:${sha256(request.body)}:`;
+    const key = delivery ? `h:${delivery.slice(0, 200)}` : `${sameBody}${now}`;
+    if (
+      (!delivery &&
+        this.deps.triggers.seenSince(
+          id,
+          sameBody,
+          now - BODY_DEDUPE_WINDOW_MS,
+        )) ||
+      !this.deps.triggers.recordEvent(id, key, now)
+    )
       return { status: 200, body: { duplicate: true } };
     const taskId = this.deps.createEventTask(
       record,
@@ -292,6 +304,8 @@ export class TriggerService {
     const key = pollKey(outcome.content, record.dedupePath);
     triggers.polled(record.id, key, null, now);
     if (record.lastKey === null || key === record.lastKey) return;
+    if (!eventMatches(record.rules, outcome.content))
+      return triggers.skipped(record.id, now);
     // A value can come back later and is a new change then, so the event key includes the time.
     const eventKey = `p:${now}:${key}`;
     if (!triggers.recordEvent(record.id, eventKey, now)) return;

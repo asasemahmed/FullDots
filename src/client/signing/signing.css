@@ -1,0 +1,185 @@
+/* The signing folder in the inbox, and the switch that fills it. Colours and sizes come from tokens.css,
+   cards and buttons from approvals.css. */
+
+.inbox-chip.is-signing .inbox-chip-count {
+  background: var(--inbox-question-bg);
+  color: var(--inbox-question);
+}
+.signing-hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+}
+.signing-actions {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  list-style: none;
+}
+.signing-action + .signing-action {
+  border-top: 1px solid var(--line);
+}
+.signing-line {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--space-2);
+  width: 100%;
+  min-height: 48px;
+  padding: 8px 12px;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font-size: var(--text-md);
+  text-align: left;
+}
+.signing-line:hover {
+  background: var(--surface-raised);
+}
+.signing-line:focus-visible {
+  outline-offset: -2px;
+}
+.signing-line > svg {
+  flex: none;
+  color: var(--muted);
+  transition: transform var(--dur-fast) var(--ease-out);
+}
+[data-open='true'] > .signing-line > svg {
+  transform: rotate(90deg);
+}
+.signing-what {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+.signing-what strong {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.signing-what small {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: var(--text-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.signing-tag {
+  flex: none;
+  padding: 2px 9px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-raised);
+  color: var(--muted);
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+.signing-tag.is-warning {
+  background: var(--ap-amber-bg);
+  color: var(--warning);
+}
+.signing-detail {
+  display: grid;
+  gap: var(--space-3);
+  padding: 4px 12px 12px 35px;
+}
+.signing-detail .approval-unseen {
+  margin: 0;
+}
+.signing-fields {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  font-size: var(--text-md);
+}
+.signing-fields dt,
+.signing-editor label > span {
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+.signing-fields dd {
+  max-height: 420px;
+  margin: 0;
+  overflow: auto;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.signing-editor,
+.signing-editor label {
+  display: grid;
+  gap: var(--space-1);
+}
+.signing-editor {
+  gap: var(--space-3);
+}
+.signing-editor :is(input, textarea) {
+  width: 100%;
+  padding: 9px 11px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface-0);
+  color: var(--ink);
+  font: inherit;
+  line-height: 1.5;
+  resize: vertical;
+}
+.signing-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+.is-signing .approval-buttons {
+  align-items: center;
+}
+
+.hold-outgoing {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 14px 0 0;
+  font-size: var(--text-md);
+}
+.hold-outgoing input {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 3px 0 0;
+  accent-color: var(--text);
+}
+.hold-outgoing span {
+  display: grid;
+  gap: 2px;
+}
+.hold-outgoing strong {
+  font-weight: 600;
+}
+.hold-outgoing small {
+  color: var(--muted);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .signing-line > svg {
+    transition: none;
+  }
+}
+@media (max-width: 640px) {
+  .signing-detail {
+    padding-left: 12px;
+  }
+  .signing-line {
+    flex-wrap: wrap;
+  }
+  .signing-what {
+    flex-basis: 70%;
+  }
+  /* The tags get a line of their own, under the text and not under the arrow. */
+  .signing-what + .signing-tag {
+    margin-left: 23px;
+  }
+}

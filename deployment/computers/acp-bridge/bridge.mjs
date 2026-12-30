@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { timingSafeEqual } from 'node:crypto';
+import { createHash, timingSafeEqual } from 'node:crypto';
 import { access, cp, mkdir, readFile, rename, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -55,6 +55,19 @@ export function providerName(value) {
     : undefined;
 }
 
+/**
+ * What a finished cache says about itself. It includes the lockfile, so a computer that already has
+ * this version of the coding agent still installs it again when only its packages were updated.
+ */
+export async function completionMarker(
+  name,
+  manifests = new URL(PROVIDERS[name].manifests, import.meta.url),
+) {
+  const lockfile = await readFile(new URL('package-lock.json', manifests));
+  const hash = createHash('sha256').update(lockfile).digest('hex');
+  return `${PROVIDERS[name].marker}-${hash}`;
+}
+
 export function authenticated(headers, token, dotId) {
   const offered = Buffer.from(headers.get('x-openbot-computer-token') ?? '');
   const expected = Buffer.from(token?.trim() ?? '');
@@ -104,10 +117,9 @@ export function withAcpBridge(upstream) {
     const { cache } = paths;
     const installing = (async () => {
       await assertPrivateStorage(paths);
+      const marker = await completionMarker(id);
       try {
-        if (
-          (await readFile(join(cache, '.complete'), 'utf8')) === provider.marker
-        )
+        if ((await readFile(join(cache, '.complete'), 'utf8')) === marker)
           return;
       } catch {
         /* Install only complete caches. */
@@ -156,7 +168,7 @@ export function withAcpBridge(upstream) {
       });
       await access(join(staging, 'node_modules', provider.entry));
       await hardenAdapter(staging, id);
-      await Bun.write(join(staging, '.complete'), provider.marker);
+      await Bun.write(join(staging, '.complete'), marker);
       await rm(cache, { recursive: true, force: true });
       await rename(staging, cache);
     })();

@@ -121,9 +121,6 @@
   color: var(--sb-muted, var(--muted));
   font-size: 12.5px;
 }
-.sb.collapsed .team-stack {
-  display: none;
-}
 
 /* ---------- the orbit ---------- */
 .team-orbit {
@@ -255,21 +252,25 @@
 .team-builder .tb-body > section + section {
   border-top: 1px solid var(--tm-hair);
 }
-.team-builder .tb-section-head {
+.ss-panel .tb-templates {
+  display: grid;
+  gap: 16px;
+}
+:is(.team-builder, .tb-templates) .tb-section-head {
   display: grid;
   gap: 4px;
 }
-.team-builder .tb-eyebrow,
+:is(.team-builder, .tb-templates) .tb-eyebrow,
 .team-builder .tb-tray h4 {
   margin: 0;
   color: var(--tm-faint);
-  font-size: 10.5px;
+  font-size: 11.5px;
   font-weight: 600;
   letter-spacing: 0.14em;
   line-height: 1.4;
   text-transform: uppercase;
 }
-.team-builder .tb-section-head h3 {
+:is(.team-builder, .tb-templates) .tb-section-head h3 {
   margin: 0;
   color: var(--ink);
   font-size: 16px;
@@ -277,7 +278,7 @@
   letter-spacing: -0.012em;
   line-height: 1.35;
 }
-.team-builder .tb-section-head p {
+:is(.team-builder, .tb-templates) .tb-section-head p {
   margin: 0;
   color: var(--muted);
   font-size: var(--text-md);
@@ -1282,42 +1283,55 @@
 }
 
 /* ---------- Dot dialog: "Can hand work to" ---------- */
-.modal.dlg .dlg-check-row.dd-locked {
+.dd-row {
+  gap: 12px;
+  cursor: pointer;
+}
+.dd-row:hover:not(:has(input:disabled)) {
+  background: var(--surface-1);
+}
+.dd-row:has(input:disabled) {
   cursor: default;
-  border-style: dashed;
 }
-.modal.dlg .dlg-check-row .dd-via {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
+.dd-row:not([data-locked]):has(input:disabled) {
+  opacity: 0.55;
+}
+.dd-row .mascot {
+  width: 28px;
+  height: 28px;
+}
+.dd-via {
   flex: none;
-  margin-left: auto;
-  padding: 2px 8px;
-  border-radius: var(--radius-pill);
-  background: var(--surface-raised);
-  color: var(--muted);
-  font-size: 11.5px;
-  font-weight: 600;
+  max-width: 40%;
 }
-.modal.dlg .dd-make {
+.dd-via svg {
+  margin-right: 4px;
+  vertical-align: -1px;
+}
+.dd-note {
+  margin-top: 8px;
+}
+.dd-make {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
-  margin-top: 10px;
+  gap: 0 8px;
+  margin-top: 8px;
 }
-.modal.dlg .dd-make-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 34px;
-  padding: 0 12px;
-  border: 1px solid var(--ink);
-  border-radius: 10px;
-  background: var(--surface-0);
-  color: var(--ink);
-  font-size: 13px;
-  font-weight: 600;
+.dd-make button.dot-quiet {
+  margin-left: -8px;
+}
+@media (max-width: 640px) {
+  .dd-row:has(.dd-via) {
+    flex-wrap: wrap;
+    row-gap: 0;
+  }
+  /* Under the name, past the box and the face. */
+  .dd-via {
+    flex-basis: 100%;
+    max-width: none;
+    padding-left: 70px;
+  }
 }
 .modal.dlg .dd-made {
   margin: 8px 0 0;

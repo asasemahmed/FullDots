@@ -1,9 +1,17 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import {
+  CornerDownLeft,
+  Hand,
+  Power,
+  Settings2,
+  type LucideIcon,
+} from 'lucide-react';
 import type {
   ComputerAction,
   ComputerAudit,
 } from '../../shared/computer-types';
-import { auditLabel, formatOutput, visibleAudit } from './model';
+import { computerStepIcon } from '../ComputerToolCard';
+import { auditLabel, commandOutput, groupedAudit } from './model';
 
 /** Runs a computer action. Resolves the result, or undefined when it failed (the panel shows why). */
 export type Act = (action: ComputerAction, input: unknown) => Promise<unknown>;
@@ -11,7 +19,7 @@ export type Act = (action: ComputerAction, input: unknown) => Promise<unknown>;
 /** Why a tool cannot be used right now, with a way to fix it when settings can. */
 export type Blocked = { message: string; settings: boolean };
 
-function BlockedNote({
+export function BlockedNote({
   blocked,
   onOpenSettings,
 }: {
@@ -33,115 +41,6 @@ function BlockedNote({
   );
 }
 
-function Output({ text, onClear }: { text: string; onClear: () => void }) {
-  if (!text) return null;
-  return (
-    <div className="cp-output">
-      <pre tabIndex={0} aria-label="Output">
-        {text}
-      </pre>
-      <button type="button" className="cp-link" onClick={onClear}>
-        Clear output
-      </button>
-    </div>
-  );
-}
-
-export function FilesTool({
-  blocked,
-  busy,
-  fileChars,
-  act,
-  onOpenSettings,
-}: {
-  blocked?: Blocked;
-  busy: boolean;
-  fileChars: number;
-  act: Act;
-  onOpenSettings: () => void;
-}) {
-  const [path, setPath] = useState('');
-  const [contents, setContents] = useState('');
-  const [output, setOutput] = useState('');
-  const disabled = !!blocked || busy;
-  return (
-    <div className="cp-tool">
-      {blocked && (
-        <BlockedNote blocked={blocked} onOpenSettings={onOpenSettings} />
-      )}
-      <label className="cp-field">
-        <span>Path in the workspace</span>
-        <input
-          value={path}
-          onChange={(event) => setPath(event.target.value)}
-          placeholder="notes.txt"
-          autoComplete="off"
-          spellCheck={false}
-          disabled={disabled}
-        />
-      </label>
-      <div className="cp-actions">
-        <button
-          type="button"
-          className="cp-btn"
-          disabled={disabled}
-          onClick={() =>
-            void act('files_list', { path }).then((result) => {
-              if (result !== undefined) setOutput(formatOutput(result));
-            })
-          }
-        >
-          List files
-        </button>
-        <button
-          type="button"
-          className="cp-btn"
-          disabled={disabled || !path.trim()}
-          onClick={() =>
-            void act('files_read', { path }).then((result) => {
-              if (result === undefined) return;
-              setOutput(formatOutput(result));
-              if (
-                result &&
-                typeof result === 'object' &&
-                'text' in result &&
-                typeof result.text === 'string'
-              )
-                setContents(result.text);
-            })
-          }
-        >
-          Read file
-        </button>
-      </div>
-      <label className="cp-field">
-        <span>File contents</span>
-        <textarea
-          aria-label="File contents to save"
-          value={contents}
-          onChange={(event) => setContents(event.target.value)}
-          disabled={disabled}
-          maxLength={fileChars}
-          rows={5}
-        />
-      </label>
-      <button
-        type="button"
-        className="cp-btn"
-        disabled={disabled || !path.trim()}
-        onClick={() =>
-          void act('files_write', { path, contents }).then((result) => {
-            if (result !== undefined) setOutput(formatOutput(result));
-          })
-        }
-      >
-        Save file (replaces contents)
-      </button>
-      <Output text={output} onClear={() => setOutput('')} />
-    </div>
-  );
-}
-
 export function TerminalTool({
   dotName,
   blocked,
@@ -158,51 +57,113 @@ export function TerminalTool({
   onOpenSettings: () => void;
 }) {
   const [command, setCommand] = useState('');
-  const [output, setOutput] = useState('');
+  const [lines, setLines] = useState<
+    { id: number; command: string; output: string; failed: boolean }[]
+  >([]);
+  const [running, setRunning] = useState('');
+  const end = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const box = end.current;
+    if (box) box.scrollTop = box.scrollHeight;
+  }, [lines, running]);
   const disabled = !!blocked || busy;
   return (
     <form
       className="cp-tool"
       onSubmit={(event) => {
         event.preventDefault();
-        void act('exec', { command, timeoutMs: 30000 }).then((result) => {
-          if (result !== undefined) setOutput(formatOutput(result));
-        });
+        const asked = command;
+        setRunning(asked);
+        void act('exec', { command: asked, timeoutMs: 30000 }).then(
+          (result) => {
+            setRunning('');
+            if (result === undefined) return;
+            setCommand('');
+            setLines((before) => [
+              ...before.slice(-49),
+              {
+                id: (before.at(-1)?.id ?? 0) + 1,
+                command: asked,
+                output: commandOutput(result),
+                failed: !!(result as { exitCode?: number } | null)?.exitCode,
+              },
+            ]);
+          },
+        );
       }}
     >
-      {blocked ? (
+      {blocked && (
         <BlockedNote blocked={blocked} onOpenSettings={onOpenSettings} />
-      ) : (
-        <p className="cp-hint">
-          Runs inside {dotName}’s computer, not on your device. Commands stop
-          after 30 seconds.
-        </p>
       )}
-      <label className="cp-field">
-        <span>Command</span>
-        <textarea
-          aria-label="Terminal command"
-          value={command}
-          onChange={(event) => setCommand(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
-              event.preventDefault();
-              event.currentTarget.form?.requestSubmit();
-            }
-          }}
-          maxLength={commandChars}
-          rows={3}
-          disabled={disabled}
-          placeholder="pwd"
-          spellCheck={false}
-        />
-      </label>
-      <button className="cp-btn" disabled={disabled || !command.trim()}>
-        Run command
-      </button>
-      <Output text={output} onClear={() => setOutput('')} />
+      <div className="cp-term">
+        <div className="cp-term-lines" ref={end} role="log" tabIndex={0}>
+          <p>
+            Runs inside {dotName}’s computer, not on your device. Commands stop
+            after 30 seconds.
+          </p>
+          {lines.map((line) => (
+            <div key={line.id} data-failed={line.failed || undefined}>
+              <code>
+                <b aria-hidden="true">$</b> {line.command}
+              </code>
+              {line.output && <pre>{line.output}</pre>}
+            </div>
+          ))}
+          {running && (
+            <div>
+              <code>
+                <b aria-hidden="true">$</b> {running}
+              </code>
+              <p>Running…</p>
+            </div>
+          )}
+        </div>
+        <label className="cp-term-line">
+          <b aria-hidden="true">$</b>
+          <textarea
+            aria-label="Terminal command"
+            value={running ? '' : command}
+            onChange={(event) => setCommand(event.target.value)}
+            onKeyDown={(event) => {
+              if (
+                event.key === 'Enter' &&
+                !event.shiftKey &&
+                !event.nativeEvent.isComposing
+              ) {
+                event.preventDefault();
+                if (command.trim() && !disabled)
+                  event.currentTarget.form?.requestSubmit();
+              }
+            }}
+            maxLength={commandChars}
+            rows={1}
+            disabled={!!blocked}
+            // Not disabled while a command runs: that would take the cursor out of the line.
+            readOnly={busy}
+            placeholder="ls"
+            autoCapitalize="off"
+            spellCheck={false}
+          />
+          <button
+            className="cp-icon-btn"
+            aria-label="Run command"
+            disabled={disabled || !command.trim()}
+          >
+            <CornerDownLeft size={14} aria-hidden="true" />
+          </button>
+        </label>
+      </div>
     </form>
   );
+}
+
+/** The icon of an audited action, whoever did it. */
+function auditIcon(action: string): LucideIcon {
+  if (action === 'take' || action === 'release' || action === 'request_control')
+    return Hand;
+  if (action === 'start' || action === 'stop') return Power;
+  if (action === 'permissions') return Settings2;
+  return computerStepIcon(action.replace(/^(human|desktop)_/, ''));
 }
 
 export function ActivityTool({
@@ -212,22 +173,45 @@ export function ActivityTool({
   dotName: string;
   audit: readonly ComputerAudit[];
 }) {
-  const entries = visibleAudit(audit);
-  if (!entries.length)
-    return <p className="cp-hint cp-tool">No activity yet.</p>;
+  const groups = groupedAudit(audit);
+  if (!groups.length)
+    return (
+      <p className="cp-hint cp-tool">
+        No activity yet. What {dotName} and you do on this computer is listed
+        here.
+      </p>
+    );
   return (
     <ol className="cp-audit" aria-label="Recent activity">
-      {entries.map((entry) => (
-        <li key={entry.id} data-outcome={entry.outcome}>
-          <strong>{auditLabel(entry)}</strong>
-          <span>
-            {entry.actor === 'agent' ? dotName : 'You'} ·{' '}
-            {new Date(entry.createdAt).toLocaleTimeString()}
-            {entry.outcome === 'failed' && ' · failed'}
-            {entry.outcome === 'pending' && ' · in progress'}
-          </span>
-        </li>
-      ))}
+      {groups.map(({ entry, count }) => {
+        const Icon = auditIcon(entry.action);
+        return (
+          <li
+            key={entry.id}
+            data-outcome={entry.outcome}
+            data-actor={entry.actor}
+          >
+            <i aria-hidden="true">
+              <Icon size={13} />
+            </i>
+            <strong>
+              {auditLabel(entry)}
+              {count > 1 && <em>×{count}</em>}
+            </strong>
+            <span>
+              {entry.actor === 'agent' ? dotName : 'You'}
+              {entry.outcome === 'failed' && ' · failed'}
+              {entry.outcome === 'pending' && ' · in progress'}
+            </span>
+            <time dateTime={new Date(entry.createdAt).toISOString()}>
+              {new Date(entry.createdAt).toLocaleTimeString([], {
+                hour: '2-digit',
+                minute: '2-digit',
+              })}
+            </time>
+          </li>
+        );
+      })}
     </ol>
   );
 }

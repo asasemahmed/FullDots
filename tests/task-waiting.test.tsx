@@ -1,17 +1,14 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it } from 'vitest';
-import {
-  TaskRow,
-  taskWaits,
-  type ListedTask,
-} from '../src/client/TaskPresentation';
-import type { Approval, Handoff } from '../src/shared/types';
+import { TaskRow, taskWaits } from '../src/client/TaskPresentation';
+import type { Approval, Handoff, ListedTask } from '../src/shared/types';
 
 const task: ListedTask = {
   id: 't1',
   prompt: 'Check the invoices every morning',
   status: 'running',
   intervalSeconds: null,
+  clock: null,
   nextRunAt: null,
   createdAt: 1,
   updatedAt: 1,
@@ -24,6 +21,11 @@ const task: ListedTask = {
   lastRunAt: null,
   triggerId: null,
   summary: null,
+  failures: 0,
+  holdOutgoing: false,
+  runLimit: null,
+  createdBy: null,
+  wroteAfter: null,
   threadId: 'thread-1',
 };
 const approval = (extra: Partial<Approval> = {}): Approval => ({
@@ -68,6 +70,14 @@ it('names what a task waits for, by its thread', () => {
     'Waiting for you on the computer',
   ]);
   expect(taskWaits(task, [approval()], [handoff()])).toHaveLength(2);
+});
+
+it('does not wait for a change of FullDots that a Dot asked for', () => {
+  const change = { what: 'create a routine', rows: [], undo: true };
+  expect(taskWaits(task, [approval({ change })], [])).toEqual([]);
+  expect(taskWaits(task, [approval({ change }), approval()], [])).toHaveLength(
+    1,
+  );
 });
 
 it('ignores other threads, decided approvals, finished handoffs and unbound tasks', () => {

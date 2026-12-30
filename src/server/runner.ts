@@ -1,8 +1,14 @@
 import { Store } from './store.js';
-import type { Result, Memory, TaskKind } from '../shared/types.js';
+import type { Result, Memory, Task, TaskKind } from '../shared/types.js';
 import type { Claim } from './store.js';
 import { research, type Config } from './research.js';
-import { isDotBusy } from './turn-registry.js';
+import { hasTimeLimit } from './limits.js';
+import { couldNotStart } from './turn-registry.js';
+
+/** Renewed while a run goes on, so a task is free again soon after a crash, however long it may run. */
+const LEASE_MS = 180_000;
+const RENEW_MS = 30_000;
+
 export class Runner {
   private timer?: ReturnType<typeof setInterval>;
   private active = new Map<string, AbortController>();
@@ -24,6 +30,8 @@ export class Runner {
       concurrency?: number;
       /** The Dot a task runs on, so two of its tasks are never claimed together. */
       dotOf?: (taskId: string) => string | undefined;
+      /** Told about each run that failed or that `stop` cut off, with the task as it is after it. */
+      failed?: (task: Task) => void;
     } = {},
   ) {}
   private activeDots = new Map<string, string>();
@@ -61,11 +69,14 @@ export class Runner {
     clearInterval(this.timer);
     this.timer = undefined;
     for (const task of this.store.tasks()) {
-      if (this.active.has(task.id) && task.lease)
-        this.store.interrupt(
+      if (this.active.has(task.id) && task.lease) {
+        const cutOff = this.store.interrupt(
           { ...task, lease: task.lease },
-          'Server stopped during this run. Review completed effects before retrying.',
+          'FullDots stopped during this run. Look at what is done already before you retry it.',
+          true,
         );
+        if (cutOff) this.options.failed?.(cutOff);
+      }
     }
     this.abortAll();
   }
@@ -114,10 +125,9 @@ export class Runner {
     // task runs.
     try {
       while (this.active.size < concurrency) {
-        // The lease must outlive the run so a slow task is never claimed twice.
         const claim = this.store.claim(
           Date.now(),
-          (task) => this.timeoutFor(task.kind) + 90_000,
+          LEASE_MS,
           this.excludedTaskIds(),
         );
         if (!claim) break;
@@ -146,16 +156,25 @@ export class Runner {
         controller.abort(new Error('Run ownership check failed.'));
       }
     }, 100);
+    const renewal = setInterval(() => {
+      try {
+        this.store.renew(claim, Date.now() + LEASE_MS);
+      } catch {
+        // The database was busy; the lease outlives several missed renewals.
+      }
+    }, RENEW_MS);
     const timeoutMs = this.timeoutFor(claim.kind);
-    const timeout = setTimeout(
-      () =>
-        controller.abort(
-          new Error(
-            `Research exceeded the ${Math.round(timeoutMs / 1000)} second time limit.`,
-          ),
-        ),
-      timeoutMs,
-    );
+    const timeout = hasTimeLimit(timeoutMs)
+      ? setTimeout(
+          () =>
+            controller.abort(
+              new Error(
+                `Research exceeded the ${Math.round(timeoutMs / 1000)} second time limit.`,
+              ),
+            ),
+          timeoutMs,
+        )
+      : undefined;
     try {
       const settings = this.store.settings();
       const memories = settings.memoryAllowed ? this.store.memories() : [];
@@ -177,8 +196,9 @@ export class Runner {
       controller.signal.throwIfAborted();
       this.store.finish(claim, result);
     } catch (error) {
-      // A chat turn took the Dot between the claim and the turn: try again later, not a failure.
-      if (isDotBusy(error)) {
+      // A chat turn took the Dot between the claim and the turn, or still ends in this chat: try again
+      // later, not a failure.
+      if (couldNotStart(error)) {
         busy = true;
         this.requeueing = true;
         try {
@@ -189,15 +209,18 @@ export class Runner {
         } finally {
           this.requeueing = false;
         }
-      } else
-        this.store.fail(
+      } else {
+        const task = this.store.fail(
           claim,
           error instanceof Error
             ? error.message
             : 'Unexpected research failure.',
         );
+        if (task) this.options.failed?.(task);
+      }
     } finally {
       clearInterval(ownershipCheck);
+      clearInterval(renewal);
       clearTimeout(timeout);
       this.active.delete(claim.id);
       this.activeDots.delete(claim.id);

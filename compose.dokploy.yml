@@ -17,6 +17,7 @@ services:
     image: ${FULLDOTS_IMAGE:-fulldots:local}
     build:
       context: .
+      dockerfile: deployment/Dockerfile
       target: app
     expose:
       - '4310'
@@ -50,11 +51,13 @@ services:
       AGENT_TURN_TIMEOUT: ${AGENT_TURN_TIMEOUT:-}
       AGENT_MAX_STEPS: ${AGENT_MAX_STEPS:-}
       AGENT_MAX_TOKENS: ${AGENT_MAX_TOKENS:-}
+      CHAT_HISTORY_MAX_TOKENS: ${CHAT_HISTORY_MAX_TOKENS:-}
       TASK_TIMEOUT: ${TASK_TIMEOUT:-}
       BACKGROUND_CONCURRENCY: ${BACKGROUND_CONCURRENCY:-}
       DELEGATION_TIMEOUT: ${DELEGATION_TIMEOUT:-}
       TEAM_MAX_DEPTH: ${TEAM_MAX_DEPTH:-}
       TEAM_RELAY_MAX: ${TEAM_RELAY_MAX:-}
+      TEAM_MESSAGES_MAX: ${TEAM_MESSAGES_MAX:-}
       DOT_DAILY_TOKEN_WARN: ${DOT_DAILY_TOKEN_WARN:-}
       COMPUTER_REPLAY_FRAMES: ${COMPUTER_REPLAY_FRAMES:-}
       # Page reader (the `browser` service below): lets Dots read search results in full.
@@ -99,6 +102,7 @@ services:
     image: ${FULLDOTS_BROWSER_IMAGE:-fulldots-browser:local}
     build:
       context: .
+      dockerfile: deployment/Dockerfile
       target: browser
     environment:
       BROWSER_SECRET: ${BROWSER_SECRET:?Set BROWSER_SECRET (24+ random characters) in the Environment tab}

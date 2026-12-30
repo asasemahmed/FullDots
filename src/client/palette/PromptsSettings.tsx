@@ -1,12 +1,15 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Archive, Pencil, Plus } from 'lucide-react';
 import {
   PROMPT_BODY_MAX,
   PROMPT_TITLE_MAX,
   type Prompt,
 } from '../../shared/prompts';
+import { deriveTitle } from '../../shared/conversation-title';
 import type { Dot } from '../../shared/types';
 import { api } from '../api';
+import { isComposingKey } from '../composing';
+import { RepeatedRequests } from '../handover/RepeatedRequests';
 import './palette.css';
 
 interface Draft {
@@ -19,12 +22,15 @@ interface Draft {
 }
 const blank: Draft = { title: '', body: '', dotId: '' };
 
-/** Settings > Prompts: write, edit and archive the prompts offered across the app. */
+/** Store > Prompts: write, edit and archive the prompts offered across the app. */
 export function PromptsSettings({
   dots,
   initial,
+  onTask,
 }: {
   dots: Dot[];
+  /** Opens the form for a task with this text, in this chat. */
+  onTask?: (text: string, threadId: string) => void;
   /** Prompts for the first render (tests, or a parent that already fetched them). */
   initial?: Prompt[];
 }) {
@@ -33,6 +39,7 @@ export function PromptsSettings({
   const [draft, setDraft] = useState<Draft>();
   const [error, setError] = useState('');
   const [note, setNote] = useState('');
+  const [archived, setArchived] = useState<Prompt>();
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
@@ -54,9 +61,9 @@ export function PromptsSettings({
     setError('');
     setNote('');
   };
-  const save = async (event: FormEvent) => {
-    event.preventDefault();
-    if (!draft) return;
+  const ready = !busy && !!draft?.title.trim() && !!draft.body.trim();
+  const save = async () => {
+    if (!draft || !ready) return;
     setBusy(true);
     setError('');
     try {
@@ -76,11 +83,22 @@ export function PromptsSettings({
       setBusy(false);
     }
   };
+  const undo = async ({ title, body, scope, dotId, teamId }: Prompt) => {
+    setArchived(undefined);
+    setNote('');
+    try {
+      await api('/prompts', 'POST', { title, body, scope, dotId, teamId });
+      await load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not bring it back.');
+    }
+  };
   const archive = async (prompt: Prompt) => {
     setError('');
     try {
       await api(`/prompts/${prompt.id}`, 'DELETE', {});
       setNote(`Archived “${prompt.title}”. It no longer shows up anywhere.`);
+      setArchived(prompt);
       await load();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not archive it.');
@@ -105,16 +123,25 @@ export function PromptsSettings({
       </div>
 
       {draft && (
-        <form className="pr-form" onSubmit={save} aria-label="Prompt">
+        // Not a <form>: this sits inside the Settings dialog's form, and a nested form's submit
+        // would save and close Settings too.
+        <div className="pr-form" role="group" aria-label="Prompt">
           <label>
             Title
             <input
               value={draft.title}
+              // The form opens above the list, out of sight when the owner has scrolled down.
+              autoFocus
               maxLength={PROMPT_TITLE_MAX}
               placeholder="Weekly review"
               autoComplete="off"
-              required
+              aria-required="true"
               onChange={(e) => setDraft({ ...draft, title: e.target.value })}
+              onKeyDown={(event) => {
+                if (event.key !== 'Enter' || isComposingKey(event)) return;
+                event.preventDefault();
+                void save();
+              }}
             />
             <span className="pr-count">
               {draft.title.length}/{PROMPT_TITLE_MAX}
@@ -126,7 +153,7 @@ export function PromptsSettings({
               value={draft.body}
               maxLength={PROMPT_BODY_MAX}
               placeholder="Summarise what changed this week and what is next."
-              required
+              aria-required="true"
               onChange={(e) => setDraft({ ...draft, body: e.target.value })}
             />
             <span className="pr-count">
@@ -157,14 +184,15 @@ export function PromptsSettings({
               Cancel
             </button>
             <button
-              type="submit"
+              type="button"
               className="pr-add"
-              disabled={busy || !draft.title.trim() || !draft.body.trim()}
+              disabled={!ready}
+              onClick={() => void save()}
             >
               {busy ? 'Saving…' : draft.id ? 'Save changes' : 'Save prompt'}
             </button>
           </div>
-        </form>
+        </div>
       )}
 
       {!draft && error && (
@@ -174,7 +202,12 @@ export function PromptsSettings({
       )}
       {note && (
         <p className="pr-hint" role="status">
-          {note}
+          {note}{' '}
+          {archived && (
+            <button type="button" onClick={() => void undo(archived)}>
+              Undo
+            </button>
+          )}
         </p>
       )}
       {loadError && (
@@ -233,6 +266,17 @@ export function PromptsSettings({
           Save the messages you keep retyping, and find them in a keystroke.
         </div>
       )}
+      <RepeatedRequests
+        prompts={prompts?.length}
+        onPrompt={(text) =>
+          edit({
+            title: deriveTitle(text, ''),
+            body: text.slice(0, PROMPT_BODY_MAX),
+            dotId: '',
+          })
+        }
+        onTask={onTask}
+      />
     </div>
   );
 }

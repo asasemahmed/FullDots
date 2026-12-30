@@ -7,7 +7,6 @@ import {
   type FormEvent,
   type KeyboardEvent,
   type MouseEvent as ReactMouseEvent,
-  type ReactNode,
 } from 'react';
 import type { ComputerStreamInput } from '../shared/computer-types';
 import './computer-screen.css';
@@ -69,7 +68,6 @@ export function ComputerScreen({
   typeChars,
   onPhase,
   onFrameSize,
-  overlay,
 }: {
   dotId: string;
   dotName: string;
@@ -77,8 +75,6 @@ export function ComputerScreen({
   typeChars: number;
   onPhase: (phase: StreamPhase) => void;
   onFrameSize: (size: Frame | undefined) => void;
-  /** Labels laid over the screen by the panel; they are shown and hidden with it. */
-  overlay?: ReactNode;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const keys = useRef<HTMLTextAreaElement>(null);
@@ -399,7 +395,6 @@ export function ComputerScreen({
             }}
           />
         )}
-        {overlay}
         {shown && notice && (
           <div className="computer-screen-toast" role="status">
             {notice}

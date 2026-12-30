@@ -3,27 +3,26 @@ import type {
   ComputerPermissions,
   ComputerStatus,
 } from '../../shared/computer-types';
+import { guide } from '../../shared/links';
 
-export const COMPUTER_DOCS_URL =
-  'https://github.com/asasemahmed/FullDots/blob/main/docs/COMPUTERS.md';
+export const COMPUTER_DOCS_URL = guide('computers');
 
-/** The part of the panel's UI the viewer picks and expects to find again next time. */
-export type MoreTool = 'files' | 'terminal' | 'activity' | 'keyboard';
-export const MORE_TOOLS: readonly MoreTool[] = [
+/** The tools beside the screen. The one the viewer picks is open again next time. */
+export type Tool = 'activity' | 'files' | 'terminal' | 'keyboard';
+export const TOOLS: readonly Tool[] = [
+  'activity',
   'files',
   'terminal',
-  'activity',
   'keyboard',
 ];
-export const MORE_TOOL_LABELS: Record<MoreTool, string> = {
+export const TOOL_LABELS: Record<Tool, string> = {
+  activity: 'Activity',
   files: 'Files',
   terminal: 'Terminal',
-  activity: 'Activity',
-  keyboard: 'Keyboard',
+  keyboard: 'Keys',
 };
 
-export const MORE_OPEN_KEY = 'fulldots:computer:more-open';
-export const MORE_TOOL_KEY = 'fulldots:computer:more-tool';
+export const TOOL_KEY = 'fulldots:computer:more-tool';
 
 /** Browser storage can be missing, blocked or full. The panel works the same without it. */
 export function readStored(key: string): string | null {
@@ -40,21 +39,9 @@ export function writeStored(key: string, value: string): void {
     // Remembering is a convenience.
   }
 }
-export interface MorePrefs {
-  open: boolean;
-  tool: MoreTool;
-}
-/** Folded away until the viewer opens it; then it stays as they left it. */
-export function readMorePrefs(): MorePrefs {
-  const tool = readStored(MORE_TOOL_KEY);
-  return {
-    open: readStored(MORE_OPEN_KEY) === '1',
-    tool: MORE_TOOLS.find((name) => name === tool) ?? 'files',
-  };
-}
-export function writeMorePrefs(prefs: MorePrefs): void {
-  writeStored(MORE_OPEN_KEY, prefs.open ? '1' : '0');
-  writeStored(MORE_TOOL_KEY, prefs.tool);
+export function readTool(): Tool {
+  const tool = readStored(TOOL_KEY);
+  return TOOLS.find((name) => name === tool) ?? 'activity';
 }
 
 export type PermissionKey = keyof ComputerPermissions;
@@ -209,11 +196,14 @@ export function newestFirst(audit: readonly ComputerAudit[]): ComputerAudit[] {
  * but are not something anyone did, so the activity list leaves them out.
  */
 function isHousekeeping(entry: ComputerAudit): boolean {
+  // The request for help, the take-over and the way back each have a line of their own.
+  if (entry.action === 'handoff') return true;
   return (
     entry.actor === 'owner' &&
     (entry.action === 'screenshot' ||
       entry.action === 'desktop_screenshot' ||
       entry.action === 'read' ||
+      entry.action === 'files_list' ||
       entry.action === 'stream')
   );
 }
@@ -276,7 +266,75 @@ export function normalizeUrl(input: string): string {
     : `https://${text}`;
 }
 
-/** Results of file and terminal actions are shown as text. */
-export function formatOutput(result: unknown): string {
-  return typeof result === 'string' ? result : JSON.stringify(result, null, 2);
+/** Neighbours that are the same thing done again become one line: "Clicked ×4". */
+export function groupedAudit(audit: readonly ComputerAudit[]) {
+  const groups: { entry: ComputerAudit; count: number }[] = [];
+  for (const entry of visibleAudit(audit)) {
+    const last = groups.at(-1);
+    if (
+      last &&
+      auditLabel(last.entry) === auditLabel(entry) &&
+      last.entry.actor === entry.actor &&
+      last.entry.outcome === entry.outcome
+    )
+      last.count += 1;
+    else groups.push({ entry, count: 1 });
+  }
+  return groups;
+}
+
+export interface WorkspaceEntry {
+  path: string;
+  kind: 'file' | 'folder';
+  bytes?: number;
+}
+/** The computer's answer to `files_list`: every file and folder below the one asked for. */
+export function workspaceEntries(result: unknown): {
+  entries: WorkspaceEntry[];
+  truncated: boolean;
+} {
+  const data = (result ?? {}) as { entries?: unknown; truncated?: unknown };
+  return {
+    entries: (Array.isArray(data.entries) ? data.entries : []).filter(
+      (entry): entry is WorkspaceEntry =>
+        typeof entry?.path === 'string' &&
+        (entry.kind === 'file' || entry.kind === 'folder'),
+    ),
+    truncated: data.truncated === true,
+  };
+}
+/** What lies directly in one folder: folders first, then by name. */
+export function filesIn(entries: readonly WorkspaceEntry[], folder: string) {
+  const prefix = folder && `${folder}/`;
+  return entries
+    .filter(
+      ({ path }) =>
+        path.startsWith(prefix) &&
+        path.length > prefix.length &&
+        !path.slice(prefix.length).includes('/'),
+    )
+    .sort(
+      (a, b) =>
+        Number(a.kind === 'file') - Number(b.kind === 'file') ||
+        a.path.localeCompare(b.path),
+    );
+}
+
+/** A finished command as a terminal would show it. */
+export function commandOutput(result: unknown): string {
+  if (!result || typeof result !== 'object')
+    return typeof result === 'string' ? result : '';
+  const { stdout, stderr, truncated, timedOut } = result as Record<
+    string,
+    unknown
+  >;
+  return [
+    stdout,
+    stderr,
+    timedOut === true && 'Stopped: it took too long.',
+    truncated === true && 'The output was cut because it is long.',
+  ]
+    .filter((part): part is string => typeof part === 'string' && !!part.trim())
+    .map((part) => part.trimEnd())
+    .join('\n');
 }

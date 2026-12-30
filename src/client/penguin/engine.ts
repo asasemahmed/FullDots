@@ -827,8 +827,8 @@ export function penguinMarkup(
       ? gearMarkup(look.gear, v, c, sc)
       : { face: '', head: '' };
     const beak = c.m(BEAK);
-    // The face shifts a little with the gaze, so the head seems to turn.
-    let fc = `<g transform="translate(${f(P.gx * 0.45)} ${f(P.gy * 0.35)})">`;
+    // The face slides over the round body with the gaze and narrows as it goes, so the head turns.
+    let fc = `<g transform="translate(${f(64 + P.gx * 0.95)} ${f(68 + P.gy * 0.75)}) scale(${f(1 - Math.abs(P.gx) * 0.014)} ${f(1 - Math.abs(P.gy) * 0.012)}) translate(-64 -68)">`;
     fc += `<path d="${BELLIES[look.species]}" fill="${c.belly}"/>`;
     if (variant !== 'icon' || look.species !== 'chick')
       fc += marks(look.species, c);

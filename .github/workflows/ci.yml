@@ -35,7 +35,7 @@ jobs:
           COMPUTER_TOKEN: ci-only-computer-token
         run: |
           docker compose -f compose.yml config -q
-          docker compose -f compose.yml -f compose.computers.yml -f compose.computers-app.yml config -q
+          docker compose -f compose.yml -f deployment/computers/compose.yml -f deployment/computers/compose.app.yml config -q
 
   cross-platform:
     name: Tests and dev startup (${{ matrix.os }})
@@ -92,6 +92,14 @@ jobs:
       - name: Build the web app, stage the server and make the installer
         working-directory: desktop
         run: npm run make ${{ matrix.make }}
+      - name: The Mac app's signature is intact
+        # macOS calls a downloaded app with a broken signature damaged and will not open it.
+        if: runner.os == 'macOS'
+        working-directory: desktop
+        run: |
+          for app in out/FullDots-darwin-*/FullDots.app; do
+            codesign --verify --deep --strict --verbose=2 "$app"
+          done
       - name: Open the window and check it end to end
         # The checks drive the Windows window; macOS and Linux are built here and checked by hand.
         if: runner.os == 'Windows'
@@ -118,7 +126,7 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: '24'
-      - name: No high or critical vulnerabilities beyond audit-allowlist.json
+      - name: No high or critical vulnerabilities beyond scripts/audit-allowlist.json
         run: npm run audit:ci
 
   secrets:
@@ -132,7 +140,7 @@ jobs:
       - name: Gitleaks over the full history
         run: >-
           docker run --rm -v "$PWD:/repo" -w /repo ghcr.io/gitleaks/gitleaks:v8.30.1
-          git --no-banner --redact --verbose .
+          git --no-banner --redact --verbose --gitleaks-ignore-path .github .
 
   docker:
     name: Docker images build
@@ -145,6 +153,7 @@ jobs:
         uses: docker/build-push-action@v7
         with:
           context: .
+          file: deployment/Dockerfile
           target: app
           push: false
           cache-from: type=gha,scope=app
@@ -153,6 +162,7 @@ jobs:
         uses: docker/build-push-action@v7
         with:
           context: .
+          file: deployment/Dockerfile
           target: browser
           push: false
           cache-from: type=gha,scope=browser

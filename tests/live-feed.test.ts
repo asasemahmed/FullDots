@@ -298,7 +298,7 @@ describe('GET /api/events stream', () => {
     expect(created.status).toBe(201);
     expect(seen).toHaveLength(1);
     expect((await app.request('/api/dots/nope', json('PUT', {}))).status).toBe(
-      400,
+      404,
     );
     await app.request('/api/workspace', { headers: auth });
     expect(seen).toHaveLength(1);

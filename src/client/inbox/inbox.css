@@ -120,6 +120,34 @@
 
 /* ---- Who asked ----------------------------------------------------------- */
 
+.inbox-alike > summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: var(--text-md);
+  cursor: pointer;
+}
+.inbox-alike > summary svg {
+  align-self: center;
+  flex: none;
+  color: var(--muted);
+  transition: transform var(--dur-fast) var(--ease-out);
+}
+.inbox-alike[open] > summary svg {
+  transform: rotate(90deg);
+}
+.inbox-alike > summary span {
+  color: var(--muted);
+}
+.inbox-alike > ul {
+  margin-top: var(--space-4);
+}
 .inbox-entry {
   display: grid;
   gap: var(--space-2);
@@ -206,6 +234,63 @@
   line-height: 1.5;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
+}
+.inbox-prepared {
+  display: grid;
+  gap: 10px;
+}
+.inbox-prepared > p {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-md);
+}
+.inbox-prepared > ul {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.inbox-prepared > ul > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+.inbox-prepared > ul > li > div {
+  display: grid;
+  flex: 1 1 260px;
+  gap: 2px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.inbox-prepared > ul > li > div > span {
+  color: var(--muted);
+}
+.inbox-prepared details {
+  flex: 1 1 100%;
+  min-width: 0;
+}
+.inbox-prepared summary {
+  width: fit-content;
+  color: var(--muted);
+  cursor: pointer;
+}
+.inbox-prepared-text {
+  max-height: 360px;
+  margin-top: 8px;
+  padding-top: 8px;
+  overflow: auto;
+  border-top: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.inbox-prepared-text h3 {
+  margin: 0 0 8px;
+  font-size: var(--text-lg);
 }
 .inbox-answer {
   display: grid;

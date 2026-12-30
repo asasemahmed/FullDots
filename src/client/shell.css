@@ -15,7 +15,7 @@
   --shell-bar: 48px;
   --shell-gap: 8px;
   --shell-radius: 14px;
-  /* Kept in step with THEME_COLORS in theme.ts and public/theme-init.js. */
+  /* Kept in step with THEME_COLORS in theme.ts and src/client/public/theme-init.js. */
   --shell-frame: #efefef;
   --shell-panel: var(--surface-0);
   --shell-line: #e0e0e0;
@@ -86,18 +86,6 @@
   color: var(--text-muted);
   font-size: 14px;
 }
-.start-hero-note {
-  max-width: 420px;
-  margin: 2px 0 10px;
-  color: var(--text-muted);
-  font-size: 14px;
-  line-height: 1.5;
-}
-.start-hero .primary {
-  padding: 9px 16px;
-  border-radius: var(--radius-pill);
-  font-size: 13px;
-}
 @media (max-width: 700px) {
   .template-app .new-conversation {
     padding: 20px 18px 8vh;
@@ -137,17 +125,6 @@
   .template-app .sb-dot-row.selected {
     background: var(--sb-active);
   }
-  .template-app.app.nav-collapsed {
-    --sb-width: 64px;
-  }
-  .template-app .sb.collapsed {
-    width: 64px;
-    padding-left: 12px;
-    padding-right: 12px;
-  }
-  .template-app .sb.collapsed .sb-dots {
-    border-top-color: var(--shell-line);
-  }
 
   /* ---- The strip along the top ------------------------------------------------------------ */
   /* The top bar is lifted out of the panel and laid along the top of the frame. */
@@ -156,7 +133,7 @@
     z-index: 20;
     top: 0;
     right: 0;
-    left: var(--sb-width, 256px);
+    left: var(--sb-width, 308px);
     height: var(--shell-bar);
     padding: 0 12px 0 4px;
     background: transparent;
@@ -187,9 +164,11 @@
     color: var(--text);
     font-weight: 550;
   }
-  /* On the start screen there is nowhere to be yet. */
-  .template-app .workspace:has(.new-conversation) .breadcrumbs {
-    display: none;
+  .template-app .top-history .icon-button {
+    width: 30px;
+    height: 30px;
+    border-radius: var(--radius-pill);
+    color: var(--text-muted);
   }
   /* The strip's own buttons are icons; their names are in the tooltips. */
   .template-app .top-actions {
@@ -225,7 +204,7 @@
     flex-direction: column;
     height: calc(100dvh - var(--shell-bar) - var(--shell-gap));
     margin: var(--shell-bar) var(--shell-gap) var(--shell-gap)
-      var(--sb-width, 256px);
+      var(--sb-width, 308px);
     overflow: hidden auto;
     background: var(--shell-panel);
     border: 1px solid var(--shell-line);
@@ -256,11 +235,23 @@
     height: auto;
     min-height: 0;
   }
-  /* The computer panel over a page lines up with the panel it covers. */
-  .template-app .computer-overlay {
+  /* The computer has the whole page. */
+  .template-app.app .workspace > .computer-page {
+    display: flex;
+    flex-direction: column;
+  }
+  .computer-page > .cp-panel {
+    flex: 1 0 auto;
+  }
+}
+/* The side pane slides over the chat, inside the panel. */
+@media (min-width: 701px) and (max-width: 1100px) {
+  .template-app .chat-workspace.split > .result-pane {
     top: calc(var(--shell-bar) + 1px);
     right: calc(var(--shell-gap) + 1px);
     bottom: calc(var(--shell-gap) + 1px);
+    /* Never over the sidebar. */
+    width: min(600px, calc(100vw - var(--sb-width) - var(--shell-gap) - 2px));
     border-left: 1px solid var(--shell-line);
     border-radius: 0 calc(var(--shell-radius) - 1px)
       calc(var(--shell-radius) - 1px) 0;

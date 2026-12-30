@@ -8,27 +8,23 @@ import type { Message } from '@ag-ui/core';
 import { useAgent, useCopilotKit } from '@copilotkit/react-core/v2';
 import type { LaneProgress } from '../../shared/lanes';
 import { ChatTranscript, isInternalVoiceReceipt } from '../ChatTranscript';
-import { isActivityTool } from '../chat-turns';
 import { useLiveEvent } from '../useLiveEvents';
-import { isLaneTool } from '../../shared/lanes';
 import { LanesContext } from './lanes-context';
 
-/** The local agent id of a lane's live view: unique per teammate chat, never the main chat's. */
-export const laneAgentId = (childThreadId: string) => `lane-${childThreadId}`;
+/**
+ * The local agent id of a lane's live view, never the main chat's. By the lane and not by its chat: two open
+ * lanes can show one chat, and CopilotKit throws when an id is taken.
+ */
+export const laneAgentId = (laneId: string) => `lane-${laneId}`;
 
-/** The messages a lane's transcript shows: the owner-visible text and the tool blocks. */
+/** The messages a lane's transcript shows: the owner-visible text and what tools did, with their cards. */
 export function laneMessages(messages: Message[]): Message[] {
   return messages.filter(
     (message) =>
       !isInternalVoiceReceipt(message) &&
       ['user', 'assistant'].includes(message.role) &&
       ((typeof message.content === 'string' && message.content.trim()) ||
-        (message.role === 'assistant' &&
-          message.toolCalls?.some(
-            (call) =>
-              isActivityTool(call.function.name) ||
-              isLaneTool(call.function.name),
-          ))),
+        (message.role === 'assistant' && !!message.toolCalls?.length)),
   );
 }
 
@@ -41,7 +37,7 @@ export function LaneTranscript({
   lane: LaneProgress;
   name: string;
 }) {
-  const agentId = laneAgentId(lane.childThreadId);
+  const agentId = laneAgentId(lane.id);
   const { agent, isReady } = useAgent({
     agentId,
     runtimeAgentId: lane.childDotId,

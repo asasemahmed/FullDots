@@ -32,11 +32,25 @@
   outline: none;
 }
 .modal.dlg.dlg-dot {
-  max-width: 680px;
+  max-width: 600px;
+  min-height: min(600px, calc(100dvh - 48px));
+  max-height: min(860px, calc(100dvh - 48px));
+}
+/* A page that a link opens, as high as the first one is; the others get its height. */
+.modal.dlg.dlg-dot:not([data-at='home']) {
+  height: 628px;
 }
 .modal.dlg.modal-settings {
-  max-width: 880px;
-  padding: 0;
+  max-width: 940px;
+  height: 100%;
+  max-height: none;
+  border: 0;
+  box-shadow: none;
+  background: transparent;
+}
+.modal.dlg.modal-settings .dlg-header {
+  padding-top: 40px;
+  background: transparent;
 }
 
 /* ---------- header ---------- */
@@ -156,79 +170,6 @@
   accent-color: var(--text);
 }
 
-/* ---------- Appearance (Settings > General) ---------- */
-.modal.dlg .theme-field {
-  margin: 22px 0 0;
-  padding: 0;
-  border: 0;
-}
-.modal.dlg .theme-field-label {
-  padding: 0;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--text);
-}
-.modal.dlg .theme-field-note {
-  margin: 5px 0 12px;
-  font-size: 12px;
-  line-height: 1.55;
-  color: var(--text-muted);
-  max-width: 520px;
-}
-.modal.dlg .theme-choice {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
-  max-width: 420px;
-}
-.modal.dlg .theme-option {
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  min-height: 42px;
-  padding: 9px 10px;
-  border: 1px solid var(--line-1);
-  border-radius: var(--radius-sm);
-  background: var(--surface);
-  color: var(--text-muted);
-  font-size: 13px;
-  font-weight: 550;
-  cursor: pointer;
-  transition:
-    background 0.15s,
-    border-color 0.15s,
-    color 0.15s;
-}
-.modal.dlg .theme-option:hover {
-  background: var(--surface-3);
-  color: var(--text);
-}
-.modal.dlg .theme-option.is-active {
-  border-color: var(--solid-1);
-  background: var(--solid-1);
-  color: var(--on-solid);
-}
-.modal.dlg .theme-option input {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  margin: 0;
-  padding: 0;
-  opacity: 0;
-  pointer-events: none;
-}
-.modal.dlg .theme-option:focus-within {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
-}
-.modal.dlg .theme-field-status {
-  margin: 9px 0 0;
-  font-size: 11px;
-  color: var(--text-faint);
-}
-
 /* ---------- footer ---------- */
 .modal.dlg .dlg-footer {
   flex: none;
@@ -298,48 +239,366 @@
   color: var(--red-ink);
 }
 
-/* ---------- sections ---------- */
-.modal.dlg .dlg-section {
-  padding-top: 12px;
+/* ---------- the pages of the Dot form ---------- */
+.modal.dlg.dlg-dot .dlg-header {
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  padding: 16px 16px 12px 24px;
 }
-.modal.dlg .dlg-section + .dlg-section {
-  margin-top: 24px;
-  padding-top: 24px;
-  border-top: 1px solid var(--surface-4);
+.modal.dlg.dlg-dot:not([data-at='home']) .dlg-header {
+  padding-left: 16px;
 }
-.modal.dlg .dlg-section-head {
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-  margin-bottom: 14px;
+.modal.dlg.dlg-dot .dlg-heading {
+  flex: 1;
 }
-.modal.dlg .dlg-icon {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  border-radius: 8px;
-  background: var(--surface-3);
-  color: var(--text);
-}
-.modal.dlg .dlg-section-head h3 {
+.modal.dlg.dlg-dot h2 {
   margin: 0;
-  padding: 0;
+  font-size: 18px;
+  line-height: 32px;
+}
+.modal.dlg.dlg-dot .dlg-close {
+  margin: 0;
+  color: var(--text-muted);
+}
+.modal.dlg.dlg-dot .dlg-body {
+  /* With the margin and the scrollbar the content ends 24px from the edge, as it begins. */
+  padding: 4px 8px 16px 24px;
+}
+.modal.dlg.dlg-dot .dlg-footer {
+  padding: 12px 24px 16px;
+}
+.modal.dlg .dlg-page[hidden],
+.modal.dlg .dlg-looks[hidden],
+.modal.dlg .dlg-field-row[hidden] {
+  display: none;
+}
+/* The question before Full access is answered alone: "Save changes" beside it would save without it. */
+.modal.dlg .dlg-page:has(.dp-confirm) > .dlg-rows {
+  display: none;
+}
+.modal.dlg:has(.dlg-page:not([hidden]) .dp-confirm) .dlg-footer {
+  visibility: hidden;
+}
+.dlg-body[data-move] > .dlg-page {
+  animation: dlg-page-in 160ms var(--ease-out);
+}
+.dlg-body[data-move='back'] > .dlg-page {
+  animation-name: dlg-page-back;
+}
+@keyframes dlg-page-in {
+  from {
+    opacity: 0;
+    transform: translateX(8px);
+  }
+}
+@keyframes dlg-page-back {
+  from {
+    opacity: 0;
+    transform: translateX(-8px);
+  }
+}
+.modal.dlg.dlg-dot .dlg-input:where(input, select) {
+  height: 40px;
+  padding-left: 12px;
+}
+.modal.dlg.dlg-dot .dlg-hint {
+  color: var(--text-muted);
+  font-size: 13px;
+  line-height: 20px;
+}
+.modal.dlg.dlg-dot .dlg-page :is(.dlg-section, .dlg-label-row) > .dlg-label {
+  margin-bottom: 4px;
+  line-height: 20px;
+}
+/* A field that gets the focus does not stop at the very edge. */
+.modal.dlg .dlg-page :is(input, select, textarea) {
+  scroll-margin-block: 72px;
+}
+.modal.dlg .dlg-page-text {
+  margin: 0 0 20px;
+  color: var(--text-muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+/* One list: rows of one height with hairlines between them. The line above the first row lies on the border. */
+.modal.dlg .dlg-rows,
+.modal.dlg .dlg-list,
+.modal.dlg.dlg-dot .dlg-switches {
+  margin: 0;
+  overflow: clip;
+  border: 1px solid var(--surface-6);
+  border-radius: 12px;
+}
+.modal.dlg .dlg-row,
+.modal.dlg .dlg-field-row,
+.modal.dlg .dlg-check-row {
+  position: relative;
+  min-height: 44px;
+  margin: 0;
+  padding: 10px 16px;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: 0 -1px var(--surface-6);
+  color: var(--text);
   font-size: 14px;
-  font-weight: 600;
-  line-height: 28px;
+  line-height: 20px;
+  transition: background-color 0.15s;
+}
+.modal.dlg .dlg-row {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 12px;
+  width: 100%;
+  padding-right: 12px;
+  text-align: left;
+}
+.modal.dlg .dlg-row:hover,
+.modal.dlg .dlg-check-row:hover {
+  background: var(--surface-1);
+}
+.modal.dlg .dlg-row:active {
+  transform: none;
+}
+.modal.dlg .dlg-row:focus-visible,
+.modal.dlg .dlg-row:has(.mp-trigger:focus-visible),
+.modal.dlg .dlg-check-row:has(input:focus-visible) {
+  z-index: 1;
+  outline: 2px solid var(--text);
+  outline-offset: -2px;
+}
+/* The ring and the hover follow the round corners of the list. */
+.modal.dlg .dlg-rows > .dlg-row:first-child {
+  border-top-left-radius: 11px;
+  border-top-right-radius: 11px;
+}
+.modal.dlg .dlg-rows > .dlg-row:last-child {
+  border-bottom-right-radius: 11px;
+  border-bottom-left-radius: 11px;
+}
+.modal.dlg .dlg-row > svg {
+  flex: none;
+  color: var(--text-faint);
+}
+.modal.dlg .dlg-row-title,
+.modal.dlg .dlg-field-row > .dlg-label {
+  flex: none;
+  margin: 0;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+}
+.modal.dlg .dlg-row-value {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: 13px;
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* Two lines at the left: every such row is 52px high. */
+.modal.dlg .dlg-row-text {
+  display: grid;
+}
+.modal.dlg .dlg-row:has(> .dlg-row-text) {
+  padding-block: 6px;
+}
+.modal.dlg .dlg-row-text small,
+.modal.dlg .dlg-field-row > .dlg-hint {
+  margin: 0;
+  text-wrap: pretty;
+  color: var(--text-muted);
+  font-size: 13px;
+  line-height: 20px;
+}
+
+/* The model picker as a row: all of it opens the list. */
+.modal.dlg .dlg-model-row {
+  anchor-name: --model-row;
+}
+.dlg-model-row .mp-picker {
+  position: static;
+  flex: 1;
+}
+.dlg-model-row .mp-picker .mp-trigger.mp-trigger:is(button) {
+  justify-content: flex-end;
+  gap: 12px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+.dlg-model-row .mp-picker .mp-trigger::after {
+  position: absolute;
+  inset: 0;
+  content: '';
+}
+.dlg-model-row .mp-trigger-text {
+  flex: 0 1 auto;
+}
+.dlg-model-row .mp-picker .mp-chevron {
+  color: var(--text-faint);
+}
+/* A warning about the model stands under the name and the value, from edge to edge. */
+.modal.dlg .dlg-model-row:has(.mp-stale) {
+  flex-wrap: wrap;
+  row-gap: 0;
+}
+.dlg-model-row:has(.mp-stale) .mp-picker {
+  display: contents;
+}
+.dlg-model-row:has(.mp-stale) .mp-picker .mp-trigger.mp-trigger:is(button) {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.dlg-model-row .mp-stale {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: 13px;
+  line-height: 20px;
+}
+.dlg-model-more {
+  color: var(--text-muted);
+  font-size: 13px;
+}
+.dlg-model-row .mp-pop {
+  top: 100%;
+}
+/* The list is not cut off by the form where the browser can hang it on the row. */
+@supports (position-area: bottom) {
+  .dlg-model-row .mp-pop {
+    position: fixed;
+    position-anchor: --model-row;
+    position-area: bottom;
+    position-try-fallbacks: flip-block;
+    inset: auto;
+    /* As wide as the list around the row, with its border. */
+    width: calc(anchor-size(width) + 2px);
+    max-height: min(380px, calc(100% - 20px));
+    margin: 4px 0 16px;
+  }
+}
+@supports not (position-area: bottom) {
+  .modal.dlg .dlg-rows {
+    overflow: visible;
+  }
+}
+
+/* A name and its choice on one line, with a word of help under the name. */
+.modal.dlg .dlg-field-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 16px;
+  align-items: center;
+  padding-block: 4px;
+}
+.modal.dlg .dlg-field-row > :is(.dlg-label, .dlg-hint) {
+  grid-column: 1;
+}
+.modal.dlg .dlg-field-row:has(> .dlg-hint) {
+  padding-block: 6px;
+}
+.modal.dlg.dlg-dot .dlg-field-row > .dlg-input {
+  grid-column: 2;
+  grid-row: 1;
+  width: 176px;
+  height: 36px;
+  padding-inline: 12px;
+  border-radius: 8px;
+  font-size: 13px;
+}
+.modal.dlg .dlg-field-row:has(> .dlg-hint) > .dlg-input {
+  grid-row: 1 / span 2;
+}
+/* Quiet things to press, without a box. */
+.modal.dlg :is(.dlg-quiet-btn, .dlg-quiet-select) {
+  width: auto;
+  height: 32px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 8px;
+  background-color: transparent;
+  color: var(--text-muted);
+  font-size: 13px;
+  font-weight: 500;
+}
+.modal.dlg .dlg-quiet-select {
+  max-width: 280px;
+  padding-right: 24px;
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%23707070' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-position: right 6px center;
+  background-repeat: no-repeat;
+  field-sizing: content;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+.modal.dlg :is(.dlg-quiet-btn, .dlg-quiet-select):hover:not(:disabled) {
+  background-color: var(--surface-3);
   color: var(--text);
 }
-.modal.dlg .dlg-section-head p {
-  margin: -4px 0 0;
-  font-size: 12px;
-  line-height: 1.45;
-  color: var(--text-faint);
+.modal.dlg :is(.dlg-quiet-btn, .dlg-quiet-select):focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: 0;
+}
+.modal.dlg .dlg-end {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 12px -8px 0;
+}
+.modal.dlg .dlg-quiet-btn.dlg-delete:hover:not(:disabled) {
+  color: var(--red-ink);
+}
+
+/* A label with a word about the field at the other end of the line. */
+.modal.dlg .dlg-label-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  scroll-margin-top: 16px;
+}
+.modal.dlg .dlg-label-row .dlg-hint {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- parts of a page ---------- */
+.modal.dlg .dlg-section {
+  scroll-margin-top: 12px;
+}
+.modal.dlg .dlg-page > .dlg-section + .dlg-section,
+.modal.dlg .dlg-page > * + .dlg-rows {
+  margin-top: 20px;
+}
+.modal.dlg .dlg-section > h3 {
+  margin: 0 0 8px;
+  padding: 0;
+  scroll-margin-top: 16px;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0;
+  line-height: 20px;
+  color: var(--text);
+}
+.modal.dlg .dlg-section-text {
+  margin: -8px 0 8px;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--text-muted);
 }
 
 /* ---------- fields ---------- */
-.modal.dlg .dlg-label,
+:is(.modal.dlg, .dot-panel, .mp-foot) .dlg-label,
 .modal.dlg .field-label {
   display: block;
   margin: 16px 0 6px;
@@ -352,20 +611,23 @@
 .modal.dlg .dlg-identity-fields > .dlg-label {
   margin-top: 0;
 }
-.modal.dlg .dlg-hint {
+:is(.modal.dlg, .dot-panel, .mp-foot) .dlg-hint {
   margin: 8px 0 0;
   font-size: 12px;
   line-height: 1.5;
   color: var(--text-faint);
 }
-.modal.dlg .dlg-hint-row {
+.modal.dlg .dlg-load-status {
+  margin: 0 0 12px;
+}
+:is(.modal.dlg, .dot-panel, .mp-foot) .dlg-hint-row {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
   margin-top: 8px;
 }
-.modal.dlg .dlg-hint-row .dlg-hint {
+:is(.modal.dlg, .dot-panel, .mp-foot) .dlg-hint-row .dlg-hint {
   margin: 0;
 }
 .modal.dlg .dlg-count {
@@ -374,7 +636,7 @@
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
-.modal.dlg .dlg-vh,
+.modal.dlg .dlg-vh.dlg-vh,
 .modal.dlg .dlg-section .dp-root > .field-label {
   position: absolute;
   width: 1px;
@@ -387,7 +649,7 @@
   white-space: nowrap;
 }
 
-.modal.dlg .dlg-input {
+:is(.modal.dlg, .dot-panel, .mp-foot) .dlg-input {
   width: 100%;
   height: 44px;
   padding: 0 14px;
@@ -402,31 +664,31 @@
     border-color 0.15s,
     box-shadow 0.15s;
 }
-.modal.dlg .dlg-input:hover {
+:is(.modal.dlg, .dot-panel, .mp-foot) .dlg-input:hover {
   border-color: var(--line-3);
 }
-.modal.dlg .dlg-input:focus,
-.modal.dlg .dlg-input:focus-visible {
+:is(.modal.dlg, .dot-panel, .mp-foot) .dlg-input:focus,
+:is(.modal.dlg, .dot-panel, .mp-foot) .dlg-input:focus-visible {
   border-color: var(--solid-1);
   outline: none;
   box-shadow: 0 0 0 3px var(--shadow-focus);
 }
-.modal.dlg .dlg-input::placeholder {
+:is(.modal.dlg, .dot-panel, .mp-foot) .dlg-input::placeholder {
   color: var(--text-faint);
 }
-.modal.dlg .dlg-input-lg {
+:is(.modal.dlg, .dot-panel, .mp-foot) .dlg-input-lg {
   height: 48px;
   font-size: 16px;
   font-weight: 550;
 }
 .modal.dlg .dlg-textarea {
   height: auto;
-  min-height: 124px;
+  min-height: 100px;
   padding: 12px 14px;
   line-height: 1.6;
   resize: vertical;
 }
-.modal.dlg .dlg-select {
+:is(.modal.dlg, .dot-panel, .mp-foot) .dlg-select {
   padding-right: 40px;
   appearance: none;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23707070' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
@@ -436,33 +698,84 @@
   cursor: pointer;
 }
 
-/* ---------- identity ---------- */
+/* ---------- the first page ---------- */
 .modal.dlg .dlg-identity {
   display: flex;
-  align-items: center;
-  gap: 18px;
-  margin-bottom: 4px;
-  padding: 14px 16px;
-  border-radius: 14px;
-  background: var(--surface-3);
+  gap: 16px;
 }
-.modal.dlg .dlg-avatar {
-  display: grid;
+.modal.dlg .dlg-face {
+  position: relative;
+  display: block;
   flex: none;
-  place-items: center;
-  width: 72px;
-  height: 72px;
+  width: 64px;
+  height: 64px;
+  padding: 0;
+  border: 0;
+  border-radius: 16px;
+  background: none;
+  color: var(--text-muted);
 }
-.modal.dlg .dlg-avatar .mascot {
-  width: 72px;
-  height: 72px;
+.modal.dlg .dlg-face .mascot {
+  width: 64px;
+  height: 64px;
 }
-.modal.dlg .dlg-identity-fields {
+/* The words of the same button, beside the face and under the name. */
+.modal.dlg .dlg-face-text {
+  position: absolute;
+  bottom: 0;
+  left: 80px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 20px;
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.modal.dlg .dlg-face:hover {
+  background: none;
+  color: var(--text);
+}
+.modal.dlg .dlg-face:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: 2px;
+}
+.modal.dlg .dlg-face-text svg {
+  transition: transform 0.15s;
+}
+.modal.dlg .dlg-face[aria-expanded='true'] svg.lucide {
+  transform: rotate(180deg);
+}
+.modal.dlg .dlg-name {
+  display: flex;
   flex: 1;
+  align-items: center;
+  gap: 12px;
   min-width: 0;
+  height: 40px;
+  font-size: 13px;
+  font-weight: 500;
 }
-.modal.dlg .dlg-identity-fields .dlg-hint {
-  margin-top: 6px;
+.modal.dlg .dlg-looks {
+  display: grid;
+  gap: 16px;
+  margin-top: 16px;
+}
+/* The face above shows the choice already. */
+.modal.dlg .dlg-looks .dcp-preview {
+  display: none;
+}
+.modal.dlg .dlg-looks .dot-look-picker .dlg-label {
+  margin: 0;
+}
+.modal.dlg.dlg-dot #entity-text {
+  display: block;
+  min-height: 86px;
+  /* It grows with the text as long as the rows below stay in view. */
+  max-height: clamp(86px, calc(100dvh - 610px), 260px);
+  padding: 10px 12px;
+  line-height: 1.5;
+  field-sizing: content;
 }
 
 /* ---------- connectors + approvals (owned by DotConnectorGrants) ---------- */
@@ -470,55 +783,22 @@
   margin: 0;
 }
 
-/* ---------- access ---------- */
-.modal.dlg .dlg-list {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-  gap: 8px;
-}
-.modal.dlg .dlg-list .dlg-hint {
-  grid-column: 1 / -1;
+/* ---------- lists to tick ---------- */
+.modal.dlg .dlg-list > .dlg-hint {
   margin: 0;
+  padding: 12px 16px;
 }
 .modal.dlg .dlg-check-row {
   display: flex;
   align-items: center;
   gap: 12px;
-  min-height: 48px;
   min-width: 0;
-  margin: 0;
-  padding: 10px 14px;
-  border: 1px solid var(--surface-6);
-  border-radius: 12px;
-  background: var(--surface-0);
-  font-size: 14px;
   font-weight: 500;
-  color: var(--text);
   cursor: pointer;
-  transition:
-    border-color 0.15s,
-    background 0.15s;
 }
-.modal.dlg .dlg-check-row:hover {
-  border-color: var(--line-3);
-}
-.modal.dlg .dlg-check-row:has(input:checked) {
-  border-color: var(--solid-1);
-  background: var(--surface-3);
-}
-.modal.dlg .dlg-check-row:has(input:focus-visible) {
-  outline: 2px solid var(--text);
-  outline-offset: 2px;
-}
-.modal.dlg .dlg-check-row input {
-  flex: none;
-  width: 18px;
-  height: 18px;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  accent-color: var(--solid-1);
-  cursor: pointer;
+/* The row has the ring. */
+.modal.dlg .dlg-check-row input.dot-check:focus-visible {
+  outline: none;
 }
 .modal.dlg .dlg-check-row span {
   overflow: hidden;
@@ -527,13 +807,13 @@
 }
 
 /* ---------- switches ---------- */
-.modal.dlg .dlg-switches {
+:is(.modal.dlg, .dot-panel, .mp-foot) .dlg-switches {
   margin-top: 18px;
   overflow: hidden;
   border: 1px solid var(--surface-6);
   border-radius: 12px;
 }
-.modal.dlg .dlg-switch-row {
+:is(.modal.dlg, .dot-panel, .mp-foot) .dlg-switch-row {
   position: relative;
   display: flex;
   align-items: center;
@@ -543,31 +823,72 @@
   cursor: pointer;
   transition: background 0.15s;
 }
-.modal.dlg .dlg-switch-row + .dlg-switch-row {
+:is(.modal.dlg, .dot-panel, .mp-foot) .dlg-switch-row + .dlg-switch-row {
   border-top: 1px solid var(--surface-6);
 }
-.modal.dlg .dlg-switch-row:hover {
+:is(.modal.dlg, .dot-panel, .mp-foot) .dlg-switch-row:hover {
   background: var(--surface-1);
 }
-.modal.dlg .dlg-switch-text {
+:is(.modal.dlg, .dot-panel, .mp-foot) .dlg-switch-row:has(input:disabled) {
+  background: none;
+  cursor: default;
+}
+:is(.modal.dlg, .dot-panel, .mp-foot) .dlg-switch-text {
   display: flex;
   flex: 1;
   flex-direction: column;
   gap: 2px;
   min-width: 0;
 }
-.modal.dlg .dlg-switch-text strong {
+:is(.modal.dlg, .dot-panel, .mp-foot) .dlg-switch-text strong {
   font-size: 14px;
   font-weight: 600;
   line-height: 1.4;
   color: var(--text);
 }
-.modal.dlg .dlg-switch-text small {
+:is(.modal.dlg, .dot-panel, .mp-foot) .dlg-switch-text small {
   font-size: 12px;
   line-height: 1.5;
   color: var(--text-faint);
 }
-.modal.dlg input.dlg-sr {
+/* In the settings of a Dot a switch is a row like the others. */
+:is(.modal.dlg.dlg-dot, .dot-notes-sheet.dot-panel) .dlg-switch-row {
+  min-height: 44px;
+  padding-block: 6px;
+  border: 0;
+  box-shadow: 0 -1px var(--surface-6);
+}
+:is(.modal.dlg.dlg-dot, .dot-notes-sheet.dot-panel) .dlg-switch-text {
+  gap: 0;
+}
+:is(.modal.dlg.dlg-dot, .dot-notes-sheet.dot-panel) .dlg-switch-text strong {
+  font-weight: 500;
+  line-height: 20px;
+}
+:is(.modal.dlg.dlg-dot, .dot-notes-sheet.dot-panel) .dlg-switch-text small {
+  font-size: 13px;
+  line-height: 20px;
+  text-wrap: pretty;
+  color: var(--text-muted);
+}
+/* What belongs to a switch and is shown under it. */
+.modal.dlg .dlg-switches > :is(.dlg-hint, .dlg-error) {
+  width: auto;
+  margin-inline: 16px;
+}
+.modal.dlg .dlg-switches > .dlg-hint {
+  margin-block: 0 8px;
+}
+/* The list is the box already. */
+.modal.dlg .dlg-switches > .dlg-error {
+  align-items: center;
+  justify-content: space-between;
+  margin-right: 0;
+  padding: 0 0 4px;
+  border: 0;
+  background: none;
+}
+:is(.modal.dlg, .dot-panel, .mp-foot) input.dlg-sr {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -579,7 +900,7 @@
   clip-path: inset(50%);
   opacity: 0;
 }
-.modal.dlg .dlg-switch-track {
+:is(.modal.dlg, .dot-panel, .mp-foot) .dlg-switch-track {
   position: relative;
   flex: none;
   width: 36px;
@@ -588,7 +909,7 @@
   background: var(--line-2);
   transition: background 0.15s;
 }
-.modal.dlg .dlg-switch-track::after {
+:is(.modal.dlg, .dot-panel, .mp-foot) .dlg-switch-track::after {
   position: absolute;
   top: 2px;
   left: 2px;
@@ -600,27 +921,133 @@
   transition: transform 0.15s;
   content: '';
 }
-.modal.dlg input.dlg-sr:checked + .dlg-switch-track {
+:is(.modal.dlg, .dot-panel, .mp-foot) input.dlg-sr:checked + .dlg-switch-track {
   background: var(--solid-1);
 }
-.modal.dlg input.dlg-sr:checked + .dlg-switch-track::after {
+:is(.modal.dlg, .dot-panel, .mp-foot)
+  input.dlg-sr:checked
+  + .dlg-switch-track::after {
   transform: translateX(16px);
 }
-.modal.dlg input.dlg-sr:focus-visible + .dlg-switch-track {
+:is(.modal.dlg, .dot-panel, .mp-foot)
+  input.dlg-sr:disabled
+  + .dlg-switch-track {
+  opacity: 0.5;
+}
+:is(.modal.dlg, .dot-panel, .mp-foot)
+  input.dlg-sr:focus-visible
+  + .dlg-switch-track {
   outline: 2px solid var(--text);
   outline-offset: 2px;
 }
 
-/* ---------- small screens: the Dot form and Settings fill the screen ---------- */
+/* ---------- a Dot from a pack file (DotPack.tsx) ---------- */
+.dlg-pack-import {
+  display: grid;
+  gap: 12px;
+  margin-bottom: 24px;
+  padding: 16px;
+  border: 1px solid var(--line-1);
+  border-radius: 14px;
+}
+.dlg-pack-import p {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+/* The start of the form for a new Dot (DotStart.tsx). */
+.dlg-start {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 12px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--surface-6);
+}
+.dlg-start-row {
+  display: flex;
+  gap: 8px;
+}
+.dlg-start-row .dlg-input {
+  flex: 1;
+  min-width: 0;
+}
+.modal.dlg .dlg-start-row .dlg-btn {
+  flex: none;
+  min-width: 128px;
+  border-color: var(--surface-6);
+}
+.modal.dlg .dlg-start .dlg-label {
+  margin: 0 0 -2px;
+}
+.dlg-start-more {
+  display: flex;
+  gap: 8px;
+  margin: -4px -8px 0;
+}
+.modal.dlg .dlg-start .dlg-pack-import {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.dlg-pack-file {
+  display: grid;
+  gap: 4px;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 20px;
+}
+.modal.dlg .dlg-pack-file input {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+.dlg-pack-preview,
+.dlg-pack-preview dl {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+}
+.dlg-pack-preview dl {
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 6px 16px;
+  font-size: 13px;
+}
+.dlg-pack-preview dt {
+  color: var(--text-muted);
+}
+.dlg-pack-preview dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.dlg-pack-preview .dlg-btn {
+  justify-self: start;
+}
+/* The button inside a file field, in the look of the other buttons. */
+input[type='file']::file-selector-button {
+  margin-right: 12px;
+  padding: 6px 12px;
+  border: 1px solid var(--line-2);
+  border-radius: 8px;
+  background: var(--surface-0);
+  color: var(--text);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 550;
+  cursor: pointer;
+}
+
+/* ---------- small screens: the Dot form fills the screen ---------- */
 @media (max-width: 640px) {
-  .modal-backdrop.dlg-backdrop:has(.dlg-dot, .modal-settings) {
+  .modal-backdrop.dlg-backdrop:has(.dlg-dot) {
     padding: 0;
   }
-  .modal.dlg.dlg-dot,
-  .modal.dlg.modal-settings {
+  .modal.dlg.dlg-dot {
     max-width: none;
-    height: 100dvh;
-    max-height: none;
+    min-height: 100dvh;
+    max-height: 100dvh;
     border: 0;
     border-radius: 0;
   }
@@ -631,33 +1058,105 @@
     margin-right: 0;
     padding: 4px 10px 24px 16px;
   }
+  .modal.dlg.modal-settings .dlg-header {
+    padding-top: 20px;
+  }
   .modal.dlg.modal-settings .dlg-body {
     padding: 0 16px 12px;
   }
   .modal.dlg .dlg-footer {
     padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
   }
-  .modal.dlg .dlg-btn {
+  .modal.dlg .dlg-actions .dlg-btn {
+    flex: 1 1 auto;
+    padding: 0 8px;
+    white-space: nowrap;
+  }
+  .modal.dlg.dlg-dot .dlg-header {
+    padding: 8px 8px 8px 16px;
+  }
+  .modal.dlg.dlg-dot:not([data-at='home']) .dlg-header {
+    padding-left: 8px;
+  }
+  .modal.dlg.dlg-dot .dlg-close {
+    width: 40px;
+    height: 40px;
+  }
+  .modal.dlg.dlg-dot .dlg-body {
+    padding: 4px 6px 24px 16px;
+  }
+  .modal.dlg.dlg-dot .dlg-footer {
+    padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+  }
+  /* The value goes below the name, and the arrow stays beside both. */
+  .modal.dlg button.dlg-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0 12px;
+    padding-block: 6px;
+  }
+  .modal.dlg button.dlg-row > svg {
+    grid-area: 1 / 2 / span 2;
+  }
+  .modal.dlg button.dlg-row > .dlg-row-value {
+    text-align: left;
+  }
+  .modal.dlg .dlg-model-row:not(:has(.dlg-row-text)) {
+    display: grid;
+    gap: 0;
+    padding: 6px 40px 6px 16px;
+  }
+  .dlg-row-title + .mp-picker .mp-trigger.mp-trigger:is(button) {
+    justify-content: flex-start;
+    height: 20px;
+  }
+  .dlg-row-title + .mp-picker .mp-chevron {
+    position: absolute;
+    top: calc(50% - 8px);
+    right: 12px;
+  }
+  .modal.dlg.dlg-dot .dlg-field-row > .dlg-input {
+    max-width: 152px;
+    height: 40px;
+  }
+  /* The help line would take the whole row, and the model's name be gone. */
+  .dlg-model-row:not(:has(.mp-stale)) > .dlg-row-text {
     flex: 1 1 0;
   }
-  .modal.dlg .dlg-identity {
-    gap: 14px;
-    padding: 12px;
+  .dlg-model-row:not(:has(.mp-stale)) > .dlg-row-text + .mp-picker {
+    flex: none;
+    max-width: 152px;
   }
-  .modal.dlg .dlg-list {
-    grid-template-columns: minmax(0, 1fr);
+  .modal.dlg :is(.dlg-quiet-btn, .dlg-quiet-select) {
+    height: 40px;
+  }
+  .modal.dlg .dlg-quiet-select {
+    min-width: 0;
+  }
+  .modal.dlg .dlg-start-row {
+    flex-wrap: wrap;
+  }
+  /* The field takes the whole line, and the button goes below it. */
+  .modal.dlg .dlg-start-row .dlg-input {
+    flex-basis: 100%;
+  }
+  .modal.dlg .dlg-start-row .dlg-btn {
+    flex: 1;
   }
 }
 @media (prefers-reduced-motion: reduce) {
   .modal.dlg * {
     transition: none !important;
   }
+  .dlg-body[data-move] > .dlg-page {
+    animation: none;
+  }
 }
 
 /* Schedule: once / repeat / goal */
 .modal.dlg .dlg-segments {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
   margin: 0;
   padding: 0;

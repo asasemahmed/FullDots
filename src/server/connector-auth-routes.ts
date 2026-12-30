@@ -1,4 +1,3 @@
-import { randomBytes } from 'node:crypto';
 import { Hono, type Context } from 'hono';
 import type { ConnectorPreset } from '../shared/connector-presets.js';
 import type { ConnectorAuthStore } from './connector-auth-store.js';
@@ -9,7 +8,7 @@ import {
 } from './connector-oauth.js';
 import type { ConnectorStore } from './connector-store.js';
 import type { ConnectorRegistry } from './connectors.js';
-import { renderCallbackPage } from './oauth-callback-page.js';
+import { callbackPageResponse } from './oauth-callback-page.js';
 
 export interface ConnectorAuthRoutesDeps {
   store: ConnectorStore;
@@ -31,6 +30,9 @@ const RATE_PER_MINUTE = 30;
 
 const EXPIRED = 'This sign-in link has expired or was already used.';
 const FAILED = 'Authorization failed. Start again from the connector.';
+/** How the SDK says that FullDots cannot use the sign-in of a service: from its metadata, or after a refusal. */
+const NO_SIGN_IN =
+  /^Incompatible auth server|^HTTP 40\d: Invalid OAuth error response/;
 
 /** In-memory token bucket: `perMinute` requests, refilled continuously. */
 function rateLimiter(perMinute: number, now: () => number) {
@@ -48,6 +50,22 @@ function rateLimiter(perMinute: number, now: () => number) {
 
 const clip = (text: string) =>
   text.length > MESSAGE_MAX ? `${text.slice(0, MESSAGE_MAX - 1)}…` : text;
+
+/** Why a sign-in could not start, for the owner. The SDK repeats what the server wrote, which can be a whole page. */
+function whyNot(error: unknown, token: boolean): string {
+  const message =
+    error instanceof Error && error.message
+      ? error.message
+      : 'The server could not start authorization.';
+  if (NO_SIGN_IN.test(message))
+    return `This service does not let FullDots sign in through the browser.${token ? ' Use a token instead.' : ''}`;
+  const status = /^HTTP (\d{3})\b/.exec(message)?.[1];
+  if (status)
+    return `The service has a problem right now (${status}). Try again later.`;
+  if (message === 'fetch failed')
+    return 'FullDots could not reach this service. Check its address and your internet connection.';
+  return clip(message);
+}
 
 export function connectorAuthRoutes(deps: ConnectorAuthRoutesDeps) {
   const { store, registry, oauth, auth, presets } = deps;
@@ -81,16 +99,9 @@ export function connectorAuthRoutes(deps: ConnectorAuthRoutesDeps) {
       return send(c, { authorized: true, status }, 200);
     } catch (error) {
       const preset = presets.find((item) => item.id === connector.presetId);
-      const message =
-        error instanceof Error && error.message
-          ? error.message
-          : 'The server could not start authorization.';
-      return fail(
-        c,
-        400,
-        clip(message),
-        preset?.tokenEnv ? { hint: 'token' } : {},
-      );
+      // The page offers the token for the same connectors.
+      const token = !preset || !!preset.tokenEnv;
+      return fail(c, 400, whyNot(error, token), token ? { hint: 'token' } : {});
     }
   });
 
@@ -105,32 +116,14 @@ export function connectorAuthRoutes(deps: ConnectorAuthRoutesDeps) {
   // Registered here, before any catch-all. The provider redirects the owner's browser to it.
   // Never log the query, state, code or any URL from this handler.
   app.get('/connectors/oauth/callback', async (c) => {
-    const nonce = randomBytes(16).toString('base64');
-    const headers = {
-      'Content-Type': 'text/html; charset=utf-8',
-      'Cache-Control': 'no-store',
-      'X-Content-Type-Options': 'nosniff',
-      'Referrer-Policy': 'no-referrer',
-      'X-Frame-Options': 'DENY',
-      'Content-Security-Policy': `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'nonce-${nonce}'; img-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'`,
-    };
-    const page = (
-      ok: boolean,
-      connectorId: string,
-      message: string,
-    ): Response =>
-      c.body(
-        renderCallbackPage({
-          nonce,
-          ok,
-          connectorId,
-          connectorName: (connectorId && store.get(connectorId)?.name) || '',
-          message: registry.redact(message),
-          appOrigin,
-        }),
-        200,
-        headers,
-      );
+    const page = (ok: boolean, connectorId: string, message: string) =>
+      callbackPageResponse({
+        ok,
+        connectorId,
+        connectorName: (connectorId && store.get(connectorId)?.name) || '',
+        message: registry.redact(message),
+        appOrigin,
+      });
 
     if (!allow())
       return c.text('Too many requests. Try again in a minute.', 429, {

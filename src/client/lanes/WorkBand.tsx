@@ -32,6 +32,8 @@ import {
   handOffCalls,
   laneElapsed,
   laneView,
+  overtaken,
+  type BandEntry,
   type HandOffCall,
 } from './lane-model';
 // Loaded when a lane is first expanded: it brings the CopilotKit agent machinery with it.
@@ -42,16 +44,12 @@ const LaneTranscript = lazy(() =>
 );
 import { useLanesContext, type LanesValue } from './lanes-context';
 import { useNow } from './useNow';
+import { reducedMotion } from '../look';
 import './lanes.css';
 
 /** How long the hand-off packet flies, and the gap between two packets. */
 export const PACKET_MS = 600;
 export const PACKET_STAGGER_MS = 160;
-
-const reducedMotion = () =>
-  typeof window !== 'undefined' &&
-  typeof window.matchMedia === 'function' &&
-  window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 export const colors = (dot: Pick<Dot, 'id' | 'color'>) => {
   const palette = dotPalette(dot);
@@ -67,7 +65,31 @@ export const names = (list: string[]) =>
     ? (list[0] ?? '')
     : `${list.slice(0, -1).join(', ')} and ${list.at(-1)}`;
 
-/** Draws a band for a turn's `delegate_to_dot` / `check_delegation` calls. */
+/** "handed work to Marketer and wrote to Engineer". What was refused is named only when all of it was. */
+function gave(calls: readonly (HandOffCall & { name: string })[]): string {
+  const sent = calls.filter(({ error }) => !error);
+  const to = (message: boolean) =>
+    names([
+      ...new Set(
+        (sent.length ? sent : calls)
+          .filter((c) => c.message === message)
+          .map(({ name }) => name),
+      ),
+    ]);
+  return [
+    to(false) &&
+      `${sent.length ? 'handed' : 'could not hand'} work to ${to(false)}`,
+    to(true) && `${sent.length ? 'wrote' : 'could not write'} to ${to(true)}`,
+  ]
+    .filter(Boolean)
+    .join(' and ');
+}
+
+/** What a refused call says, without what it tells the Dot to do. */
+const forTheOwner = (error: string) =>
+  error.replace(/ ?Tell (?:the owner|them)\b[^.]*\./g, '').trim();
+
+/** Draws a band for a turn's `delegate_to_dot` / `message_dot` / `check_delegation` calls. */
 export function WorkBand({
   calls,
   results,
@@ -84,12 +106,16 @@ export function WorkBand({
       </p>
     );
   // Outside a chat that tracks lanes (a teammate's transcript inside a lane): a plain line.
-  if (!lanes)
+  if (!lanes) {
+    const line = gave(
+      handOffs.map((call) => ({ ...call, name: call.to || 'a teammate' })),
+    );
     return (
       <p className="fd-band-note">
-        Handed work to {names(handOffs.map((call) => call.to || 'a teammate'))}
+        {line.charAt(0).toUpperCase() + line.slice(1)}
       </p>
     );
+  }
   return <Band handOffs={handOffs} lanes={lanes} />;
 }
 
@@ -117,8 +143,10 @@ function Band({
   const senderDot =
     lanes.dot(entries.find(({ lane }) => lane)?.lane?.parentDotId ?? '') ??
     lanes.hostDot;
-  const memberName = (entry: { call: HandOffCall; lane?: LaneProgress }) =>
+  // A call that FullDots makes after the owner's yes names the Dot by its id.
+  const memberName = (entry: BandEntry) =>
     (entry.lane && lanes.dot(entry.lane.childDotId)?.name) ||
+    lanes.dot(entry.call.to)?.name ||
     entry.call.to ||
     'A teammate';
   const freshIds = entries
@@ -180,6 +208,12 @@ function Band({
     // `lanes` changes every render; the animation runs once per new set of lanes.
   }, [freshKey]);
 
+  const onlyWrote = handOffs.every(({ message }) => message);
+  // One message that is over reads as a line of the talk: its answer has a card of its own.
+  const said =
+    settled && !open && onlyWrote && entries.length === 1
+      ? entries[0]!.lane
+      : undefined;
   const showLanes = !settled || open;
   const done = entries.filter(({ lane }) => lane?.status === 'done').length;
   const count = (statuses: string[]) =>
@@ -204,12 +238,21 @@ function Band({
           />
         </span>
         <p className="fd-band-title">
-          <strong>{senderDot.name}</strong> handed work to{' '}
-          {names(entries.map(memberName))}
+          <strong>{senderDot.name}</strong>{' '}
+          {gave(
+            entries.map((entry) => ({
+              ...entry.call,
+              name: memberName(entry),
+            })),
+          )}
         </p>
         <span className="fd-band-count">
           {settled
-            ? `${done} of ${entries.length} done`
+            ? onlyWrote
+              ? entries.length > 1
+                ? `${done} of ${entries.length} answered`
+                : said && said.status !== 'done' && laneView(said, '').chip
+              : `${done} of ${entries.length} done`
             : [working && `${working} working`, waiting && `${waiting} waiting`]
                 .filter(Boolean)
                 .join(' · ')}
@@ -226,14 +269,19 @@ function Band({
                 now={now}
               />
             ) : (
-              <PendingLane key={entry.call.callId} call={entry.call} />
+              <PendingLane
+                key={entry.call.callId}
+                call={entry.call}
+                name={memberName(entry)}
+              />
             ),
           )}
         </div>
       ) : null}
       {settled && (
         <div className="fd-band-results">
-          {!open && (
+          {said && <p className="fd-band-said">{said.brief}</p>}
+          {!open && !said && (
             <ul className="fd-band-chips" aria-label="Results">
               {entries.map((entry) => (
                 <li key={entry.call.callId}>
@@ -241,7 +289,11 @@ function Band({
                     name={memberName(entry)}
                     lane={entry.lane}
                     dot={entry.lane && lanes.dot(entry.lane.childDotId)}
-                    refused={entry.call.error}
+                    refused={entry.call.error && forTheOwner(entry.call.error)}
+                    message={entry.call.message}
+                    {...(entry.over && entry.lane?.status === 'failed'
+                      ? { label: 'Failed' }
+                      : {})}
                   />
                 </li>
               ))}
@@ -253,7 +305,15 @@ function Band({
             aria-expanded={open}
             onClick={() => setOpen(!open)}
           >
-            {open ? 'Fold the work' : 'Show the work'}
+            {said
+              ? 'Show details'
+              : `${open ? 'Fold' : 'Show'} the ${
+                  !onlyWrote
+                    ? 'work'
+                    : entries.length > 1
+                      ? 'messages'
+                      : 'message'
+                }`}
           </button>
         </div>
       )}
@@ -266,21 +326,28 @@ export function ResultChip({
   lane,
   dot,
   refused,
+  message = false,
   label,
 }: {
   name: string;
   lane?: LaneProgress;
   dot?: Dot;
   refused?: string;
+  /** The Dot wrote to it, and gave it no work. */
+  message?: boolean;
   /** In place of the status the lane gives (a team run's reviewer: "Checked"). */
   label?: string;
 }) {
   const status =
     label ??
     (refused
-      ? 'Not handed over'
+      ? message
+        ? 'Not sent'
+        : 'Not handed over'
       : lane?.status === 'done'
-        ? 'Done'
+        ? message
+          ? 'Answered'
+          : 'Done'
         : lane?.status === 'stopped'
           ? 'Stopped'
           : 'Skipped');
@@ -305,21 +372,29 @@ export function ResultChip({
 }
 
 /** A hand-off whose call is still running (or was refused): no lane exists for it yet. */
-function PendingLane({ call }: { call: HandOffCall }) {
+function PendingLane({ call, name }: { call: HandOffCall; name: string }) {
+  const words = call.message
+    ? { refused: 'Not sent', going: 'Sending' }
+    : { refused: 'Not handed over', going: 'Handing over' };
+  const error = call.error && forTheOwner(call.error);
   return (
     <div
       className={`fd-lane is-pending ${call.error ? 'is-refused' : ''}`}
       role="group"
-      aria-label={`${call.to || 'A teammate'}: ${call.error ? 'not handed over' : 'handing over'}`}
+      aria-label={`${name}: ${(error ? words.refused : words.going).toLowerCase()}`}
     >
       <div className="fd-lane-head">
         <span className="fd-lane-who">
-          <strong>{call.to || 'A teammate'}</strong>
+          <strong>{name}</strong>
           <span className="fd-lane-brief">{call.brief}</span>
         </span>
       </div>
       <p className="fd-lane-line">
-        {call.error ? `Not handed over: ${call.error}` : 'Handing over…'}
+        {!error
+          ? `${words.going}…`
+          : call.message
+            ? error
+            : `${words.refused}: ${error}`}
       </p>
     </div>
   );
@@ -349,6 +424,7 @@ export function Lane({
   const expanded = lanes.expanded.includes(lane.id);
   const busy = lanes.pending.has(lane.id) || lanes.pending.has('*');
   const skipped = lanes.skipped.has(lane.id);
+  const over = overtaken(lane, lanes.lanes);
   const approvalArea = useRef<HTMLDivElement>(null);
   const transcriptId = `fd-lane-chat-${lane.id}`;
   const briefId = `fd-lane-brief-${lane.id}`;
@@ -425,7 +501,13 @@ export function Lane({
           aria-controls={briefId}
           onClick={() => setBriefOpen(!briefOpen)}
         >
-          {briefOpen ? 'Less of the brief' : 'Whole brief'}
+          {lane.origin === 'message'
+            ? briefOpen
+              ? 'Less of the message'
+              : 'Whole message'
+            : briefOpen
+              ? 'Less of the brief'
+              : 'Whole brief'}
         </button>
       )}
       <p className="fd-lane-line">
@@ -446,27 +528,29 @@ export function Lane({
       {lane.status === 'failed' && !skipped && (
         <div className="fd-lane-problem">
           <p>{lane.result || 'The teammate could not finish.'}</p>
-          <div className="fd-lane-buttons">
-            <button
-              type="button"
-              className="fd-lane-button primary"
-              disabled={busy}
-              onClick={() => void lanes.retry(lane.id)}
-            >
-              <RotateCcw size={14} aria-hidden /> Try again
-            </button>
-            <button
-              type="button"
-              className="fd-lane-button"
-              disabled={busy}
-              onClick={() => lanes.skip(lane.id)}
-            >
-              <Undo2 size={14} aria-hidden /> Skip
-            </button>
-          </div>
+          {!over && (
+            <div className="fd-lane-buttons">
+              <button
+                type="button"
+                className="fd-lane-button primary"
+                disabled={busy}
+                onClick={() => void lanes.retry(lane.id)}
+              >
+                <RotateCcw size={14} aria-hidden /> Try again
+              </button>
+              <button
+                type="button"
+                className="fd-lane-button"
+                disabled={busy}
+                onClick={() => lanes.skip(lane.id)}
+              >
+                <Undo2 size={14} aria-hidden /> Skip
+              </button>
+            </div>
+          )}
         </div>
       )}
-      {lane.status === 'stopped' && (
+      {lane.status === 'stopped' && !over && (
         <div className="fd-lane-buttons">
           <button
             type="button"

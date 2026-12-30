@@ -1,6 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { createHash, randomUUID } from 'node:crypto';
 import { CONNECTOR_AUTH_SCHEMA } from './connector-auth-store.js';
+import { CONNECTOR_KEYS_SCHEMA } from './connector-key-store.js';
 import type {
   Connector,
   ConnectorConfig,
@@ -9,6 +10,11 @@ import type {
   ToolOverride,
 } from '../shared/types.js';
 import { isRuleCategory, type RuleCategory } from '../shared/rules.js';
+
+/** A grant as it counts now. `all` is every tool, also those that change things; it is never stored. */
+export type UsableGrant = Omit<DotConnectorGrant, 'tools'> & {
+  tools: DotConnectorGrant['tools'] | 'all';
+};
 
 type Row = Record<string, unknown>;
 
@@ -69,7 +75,11 @@ function mapUnique(error: unknown): never {
 }
 
 export class ConnectorStore {
-  constructor(private db: DatabaseSync) {
+  constructor(
+    private db: DatabaseSync,
+    /** Whether the Dot has Full access. */
+    private full: (dotId: string) => boolean = () => false,
+  ) {
     db.exec(`CREATE TABLE IF NOT EXISTS connectors(id TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE, transport TEXT NOT NULL,
   url TEXT, command TEXT, args TEXT NOT NULL DEFAULT '[]', cwd TEXT, headers TEXT NOT NULL DEFAULT '{}', env TEXT NOT NULL DEFAULT '{}',
   callTimeoutMs INTEGER NOT NULL DEFAULT 30000, enabled INTEGER NOT NULL DEFAULT 1, presetId TEXT,
@@ -97,6 +107,7 @@ CREATE TABLE IF NOT EXISTS dot_connectors(dotId TEXT NOT NULL, connectorId TEXT 
         "ALTER TABLE dot_connectors ADD COLUMN categories TEXT NOT NULL DEFAULT '{}'",
       );
     db.exec(CONNECTOR_AUTH_SCHEMA);
+    db.exec(CONNECTOR_KEYS_SCHEMA);
   }
 
   list(): Connector[] {
@@ -193,6 +204,7 @@ CREATE TABLE IF NOT EXISTS dot_connectors(dotId TEXT NOT NULL, connectorId TEXT 
 
   delete(id: string): boolean {
     this.db.prepare('DELETE FROM connector_auth WHERE connectorId=?').run(id);
+    this.db.prepare('DELETE FROM connector_keys WHERE connectorId=?').run(id);
     this.db.prepare('DELETE FROM dot_connectors WHERE connectorId=?').run(id);
     return (
       Number(
@@ -215,6 +227,35 @@ CREATE TABLE IF NOT EXISTS dot_connectors(dotId TEXT NOT NULL, connectorId TEXT 
       .prepare('SELECT * FROM dot_connectors WHERE dotId=? AND connectorId=?')
       .get(dotId, connectorId);
     return row ? toGrant(row) : undefined;
+  }
+
+  /** What the Dot may use now: with Full access every connector that is on, else what it was given. */
+  usable(dotId: string): UsableGrant[] {
+    return this.full(dotId)
+      ? this.list()
+          .filter(({ enabled }) => enabled)
+          .map(({ id }) => this.withEverything(dotId, id))
+      : this.grants(dotId);
+  }
+
+  usableGrant(dotId: string, connectorId: string): UsableGrant | undefined {
+    return this.full(dotId)
+      ? this.get(connectorId)?.enabled
+        ? this.withEverything(dotId, connectorId)
+        : undefined
+      : this.grant(dotId, connectorId);
+  }
+
+  /** What the owner set for single tools, such as Never, still counts. */
+  private withEverything(dotId: string, connectorId: string): UsableGrant {
+    return {
+      ...(this.grant(dotId, connectorId) ?? {
+        dotId,
+        connectorId,
+        overrides: {},
+      }),
+      tools: 'all',
+    };
   }
 
   setGrant(

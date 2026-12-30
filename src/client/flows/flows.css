@@ -1,0 +1,351 @@
+/* The Flows page (FlowsPage.tsx): each flow is a line with three stops on a dotted sheet. */
+.flow-canvas {
+  margin-bottom: 36px;
+  padding: 18px;
+  border: 1px solid var(--line-1);
+  border-radius: var(--radius-lg);
+  background: radial-gradient(var(--line-2) 1px, transparent 1px) 0 0 / 18px
+    18px;
+}
+.flow-canvas > ul {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.flow {
+  --flow-ink: var(--faint-2);
+  min-width: 0;
+}
+.flow[data-state='on'] {
+  --flow-ink: var(--accent);
+}
+.flow[data-state='running'] {
+  --flow-ink: var(--green-300);
+}
+.flow[data-state='attention'] {
+  --flow-ink: var(--amber-300);
+}
+.flow .flow-line {
+  position: relative;
+  display: grid;
+  grid-template-columns:
+    minmax(0, 1fr) minmax(24px, 60px) minmax(0, 0.8fr) minmax(24px, 60px)
+    minmax(0, 1.5fr);
+  align-items: center;
+  gap: 0;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-lg);
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+}
+.flow .flow-line:hover:not(:disabled) {
+  background: transparent;
+}
+.flow-line:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 3px;
+}
+.flow-stop {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+  min-height: 66px;
+  padding: 10px 14px;
+  border: 1px solid var(--line-1);
+  border-radius: var(--radius-lg);
+  background: var(--surface-0);
+  transition: border-color 0.15s ease;
+}
+.flow-line:is(:hover, [aria-expanded='true']) .flow-stop {
+  border-color: var(--line-4);
+}
+.flow-mark,
+.flow-face {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+}
+.flow-mark {
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--flow-ink) 16%, transparent);
+}
+.flow-face .mascot.small {
+  width: 34px;
+  height: 34px;
+}
+.flow-text {
+  display: grid;
+  flex: 1;
+  gap: 3px;
+  min-width: 0;
+}
+.flow-text strong {
+  overflow: hidden;
+  font-size: 13.5px;
+  font-weight: 570;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.flow-text small {
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.is-what .flow-text {
+  padding-right: 84px;
+}
+.flow-state {
+  position: absolute;
+  top: 12px;
+  right: 14px;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+.flow-state::before {
+  content: '';
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: var(--flow-ink);
+}
+
+/* The line between two stops. While the Dot works, a dot travels along it. */
+.flow-wire {
+  position: relative;
+  height: 2px;
+  background: var(--flow-ink);
+}
+.flow:is([data-state='off'], [data-state='done']) .flow-wire {
+  background: repeating-linear-gradient(
+    90deg,
+    var(--flow-ink) 0 4px,
+    transparent 4px 9px
+  );
+}
+.flow[data-state='running'] .flow-wire::after {
+  content: '';
+  position: absolute;
+  top: -3px;
+  left: 0;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--flow-ink);
+  animation: flow-travel 1.4s ease-in-out infinite;
+}
+.flow[data-state='running'] .flow-wire ~ .flow-wire::after {
+  animation-delay: 0.7s;
+}
+@keyframes flow-travel {
+  to {
+    left: calc(100% - 8px);
+  }
+}
+
+/* A dot for each run, the newest last. */
+.flow-runs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.flow-runs > span {
+  flex-shrink: 0;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.flow-runs > [data-status='failed'],
+.flow-runs > [data-status='interrupted'] {
+  /* A ring, so a failed run is not told apart by its colour alone. */
+  background: transparent;
+  box-shadow: inset 0 0 0 2px var(--red-300);
+}
+.flow-runs > :is([data-status='running'], [data-status='queued']) {
+  background: var(--green-300);
+}
+.flow-runs > span + small {
+  margin-left: 5px;
+}
+
+.flow > :is(.task-detail-card, .automations) {
+  margin: 8px 0 6px;
+}
+.task-detail-card h3 {
+  margin: 0 0 12px;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.45;
+}
+.task-detail-card > p {
+  margin: 8px 0 0;
+  line-height: 1.5;
+}
+.task-detail-card > .chat-error {
+  margin: 14px 0;
+}
+.flow-detail-foot {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 12px;
+}
+.task-detail-card h3 {
+  white-space: pre-line;
+}
+.task-text-about {
+  display: flex;
+  gap: 10px;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+.task-text-about button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font-size: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.task-text-form label {
+  display: block;
+  margin-bottom: 6px;
+  font-weight: 600;
+}
+.task-text-form textarea {
+  width: 100%;
+  resize: vertical;
+}
+.task-text-form .task-controls,
+.flow-delete-ask .task-controls {
+  margin: 10px 0 0;
+}
+.flow-delete {
+  margin-left: auto;
+}
+.flow-delete-ask {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.flow-delete-ask p {
+  margin: 0;
+  line-height: 1.5;
+}
+.flow-new {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 18px 36px;
+  margin-bottom: 18px;
+  padding: 16px 18px;
+  border: 1px solid var(--line-1);
+  border-radius: var(--radius-lg);
+}
+.flow-new fieldset {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.flow-new legend {
+  margin-bottom: 8px;
+  padding: 0;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+.flow-new .flow-pick {
+  gap: 8px;
+  height: 36px;
+  padding: 0 13px;
+  border: 1px solid var(--line-1);
+  border-radius: var(--radius-pill);
+  background: var(--surface-0);
+  color: var(--text);
+  font-size: 13px;
+}
+.flow-new .flow-pick[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--accent-soft-bg);
+}
+.flow-pick .mascot.small {
+  width: 20px;
+  height: 20px;
+}
+.flow-empty {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  padding: 56px 20px;
+  color: var(--text-muted);
+  text-align: center;
+}
+.flow-empty :is(h2, p) {
+  margin: 0;
+}
+.flow-empty h2 {
+  color: var(--text);
+  font-size: 17px;
+  font-weight: 600;
+}
+.flow-once-head {
+  margin: 0 0 12px;
+  font-size: 17px;
+  font-weight: 600;
+}
+.flow-wait {
+  margin-top: 8px;
+}
+
+/* Too narrow for a line across: it runs down instead. */
+@media (max-width: 960px) {
+  .flow .flow-line {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .flow-wire {
+    width: 2px;
+    height: 14px;
+    margin-left: 30px;
+  }
+  .flow:is([data-state='off'], [data-state='done']) .flow-wire {
+    background: repeating-linear-gradient(
+      var(--flow-ink) 0 3px,
+      transparent 3px 6px
+    );
+  }
+  .flow[data-state='running'] .flow-wire::after {
+    display: none;
+  }
+  .flow-canvas {
+    padding: 12px;
+  }
+  /* The state stands on the first card here. */
+  .is-what .flow-text {
+    padding-right: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .flow[data-state='running'] .flow-wire::after {
+    animation: none;
+  }
+  .flow-stop {
+    transition: none;
+  }
+}

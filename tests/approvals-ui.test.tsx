@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { expect, it, vi } from 'vitest';
-vi.mock('../src/client/api', () => ({ api: vi.fn() }));
+vi.mock('../src/client/api', () => ({ api: vi.fn(), authHeaders: () => ({}) }));
 import { api } from '../src/client/api';
 import { ApprovalCard, ApprovalDecision } from '../src/client/ApprovalCard';
 import { ApprovalsView } from '../src/client/ApprovalsView';
@@ -152,7 +152,6 @@ it('counts what needs the owner on the sidebar Inbox only when something is wait
         workspace={workspace}
         dot={dot}
         view="chat"
-        spaceId=""
         taskCount={0}
         memoryCount={0}
         approvalCount={approvalCount}
@@ -167,9 +166,7 @@ it('counts what needs the owner on the sidebar Inbox only when something is wait
         onSelectThread={() => {}}
         onRenameThread={async () => true}
         onDeleteThreads={async () => true}
-        onExportThread={async () => {}}
-        onOpenPage={() => {}}
-        onOpenFile={() => {}}
+        onExportThread={async () => true}
         onView={() => {}}
         onDialog={() => {}}
       />,
@@ -310,7 +307,7 @@ it('shows multiline pending desktop_type proposed text with count and preserves 
   expect(html).not.toContain('Show more');
 });
 
-it('clips proposed text longer than 2,000 characters and shows first 2,000 of N characters without Show more', () => {
+it('shows all of a long proposed text, with its length', () => {
   const prefix = 'x'.repeat(2000);
   const excess = 'y'.repeat(500);
   const fullText = prefix + excess;
@@ -331,10 +328,31 @@ it('clips proposed text longer than 2,000 characters and shows first 2,000 of N 
       onDecide={noop}
     />,
   );
-  expect(html).toContain('first 2,000 of 2,500 characters');
-  expect(html).toContain(prefix);
-  expect(html).not.toContain(excess);
+  expect(html).toContain('2,500 characters');
+  expect(html).toContain(fullText);
   expect(html).not.toContain('Show more');
+});
+
+it('offers no decision on a long action until all of it has loaded', () => {
+  const row = approval({ argsRedacted: `${'x'.repeat(2500)} the end` });
+  const card = (stored?: Approval) =>
+    renderToStaticMarkup(
+      <ApprovalCard
+        result={{
+          status: 'pending_approval',
+          approvalId: row.id,
+          summary: row.summary,
+          exact: `${'x'.repeat(2000)}…`,
+          partial: true,
+        }}
+        approval={stored}
+        onDecide={noop}
+      />,
+    );
+  expect(card()).toContain('Loading the whole action…');
+  expect(card()).not.toContain('Approve</');
+  expect(card(row)).not.toContain('Loading the whole action…');
+  expect(card(row)).toContain('Approve</');
 });
 
 it('escapes control chars (C0/C1 excluding LF and TAB) and bidi/format controls as literal \\uXXXX', () => {

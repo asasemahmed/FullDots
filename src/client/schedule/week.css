@@ -1,0 +1,219 @@
+/* The Schedule page (SchedulePage.tsx): seven days side by side, and what comes next. */
+.week-page {
+  max-width: 1360px;
+  container-type: inline-size;
+}
+.week-bar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 12px;
+}
+.week-bar .week-today {
+  height: 32px;
+  padding: 0 12px;
+  font-size: 13px;
+}
+.week-bar strong {
+  margin-left: 10px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.week-shell {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 232px;
+  align-items: start;
+  gap: 14px;
+  margin-bottom: 20px;
+}
+.week-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.week-day {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+  min-height: 300px;
+  padding: 8px 6px;
+  border: 1px solid var(--line-1);
+  border-radius: var(--radius-lg);
+  background: var(--surface-0);
+}
+.week-day[data-past] {
+  background: transparent;
+}
+.week-day[aria-current] {
+  border-color: var(--accent);
+}
+.week-day h2 {
+  margin: 0 4px 4px;
+  color: var(--text-muted);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+.week-day h2 strong {
+  color: var(--text);
+  font-weight: 640;
+}
+.week-day[aria-current] h2 strong {
+  color: var(--accent);
+}
+.week-day .week-entry {
+  display: grid;
+  justify-content: stretch;
+  gap: 3px;
+  width: 100%;
+  padding: 6px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--accent-soft-bg);
+  color: var(--text);
+  text-align: left;
+}
+.week-day .week-entry[data-status] {
+  background: var(--surface-3);
+}
+.week-day .week-entry:hover,
+.week-day .week-entry[aria-expanded='true'] {
+  box-shadow: inset 0 0 0 1px var(--line-4);
+}
+.week-when {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  color: var(--text-muted);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.week-when small {
+  margin-left: auto;
+  color: var(--text-faint);
+  font-size: 11px;
+}
+.week-entry[data-status] .week-when::after {
+  content: '';
+  flex-shrink: 0;
+  order: -1;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--green-300);
+}
+.week-entry:is([data-status='failed'], [data-status='interrupted'])
+  .week-when::after {
+  background: var(--red-300);
+}
+.week-face {
+  display: inline-grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+}
+.week-face .mascot.small {
+  width: 100%;
+  height: 100%;
+}
+.week-what {
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.week-next {
+  padding: 12px 8px;
+  border: 1px solid var(--line-1);
+  border-radius: var(--radius-lg);
+  background: var(--surface-0);
+}
+.week-next h2 {
+  margin: 0 8px 8px;
+  font-size: 13px;
+  font-weight: 620;
+}
+.week-next p {
+  margin: 0 8px;
+  color: var(--text-muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.week-next ol {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.week-next li button {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 10px;
+  width: 100%;
+  padding: 7px 8px;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+}
+.week-next li button:hover {
+  background: var(--hover-veil);
+}
+.week-next .week-face {
+  width: 26px;
+  height: 26px;
+}
+.week-next-text {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+  font-size: 12.5px;
+  font-weight: 500;
+}
+.week-next-text > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.week-next-text small {
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+/* Days need the whole width: what is next goes above them, side by side. */
+@container (max-width: 1140px) {
+  .week-shell {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .week-next {
+    order: -1;
+    padding-bottom: 6px;
+  }
+  .week-next ol {
+    grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  }
+}
+/* Too narrow for seven columns: the days that have something, one under another. */
+@container (max-width: 860px) {
+  .week-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .week-day {
+    min-height: 0;
+  }
+  .week-day[data-empty]:not([aria-current]) {
+    display: none;
+  }
+}

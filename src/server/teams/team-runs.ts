@@ -36,6 +36,7 @@ import {
   deriveTitle,
   hasDefaultTitle,
 } from '../../shared/conversation-title.js';
+import { readableAttachments } from '../../shared/attachments.js';
 import type { NewResumeMarker } from '../resume-store.js';
 import { teamBatchKey, type TeamService } from '../team-service.js';
 import type { RunningTurn } from '../turn-registry.js';
@@ -185,10 +186,13 @@ export class TeamRunService {
   }): { prompt: string; tools: ToolDefinition[] } | undefined {
     const team = this.teamOf(input.threadId);
     if (!team || team.leadDotId !== input.dotId) return undefined;
+    const { outsideText, teams } = this.deps.workspace;
+    // A Dot can have written what the lead is told about the team.
+    outsideText.wasRead(input.threadId, teams.wroteAfter(team.id));
     const tools =
       team.mode === 'lead' &&
       team.members.length > 0 &&
-      (input.source === 'chat' || input.source === 'approval')
+      ['chat', 'channel', 'approval'].includes(input.source)
         ? [this.tool(team.id, input.threadId)]
         : [];
     return { prompt: this.prompt(team), tools };
@@ -380,6 +384,11 @@ export class TeamRunService {
         : team.members.find((member) => member.dotId === step.dotId)?.role;
     try {
       if (!lead || !target) throw new Error('This Dot no longer exists.');
+      // The member is told its role, which a Dot can have written.
+      workspace.outsideText.wasRead(
+        run.threadId,
+        workspace.teams.wroteAfter(team.id),
+      );
       const context = [
         role ? `Your role on the team: ${role}.` : '',
         options.previous
@@ -648,13 +657,14 @@ export class TeamRunService {
         ? this.deps.team.get(step.delegationId)
         : undefined;
       const head = `## ${index + 1}. ${this.name(step.dotId)}`;
+      const brief = readableAttachments(step.brief);
       if (step.status === 'done')
-        return `${head}: done${step.firstDelegationId ? ' (revised after the review)' : ''}\n\nBrief: ${step.brief}\n\nResult:\n${delegation?.result ?? ''}`;
+        return `${head}: done${step.firstDelegationId ? ' (revised after the review)' : ''}\n\nBrief: ${brief}\n\nResult:\n${delegation?.result ?? ''}`;
       if (step.status === 'cancelled' && delegation?.status === 'stopped')
-        return `${head}: stopped by the owner\n\nBrief: ${step.brief}`;
+        return `${head}: stopped by the owner\n\nBrief: ${brief}`;
       if (step.status === 'skipped' || step.status === 'cancelled')
-        return `${head}: skipped\n\nBrief: ${step.brief}\n\n(An earlier step did not finish, so this one did not start.)`;
-      return `${head}: could not finish\n\nBrief: ${step.brief}\n\nWhat went wrong: ${clip(delegation?.result ?? 'unknown error', 300)}`;
+        return `${head}: skipped\n\nBrief: ${brief}\n\n(An earlier step did not finish, so this one did not start.)`;
+      return `${head}: could not finish\n\nBrief: ${brief}\n\nWhat went wrong: ${clip(delegation?.result ?? 'unknown error', 300)}`;
     });
     const done = steps.filter((step) => step.status === 'done').length;
     const label = team ? `${team.emoji} ${team.name}` : 'Your team';
@@ -667,7 +677,14 @@ export class TeamRunService {
     const use = review?.checked
       ? 'Continue from here: start from the reviewed result, use the raw results for detail, and tell the owner what it means for their request.'
       : 'Continue from here: combine the results and tell the owner what they mean for their request.';
-    return `Your team ${label} finished the run you started (${TEAM_STYLE_LABELS[run.style].toLowerCase()}, ${done} of ${steps.length} done).${reviewed}\n\n${sections.join('\n\n')}\n\n${use} Do not start another team run for the same request.${done < steps.length ? ' For the parts that did not finish, do them yourself or tell the owner.' : ''}`;
+    const stopped = steps.filter(
+      ({ status, delegationId }) =>
+        status === 'cancelled' &&
+        !!delegationId &&
+        this.deps.team.get(delegationId)?.status === 'stopped',
+    ).length;
+    const last = `${done + stopped < steps.length ? ' For the parts that did not finish, do them yourself or tell the owner.' : ''}${stopped ? ' Do not redo the work the owner stopped unless they ask.' : ''}`;
+    return `Your team ${label} finished the run you started (${TEAM_STYLE_LABELS[run.style].toLowerCase()}, ${done} of ${steps.length} done).${reviewed}\n\n${sections.join('\n\n')}\n\n${use} Do not start another team run for the same request.${last}`;
   }
 
   /** The Results message a direct run posts into its chat. */
@@ -750,6 +767,7 @@ export class TeamRunService {
           parentId: null,
         },
         run.threadId,
+        team.leadDotId,
       );
       workspace.teams.setLog(run.id, spaceId, page.id);
       this.deps.logged?.(spaceId);
@@ -912,8 +930,8 @@ export class TeamRunService {
       const delegation = workspace.team.get(step.delegationId);
       workspace.teams.setStep(runId, step.dotId, { status: 'cancelled' });
       if (!delegation || delegation.status !== 'running') continue;
-      cancelTask(delegation.taskId);
       workspace.team.finish(delegation.id, 'failed', 'Cancelled by you.');
+      cancelTask(delegation.taskId);
       // The task cancel stops the run within 100 ms; stopping the turn makes it immediate. Only a
       // turn on this step's own conversation: the member may be busy in another chat.
       if (
@@ -961,7 +979,7 @@ export class TeamRunService {
         role: step.role,
         firstDelegationId: step.firstDelegationId,
         dotName: this.name(step.dotId),
-        brief: delegation?.brief ?? step.brief,
+        brief: readableAttachments(delegation?.brief ?? step.brief),
         childThreadId: delegation?.childThreadId ?? null,
         createdAt: delegation?.createdAt ?? null,
         startedAt: delegation?.startedAt ?? null,
@@ -1001,7 +1019,7 @@ export class TeamRunService {
           status: step.status,
           role: step.role,
           firstDelegationId: step.firstDelegationId,
-          brief: step.brief,
+          brief: readableAttachments(step.brief),
         })),
       };
     });

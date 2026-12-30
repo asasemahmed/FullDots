@@ -1,0 +1,123 @@
+/* Settings → Skills. The list, the form and its buttons come from palette.css (.pr-). */
+
+.pr-form .skill-when {
+  min-height: 64px;
+}
+.pr-form .skill-text {
+  min-height: 260px;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+.skill-dots {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.skill-dots legend {
+  margin-bottom: 6px;
+  padding: 0;
+  font-size: 12.5px;
+  font-weight: 560;
+}
+.skill-dots .pr-check {
+  font-weight: 400;
+}
+
+.skill-ready {
+  display: grid;
+  gap: 8px;
+  margin-top: 10px;
+}
+.skill-ready h4,
+.skill-ready > p {
+  margin: 0;
+}
+.skill-ready h4 {
+  font-size: 13px;
+}
+.skill-ready > p {
+  color: var(--pal-muted);
+  font-size: 13px;
+}
+.skill-open {
+  flex: none;
+  padding: 7px 14px;
+  border: 1px solid var(--pal-line);
+  border-radius: 9px;
+  background: transparent;
+  color: inherit;
+  font-size: 13px;
+  font-weight: 560;
+}
+.skill-open:hover {
+  background: var(--pal-soft);
+}
+
+.skill-start {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.skill-file {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 12px;
+  border: 1px solid var(--pal-line);
+  border-radius: 9px;
+  font-size: 13px;
+  font-weight: 560;
+  cursor: pointer;
+}
+.skill-file:hover {
+  background: var(--pal-soft);
+}
+.skill-file:has(input:focus-visible) {
+  outline: 2px solid var(--blue-ink);
+  outline-offset: 2px;
+}
+.skill-file input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.skill-link {
+  display: inline-flex;
+  flex: 1 1 260px;
+  overflow: hidden;
+  border: 1px solid var(--pal-line);
+  border-radius: 9px;
+}
+.skill-link:focus-within {
+  outline: 2px solid var(--blue-ink);
+  outline-offset: 2px;
+}
+.skill-link input,
+.skill-link button {
+  padding: 7px 12px;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+}
+.skill-link input {
+  flex: 1;
+  min-width: 0;
+}
+.skill-link button {
+  font-weight: 560;
+  cursor: pointer;
+}
+.skill-link button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}

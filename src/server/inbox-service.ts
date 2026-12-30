@@ -1,10 +1,14 @@
 // Owns the life of inbox items. A question is asked (and the owner told), then answered or archived;
 // either one queues exactly one resume turn in the question's thread (ResumeQueue, kind `question`).
 // A result is written once when a background turn finishes. Every change emits `inbox.changed`.
-import type { InboxItem } from '../shared/inbox.js';
+import { runTimeText } from '../shared/clock-schedule.js';
+import type { InboxItem, PreparedAnswer } from '../shared/inbox.js';
+import type { Task } from '../shared/types.js';
 import type { InboxStore } from './inbox-store.js';
 import type { Notify } from './notify.js';
+import type { Page } from './pages.js';
 import type { ResumeQueue } from './resume-queue.js';
+import { FAILED_RUNS_MAX } from './store.js';
 
 export interface InboxServiceDeps {
   inbox: InboxStore;
@@ -12,6 +16,11 @@ export interface InboxServiceDeps {
   /** The Dot's display name, for titles. */
   dotName: (dotId: string) => string | undefined;
   notify?: Notify;
+  /** Makes a page of the version the owner chose, in the Space of the Dot. */
+  savePage?: (
+    from: Pick<InboxItem, 'dotId' | 'threadId'>,
+    page: { title: string; content: string },
+  ) => Page;
   /** Called after every change; the platform emits `inbox.changed`. */
   changed?: () => void;
   /**
@@ -19,6 +28,8 @@ export interface InboxServiceDeps {
    * question): a turn that ended that way already has its inbox item.
    */
   waitsForOwner?: (threadId: string) => boolean;
+  /** Hangs what the Dot did, and what it had to guess, on the result of this work. */
+  attach?: (threadId: string, itemId: string) => void;
   /** Masks provider keys a reply could echo. */
   redact?: (text: string) => string;
   log?: (line: string) => void;
@@ -26,14 +37,24 @@ export interface InboxServiceDeps {
 
 /** What kind of background work finished; picks the result's title. */
 export type FinishedWork =
-  'task' | 'goal' | 'trigger' | 'delegation' | 'question';
+  | 'task'
+  | 'goal'
+  | 'check'
+  | 'trigger'
+  | 'delegation'
+  | 'question'
+  | 'signing'
+  | 'connector';
 
 const RESULT_TITLES: Record<FinishedWork, string> = {
   task: 'finished a scheduled task',
   goal: 'worked on a standing goal',
+  check: 'has something to tell you',
   trigger: 'handled a trigger',
   delegation: 'finished with its teammates’ results',
   question: 'continued after your answer',
+  signing: 'did what you signed',
+  connector: 'went on with the connector it asked for',
 };
 
 /** How much of the final reply a result keeps. */
@@ -61,6 +82,8 @@ export class InboxError extends Error {
   }
 }
 
+const notOpen = () => new InboxError('This question is no longer open.', 409);
+
 export class InboxService {
   private readonly log: (line: string) => void;
 
@@ -77,7 +100,12 @@ export class InboxService {
    * returned unchanged, so a repeated call does not ask twice. Synchronous on purpose: the gate
    * pauses the turn before its first await.
    */
-  ask(input: { dotId: string; threadId: string; question: string }): InboxItem {
+  ask(input: {
+    dotId: string;
+    threadId: string;
+    question: string;
+    answers?: PreparedAnswer[];
+  }): InboxItem {
     const open = this.deps.inbox.openQuestion(input.threadId);
     if (open) return open;
     const item = this.deps.inbox.create({
@@ -86,31 +114,63 @@ export class InboxService {
       threadId: input.threadId,
       title: `${this.name(input.dotId)} has a question`,
       text: input.question,
+      ...(input.answers ? { answers: input.answers } : {}),
     });
     this.changed();
-    this.tell({ title: item.title, text: item.text, url: '/#/inbox' });
+    const ready = item.answers?.map(({ answer }) => answer).join(' · ');
+    this.tell({
+      title: item.title,
+      text: ready ? `${item.text}\n\nReady to choose: ${ready}` : item.text,
+      url: '/#/inbox',
+    });
     return item;
   }
 
   /** Answers an open question and queues the one turn that delivers the answer. */
   answer(id: string, text: string): InboxItem {
-    const item = this.require(id);
-    if (item.kind !== 'question')
-      throw new InboxError('Only a question can be answered.', 409);
-    if (!this.deps.inbox.answer(id, text))
-      throw new InboxError('This question is no longer open.', 409);
-    // Stored first, queued second: a crash in between leaves an answered question and no turn,
-    // never a turn without the answer stored.
+    const item = this.requireQuestion(id);
+    if (!this.deps.inbox.answer(id, text)) throw notOpen();
+    this.answered(
+      item,
+      text,
+      'Continue from where you stopped, using that answer.',
+    );
+    return this.deps.inbox.get(id) ?? item;
+  }
+
+  /** Answers with a version the Dot prepared: it is saved as a page, and the others stay unused. */
+  choose(id: string, index: number): Page {
+    const item = this.requireQuestion(id);
+    const chosen = item.answers?.[index];
+    const { savePage } = this.deps;
+    if (!chosen || !savePage)
+      throw new InboxError('There is no such version to choose.', 404);
+    const page = this.deps.inbox.answerWith(id, chosen.answer, () =>
+      savePage(item, { title: chosen.title, content: chosen.text }),
+    );
+    if (!page) throw notOpen();
+    this.answered(
+      item,
+      chosen.answer,
+      `The version you prepared for that is now the page ${JSON.stringify(page.title)} (/#/spaces/${page.spaceId}/pages/${page.id}), and the owner has it open. Do not write it again. If anything else is left of this work, continue with that answer. If not, say so in one short sentence.`,
+    );
+    return page;
+  }
+
+  /**
+   * Tells the Dot, once the answer is stored: a crash in between leaves an answered question and no
+   * turn, never a turn without the answer stored.
+   */
+  private answered(item: InboxItem, answer: string, then: string) {
     this.deps.resumes.enqueue({
       kind: 'question',
       refId: item.id,
       threadId: item.threadId,
       dotId: item.dotId,
       source: 'question',
-      prompt: `The owner answered your question ${JSON.stringify(item.text)}: ${JSON.stringify(text)}. Continue from where you stopped, using that answer.`,
+      prompt: `The owner answered your question ${JSON.stringify(item.text)}: ${JSON.stringify(answer)}. ${then}`,
     });
     this.changed();
-    return this.deps.inbox.get(id) ?? item;
   }
 
   /**
@@ -162,8 +222,13 @@ export class InboxService {
         threadId: input.threadId,
         title: `${this.name(input.dotId)} ${RESULT_TITLES[input.work]}`,
         text,
+        news: input.work === 'check',
       });
+      this.deps.attach?.(input.threadId, item.id);
       this.changed();
+      // The point of a check is to be told. Other results wait until the owner looks.
+      if (input.work === 'check')
+        this.tell({ title: item.title, text, url: '/#/inbox' });
       return item;
     } catch (error) {
       this.log(
@@ -171,6 +236,87 @@ export class InboxService {
       );
       return undefined;
     }
+  }
+
+  /** Something about a Dot that the owner should hear now, from FullDots itself. */
+  news(input: {
+    dotId: string;
+    threadId: string;
+    title: string;
+    text: string;
+  }): InboxItem {
+    const item = this.deps.inbox.create({
+      kind: 'result',
+      ...input,
+      news: true,
+    });
+    this.changed();
+    return item;
+  }
+
+  /**
+   * Tells the owner that a repeating task failed, or was cut off because FullDots stopped: what went
+   * wrong, and when it runs again or that its schedule is off. The notification names neither the task
+   * nor the error.
+   */
+  failed(input: {
+    dotId: string;
+    threadId: string;
+    task: Pick<
+      Task,
+      | 'kind'
+      | 'prompt'
+      | 'status'
+      | 'error'
+      | 'failures'
+      | 'nextRunAt'
+      | 'clock'
+    >;
+    now?: number;
+  }): InboxItem {
+    const { task } = input;
+    const redact = this.deps.redact ?? ((text: string) => text);
+    const what =
+      task.kind === 'goal'
+        ? 'its standing goal'
+        : task.kind === 'check'
+          ? 'a check'
+          : 'a scheduled task';
+    const cutOff = task.status === 'interrupted';
+    const off = task.nextRunAt === null && task.failures >= FAILED_RUNS_MAX;
+    const item = this.deps.inbox.create({
+      kind: 'result',
+      dotId: input.dotId,
+      threadId: input.threadId,
+      title: off
+        ? `${this.name(input.dotId)} stopped ${what} after ${task.failures} failed runs`
+        : `${this.name(input.dotId)} ${cutOff ? 'was cut off during' : 'could not run'} ${what}`,
+      text: [
+        excerpt(redact(task.prompt.split('\n')[0]!), 120),
+        cutOff
+          ? 'FullDots stopped in the middle of this run. Some of the work may be done already, so FullDots does not repeat it. Look at what is there.'
+          : excerpt(redact(task.error ?? 'The run failed.'), 300),
+        off
+          ? 'The schedule is off. Retry the task to start it again.'
+          : task.nextRunAt === null
+            ? 'It was planned for one time, so it does not run again by itself. You can retry it in Flows.'
+            : `${cutOff ? 'Next run' : 'Next try'}: ${runTimeText(task.nextRunAt, task.clock, input.now ?? Date.now())}. You will not get this message again until a run has worked.`,
+      ].join('\n\n'),
+    });
+    this.changed();
+    this.tell({
+      title: item.title,
+      text: 'The reason is in your Inbox.',
+      url: '/#/inbox',
+    });
+    return item;
+  }
+
+  private requireQuestion(id: string): InboxItem {
+    const item = this.require(id);
+    if (item.kind !== 'question')
+      throw new InboxError('Only a question can be answered.', 409);
+    return item;
   }
 
   private require(id: string): InboxItem {

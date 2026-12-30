@@ -1,19 +1,32 @@
-// Desktop notifications for what needs the owner: a new approval, a handoff or a question. Off until
-// the owner clicks "Enable desktop notifications". A notification carries a title made of the Dot's
-// name and the kind of request only: never the prompt, the action's arguments, the question or a
-// result. Nothing is shown while the owner is looking at that very chat.
+// Desktop notifications for what needs the owner: a new approval, a handoff, a question or a reminder. Also
+// for what the owner asked to hear: the news of a check, and the morning brief.
+// Off until the owner clicks "Enable desktop notifications". A notification carries a title made of the
+// Dot's name and the kind of request only: never the prompt, the action's arguments, the question, a
+// result or what a reminder says. Nothing is shown while the owner is looking at that very chat.
 import { useEffect, useRef } from 'react';
 import type { InboxResponse } from '../../shared/inbox';
+import { readIds } from '../sidebar/hooks';
 
-export type NeedsYouKind = 'approval' | 'handoff' | 'question';
+export type NeedsYouKind =
+  | 'reminder'
+  | 'approval'
+  | 'signing'
+  | 'handoff'
+  | 'question'
+  | 'news'
+  | 'brief';
 
 /** A new thing that needs the owner, reduced to ids: the text never reaches this module. */
 export interface NeedsYouEvent {
   kind: NeedsYouKind;
   id: string;
-  dotId: string;
-  threadId: string;
+  /** Not on a reminder: the owner may have set it, and no chat waits for it. */
+  dotId?: string;
+  threadId?: string;
 }
+
+/** The kinds the owner turned off in Settings → Notifications, saved per browser. */
+export const MUTED_KEY = 'fulldots.notify.muted';
 
 export type NotifyPermission = NotificationPermission | 'unsupported';
 
@@ -23,7 +36,10 @@ export interface NotificationState {
   focused: boolean;
   /** The chat on screen, when the chat view is open. */
   openThreadId?: string;
+  /** The Inbox is on screen. */
+  inboxOpen?: boolean;
   dotName: (dotId: string) => string | undefined;
+  muted?: ReadonlySet<string>;
 }
 
 export interface DesktopNotification {
@@ -37,9 +53,16 @@ export interface DesktopNotification {
 /** The needs-you items of an inbox snapshot, ids only. */
 export function needsYouEvents(inbox: InboxResponse): NeedsYouEvent[] {
   return [
+    ...inbox.reminders.due.map(({ id }) => ({ kind: 'reminder' as const, id })),
     ...inbox.approvals.map(({ id, dotId, threadId }) => ({
       kind: 'approval' as const,
       id,
+      dotId,
+      threadId,
+    })),
+    ...inbox.folders.map(({ runId, dotId, threadId }) => ({
+      kind: 'signing' as const,
+      id: runId,
       dotId,
       threadId,
     })),
@@ -55,6 +78,17 @@ export function needsYouEvents(inbox: InboxResponse): NeedsYouEvent[] {
       dotId,
       threadId,
     })),
+    ...inbox.results
+      .filter(({ news, readAt }) => news && readAt === null)
+      .map(({ id, dotId, threadId }) => ({
+        kind: 'news' as const,
+        id,
+        dotId,
+        threadId,
+      })),
+    ...(inbox.brief.latest
+      ? [{ kind: 'brief' as const, id: String(inbox.brief.latest.at) }]
+      : []),
   ];
 }
 
@@ -65,17 +99,24 @@ export function notificationFor(
   event: NeedsYouEvent,
   state: NotificationState,
 ): DesktopNotification | null {
-  if (state.permission !== 'granted') return null;
-  if (state.focused && state.openThreadId === event.threadId) return null;
-  const name = state.dotName(event.dotId)?.trim() || 'A Dot';
-  const title =
-    event.kind === 'approval'
-      ? `${name} needs your approval`
-      : event.kind === 'handoff'
-        ? `Your turn on the computer: ${name}`
-        : `${name} has a question`;
+  if (state.permission !== 'granted' || state.muted?.has(event.kind))
+    return null;
+  if (event.threadId && state.focused && state.openThreadId === event.threadId)
+    return null;
+  // It is at the top of the Inbox, and it comes at once when it is switched on there.
+  if (event.kind === 'brief' && state.focused && state.inboxOpen) return null;
+  const name = (event.dotId && state.dotName(event.dotId)?.trim()) || 'A Dot';
+  const titles: Record<NeedsYouKind, string> = {
+    reminder: 'You have a reminder',
+    approval: `${name} needs your approval`,
+    signing: `${name} has something for you to sign`,
+    handoff: `Your turn on the computer: ${name}`,
+    question: `${name} has a question`,
+    news: `${name} has something to tell you`,
+    brief: 'Your morning brief is here',
+  };
   return {
-    title,
+    title: titles[event.kind],
     tag: `fulldots-${keyOf(event)}`,
     hash: event.kind === 'approval' ? '#/approvals' : '#/inbox',
   };
@@ -116,10 +157,7 @@ function show(notification: DesktopNotification) {
  */
 export function useDesktopNotifications(
   inbox: InboxResponse | undefined,
-  context: {
-    openThreadId?: string;
-    dotName: (dotId: string) => string | undefined;
-  },
+  context: Pick<NotificationState, 'openThreadId' | 'inboxOpen' | 'dotName'>,
 ) {
   const seen = useRef<Set<string> | undefined>(undefined);
   const latest = useRef(context);
@@ -134,8 +172,8 @@ export function useDesktopNotifications(
       focused:
         document.visibilityState === 'visible' &&
         (typeof document.hasFocus !== 'function' || document.hasFocus()),
-      openThreadId: latest.current.openThreadId,
-      dotName: latest.current.dotName,
+      muted: readIds(MUTED_KEY),
+      ...latest.current,
     };
     for (const event of newSince(seen.current, events)) {
       const notification = notificationFor(event, state);

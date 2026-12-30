@@ -51,18 +51,25 @@ const desktop: DesktopBridge = {
   },
   onUpdate: (listener) =>
     subscribe(IPC.updateChanged, asDesktopUpdate, listener),
+  getChoices: () => ipcRenderer.invoke(IPC.choicesGet),
+  setChoices: (choices) => ipcRenderer.invoke(IPC.choicesSet, choices),
+  openDataFolder: () => ipcRenderer.invoke(IPC.openData),
 };
 
 const asBootState = (payload: unknown): BootState | undefined => {
   if (!payload || typeof payload !== 'object') return undefined;
-  const state = payload as Partial<Extract<BootState, { phase: 'failed' }>>;
+  const state = payload as Record<string, unknown>;
   if (state.phase === 'failed')
     return {
       phase: 'failed',
       message: String(state.message ?? ''),
       log: String(state.log ?? ''),
     };
-  return { phase: 'starting' };
+  if (state.phase === 'updating')
+    return { phase: 'updating', version: String(state.version ?? '') };
+  return typeof state.updatedTo === 'string'
+    ? { phase: 'starting', updatedTo: state.updatedTo }
+    : { phase: 'starting' };
 };
 
 const boot: BootBridge = {

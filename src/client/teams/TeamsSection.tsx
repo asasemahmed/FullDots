@@ -26,15 +26,14 @@ export function TeamRows({
   working,
   activeTeamId,
   dots,
-  collapsed,
   onOpen,
   onStartChat,
   onEdit,
   onArchive,
   onCreate,
-}: SidebarTeams & { dots: Dot[]; collapsed: boolean }) {
+}: SidebarTeams & { dots: Dot[] }) {
   if (!teams.length)
-    return collapsed ? null : (
+    return (
       <button type="button" className="sb-row sb-team-empty" onClick={onCreate}>
         <Sparkles size={15} aria-hidden />
         <span className="sb-text">Make your first team</span>
@@ -45,7 +44,6 @@ export function TeamRows({
       {teams.map((team) => {
         const active = team.id === activeTeamId;
         const busy = teamIsWorking(team, working);
-        const label = `${team.name}${busy ? ' (working)' : ''}`;
         return (
           <div className="sb-row-wrap" key={team.id}>
             <button
@@ -59,7 +57,6 @@ export function TeamRows({
                 .filter(Boolean)
                 .join(' ')}
               aria-current={active ? 'page' : undefined}
-              {...(collapsed ? { 'aria-label': label, title: label } : {})}
               style={
                 { '--team-color': `var(--dot-${team.color}-base)` } as never
               }

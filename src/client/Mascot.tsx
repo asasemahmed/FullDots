@@ -84,7 +84,7 @@ export function Mascot({
 }: {
   state?: string;
   small?: boolean;
-  /** A large character on an empty page: it stands on the ground and watches the pointer. */
+  /** A large character on an empty page: it stands on the ground. */
   hero?: boolean;
   identity?: string;
   /** The Dot's chosen colour; without one the colour comes from `identity`. */
