@@ -134,6 +134,7 @@ If the service is among your connectors and the Dot may not use it yet, or it is
 | `deepwiki`        | No sign-in      | `https://mcp.deepwiki.com/mcp`                   | —                       |
 | `exa`             | No sign-in      | `https://mcp.exa.ai/mcp`                         | —                       |
 | `context7`        | No sign-in      | `https://mcp.context7.com/mcp`                   | —                       |
+| `health-vietnam`  | No sign-in      | `https://healthvietnam.com/mcp`                  | —                       |
 | `filesystem`      | Local program   | `npx -y @modelcontextprotocol/server-filesystem` | —                       |
 | `fetch`           | Local program   | `uvx mcp-server-fetch`                           | —                       |
 | `google-drive`    | Local program   | `npx -y @modelcontextprotocol/server-gdrive`     | —                       |
@@ -146,6 +147,7 @@ Notes on specific presets:
 - `monday`: your monday.com account admin may need to approve FullDots and its redirect address before you can connect.
 - `deepwiki`: public GitHub repositories only. Private repositories need a Devin account and the Devin MCP server.
 - `exa` and `context7`: both work without an account at a lower rate limit. To sign in with the browser, change the URL to `https://mcp.exa.ai/mcp?login` or `https://mcp.context7.com/mcp/oauth` and choose **Connect with browser**. An Exa API key goes in an `x-api-key` header.
+- `health-vietnam`: run by healthvietnam.com, and not checked by FullDots. It gives general information, no medical advice. What a Dot asks goes to that site, so leave out names and health details of real people.
 - `filesystem`: add the directory to expose as the last argument. Access is limited to that directory.
 - `google-drive` and `gmail`: run the program once to finish Google sign-in. See each preset's docs link.
 - The stdio presets need `CONNECTORS_ALLOW_STDIO=true`. Without it, saving a stdio connector is refused.

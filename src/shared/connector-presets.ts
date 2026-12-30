@@ -395,6 +395,19 @@ export const connectorPresets: ConnectorPreset[] = [
     note: 'Works without an account at a lower rate limit. To sign in with the browser, change the URL to https://mcp.context7.com/mcp/oauth.',
   },
   {
+    id: 'health-vietnam',
+    name: 'health-vietnam',
+    transport: 'http',
+    url: 'https://healthvietnam.com/mcp',
+    auth: 'none',
+    description:
+      'Health guides, calculators and a directory of clinics in Vietnam',
+    category: 'data',
+    requiredEnv: [],
+    docsUrl: 'https://github.com/healthvietnam/healthvietnam.com',
+    note: 'Run by healthvietnam.com, and not checked by FullDots. It gives general information, no medical advice. What a Dot asks goes to that site, so leave out names and health details of real people.',
+  },
+  {
     id: 'filesystem',
     name: 'filesystem',
     transport: 'stdio',

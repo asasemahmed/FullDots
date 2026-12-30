@@ -1,5 +1,11 @@
 // The logos of the services behind connectors.
-import { BookOpen, FolderOpen, Globe, Terminal } from 'lucide-react';
+import {
+  BookOpen,
+  FolderOpen,
+  Globe,
+  HeartPulse,
+  Terminal,
+} from 'lucide-react';
 import { BrandLogo, glyph, logo, type BrandMark } from './brands/BrandLogo';
 
 /** Keyed by preset id, and by the words a custom connector's name or URL often contains. */
@@ -40,6 +46,8 @@ const MARKS: Record<string, BrandMark> = {
   exa: logo('exa'),
   slack: logo('slack'),
   deepwiki: glyph(BookOpen),
+  'health-vietnam': glyph(HeartPulse),
+  healthvietnam: glyph(HeartPulse),
   filesystem: glyph(FolderOpen),
   fetch: glyph(Globe),
 };

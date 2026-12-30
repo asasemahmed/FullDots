@@ -4,6 +4,12 @@
 
 All notable changes to FullDots are listed here. The project follows [Semantic Versioning](https://semver.org), and releases before 1.0 may have changed without notice.
 
+## Unreleased
+
+### Added
+
+- **Health Vietnam in the Store.** A connector with health guides, calculators and a directory of clinics in Vietnam. It needs no sign-in and can only read. See [Presets](CONNECTORS.md#presets).
+
 ## 2.16.0 (2026-12-29)
 
 Your Dots can write to each other and answer, you can give a Dot you trust Full access, and you connect a service with one click in the chat.
