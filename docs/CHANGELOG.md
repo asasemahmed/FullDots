@@ -8,6 +8,7 @@ All notable changes to FullDots are listed here. The project follows [Semantic V
 
 ### Added
 
+- **Turn a chat into a skill.** When a Dot has done a job the way you like, choose **Save as a skill** in the **…** menu of the chat. The Dot writes down how it was done in the end, with your corrections in the steps, and you get that in the form of a new skill. You read it, change it and save it. Nothing is stored before that. When the chat has read text from outside, such as an email or a web page, the form says so and the skill counts as written by others. See [From a chat](SKILLS.md#from-a-chat) ([#259](https://github.com/asasemahmed/FullDots/issues/259)).
 - **Health Vietnam in the Store.** A connector with health guides, calculators and a directory of clinics in Vietnam. It needs no sign-in and can only read. See [Presets](CONNECTORS.md#presets).
 
 ### Fixed

@@ -210,6 +210,7 @@ function DotRow({
   onRenameThread,
   onDeleteThreads,
   onExportThread,
+  onSkill,
 }: {
   dot: Dot;
   active: boolean;
@@ -236,6 +237,7 @@ function DotRow({
   onRenameThread: (id: string, title: string) => Promise<boolean>;
   onDeleteThreads: (ids: string[]) => Promise<boolean>;
   onExportThread: (id: string, action: ExportAction) => Promise<boolean>;
+  onSkill: (chat: ConversationSummary) => void;
 }) {
   // Every Dot's chats start hidden; the arrow shows them and the choice is remembered.
   const [opened, setOpen] = useStoredFlag(
@@ -423,6 +425,7 @@ function DotRow({
           onRename={onRenameThread}
           onDelete={onDeleteThreads}
           onExport={onExportThread}
+          onSkill={onSkill}
           {...(onMark ? { onMark } : {})}
         />
       )}
@@ -651,6 +654,9 @@ export function Sidebar({
       onRenameThread={onRenameThread}
       onDeleteThreads={onDeleteThreads}
       onExportThread={onExportThread}
+      onSkill={({ id, title }) =>
+        onDialog({ type: 'settings', tab: 'skills', chat: { id, title } })
+      }
     />
   );
   const searching = !!query.trim();

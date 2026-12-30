@@ -2,6 +2,7 @@ import { pageRoutes } from './page-routes.js';
 import { spaceFileRoutes } from './space-file-routes.js';
 import { practiceRoutes } from './practice-routes.js';
 import { lessonRoutes } from './lessons/routes.js';
+import { chatSkillRoutes } from './skills/from-chat.js';
 import { workTimeRoutes } from './work-time-routes.js';
 import { fileReaderRoutes } from './local-reader/routes.js';
 import { onOwnNetwork, type ModelListResult } from './model-providers.js';
@@ -276,6 +277,7 @@ export function workspaceRoutes(platform: Platform, voice: VoiceService) {
   app.route('/', spaceFileRoutes(platform));
   app.route('/', practiceRoutes(platform));
   app.route('/', lessonRoutes(platform));
+  app.route('/', chatSkillRoutes(platform));
   app.route('/', workTimeRoutes(platform.workspace));
   app.route('/', fileReaderRoutes(platform.workspace, platform.models));
   app.route('/', takeBackRoutes(platform.workspace));

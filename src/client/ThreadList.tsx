@@ -13,6 +13,7 @@ import {
   Copy,
   Download,
   GitBranch,
+  GraduationCap,
   MailOpen,
   MessageSquareDot,
   Pencil,
@@ -51,6 +52,7 @@ function ChatRow({
   onRename,
   onDelete,
   onExport,
+  onSkill,
   onMark,
   onDeleted,
   nest,
@@ -71,6 +73,8 @@ function ChatRow({
   onDelete: () => Promise<boolean>;
   /** Writes the conversation to a file the owner keeps, or copies it. Resolves to whether it worked. */
   onExport: (action: ExportAction) => Promise<boolean>;
+  /** Has its Dot write a skill from it. */
+  onSkill?: () => void;
   /** Marks it as read, or as unread. */
   onMark?: (read: boolean) => void;
   /** The row is gone: let the list put keyboard focus somewhere sensible. */
@@ -313,6 +317,16 @@ function ChatRow({
             icon: <Pencil size={14} aria-hidden />,
             onSelect: startRename,
           },
+          ...(onSkill
+            ? [
+                {
+                  id: 'skill',
+                  label: 'Save as a skill',
+                  icon: <GraduationCap size={14} aria-hidden />,
+                  onSelect: onSkill,
+                },
+              ]
+            : []),
           {
             id: 'export',
             label: 'Export as Markdown',
@@ -359,6 +373,7 @@ export function ThreadList({
   onRename,
   onDelete,
   onExport,
+  onSkill,
   onMark,
 }: {
   /** The list's element id, for the toggle that shows it. */
@@ -380,6 +395,8 @@ export function ThreadList({
   onDelete: (ids: string[]) => Promise<boolean>;
   /** Writes one conversation to a file the owner keeps, or copies it. Resolves to whether it worked. */
   onExport: (id: string, action: ExportAction) => Promise<boolean>;
+  /** Has the Dot of a chat write a skill from it. */
+  onSkill?: (chat: ConversationSummary) => void;
   /** Marks chats as read, or as unread. */
   onMark?: (ids: Iterable<string>, read: boolean) => void;
 }) {
@@ -454,6 +471,12 @@ export function ThreadList({
           onRename={(title) => onRename(chat.id, title)}
           onDelete={() => onDelete([chat.id])}
           onExport={(action) => onExport(chat.id, action)}
+          // Not for a Dot that works through the owner's own agent: it has no skills.
+          {...(onSkill &&
+          !chat.empty &&
+          !dots.find((item) => item.id === chat.dotId)?.agentEndpoint
+            ? { onSkill: () => onSkill(chat) }
+            : {})}
           {...(onMark && chat.updatedAt && !chat.handedBy
             ? { onMark: (read: boolean) => onMark([chat.id], read) }
             : {})}

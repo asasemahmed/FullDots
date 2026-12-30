@@ -1,5 +1,6 @@
 // Skills: how certain jobs are done, written down once and turned on for the Dots that need it. A skill is
 // only text. It gives a Dot no tools and no permissions.
+import type { OutsideSource } from './outside-text.js';
 
 export const SKILL_NAME_MAX = 64;
 export const SKILL_DESCRIPTION_MAX = 1024;
@@ -20,6 +21,15 @@ export interface Skill {
 }
 
 export type SkillInput = Omit<Skill, 'id' | 'updatedAt'>;
+
+/** A skill that a Dot wrote down from a conversation. Nothing is stored before the owner saves it. */
+export interface SkillDraft {
+  skill: SkillInput;
+  /** Who else wrote some of what is in that conversation. */
+  outside: OutsideSource[];
+  /** The conversation is long, so parts of it were left out. */
+  shortened: boolean;
+}
 
 /** They join letters or emoji, or choose the picture form of a sign. */
 const VISIBLE_EFFECT = new Set([0x200c, 0x200d, 0xfe0e, 0xfe0f]);

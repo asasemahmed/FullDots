@@ -78,7 +78,7 @@ import { ManagedChanges } from './managing/ManagedChanges';
 import { MANAGE_TEXT } from './managing/areas';
 import { MANAGE_AREAS, type ManageArea } from '../shared/managing';
 import { guide } from '../shared/links';
-import { SkillsSettings } from './skills/SkillsSettings';
+import { SkillsSettings, type SkillChat } from './skills/SkillsSettings';
 import { TryFirstField } from './first-try/TryFirstField';
 import { readTopics } from '../shared/first-try';
 import type { ScheduleProposal } from '../shared/schedule-proposal';
@@ -146,6 +146,8 @@ export type Dialog =
       store?: boolean;
       /** The connector to open, by its id. */
       connector?: string;
+      /** The conversation to write a new skill from. */
+      chat?: SkillChat;
     }
   | { type: 'memory'; memory?: Memory }
   | {
@@ -2096,7 +2098,14 @@ export function WorkspaceDialog({
                     )}
                   </SettingsPanel>
                   <SettingsPanel id="skills" at={tab} tabs={tabs}>
-                    {skillsSeen && <SkillsSettings dots={workspace.dots} />}
+                    {skillsSeen && (
+                      <SkillsSettings
+                        dots={workspace.dots}
+                        {...(dialog.type === 'settings' && dialog.chat
+                          ? { chat: dialog.chat }
+                          : {})}
+                      />
+                    )}
                   </SettingsPanel>
                   <SettingsPanel id="teams" at={tab} tabs={tabs}>
                     <ImportDotPanel onImported={imported} />
